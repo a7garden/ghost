@@ -29,7 +29,7 @@
   .project-workspace-tab__actions { width: 26px; height: 28px; }
   .project-workspace-tabs__tail { flex: 1 0 52px; }
   .project-workspace-tabs__add { width: 32px; height: var(--workspace-tab-height); }
-  :is(.project-workspace-tab__actions, .project-workspace-tabs__add, .project-workspace__handle):not(:disabled):is(:hover, [aria-expanded='true']) {
+  :is(.project-workspace-tab__actions, .project-workspace-tabs__add, .project-workspace-tabs__detached, .project-workspace__handle):not(:disabled):is(:hover, [aria-expanded='true']) {
     background: var(--ghost-hover);
     color: var(--ghost-ink);
   }
@@ -48,6 +48,52 @@
   }
   .project-workspace-tab[data-drop='before']::after { left: 0; }
   .project-workspace-tab[data-drop='after']::after { right: 0; }
+  .project-workspace-detach {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    align-self: center;
+    height: 26px;
+    margin-left: 6px;
+    padding: 0 10px;
+    border: 1px dashed var(--ghost-signal);
+    border-radius: var(--radius-chip);
+    background: var(--ghost-signal-tint);
+    color: var(--ghost-signal);
+    font-size: var(--text-caption);
+    white-space: nowrap;
+  }
+  .project-workspace-detach[data-over], .project-workspace-detach[data-blocked] { border-style: solid; }
+  .project-workspace-detach[data-blocked] { cursor: pointer; }
+  .project-workspace-detach[data-blocked]:hover { background: var(--ghost-hover); }
+  .project-workspace-tabs__detached {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    height: var(--workspace-tab-height);
+    margin-left: 2px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--ghost-ink3);
+    font-size: var(--text-caption);
+    cursor: pointer;
+  }
+  .project-workspace-notice {
+    display: inline-flex;
+    flex: 0 1 auto;
+    align-items: center;
+    align-self: center;
+    max-width: 20rem;
+    margin-left: 6px;
+    overflow: hidden;
+    color: var(--ghost-ink2);
+    font-size: var(--text-caption);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 
   .project-workspace {
     position: relative;
@@ -99,6 +145,28 @@
   .project-workspace__pane[data-drop='right']::after { left: 50%; }
   .project-workspace__pane[data-drop='up']::after { bottom: 50%; }
   .project-workspace__pane[data-drop='down']::after { top: 50%; }
+  .project-workspace__away {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 12px;
+    padding: 24px;
+    color: var(--ghost-ink2);
+    text-align: center;
+  }
+  .project-workspace__away > p { margin: 0; }
+  .project-workspace__away-close {
+    min-height: 32px;
+    padding: 5px 12px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--ghost-hover2);
+    color: var(--ghost-ink);
+    cursor: pointer;
+  }
+  .project-workspace__away-close:hover { background: var(--ghost-hover); }
 
   .project-workspace__divider {
     position: absolute;
@@ -143,6 +211,26 @@
   .project-workspace-menu__list > button:disabled { color: var(--ghost-ink3); }
   .project-workspace-menu__list > button:not(:disabled):hover, .project-workspace-menu__list > button[aria-current] { background: var(--ghost-hover); }
   .project-workspace-menu__list > .project-workspace-menu__back { color: var(--ghost-ink3); }
+  .project-workspace-detached-row { display: flex; align-items: center; gap: 2px; }
+  .project-workspace-detached-row > button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    min-width: 0;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--ghost-ink);
+    text-align: start;
+    cursor: pointer;
+  }
+  .project-workspace-detached-row > button > svg { flex: none; }
+  .project-workspace-detached-row > button:first-child { flex: 1; }
+  .project-workspace-detached-row > button:first-child > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .project-workspace-detached-row > button:disabled { color: var(--ghost-ink3); cursor: default; }
+  .project-workspace-detached-row > button:not(:disabled):hover { background: var(--ghost-hover); }
   .project-workspace-name-form { display: grid; gap: 8px; padding: 6px; }
   .project-workspace-name-form > label { display: grid; gap: 4px; color: var(--ghost-ink2); font-size: var(--text-caption); }
   .project-workspace-name-form input {

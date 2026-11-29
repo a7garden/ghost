@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-close-project-tab-window"
+description = "Enables the close_project_tab_window command without any pre-configured scope."
+commands.allow = ["close_project_tab_window"]
+
+[[permission]]
+identifier = "deny-close-project-tab-window"
+description = "Denies the close_project_tab_window command without any pre-configured scope."
+commands.deny = ["close_project_tab_window"]

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MAX_WORKSPACE_DEPTH, MAX_WORKSPACE_PANES, MAX_WORKSPACE_TABS, createTab, panes, readWorkspace, removePane, resizeSplit, splitPane, writeWorkspace, type Layout, type Pane } from './projectWorkspaceLayout';
+import { MAX_WORKSPACE_DEPTH, MAX_WORKSPACE_PANES, MAX_WORKSPACE_TABS, createTab, panes, placeWorkspaceTab, readSavedWorkspace, readWorkspace, removePane, resizeSplit, splitPane, writeWorkspace, type Layout, type Pane } from './projectWorkspaceLayout';
 
 // These tests pin the stored shape too: versioned JSON under a per-project key, tree and ratios intact.
 const key = (scopeId: string) => `ghost.project.workspace:${scopeId}`;
@@ -113,6 +113,30 @@ describe('project workspace layout', () => {
 
     expect(readWorkspace('scope-a')).toEqual(workspaceA);
     expect(readWorkspace('scope-b')).toEqual(workspaceB);
+  });
+
+  it('moves the original tab and its edited split back into an explicit insertion slot', () => {
+    const first = createTab('s', '대화'), middle = createTab('s', '검토'), last = createTab('s', '조사');
+    const root = splitPane(middle.root, middle.focusedPaneId, pane('p2', 'other'), 'right');
+    const before = { tabs: [first, { ...middle, root, focusedPaneId: 'p2' }, last], activeId: middle.id };
+    const away = placeWorkspaceTab(before, middle.id, true);
+    expect(away.activeId).toBe(last.id);
+    expect(writeWorkspace('s', away)).toBe(true);
+    const stored = readSavedWorkspace('s')!;
+    expect(stored.tabs[1]).toEqual({ ...before.tabs[1], detached: true });
+    const returned = placeWorkspaceTab(stored, middle.id, false, { tabId: last.id, after: true });
+    expect(returned).toEqual({ tabs: [first, last, before.tabs[1]], activeId: middle.id });
+  });
+
+  it('can detach the sole tab and restore its original slot, but never inserts beside an absent or detached anchor', () => {
+    const tab = createTab('s', '대화'), other = createTab('s', '검토');
+    const before = { tabs: [tab], activeId: tab.id };
+    const away = placeWorkspaceTab(before, tab.id, true);
+    expect(writeWorkspace('s', away)).toBe(true);
+    expect(placeWorkspaceTab(readWorkspace('s'), tab.id, false)).toEqual(before);
+    const twoAway = placeWorkspaceTab({ ...away, tabs: [...away.tabs, other] }, other.id, true);
+    expect(placeWorkspaceTab(twoAway, tab.id, false, { tabId: other.id, after: true })).toBe(twoAway);
+    expect(placeWorkspaceTab(twoAway, tab.id, false, { tabId: 'missing', after: true })).toBe(twoAway);
   });
 
   it('keeps a collapsed tree after a roundtrip', () => {

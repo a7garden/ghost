@@ -45,6 +45,7 @@ import { Schedules } from './features/Schedules';
 import { Activities } from './features/Activities';
 import { Connections } from './features/Connections';
 import { ScopesView } from './features/ScopesView';
+import { readWorkspaceWindow, returnWorkspaceWindow, watchWorkspaceWindow } from './features/projectWorkspaceWindows';
 import { UpdatePrompt } from './features/UpdatePrompt';
 import { UpdateSettings } from './features/UpdateSettings';
 import { useUpdate } from './features/update/useUpdate';
@@ -68,6 +69,7 @@ import './ui/mobile.css';
 // Tauri 웹뷰는 모든 내비게이션에 __TAURI_INTERNALS__를 주입한다. 데스크톱 창에서만 끌 수 있는 타이틀바를 그린다.
 const desktopShell = isDesktopShell();
 const desktopMac = desktopShell && /Mac/.test(navigator.platform);
+const workspaceWindow = readWorkspaceWindow();
 if (typeof document !== 'undefined') document.documentElement.toggleAttribute('data-desktop-shell', desktopShell);
 if (desktopShell) {
   const tauri = (window as unknown as { __TAURI_INTERNALS__: { invoke(command: string): Promise<unknown> } }).__TAURI_INTERNALS__;
@@ -94,9 +96,13 @@ function Shell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [projectSignals, setProjectSignals] = useState<ReadonlyMap<string | null, Attention | undefined>>();
   const [desktopError, setDesktopError] = useState('');
+  const [windowError, setWindowError] = useState('');
+  useEffect(() => {
+    if (workspaceWindow) return watchWorkspaceWindow(workspaceWindow, setWindowError);
+  }, []);
   // The shell owns whether the desktop Ghost is shown; mirror it into the shared preference once.
   useEffect(() => {
-    if (desktopShell) void initializeDesktopCompanion().catch(reason => setDesktopError(reason instanceof Error ? reason.message : '데스크톱 아바타를 준비하지 못했습니다.'));
+    if (desktopShell && !workspaceWindow) void initializeDesktopCompanion().catch(reason => setDesktopError(reason instanceof Error ? reason.message : '데스크톱 아바타를 준비하지 못했습니다.'));
   }, []);
   // The main region owns scrolling; a new destination starts at its top.
   const resetScroll = () => { document.getElementById('main-content')?.scrollTo(0, 0); };
@@ -315,8 +321,13 @@ function Shell() {
         <CallProvider ghosts={ghosts} engine={state?.settings.voice?.engine} connection={connection}>{callTray =>
         <AppFrame desktop={desktopShell} macOSInset={desktopMac ? 80 : 0}
           section={section} attentionCount={attentionCount} navigate={navigate}
-          hideDock={orchestrationOpen || codingDetail || section === 'ghosts' || (section === 'work' && Boolean(path.split('/')[2])) || (section === 'settings' && params.has('tab'))}
-          location={<TitleNav crumbs={crumbsFor(route, state)} canBack={historyNav.canBack} canForward={historyNav.canForward}
+          detached={Boolean(workspaceWindow)}
+          hideDock={Boolean(workspaceWindow) || orchestrationOpen || codingDetail || section === 'ghosts' || (section === 'work' && Boolean(path.split('/')[2])) || (section === 'settings' && params.has('tab'))}
+          location={workspaceWindow && (section !== 'scopes' || selectedScope !== workspaceWindow.scopeId || params.has('view'))
+            ? <Button variant="ghost" size="sm" onClick={() => {
+              void returnWorkspaceWindow(workspaceWindow.scopeId, workspaceWindow.tabId).catch(reason => setWindowError(String(reason)));
+            }}>원래 창으로 합치기</Button>
+            : <TitleNav crumbs={crumbsFor(route, state)} canBack={historyNav.canBack} canForward={historyNav.canForward}
             compactBack={orchestrationOpen ? '/settings'
               : section === 'settings' && params.has('tab') ? (params.get('tab') === 'team' && params.has('ghost') ? '/settings?tab=team' : '/settings')
               : section === 'ghosts' ? crumbsFor(route, state).at(-2)?.path ?? '/conversations'
@@ -328,6 +339,7 @@ function Shell() {
           island={state && <ActivityIsland state={state} navigate={navigate}/>}
           duty={state && <DutySwitch state={state}/>}
           callTray={callTray} sidebar={compact ? null : sidebar} fill={ownsGeometry} commands={commandItems} paletteOpen={paletteOpen} onPaletteOpenChange={setPaletteOpen}>
+          {windowError && <Banner variant="warning" className="shrink-0">{windowError}</Banner>}
           {/* Connection banners stay in view while the sheet scrolls (`.connection-banner`). */}
           {!(section === 'settings' && params.get('tab') === 'host' && state) && (status.state === 'offline' || (compact && status.state === 'reconnecting' && !status.quiet)) && <div className="connection-banner">
             {status.state === 'offline' ? <Banner variant="danger" action={<Button variant="outline" onClick={() => store.refresh()}>다시 연결</Button>}>
@@ -357,7 +369,8 @@ function Shell() {
               ? <GhostChat key={`${openGhost.id}:${routeConversationId ?? openGhost.directConversationId ?? 'new'}:${params.get('scope') ?? ''}`} ghost={openGhost} state={state} conversationId={routeConversationId ?? openGhost.directConversationId} threadId={params.get('thread')} navigate={navigate} initialScopeIds={params.getAll('scope').slice(0, 8)}/>
               : ghostNotFound)}
             {section === 'scopes' && <ScopesView key={`${selectedScope ?? 'empty'}:${params.get('new') ?? ''}:${params.get('ghost') ?? ''}`} selectedScope={selectedScope} navigate={navigate}
-              section={params.get('view') ?? undefined} onSectionChange={view => navigate(`/scopes/${encodeURIComponent(selectedScope!)}?view=${view}`)}
+              detached={Boolean(workspaceWindow)} windowTabId={workspaceWindow?.scopeId === selectedScope ? workspaceWindow?.tabId : undefined}
+              section={workspaceWindow ? undefined : params.get('view') ?? undefined} onSectionChange={view => navigate(`/scopes/${encodeURIComponent(selectedScope!)}?view=${view}`)}
               onSelectScope={id => navigate(id ? `/scopes/${encodeURIComponent(id)}` : '/scopes')} createRequested={params.get('new') === '1'} createGhostId={params.get('ghost') ?? undefined}
               onCreateClosed={() => {
                 const next = path.startsWith('/scopes/') ? path : '/scopes';

@@ -1,0 +1,13 @@
+{
+  "identifier": "project-tab-window",
+  "description": "A detached project tab may move its own window, return to its project, close itself, and open HTTP(S) links in the default browser.",
+  "windows": ["project-tab-*"],
+  "local": false,
+  "remote": { "urls": ["http://127.0.0.1:*"] },
+  "permissions": [
+    "allow-drag-window",
+    "allow-open-external-url",
+    "allow-close-project-tab-window",
+    "allow-focus-project-workspace"
+  ]
+}

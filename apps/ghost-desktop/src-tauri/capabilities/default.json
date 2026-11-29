@@ -13,6 +13,7 @@
     "core:window:allow-start-dragging",
     "allow-drag-window",
     "allow-open-external-url",
+    "allow-open-project-tab-window",
     "allow-pick-folder",
     "allow-shell-version",
     "allow-shell-update-check",

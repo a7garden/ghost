@@ -10,10 +10,38 @@ export type Pane = { kind: 'pane'; id: string; scopeId: string };
 export type Layout = Pane | { kind: 'split'; id: string; axis: 'horizontal' | 'vertical'; ratio: number; first: Layout; second: Layout };
 
 /** One tab of a project: its name, its pane tree, and the pane focused in it. */
-export type WorkspaceTab = { id: string; name: string; root: Layout; focusedPaneId: string };
+export type WorkspaceTab = { id: string; name: string; root: Layout; focusedPaneId: string; detached?: true };
 
 /** A project's tab strip and its selected tab. */
 export type Workspace = { tabs: WorkspaceTab[]; activeId: string };
+
+/** A window moves the tab itself, never its pane tree. Without an explicit drop slot it returns to its old position. */
+export function placeWorkspaceTab(value: Workspace, tabId: string, detached: boolean, target?: { tabId: string; after: boolean }): Workspace {
+  const index = value.tabs.findIndex(tab => tab.id === tabId);
+  const tab = value.tabs[index];
+  if (!tab || Boolean(tab.detached) === detached) return value;
+  const tabs = value.tabs.slice();
+  const { detached: _detached, ...attachedTab } = tab;
+  const placed = detached ? { ...attachedTab, detached: true as const } : attachedTab;
+  if (target) {
+    if (detached || target.tabId === tabId) return value;
+    tabs.splice(index, 1);
+    const anchor = tabs.findIndex(item => item.id === target.tabId && !item.detached);
+    if (anchor < 0) return value;
+    tabs.splice(anchor + Number(target.after), 0, placed);
+  } else tabs[index] = placed;
+  let activeId = value.activeId;
+  if (!detached) activeId = tabId;
+  else if (activeId === tabId) {
+    for (let at = index + 1; at < tabs.length; at++) {
+      if (!tabs[at]!.detached) return { tabs, activeId: tabs[at]!.id };
+    }
+    for (let at = index - 1; at >= 0; at--) {
+      if (!tabs[at]!.detached) return { tabs, activeId: tabs[at]!.id };
+    }
+  }
+  return { tabs, activeId };
+}
 
 const VERSION = 1;
 /** The limits every path agrees on: decode rejects beyond them, splitPane stops at them, writeWorkspace refuses them. */
@@ -88,26 +116,31 @@ export function resizeSplit(root: Layout, id: string, ratio: number): Layout {
 
 // ── Persisted per project ───────────────────────────────────────────────
 
-const storageKey = (scopeId: string) => `ghost.project.workspace:${scopeId}`;
+export function workspaceStorageKey(scopeId: string): string { return `ghost.project.workspace:${scopeId}`; }
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length >= 1 && value.length <= 128;
 
-/** Reads the project's saved workspace; anything missing, damaged, or out of bounds falls back to one fresh `대화` tab. */
+/** A missing or damaged save is distinct from a new in-memory workspace when several windows are open. */
+export function readSavedWorkspace(scopeId: string): Workspace | null {
+  try { return decodeWorkspace(JSON.parse(localStorage.getItem(workspaceStorageKey(scopeId)) ?? 'null')); }
+  catch { return null; }
+}
+
+/** Reads the project's saved workspace, or starts it with one fresh conversation tab. */
 export function readWorkspace(scopeId: string): Workspace {
-  try {
-    const saved = decodeWorkspace(JSON.parse(localStorage.getItem(storageKey(scopeId)) ?? 'null'));
-    if (saved) return saved;
-  } catch { /* Locked or damaged storage is not worth keeping; the default tab takes over. */ }
+  const saved = readSavedWorkspace(scopeId);
+  if (saved) return saved;
   const tab = createTab(scopeId, DEFAULT_TAB_NAME);
   return { tabs: [tab], activeId: tab.id };
 }
 
-/** Persists the workspace per project, tree and ratios intact — only a shape readWorkspace would accept, so a session past a limit never wipes the last good save on reload. */
-export function writeWorkspace(scopeId: string, workspace: Workspace): void {
+/** A transfer must succeed here before either window lets go of a tab. */
+export function writeWorkspace(scopeId: string, workspace: Workspace): boolean {
   try {
     const saved = JSON.stringify({ version: VERSION, tabs: workspace.tabs, activeId: workspace.activeId });
-    if (!decodeWorkspace(JSON.parse(saved))) return;
-    localStorage.setItem(storageKey(scopeId), saved);
-  } catch { /* Storage may be full or disabled; the workspace still works for this visit. */ }
+    if (!decodeWorkspace(JSON.parse(saved))) return false;
+    localStorage.setItem(workspaceStorageKey(scopeId), saved);
+    return true;
+  } catch { return false; }
 }
 
 /** Strict decode: one wrong edge and the whole saved workspace reads as corrupt. */
@@ -132,10 +165,11 @@ function decodeTab(value: unknown, ids: Set<string>): WorkspaceTab | null {
   if (typeof value !== 'object' || value === null) return null;
   const tab = value as Record<string, unknown>;
   if (!isText(tab.id) || !isText(tab.name) || !isText(tab.focusedPaneId)) return null;
+  if (tab.detached !== undefined && tab.detached !== true) return null;
   const paneIds = new Set<string>();
   const root = decodeLayout(tab.root, ids, paneIds, 0);
   if (!root || !paneIds.has(tab.focusedPaneId)) return null;
-  return { id: tab.id, name: tab.name, root, focusedPaneId: tab.focusedPaneId };
+  return { id: tab.id, name: tab.name, root, focusedPaneId: tab.focusedPaneId, ...(tab.detached ? { detached: true } : {}) };
 }
 
 /** Walks one saved tree, collecting node ids for uniqueness and pane ids for focus; depth and pane count stay bounded. */

@@ -59,9 +59,11 @@ function rowNext(state: State, digest: ScopeDigest | undefined): { term: string;
   return null;
 }
 
-export function ScopesView({ selectedScope, onSelectScope, createRequested, createGhostId, onCreateClosed, navigate, section, onSectionChange }: {
+export function ScopesView({ selectedScope, onSelectScope, createRequested, createGhostId, onCreateClosed, navigate, section, onSectionChange, detached, windowTabId }: {
   selectedScope?: string; onSelectScope?(id: string): void; createRequested?: boolean; createGhostId?: string; onCreateClosed?(): void;
   navigate(path: string): void; section?: string; onSectionChange?(section: string): void;
+  detached?: boolean;
+  windowTabId?: string;
 }) {
   const { store, client } = useHost();
   const { state } = useHostState(store);
@@ -91,7 +93,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
   const [workspaceTabsHost, setWorkspaceTabsHost] = useState<HTMLDivElement | null>(null);
   const wide = usePaneWidth(body, Boolean(scope && state && !creating)) >= 848;
   const now = useNow();
-  const active = tabOf(section, receiver ? 'conversation' : 'work');
+  const active = tabOf(section, receiver || windowTabId ? 'conversation' : 'work');
   const opened = open && open.scopeId === scope?.id ? open : undefined;
   const automaticId = (wide && !indexOnly || autoDirty) && !opened && defaultPage?.vaultPath === scope?.vaultPath ? defaultPage?.id : undefined;
   const editorPageId = opened ? opened.pageId : automaticId;
@@ -211,7 +213,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
     return <div className="project" data-view={active} data-handoff={Boolean(handoff) || undefined} data-doc-detail={documentDetail || undefined}>
       <ProjectBar scope={scope} receiver={receiver ? { id: receiver.id, name: receiver.name, presence: ghostPresence(receiver, state).state } : null}
         folder={scope.paths[0] ?? scope.vaultPath ?? undefined} tabs={tabs} active={active} onTab={changeSection} toolsRef={setToolsHost} workspaceTabsRef={setWorkspaceTabsHost}
-        canHandoff={canHandoff} onHandoff={openHandoff} onManage={() => changeSection('settings')}
+        detached={detached} canHandoff={canHandoff} onHandoff={openHandoff} onManage={() => changeSection('settings')}
         onOpenGhost={id => leaveEditor(() => navigate(`/ghosts/${encodeURIComponent(id)}`))} onOpenCoding={path => leaveEditor(() => navigate(path))}
         onRename={async name => { await client.send({ type: 'scope.update', scopeId: scope.id, name }); }}/>
       <div className="project__body" ref={body}>
@@ -219,7 +221,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
           <WorkDispatch ghosts={ghosts} defaultGhostId={receiver?.id ?? ''} hasProjects initialScopeId={scope.id}
             onClose={closeHandoff} onCreated={id => { setHandoff(null); navigate(`/work/${encodeURIComponent(id)}`); }}/>
         </div>}
-        <ProjectWorkspace scopeId={scope.id} scopes={scopes} active={active === 'conversation'} tabsHost={workspaceTabsHost}
+        <ProjectWorkspace scopeId={scope.id} scopes={scopes} active={active === 'conversation'} tabsHost={workspaceTabsHost} windowTabId={windowTabId}
           onActivate={action => changeSection('conversation', action)}
           renderPane={(pane, focused) => {
             const target = scopes.find(item => item.id === pane.scopeId);

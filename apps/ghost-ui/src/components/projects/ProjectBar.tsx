@@ -9,12 +9,13 @@ import { workbenchPath } from '../../features/workbenchRoute';
 export interface ProjectTab { id: string; label: string; /** Items waiting on the owner. */ count?: number }
 
 /** Keep project identity, destinations, and actions on the same edge. */
-export function ProjectBar({ scope, receiver, folder, tabs, active, onTab, onHandoff, canHandoff, onManage, onOpenGhost, onOpenCoding, toolsRef, workspaceTabsRef, onRename }: {
+export function ProjectBar({ scope, receiver, folder, tabs, active, detached, onTab, onHandoff, canHandoff, onManage, onOpenGhost, onOpenCoding, toolsRef, workspaceTabsRef, onRename }: {
   scope: Scope;
   receiver: { id: string; name: string; presence: DotState } | null;
   folder?: string;
   tabs: ProjectTab[];
   active: string;
+  detached?: boolean;
   onTab(id: string): void;
   onHandoff: MouseEventHandler<HTMLButtonElement>;
   canHandoff: boolean;
@@ -46,7 +47,7 @@ export function ProjectBar({ scope, receiver, folder, tabs, active, onTab, onHan
     <div className="project-bar__layout">
       <div className="project-bar__id">
         <h1 className="project-bar__name">
-          {editing
+          {detached ? scope.name : editing
             ? <input ref={input} className="project-bar__input" aria-label="프로젝트 이름" value={draft} maxLength={128} autoComplete="off" aria-invalid={Boolean(error) || undefined}
               onChange={event => setDraft(event.target.value)} onBlur={() => void commit()}
               onKeyDown={event => {
@@ -61,11 +62,11 @@ export function ProjectBar({ scope, receiver, folder, tabs, active, onTab, onHan
           ? <button type="button" className="project-bar__receiver" title={receiver.name} onClick={() => onOpenGhost(receiver.id)}>
             <PresenceAvatar ghostId={receiver.id} state={receiver.presence} size={20}/><span>{receiver.name}</span>
           </button>
-          : <button type="button" className="link-quiet project-bar__receiver" onClick={onManage}>받을 Ghost 정하기</button>}
+          : !detached && <button type="button" className="link-quiet project-bar__receiver" onClick={onManage}>받을 Ghost 정하기</button>}
         {folder && <span className="project-bar__folder" title={folder}><Folder size={13} aria-hidden="true"/><span>{folderName}</span></span>}
         <div ref={toolsRef} className="project-bar__tools"/>
       </div>
-      <div className="project-nav">
+      {!detached && <div className="project-nav">
         <div className="project-tabs">
           {tabs.map(item => <button key={item.id} type="button" className="project-tab" aria-current={active === item.id ? 'page' : undefined} onClick={() => onTab(item.id)}>
             {item.label}{item.count ? <span className="project-tab__count tabular" aria-label={`확인 필요 ${item.count}건`}>{item.count}</span> : null}
@@ -83,7 +84,7 @@ export function ProjectBar({ scope, receiver, folder, tabs, active, onTab, onHan
             <BriefcaseBusiness size={16} aria-hidden="true"/><span>일 맡기기</span>
           </Button>
         </div>
-      </div>
+      </div>}
     </div>
     <div ref={workspaceTabsRef} className="project-tabs__workspace"/>
     {error && <p className="project-bar__error" role="alert">{error}</p>}

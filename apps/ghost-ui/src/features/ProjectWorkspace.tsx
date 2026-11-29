@@ -1,10 +1,11 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronLeft, Ellipsis, Folder, Plus, X } from 'lucide-react';
+import { AppWindow, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronLeft, Ellipsis, Folder, Merge, Plus, X } from 'lucide-react';
 import type { Scope } from '@ghost/contract';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui';
 import { useCompact } from '../ui/adaptive';
-import { createTab, MAX_WORKSPACE_DEPTH, MAX_WORKSPACE_PANES, MAX_WORKSPACE_TABS, MIN_WORKSPACE_SPLIT_SHARE, panes, readWorkspace, removePane, resizeSplit, splitPane, writeWorkspace, type Direction, type Layout, type Pane, type Workspace, type WorkspaceTab } from './projectWorkspaceLayout';
+import { createTab, MAX_WORKSPACE_DEPTH, MAX_WORKSPACE_PANES, MAX_WORKSPACE_TABS, MIN_WORKSPACE_SPLIT_SHARE, panes, placeWorkspaceTab, readSavedWorkspace, readWorkspace, removePane, resizeSplit, splitPane, writeWorkspace, workspaceStorageKey, type Direction, type Layout, type Pane, type Workspace, type WorkspaceTab } from './projectWorkspaceLayout';
+import { allowWorkspaceWindows, closeWorkspaceWindow, openWorkspaceWindow, returnWorkspaceWindow } from './projectWorkspaceWindows';
 import './project-workspace.css';
 
 type Props = {
@@ -12,6 +13,8 @@ type Props = {
   scopes: readonly Scope[];
   active: boolean;
   tabsHost: HTMLElement | null;
+  /** Set only inside a detached tab window: this shell owns exactly that tab. */
+  windowTabId?: string;
   onActivate(action: () => void): void;
   renderPane(pane: Pane, focused: boolean): ReactNode;
 };
@@ -31,6 +34,12 @@ const DIVIDER = 1;
 const COMPACT_WIDTH = 600;
 const DRAG_TYPE = 'application/x-ghost-project-workspace';
 const TAB_HOVER_MS = 350;
+const RETURN_MIME = 'application/x-ghost-workspace-return';
+/** WebKit drops custom MIME data between webviews, so a plain-text twin carries the same Ghost-prefixed transfer id. */
+const RETURN_TEXT = 'ghost-workspace-return:';
+const RETURN_KEY = 'ghost.project.workspace-return';
+const RETURN_TTL = 30_000;
+const RETURN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const directions = [
   { value: 'left', label: '왼쪽', icon: ArrowLeft },
   { value: 'right', label: '오른쪽', icon: ArrowRight },
@@ -178,14 +187,18 @@ function sameDrop(a: Drop | null, b: Drop | null) {
   if (a.kind === 'edge') return b.kind === 'edge' && a.paneId === b.paneId && a.side === b.side;
   return true;
 }
+function readStored(key: string): string | null { try { return localStorage.getItem(key); } catch { return null; } }
 
 export function ProjectWorkspace(props: Props) {
   return <ScopeWorkspace key={props.scopeId} {...props}/>;
 }
 
-function ScopeWorkspace({ scopeId, scopes, active, tabsHost, onActivate, renderPane }: Props) {
+function ScopeWorkspace({ scopeId, scopes, active, tabsHost, onActivate, renderPane, windowTabId }: Props) {
   const [workspace, setWorkspace] = useState(() => readWorkspace(scopeId));
   const current = useRef(workspace);
+  const savedRaw = useRef<string | null | undefined>(undefined);
+  const returnId = useRef<string | null>(null);
+  const detachHost = useRef<HTMLButtonElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const source = useRef<Source | null>(null);
@@ -195,6 +208,13 @@ function ScopeWorkspace({ scopeId, scopes, active, tabsHost, onActivate, renderP
   const [resizeDraft, setResizeDraft] = useState<Resize | null>(null);
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });
   const compactScreen = useCompact();
+  const windowMode = windowTabId !== undefined;
+  const windows = useMemo(allowWorkspaceWindows, []);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pendingDetach, setPendingDetach] = useState<string | null>(null);
+  const [detachError, setDetachError] = useState('');
+  const [detachDrag, setDetachDrag] = useState(false);
+  const [detachOver, setDetachOver] = useState(false);
 
   useLayoutEffect(() => {
     const element = canvas.current;
@@ -209,30 +229,103 @@ function ScopeWorkspace({ scopeId, scopes, active, tabsHost, onActivate, renderP
     return () => observer.disconnect();
   }, [active]);
   useLayoutEffect(() => () => { if (tabHover.current) window.clearTimeout(tabHover.current.timer); }, []);
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => { if (event.key === null || event.key === workspaceStorageKey(scopeId)) syncFromStorage(); };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [scopeId]);
+  useLayoutEffect(() => { if (pendingDetach !== null) detachHost.current?.focus(); }, [pendingDetach]);
+  useEffect(() => {
+    const clear = () => clearReturnDrag();
+    window.addEventListener('pagehide', clear);
+    return () => { window.removeEventListener('pagehide', clear); clear(); };
+  }, []);
 
-  const selected = workspace.tabs.find(tab => tab.id === workspace.activeId) ?? workspace.tabs[0]!;
-  const shown = workspace.tabs.find(tab => tab.id === preview) ?? selected;
-  const previewing = shown.id !== selected.id;
-  const minimum = useMemo(() => measure(shown.root), [shown.root]);
-  const compact = compactScreen || size.width < Math.max(COMPACT_WIDTH, minimum.width) || size.height < minimum.height;
-  const geometry = useMemo(() => active && !compact ? layoutBoxes(shown.root, minimum, size, resizeDraft) : null, [active, compact, shown.root, minimum, size, resizeDraft]);
-  const tabPanes = useMemo(() => workspace.tabs.map(tab => ({ tab, leaves: panes(tab.root) })), [workspace.tabs]);
+  const ownTab = windowMode ? workspace.tabs.find(tab => tab.id === windowTabId && tab.detached) : undefined;
+  const attached = useMemo(() => windowMode ? [] : workspace.tabs.filter(tab => !tab.detached), [windowMode, workspace.tabs]);
+  const stripTabs = useMemo(() => windowMode ? ownTab ? [ownTab] : [] : attached, [windowMode, ownTab, attached]);
+  const detachedTabs = useMemo(() => windowMode ? [] : workspace.tabs.filter(tab => tab.detached), [windowMode, workspace.tabs]);
+  // The strip never speaks for the whole record: a detached shell shows only its own tab, the main window only attached ones.
+  const selected = windowMode ? ownTab : attached.find(tab => tab.id === workspace.activeId) ?? attached[0];
+  const shown = stripTabs.find(tab => tab.id === preview) ?? selected;
+  const previewing = shown !== undefined && shown !== selected;
+  const minimum = useMemo(() => shown ? measure(shown.root) : null, [shown?.root]);
+  const compact = compactScreen || !shown || size.width < Math.max(COMPACT_WIDTH, minimum?.width ?? 0) || size.height < (minimum?.height ?? 0);
+  const geometry = useMemo(() => shown && minimum && active && !compact ? layoutBoxes(shown.root, minimum, size, resizeDraft) : null, [active, compact, shown, minimum, size, resizeDraft]);
+  const tabPanes = useMemo(() => stripTabs.map(tab => ({ tab, leaves: panes(tab.root) })), [stripTabs]);
   const scopeNames = useMemo(() => new Map(scopes.map(scope => [scope.id, scope.name])), [scopes]);
   const scopeName = (id: string) => scopeNames.get(id) ?? '프로젝트를 찾을 수 없음';
   const paneName = (pane: Pane, leaves: Pane[]) => leaves.length === 1 ? scopeName(pane.scopeId) : `${scopeName(pane.scopeId)} · 패널 ${leaves.indexOf(pane) + 1}`;
 
+  /** Several windows can hold this project; adopt the newest record before any read-modify-write. */
+  function syncFromStorage(): Workspace {
+    const raw = readStored(workspaceStorageKey(scopeId));
+    if (savedRaw.current === undefined) savedRaw.current = raw;
+    if (raw === null || raw === savedRaw.current) return current.current;
+    const saved = readSavedWorkspace(scopeId);
+    if (!saved) return current.current;
+    savedRaw.current = raw;
+    current.current = saved;
+    setWorkspace(saved);
+    return saved;
+  }
+
   function change(update: (value: Workspace) => Workspace, focus?: (next: Workspace) => void) {
     const action = () => {
+      syncFromStorage();
       const next = update(current.current);
       if (next !== current.current) {
         current.current = next;
         setWorkspace(next);
-        writeWorkspace(scopeId, next);
+        if (writeWorkspace(scopeId, next)) { savedRaw.current = readStored(workspaceStorageKey(scopeId)); setNotice(null); }
+        else setNotice('저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
       }
       if (focus) requestAnimationFrame(() => focus(next));
     };
     if (active) action();
     else onActivate(action);
+  }
+
+  function addTab(name: string) {
+    change(value => {
+      if (value.tabs.length >= MAX_WORKSPACE_TABS) return value;
+      const tab = createTab(scopeId, name);
+      return { tabs: [...value.tabs, tab], activeId: tab.id };
+    }, next => focusTab(next.activeId));
+  }
+
+  /** The detached mark is written before any window is asked for, so the shell that opens always finds its tab. */
+  function detachTab(tabId: string): boolean {
+    const value = syncFromStorage();
+    if (!value.tabs.some(tab => tab.id === tabId)) return false;
+    const marked = placeWorkspaceTab(value, tabId, true);
+    if (marked === value) return true;
+    if (!writeWorkspace(scopeId, marked)) { setNotice('탭 상태를 저장할 수 없어 새 창을 열지 않았어요.'); return false; }
+    savedRaw.current = readStored(workspaceStorageKey(scopeId));
+    current.current = marked;
+    setWorkspace(marked);
+    requestAnimationFrame(() => focusTab(marked.activeId));
+    return true;
+  }
+
+  function openDetached(tabId: string) {
+    setDetachError('');
+    if (!detachTab(tabId)) { setPendingDetach(null); return; }
+    setPendingDetach(null);
+    // Called while the click or drop still holds activation; only a window that never appeared rejects.
+    void openWorkspaceWindow(scopeId, tabId).then(() => setPendingDetach(null), reason => {
+      const value = syncFromStorage();
+      if (value.tabs.some(tab => tab.id === tabId && tab.detached)) {
+        const back = placeWorkspaceTab(value, tabId, false);
+        if (back !== value && writeWorkspace(scopeId, back)) {
+          savedRaw.current = readStored(workspaceStorageKey(scopeId));
+          current.current = back;
+          setWorkspace(back);
+        }
+      }
+      setDetachError(reason instanceof Error ? reason.message : String(reason));
+      setPendingDetach(tabId);
+    });
   }
 
   function focusTab(tabId: string) {
@@ -257,6 +350,33 @@ function ScopeWorkspace({ scopeId, scopes, active, tabsHost, onActivate, renderP
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData(DRAG_TYPE, '1');
   }
+  /** A detached tab drags itself home: the payload carries only a transfer id, never the tab or its tree. */
+  function startTabDrag(event: DragEvent<HTMLElement>, tabId: string) {
+    if (!windowMode) {
+      startDrag(event, { tabId });
+      if (windows) setDetachDrag(true);
+      return;
+    }
+    const id = crypto.randomUUID();
+    returnId.current = id;
+    try {
+      localStorage.setItem(`${RETURN_KEY}:${id}`, JSON.stringify({ scopeId, tabId, at: Date.now() }));
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData(RETURN_MIME, `${RETURN_TEXT}${id}`);
+      event.dataTransfer.setData('text/plain', `${RETURN_TEXT}${id}`);
+    } catch { returnId.current = null; }
+  }
+
+  function clearReturnDrag() {
+    const id = returnId.current;
+    returnId.current = null;
+    if (id) { try { localStorage.removeItem(`${RETURN_KEY}:${id}`); } catch { /* nothing left to clear */ } }
+  }
+
+  function endTabDrag() {
+    if (windowMode) clearReturnDrag();
+    else endDrag();
+  }
 
   function cancelTabHover(tabId?: string) {
     const pending = tabHover.current;
@@ -270,10 +390,34 @@ function ScopeWorkspace({ scopeId, scopes, active, tabsHost, onActivate, renderP
     cancelTabHover();
     showDrop(null);
     setPreview(null);
+    setDetachDrag(false);
+    setDetachOver(false);
   }
 
   function dragged(event: DragEvent<HTMLElement>) {
     return event.dataTransfer.types.includes(DRAG_TYPE) ? source.current : null;
+  }
+  /** Only the owning project's primary window takes a returning tab, and only while one is really away. */
+  function incomingReturn(event: DragEvent<HTMLElement>): boolean {
+    if (windowMode || !windows) return false;
+    const types = event.dataTransfer.types;
+    if (types.includes(DRAG_TYPE)) return false;
+    if (!types.includes(RETURN_MIME) && !types.includes('text/plain')) return false;
+    syncFromStorage();
+    return current.current.tabs.some(tab => tab.detached);
+  }
+
+  function takeReturnTab(event: DragEvent<HTMLElement>): string | null {
+    if (windowMode || !windows) return null;
+    const payload = event.dataTransfer.getData(RETURN_MIME) || event.dataTransfer.getData('text/plain');
+    const id = payload.startsWith(RETURN_TEXT) ? payload.slice(RETURN_TEXT.length) : '';
+    if (!RETURN_ID.test(id)) return null;
+    let entry: { scopeId: string; tabId: string; at: number } | null = null;
+    try { entry = JSON.parse(localStorage.getItem(`${RETURN_KEY}:${id}`) ?? 'null'); } catch { entry = null; }
+    try { localStorage.removeItem(`${RETURN_KEY}:${id}`); } catch { /* best effort */ }
+    if (!entry || entry.scopeId !== scopeId || Date.now() - entry.at > RETURN_TTL) return null;
+    const value = syncFromStorage();
+    return value.tabs.some(tab => tab.id === entry.tabId && tab.detached) ? entry.tabId : null;
   }
 
   function hover(event: DragEvent<HTMLElement>, target: Drop) {
@@ -290,7 +434,13 @@ function ScopeWorkspace({ scopeId, scopes, active, tabsHost, onActivate, renderP
 
   function overTab(event: DragEvent<HTMLElement>, tab: WorkspaceTab) {
     const from = dragged(event);
-    if (!from) return;
+    if (!from) {
+      if (incomingReturn(event)) {
+        const box = event.currentTarget.getBoundingClientRect();
+        hover(event, { kind: 'order', tabId: tab.id, after: event.clientX >= box.left + box.width / 2 });
+      }
+      return;
+    }
     if (from.paneId) {
       if (tabHover.current?.tabId !== tab.id && preview !== tab.id) {
         cancelTabHover();
@@ -309,7 +459,17 @@ function ScopeWorkspace({ scopeId, scopes, active, tabsHost, onActivate, renderP
 
   function dropOnTab(event: DragEvent<HTMLElement>, tab: WorkspaceTab) {
     const from = dragged(event);
-    if (!from || from.tabId === tab.id) return;
+    if (!from) {
+      const tabId = takeReturnTab(event);
+      if (!tabId) return;
+      event.preventDefault();
+      endDrag();
+      const box = event.currentTarget.getBoundingClientRect();
+      change(value => placeWorkspaceTab(value, tabId, false, { tabId: tab.id, after: event.clientX >= box.left + box.width / 2 }),
+        next => focusTab(next.activeId));
+      return;
+    }
+    if (from.tabId === tab.id) return;
     event.preventDefault();
     endDrag();
     if (from.paneId) move({ ...from, paneId: from.paneId }, { kind: 'edge', tabId: tab.id, paneId: tab.focusedPaneId, side: 'right' });
@@ -320,8 +480,8 @@ function ScopeWorkspace({ scopeId, scopes, active, tabsHost, onActivate, renderP
   }
 
   const tabs = <div className="project-workspace-tabs" role="group" aria-label="대화 탭" ref={strip}>
-    {workspace.tabs.map((tab, index) => {
-      const adjacent = (offset: number) => workspace.tabs[index + offset];
+    {stripTabs.map((tab, index) => {
+      const adjacent = (offset: number) => stripTabs[index + offset];
       const step = (offset: number) => {
         const target = adjacent(offset);
         if (target) change(value => reorder(value, tab.id, target.id, offset > 0), () => focusTab(tab.id));
@@ -333,57 +493,104 @@ function ScopeWorkspace({ scopeId, scopes, active, tabsHost, onActivate, renderP
         onDragLeave={event => leave(event, source.current?.paneId ? 'tab' : 'order', tab.id)}
         onDrop={event => dropOnTab(event, tab)}>
         <button type="button" className="project-tab project-workspace-tab__name" data-workspace-tab={tab.id} title={tab.name}
-          aria-current={active && tab.id === selected.id ? 'page' : undefined} draggable
-          onClick={() => change(value => value.activeId === tab.id ? value : { ...value, activeId: tab.id })}
-          onDragStart={event => startDrag(event, { tabId: tab.id })} onDragEnd={endDrag}>{tab.name}</button>
+          aria-current={active && tab.id === selected?.id ? 'page' : undefined} draggable
+          onClick={() => { if (!windowMode) change(value => value.activeId === tab.id ? value : { ...value, activeId: tab.id }); }}
+          onDragStart={event => startTabDrag(event, tab.id)} onDragEnd={endTabDrag}>{tab.name}</button>
         <TabActions name={tab.name} canLeft={Boolean(adjacent(-1))} canRight={Boolean(adjacent(1))} canClose={workspace.tabs.length > 1}
+          canDetach={windows && !windowMode} canMerge={windowMode}
+          onDetach={() => openDetached(tab.id)}
+          onMerge={() => void returnWorkspaceWindow(scopeId, tab.id).catch(reason => setNotice(reason instanceof Error ? reason.message : String(reason)))}
           onStep={step} onRename={name => change(value => updateTab(value, tab.id, item => item.name === name ? item : { ...item, name }), () => focusTab(tab.id))}
           onClose={() => change(value => closeTab(value, tab.id), next => focusTab(next.activeId))}/>
       </div>;
     })}
-    <div className="project-workspace-tabs__tail" data-drop={drop?.kind === 'new' || drop?.kind === 'end' || undefined}
+    {!windowMode && <div className="project-workspace-tabs__tail" data-workspace-tabs-tail data-drop={drop?.kind === 'new' || drop?.kind === 'end' || undefined}
       onDragOver={event => {
         const from = dragged(event);
         if (from) {
           cancelTabHover();
           setPreview(null);
           if (!from.paneId || canMoveToNewTab(workspace, from.tabId)) hover(event, { kind: from.paneId ? 'new' : 'end' });
-        }
+        } else if (incomingReturn(event)) hover(event, { kind: 'end' });
       }} onDragLeave={event => leave(event, source.current?.paneId ? 'new' : 'end')}
       onDrop={event => {
         const from = dragged(event);
-        if (!from) return;
+        if (from) {
+          event.preventDefault();
+          endDrag();
+          if (from.paneId) move({ ...from, paneId: from.paneId }, { kind: 'new' });
+          else change(value => reorder(value, from.tabId));
+          return;
+        }
+        const tabId = takeReturnTab(event);
+        if (!tabId) return;
         event.preventDefault();
         endDrag();
-        if (from.paneId) move({ ...from, paneId: from.paneId }, { kind: 'new' });
-        else change(value => reorder(value, from.tabId));
+        const last = stripTabs[stripTabs.length - 1];
+        change(value => placeWorkspaceTab(value, tabId, false, last && last.id !== tabId ? { tabId: last.id, after: true } : undefined),
+          next => focusTab(next.activeId));
       }}>
-      <NewTab disabled={workspace.tabs.length >= MAX_WORKSPACE_TABS} onCreate={name => change(value => {
-        if (value.tabs.length >= MAX_WORKSPACE_TABS) return value;
-        const tab = createTab(scopeId, name);
-        return { tabs: [...value.tabs, tab], activeId: tab.id };
-      }, next => focusTab(next.activeId))}/>
-    </div>
+      <NewTab disabled={workspace.tabs.length >= MAX_WORKSPACE_TABS} onCreate={addTab}/>
+    </div>}
+    {!windowMode && windows && <button type="button" ref={detachHost} className="project-workspace-detach" data-workspace-detach-drop
+      data-over={detachOver || undefined} data-blocked={pendingDetach !== null || undefined} title={pendingDetach !== null ? detachError : undefined}
+      hidden={!detachDrag && pendingDetach === null}
+      onClick={() => { if (pendingDetach !== null) openDetached(pendingDetach); }}
+      onDragOver={event => {
+        const from = dragged(event);
+        if (!from || from.paneId) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        setDetachOver(true);
+      }}
+      onDragLeave={event => {
+        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+        setDetachOver(false);
+      }}
+      onDrop={event => {
+        const from = dragged(event);
+        if (!from || from.paneId) return;
+        event.preventDefault();
+        setDetachOver(false);
+        endDrag();
+        openDetached(from.tabId);
+      }}>
+      {pendingDetach !== null ? '새 창을 열지 못했어요 · 클릭해서 다시 열기' : '여기에 놓아 새 창으로 분리'}
+    </button>}
+    {!windowMode && detachedTabs.length > 0 && <DetachedTabs tabs={detachedTabs} canReopen={windows} onReopen={openDetached}
+      onMerge={tabId => change(value => placeWorkspaceTab(value, tabId, false), next => focusTab(next.activeId))}/>}
+    {notice && <p className="project-workspace-notice" role="status" data-workspace-notice>{notice}</p>}
   </div>;
 
+  // Split borders belong to the tab on screen; holding its id keeps a late resize write off the neighbours.
+  function dividerEls() {
+    if (!geometry || previewing) return null;
+    const tabId = shown?.id;
+    if (!tabId) return null;
+    return geometry.dividers.map(divider => <SplitDivider key={divider.id} divider={divider}
+      onPreview={setResizeDraft} onResize={ratio => change(value => updateTab(value, tabId, tab => {
+        const root = resizeSplit(tab.root, divider.id, ratio);
+        return root === tab.root ? tab : { ...tab, root };
+      }))}/>);
+  }
   return <>
     {tabsHost && createPortal(tabs, tabsHost)}
     <div className="project-workspace" ref={canvas} hidden={!active} data-compact={compact || undefined}
-      data-multiple={!compact && shown.root.kind === 'split' || undefined} aria-label="프로젝트 대화">
+      data-multiple={!compact && shown?.root.kind === 'split' || undefined} aria-label="프로젝트 대화">
       {/* One keyed sibling list keeps chat state when its pane changes split, position, or tab. */}
       {tabPanes.flatMap(({ tab, leaves }) => leaves.map(pane => {
-        const visible = active && tab.id === shown.id && (!compact || pane.id === shown.focusedPaneId);
+        const visible = shown !== undefined && active && tab.id === shown.id && (!compact || pane.id === shown.focusedPaneId);
         const interactive = visible && !previewing;
-        const focused = interactive && pane.id === selected.focusedPaneId;
+        const focused = interactive && selected !== undefined && pane.id === selected.focusedPaneId;
         const box = visible ? geometry?.boxes.get(pane.id) : undefined;
         const edge = drop?.kind === 'edge' && drop.paneId === pane.id ? drop.side
           : drop?.kind === 'tab' && drop.tabId === tab.id && pane.id === tab.focusedPaneId ? 'right' : undefined;
         const from = { tabId: tab.id, paneId: pane.id };
         const name = paneName(pane, leaves);
         const controls = <PaneActions pane={pane} name={name} enabled={interactive}
-          scopes={scopes} otherTabs={interactive ? workspace.tabs.filter(item => item.id !== tab.id) : []}
+          scopes={scopes} otherTabs={interactive && !windowMode ? attached.filter(item => item.id !== tab.id) : []}
           otherPanes={interactive ? leaves.filter(item => item.id !== pane.id).map(item => ({ id: item.id, label: paneName(item, leaves) })) : []}
-          canSplitPane={interactive && canSplit(tab.root, pane.id)} canNewTab={canMoveToNewTab(workspace, tab.id)}
+          canSplitPane={interactive && canSplit(tab.root, pane.id)} canNewTab={!windowMode && canMoveToNewTab(workspace, tab.id)}
           canMoveToPane={id => canMoveToEdge(from, tab, id)}
           compact={compact} canClose={leaves.length > 1 || workspace.tabs.length > 1}
           onDragStart={event => startDrag(event, from)} onDragEnd={endDrag}
@@ -428,11 +635,16 @@ function ScopeWorkspace({ scopeId, scopes, active, tabsHost, onActivate, renderP
             move({ ...origin, paneId: origin.paneId }, { kind: 'edge', tabId: tab.id, paneId: pane.id, side });
           }}/>;
       }))}
-      {!previewing && geometry?.dividers.map(divider => <SplitDivider key={divider.id} divider={divider}
-        onPreview={setResizeDraft} onResize={ratio => change(value => updateTab(value, selected.id, tab => {
-          const root = resizeSplit(tab.root, divider.id, ratio);
-          return root === tab.root ? tab : { ...tab, root };
-        }))}/>)}
+      {windowMode && !ownTab && <div className="project-workspace__away" role="status">
+        <p>이 탭은 원래 창으로 돌아갔어요.</p>
+        <button type="button" className="project-workspace__away-close" data-workspace-window-close
+          onClick={() => { void closeWorkspaceWindow().catch(reason => setNotice(reason instanceof Error ? reason.message : String(reason))); }}>이 창 닫기</button>
+      </div>}
+      {!windowMode && !shown && <div className="project-workspace__away" role="status">
+        <p>모든 탭이 다른 창에 있어요</p>
+        <NewTab disabled={workspace.tabs.length >= MAX_WORKSPACE_TABS} onCreate={addTab}/>
+      </div>}
+      {dividerEls()}
     </div>
   </>;
 }
@@ -518,10 +730,30 @@ function NewTab({ disabled, onCreate }: { disabled: boolean; onCreate(name: stri
     </PopoverContent>
   </Popover>;
 }
+function DetachedTabs({ tabs, canReopen, onReopen, onMerge }: {
+  tabs: WorkspaceTab[]; canReopen: boolean; onReopen(tabId: string): void; onMerge(tabId: string): void;
+}) {
+  const [open, setOpen] = useState(false);
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger asChild><button type="button" className="project-workspace-tabs__detached" data-workspace-detached
+      aria-label={`분리된 탭 ${tabs.length}개`} title="분리된 탭"><AppWindow size={15} aria-hidden="true"/><span aria-hidden="true">{tabs.length}</span></button></PopoverTrigger>
+    <PopoverContent align="end" className="project-workspace-menu" aria-label="분리된 탭">
+      <div className="project-workspace-menu__list">
+        <p>다른 창에 있는 탭</p>
+        {tabs.map(tab => <div className="project-workspace-detached-row" key={tab.id}>
+          <button type="button" data-workspace-detached-tab={tab.id} disabled={!canReopen} title={canReopen ? '창 다시 열기' : undefined}
+            onClick={() => { setOpen(false); onReopen(tab.id); }}><span>{tab.name}</span></button>
+          <button type="button" data-workspace-detached-merge={tab.id} aria-label={`${tab.name} 원래 창으로 합치기`} title="원래 창으로 합치기"
+            onClick={() => { setOpen(false); onMerge(tab.id); }}><Merge size={14} aria-hidden="true"/></button>
+        </div>)}
+      </div>
+    </PopoverContent>
+  </Popover>;
+}
 
-function TabActions({ name, canLeft, canRight, canClose, onStep, onRename, onClose }: {
-  name: string; canLeft: boolean; canRight: boolean; canClose: boolean;
-  onStep(offset: number): void; onRename(name: string): void; onClose(): void;
+function TabActions({ name, canLeft, canRight, canClose, canDetach, canMerge, onStep, onRename, onClose, onDetach, onMerge }: {
+  name: string; canLeft: boolean; canRight: boolean; canClose: boolean; canDetach: boolean; canMerge: boolean;
+  onStep(offset: number): void; onRename(name: string): void; onClose(): void; onDetach(): void; onMerge(): void;
 }) {
   const [mode, setMode] = useState<'actions' | 'rename' | null>(null);
   const contents = useRef<HTMLDivElement>(null);
@@ -539,6 +771,8 @@ function TabActions({ name, canLeft, canRight, canClose, onStep, onRename, onClo
           ? <NameForm initial={name} submit="이름 바꾸기" onSubmit={next => { setMode(null); onRename(next); }}/>
           : <>
             <button type="button" onClick={() => setMode('rename')}>이름 바꾸기</button>
+            {canDetach && <button type="button" data-workspace-detach onClick={() => { setMode(null); onDetach(); }}><AppWindow size={15} aria-hidden="true"/>새 창으로 분리</button>}
+            {canMerge && <button type="button" data-workspace-merge onClick={() => { setMode(null); onMerge(); }}><Merge size={15} aria-hidden="true"/>원래 창으로 합치기</button>}
             <button type="button" disabled={!canLeft} onClick={() => { setMode(null); onStep(-1); }}><ArrowLeft size={15} aria-hidden="true"/>왼쪽으로 이동</button>
             <button type="button" disabled={!canRight} onClick={() => { setMode(null); onStep(1); }}><ArrowRight size={15} aria-hidden="true"/>오른쪽으로 이동</button>
             <button type="button" disabled={!canClose} onClick={() => { setMode(null); onClose(); }}><X size={15} aria-hidden="true"/>탭 닫기</button>
@@ -583,7 +817,7 @@ function PaneActions({ pane, name, enabled, scopes, otherTabs, otherPanes, compa
             onClick={() => setMenu({ kind: 'split', side: value })}><Icon size={15} aria-hidden="true"/>{label}에 패널 열기</button>)}
           <button type="button" onClick={() => setMenu({ kind: 'project' })}><Folder size={15} aria-hidden="true"/>프로젝트 바꾸기</button>
           {otherPanes.length > 0 && <button type="button" onClick={() => setMenu({ kind: 'targets' })}>패널 위치 바꾸기</button>}
-          <button type="button" onClick={() => setMenu({ kind: 'tabs' })}>탭으로 옮기기</button>
+          {(otherTabs.length > 0 || canNewTab) && <button type="button" onClick={() => setMenu({ kind: 'tabs' })}>탭으로 옮기기</button>}
           <button type="button" disabled={!canClose} onClick={() => run(onClose)}><X size={15} aria-hidden="true"/>패널 닫기</button>
         </> : <>
           <button type="button" className="project-workspace-menu__back" onClick={() => setMenu(actions)}><ChevronLeft size={15} aria-hidden="true"/>패널 메뉴</button>

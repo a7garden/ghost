@@ -11,9 +11,10 @@ const SIDEBAR_KEY = 'ghost.sidebar';
 /**
  * The window keeps location and live activity above a roster and a single reading surface.
  */
-export function AppFrame({ desktop, macOSInset, location, island, duty, callTray, sidebar, fill, commands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, hideDock, children }: {
+export function AppFrame({ desktop, detached, macOSInset, location, island, duty, callTray, sidebar, fill, commands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, hideDock, children }: {
   /** Inside the Tauri window: draw the draggable title bar above everything. */
   desktop: boolean;
+  detached?: boolean;
   macOSInset: number;
   /** Where the owner is: back/forward and the page's trail. */
   location: ReactNode;
@@ -52,6 +53,7 @@ export function AppFrame({ desktop, macOSInset, location, island, duty, callTray
     setPreference(next);
   };
   useEffect(() => {
+    if (detached) return;
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key !== '\\') return;
       event.preventDefault();
@@ -59,7 +61,7 @@ export function AppFrame({ desktop, macOSInset, location, island, duty, callTray
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [detached]);
   const search = <button type="button" className="shell-search" aria-label="명령 검색" title={`명령 검색 · ${shortcut('K')}`} onClick={() => onPaletteOpenChange(true)}>
     <Search aria-hidden="true"/><span className="shell-search__label">검색</span><kbd>{shortcut('K')}</kbd>
   </button>;
@@ -74,7 +76,7 @@ export function AppFrame({ desktop, macOSInset, location, island, duty, callTray
   const right = <span className="flex items-center gap-2">{duty}{search}{settings}</span>;
   const sidebarToggle = <button type="button" className="shell-icon-button max-[56rem]:hidden" aria-label={sidebarHidden ? '사이드바 펼치기' : '사이드바 접기'}
     aria-expanded={!sidebarHidden} title={`${sidebarHidden ? '사이드바 펼치기' : '사이드바 접기'} · ${shortcut('\\')}`} onClick={toggleSidebar}><PanelLeft aria-hidden="true"/></button>;
-  const left = <>{desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label="전체 메뉴" onClick={() => setMenuOpen(true)}><Menu aria-hidden="true"/></button>}{sidebarToggle}{location}</>;
+  const left = <>{!detached && <>{desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label="전체 메뉴" onClick={() => setMenuOpen(true)}><Menu aria-hidden="true"/></button>}{sidebarToggle}</>}{location}</>;
   return <div className="shell" data-fill={fill || undefined}>
     {desktop
       ? <TitleBar aria-label="Ghost" macOSInset={macOSInset} left={left} center={island} right={right}/>
@@ -94,8 +96,8 @@ export function AppFrame({ desktop, macOSInset, location, island, duty, callTray
           </Popover> : right}</div>
       </header>}
     {callTray}
-    <div className="shell-body" data-sidebar={sidebarHidden ? 'hidden' : undefined}>
-      <aside className="shell-sidebar" aria-label="작업실 탐색">{sidebar}</aside>
+    <div className="shell-body" data-sidebar={detached || sidebarHidden ? 'hidden' : undefined}>
+      {!detached && <aside className="shell-sidebar" aria-label="작업실 탐색">{sidebar}</aside>}
       <main id="main-content" tabIndex={-1} className="shell-sheet" data-fill={fill || undefined}>
         <CompactTitleSlot.Provider value={titleSlot}>{children}</CompactTitleSlot.Provider>
       </main>
@@ -109,7 +111,7 @@ export function AppFrame({ desktop, macOSInset, location, island, duty, callTray
         <span>{item.label}</span>
       </button>)}
     </nav>}
-    {desktop && <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
+    {desktop && !detached && <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
       <DialogContent closeLabel="닫기" aria-describedby={undefined} className="shell-menu max-h-[86dvh] w-[min(340px,calc(100vw-24px))] p-0"
         onClick={event => { if ((event.target as Element).closest('button[aria-current], .ghost-navigation-item, .presence-row__main')) setMenuOpen(false); }}>
         <DialogTitle className="sr-only">전체 메뉴</DialogTitle>

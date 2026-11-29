@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod companion;
+mod project_windows;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -15,13 +16,13 @@ use tauri::{Manager, WebviewWindow, WindowEvent};
 use tauri_plugin_global_shortcut::{Builder as ShortcutBuilder, ShortcutState};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-/// The host origin the webviews may load. It is known only after the host
-/// answers, so both windows read it from one shared cell.
+/// The Host origin is known only after it answers. Every webview reads this cell.
 type OriginCell = Arc<Mutex<Option<String>>>;
 
 struct DesktopHost {
     /// Stop following the external host when the app quits.
     exiting: Arc<AtomicBool>,
+    origin: OriginCell,
     /// Whether the overlay currently holds window focus. Drives the
     /// focus-loss-to-hide behavior: a `Focused(false)` only hides the overlay
     /// when it had previously gained focus, so the show→focus sequence can't
@@ -558,10 +559,20 @@ fn wait_for_endpoint(
     }
 }
 
-fn set_origin(origin: &OriginCell, value: &str) {
+fn set_origin(origin: &OriginCell, url: &tauri::Url) {
     if let Ok(mut cell) = origin.lock() {
-        *cell = Some(value.to_string());
+        *cell = Some(url.origin().ascii_serialization());
     }
+}
+
+fn host_origin_matches(origin: &OriginCell, url: &tauri::Url) -> bool {
+    origin.lock().is_ok_and(|cell| {
+        cell.as_deref().is_some_and(|allowed| {
+            url.username().is_empty()
+                && url.password().is_none()
+                && url.origin().ascii_serialization() == allowed
+        })
+    })
 }
 
 /// The webviews load the host origin and nothing else.
@@ -572,13 +583,7 @@ fn navigation_allowed(origin: &OriginCell, url: &tauri::Url) -> bool {
     if url.scheme() == "tauri" || url.as_str().starts_with("http://tauri.localhost/") {
         return true;
     }
-    let Ok(cell) = origin.lock() else {
-        return false;
-    };
-    match cell.as_deref() {
-        Some(allowed) => url.origin().ascii_serialization() == allowed,
-        None => false,
-    }
+    host_origin_matches(origin, url)
 }
 
 #[cfg(target_os = "macos")]
@@ -607,14 +612,28 @@ fn open_external_url(url: String) -> Result<(), String> {
     }
 }
 
-/// Load the host UI in the main window.
-fn navigate(window: &WebviewWindow, endpoint: &Endpoint) {
-    let Ok(origin) = tauri::Url::parse(&format!("{}/", endpoint.origin)) else {
-        return;
-    };
-    let _ = window.navigate(origin);
-    let _ = window.show();
-    let _ = window.set_focus();
+fn load_host_page(window: &WebviewWindow, url: tauri::Url) -> tauri::Result<()> {
+    if window.url().is_ok_and(|current| current == url) {
+        window.reload()
+    } else {
+        window.navigate(url)
+    }
+}
+
+/// Show the main window on startup, not when reconnecting a live workspace.
+fn navigate(window: &WebviewWindow, origin: tauri::Url, initial: bool) {
+    if window
+        .url()
+        .is_ok_and(|current| current.origin() == origin.origin())
+    {
+        let _ = window.reload();
+    } else {
+        let _ = window.navigate(origin);
+    }
+    if initial {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 /// Load the host's overlay page.
@@ -693,26 +712,27 @@ struct HostUi {
     companion: WebviewWindow,
     /// The origin the webviews may load.
     origin: OriginCell,
-    /// The endpoint the windows currently show.
-    current: Option<Endpoint>,
 }
 
 impl HostUi {
-    /// Point the app at a host endpoint and load its UI.
-    fn connect(&mut self, endpoint: &Endpoint) {
-        let previous = self.current.as_ref();
-        let moved = previous.is_none_or(|current| current.origin != endpoint.origin);
-        let restarted = previous.is_some_and(|current| current.pid != endpoint.pid);
-        set_origin(&self.origin, &endpoint.origin);
-        // A new origin or a restarted host needs a fresh page: the old one
-        // talks to a server that is gone. The host refreshes the owner token
-        // in every page it serves, so a reload is all the UI needs.
-        if moved || restarted {
-            navigate(&self.window, endpoint);
-            navigate_overlay(&self.overlay, endpoint);
-            companion::navigate(&self.companion, endpoint);
-        }
-        self.current = Some(endpoint.clone());
+    fn connect(&self, endpoint: &Endpoint, initial: bool) -> tauri::Result<()> {
+        let window = self.window.clone();
+        let overlay = self.overlay.clone();
+        let companion = self.companion.clone();
+        let origin = self.origin.clone();
+        let endpoint = endpoint.clone();
+        // Keep changing the trusted origin and moving live windows on the same
+        // event loop that creates windows and handles their commands.
+        self.window.app_handle().run_on_main_thread(move || {
+            let Ok(base) = tauri::Url::parse(&endpoint.origin) else {
+                return;
+            };
+            set_origin(&origin, &base);
+            navigate(&window, base.clone(), initial);
+            navigate_overlay(&overlay, &endpoint);
+            companion::navigate(&companion, &endpoint);
+            project_windows::reconnect(window.app_handle(), &base);
+        })
     }
 }
 
@@ -728,7 +748,9 @@ fn report(window: &WebviewWindow, error: &str, ui_loaded: bool) {
 }
 
 /// Follow an external host: load its UI and reload it when the host restarts.
-fn follow_host(mut ui: HostUi, root: PathBuf, exiting: Arc<AtomicBool>) {
+fn follow_host(ui: HostUi, root: PathBuf, exiting: Arc<AtomicBool>) {
+    let mut current = None;
+    let mut disconnected = false;
     let Ok(client) = health_client() else {
         report(&ui.window, "상태 확인을 시작하지 못했습니다.", false);
         return;
@@ -736,18 +758,55 @@ fn follow_host(mut ui: HostUi, root: PathBuf, exiting: Arc<AtomicBool>) {
     while !exiting.load(Ordering::Acquire) {
         match wait_for_endpoint(&client, &root, &exiting, EXTERNAL_RETRY_TIMEOUT) {
             Ok(endpoint) => {
-                if ui.current.as_ref() != Some(&endpoint) {
-                    ui.connect(&endpoint);
+                if disconnected || current.as_ref() != Some(&endpoint) {
+                    match ui.connect(&endpoint, current.is_none()) {
+                        Ok(()) => {
+                            current = Some(endpoint);
+                            disconnected = false;
+                        }
+                        Err(error) => report(&ui.window, &error.to_string(), current.is_some()),
+                    }
                 }
             }
-            Err(message) => report(&ui.window, &message, ui.current.is_some()),
+            Err(message) => {
+                disconnected = true;
+                report(&ui.window, &message, current.is_some());
+            }
         }
         std::thread::sleep(Duration::from_secs(1));
     }
 }
 
-// 창 상단 46px 타이틀바는 콘솔 UI가 렌더링한다(ghost-ui GTitleBar, Tauri 셸에서만).
-// 트래픽 라이트 overlay·드래그는 네이티브 창 플래그가 담당한다.
+/// Both workspace windows use the web title bar with native traffic lights.
+fn workspace_window_builder<'a, M: Manager<tauri::Wry>>(
+    app: &'a M,
+    label: impl Into<String>,
+    url: tauri::WebviewUrl,
+    origin: &OriginCell,
+) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, M> {
+    let permission_origin = origin.clone();
+    tauri::WebviewWindowBuilder::new(app, label, url)
+        .title("Ghost")
+        .decorations(true)
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.0))
+        // Wry consumes incoming drags before WKWebView can deliver HTML drop events.
+        .disable_drag_drop_handler()
+        .on_permission_request(move |webview, kind| {
+            use tauri::webview::{PermissionKind, PermissionResponse};
+            if kind == PermissionKind::Microphone
+                && webview
+                    .url()
+                    .is_ok_and(|url| host_origin_matches(&permission_origin, &url))
+            {
+                // Let WebKit and macOS ask the user for microphone access.
+                PermissionResponse::Default
+            } else {
+                PermissionResponse::Deny
+            }
+        })
+}
 
 /// Integration probe: resolve the host the app would use and report it
 /// without opening a window. It does not claim that UI interactions work.
@@ -859,6 +918,9 @@ fn main() {
         drag_window,
         open_external_url,
         pick_folder,
+        project_windows::open_project_tab_window,
+        project_windows::close_project_tab_window,
+        project_windows::focus_project_workspace,
         shell_version,
         shell_update_check,
         shell_update_install,
@@ -875,6 +937,9 @@ fn main() {
     #[cfg(not(target_os = "macos"))]
     let invoke_handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         drag_window,
+        project_windows::open_project_tab_window,
+        project_windows::close_project_tab_window,
+        project_windows::focus_project_workspace,
         shell_version,
         shell_update_check,
         shell_update_install,
@@ -896,36 +961,14 @@ fn main() {
             let origin: OriginCell = Arc::new(Mutex::new(None));
 
             let window_origin = origin.clone();
-            let permission_origin = origin.clone();
-            let window = tauri::WebviewWindowBuilder::new(
+            let window = workspace_window_builder(
                 app,
                 "main",
                 tauri::WebviewUrl::App("index.html".into()),
+                &origin,
             )
-            .title("Ghost")
             .inner_size(1280.0, 860.0)
             .min_inner_size(720.0, 480.0)
-            .decorations(true)
-            .title_bar_style(tauri::TitleBarStyle::Overlay)
-            .hidden_title(true)
-            .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.0))
-            .on_permission_request(move |webview, kind| {
-                use tauri::webview::{PermissionKind, PermissionResponse};
-                if kind == PermissionKind::Microphone
-                    && webview.url().is_ok_and(|url| {
-                        let Ok(cell) = permission_origin.lock() else {
-                            return false;
-                        };
-                        cell.as_deref()
-                            .is_some_and(|allowed| url.origin().ascii_serialization() == allowed)
-                    })
-                {
-                    // Let WebKit and macOS ask the user for microphone access.
-                    PermissionResponse::Default
-                } else {
-                    PermissionResponse::Deny
-                }
-            })
             .on_navigation(move |url| navigation_allowed(&window_origin, url))
             .build()?;
             // Closing the workspace keeps the desktop avatar and shortcut alive.
@@ -975,6 +1018,7 @@ fn main() {
                 .unwrap_or_else(|_| default_root());
             app.manage(DesktopHost {
                 exiting: exiting.clone(),
+                origin: origin.clone(),
                 overlay_focused: AtomicBool::new(false),
             });
             app.manage(ShellUpdater {
@@ -991,7 +1035,6 @@ fn main() {
                 overlay,
                 companion,
                 origin,
-                current: None,
             };
             std::thread::spawn(move || follow_host(ui, root, exiting));
             Ok(())
