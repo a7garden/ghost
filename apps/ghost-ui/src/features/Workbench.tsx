@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { FolderTree, GitBranch, GitCompare, PanelLeftOpen, Plus, SquareTerminal, X } from 'lucide-react';
 import type { CodingSession as Session, CodingSessionCreate, Ghost, Scope, Work, WorkbenchState } from '@ghost/contract';
 import { projectsByReceiver, SidebarProjectGroup, SidebarProjectList } from '../components/WorkspaceSidebar';
@@ -30,7 +30,7 @@ import './CodingSession.css';
 
 type Dialog =
   | { type: 'folderChanges'; root: string }
-  | { type: 'agentChanges'; sessionId: string }
+  | { type: 'agentChanges'; sessionId: string; trigger: HTMLButtonElement }
   | { type: 'deleteAgent' | 'closeSession'; sessionId: string; title: string };
 
 const ATTENTION_PRIORITY: Record<Attention, number> = { done: 1, failed: 2, waiting: 3 };
@@ -56,7 +56,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [projectSheetOpen, setProjectSheetOpen] = useState(false);
   const projectSheetTrigger = useRef<HTMLButtonElement>(null);
-  const [terminalRequest, setTerminalRequest] = useState<{ paneId: string; scopeId: string | null } | null>(null);
+  const [terminalRequest, setTerminalRequest] = useState<{ paneId: string; scopeId: string | null; cwd: string; trigger: HTMLButtonElement } | null>(null);
   const [railHidden, setRailHidden] = useState(() => { try { return localStorage.getItem(RAIL_KEY) === 'hidden'; } catch { return false; } });
   const [layouts, setLayouts] = useState<Record<string, Layout>>({});
   const [changeRevisions, setChangeRevisions] = useState<Record<string, number>>({});
@@ -123,14 +123,15 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   }, [rows, sessions, attention]);
   useEffect(() => { if (loaded) onProjectSignals(signals); }, [loaded, onProjectSignals, signals]);
 
-  // Every unfolded agent of the project stays mounted, so a draft and the live stream survive switching panes.
-  const mounted = new Set([...projectRows.filter(row => !folded.has(row.sessionId)).map(row => row.sessionId), ...layout.panes]);
+  // Match the visible pane order in the DOM without remounting a pane on selection.
+  const mounted = new Set([...layout.panes, ...projectRows.filter(row => !folded.has(row.sessionId)).map(row => row.sessionId)]);
   if (compactLaunch) mounted.add(LAUNCH);
   const projectFolder = (folders?.scopeId === selected ? folders.paths[0] : undefined) ?? scope?.paths[0];
   // A shell belongs to the pane and folder explicitly requested, not the latest focus or session snapshot.
   const folderOf = (id: string) => (id !== LAUNCH && sessions.get(id)?.cwd) || projectFolder;
-  const activeTerminal = terminalRequest && terminalRequest.scopeId === selected && terminalRequest.paneId === displayedId
-    ? { ...terminalRequest, cwd: folderOf(terminalRequest.paneId) } : null;
+  const terminalPane = terminalRequest?.scopeId === selected && (compact
+    ? terminalRequest.paneId === displayedId
+    : layout.panes.includes(terminalRequest.paneId)) ? terminalRequest : null;
 
   function setLayout(update: (current: Layout) => Layout, scopeId = selected) {
     setLayouts(all => {
@@ -380,22 +381,32 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
     return { index: Number(pane.dataset.paneIndex), side };
   }
 
-  const changesFor = (id: string) => setDialog({ type: 'agentChanges', sessionId: id });
   const terminalToggle = (id: string) => {
     const cwd = folderOf(id);
-    const isOpen = activeTerminal?.paneId === id;
+    const isOpen = terminalPane?.paneId === id;
     return <Button variant="ghost" size="sm" type="button" aria-label="터미널" title="터미널"
       aria-pressed={isOpen} disabled={!cwd && !isOpen}
-      onClick={() => {
-        if (!compact && activeId !== id) setLayout(current => show(current, id));
-        setTerminalRequest(isOpen || !cwd ? null : { paneId: id, scopeId: selected });
-      }}><SquareTerminal aria-hidden="true"/><span>터미널</span></Button>;
+      onClick={event => setTerminalRequest(isOpen || !cwd ? null : { paneId: id, scopeId: selected, cwd, trigger: event.currentTarget })}>
+      <SquareTerminal aria-hidden="true"/><span>터미널</span>
+    </Button>;
   };
+  const terminal = terminalPane && <WorkbenchTerminal key={terminalPane.cwd} cwd={terminalPane.cwd}
+    onHide={() => {
+      if (terminalPane.trigger.isConnected && terminalPane.trigger.getAttribute('aria-pressed') === 'true') terminalPane.trigger.focus();
+      setTerminalRequest(current => current === terminalPane ? null : current);
+    }}/>;
 
   let sheet = null;
   if (dialog?.type === 'folderChanges') sheet = <WorkbenchChanges key={dialog.root} root={dialog.root} onClose={() => setDialog(null)}/>;
-  else if (dialog?.type === 'agentChanges') sheet = <CodingSessionChanges id={dialog.sessionId} revision={changeRevisions[dialog.sessionId] ?? 0} onClose={() => setDialog(null)}/>;
-  else if (dialog?.type === 'deleteAgent') {
+  else if (dialog?.type === 'agentChanges') {
+    const { sessionId: id, trigger } = dialog;
+    const session = sessions.get(id);
+    sheet = <CodingSessionChanges id={id} title={session?.title ?? '에이전트'} branch={session?.branch}
+      revision={changeRevisions[id] ?? 0} onClose={() => {
+        setDialog(null);
+        requestAnimationFrame(() => { if (trigger.isConnected) trigger.focus(); });
+      }}/>;
+  } else if (dialog?.type === 'deleteAgent') {
     const target = dialog;
     sheet = <ConfirmDialog title="에이전트 삭제" onClose={() => setDialog(null)} confirmLabel="삭제" onConfirm={() => mutate(`agents/${encodeURIComponent(target.sessionId)}`, 'DELETE').then(() => dropPanes(target.sessionId))}>
       <p>‘{target.title}’을 목록에서 삭제합니다. 세션 기록은 남고 새 에이전트 화면의 「이어서 하기」에서 다시 열 수 있습니다.</p>
@@ -411,7 +422,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   const attentionAction = <WorkbenchReview items={review} sessions={sessions} ghosts={ghostMap} scopes={scopes}
     busy={busy} onOpen={openAttention}/>;
   const rail = <WorkbenchRail scope={scope} navigate={navigate} rows={projectRows} folded={folded} activeId={activeId}
-    launching={!compact && layout.panes.includes(LAUNCH)} sessions={sessions} attention={attention} ghosts={ghostMap} now={now} busy={busy || !state} canSplit={!compact}
+    launching={!compact && activeId === LAUNCH} sessions={sessions} attention={attention} ghosts={ghostMap} now={now} busy={busy || !state} canSplit={!compact}
     openAgent={openAgent} newAgent={newAgent}
     renameAgent={renameAgent} removeAgent={id => setDialog({ type: 'deleteAgent', sessionId: id, title: sessions.get(id)?.title ?? '에이전트' })} pinAgent={pinAgent}
     projectPicker={compact && <Button ref={projectSheetTrigger} variant="ghost" size="icon" type="button" aria-label="프로젝트 목록"
@@ -439,7 +450,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
     const row = rows.find(candidate => candidate.sessionId === id);
     return {
       rename: title => renameAgent(id, title),
-      changes: () => changesFor(id),
+      changes: trigger => setDialog({ type: 'agentChanges', sessionId: id, trigger }),
       closeSession: session && session.state !== 'closed' ? () => setDialog({ type: 'closeSession', sessionId: id, title: session.title }) : undefined,
       remove: row?.listed ? () => setDialog({ type: 'deleteAgent', sessionId: id, title: session?.title ?? '에이전트' }) : undefined,
       pin: row && !row.listed ? () => pinAgent(id) : undefined,
@@ -452,19 +463,23 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   const paneHead = (id: string, index: number) => {
     const closePane = !compact && (layout.panes.length > 1 || id === LAUNCH && projectRows.length > 0)
       ? () => setLayout(current => close(current, index)) : undefined;
+    const active = !compact && layout.panes.length > 1 && index === layout.active;
     if (id === LAUNCH) return <header className="workbench-pane__head">
-      <Plus size={16} aria-hidden="true"/><h2 className="workbench-name">새 에이전트</h2>
-      <div className="workbench-pane__actions" role="group" aria-label="패널 작업">
+      <div className="workbench-pane__identity">
+        <Plus size={16} aria-hidden="true"/><h2 className="workbench-name">새 에이전트</h2>
+        {active && <span className="workbench-pane__current">활성</span>}
+      </div>
+      {closePane && <div className="workbench-pane__window"><Button variant="ghost" size="icon" type="button" aria-label="패널 닫기" title="패널 닫기" onClick={closePane}><X aria-hidden="true"/></Button></div>}
+      <div className="workbench-pane__actions" role="group" aria-label="작업 도구">
         {terminalToggle(id)}
-        {compact && <Button variant="ghost" size="icon" type="button" aria-label="작업 변경" title="작업 변경" disabled={!scope?.paths[0]}
-          onClick={() => scope?.paths[0] && setDialog({ type: 'folderChanges', root: scope.paths[0] })}><GitCompare aria-hidden="true"/></Button>}
-        {closePane && <Button variant="ghost" size="sm" type="button" aria-label="패널 닫기" title="패널 닫기" onClick={closePane}><X aria-hidden="true"/><span>닫기</span></Button>}
+        {compact && scope?.paths[0] && <Button variant="ghost" size="icon" type="button" aria-label="git 변경" title="git 변경"
+          onClick={() => setDialog({ type: 'folderChanges', root: scope.paths[0]! })}><GitCompare aria-hidden="true"/></Button>}
       </div>
     </header>;
     const session = sessions.get(id);
     const ghost = session?.ghostId ? ghostMap.get(session.ghostId) ?? { id: session.ghostId, name: 'Ghost' } : undefined;
     return <PaneHead key={id} session={session} ghost={ghost} attention={attention.get(id)} projects={scopes} currentScopeId={scopeOf(id)}
-      fallbackContext={compact ? scope?.name ?? uiTerms.noProject : undefined} onClosePane={closePane}
+      fallbackContext={compact ? scope?.name ?? uiTerms.noProject : undefined} active={active} onClosePane={closePane}
       actions={agentActions(id)}>{terminalToggle(id)}</PaneHead>;
   };
 
@@ -480,7 +495,8 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
           <span className="sr-only">{session?.title ?? '에이전트'}</span><AgentState state={session?.state} attention={attention.get(row.sessionId)}/>
         </button>;
       })}
-      <Button variant="ghost" size="icon" type="button" aria-label="새 에이전트" title="새 에이전트" disabled={!state} onClick={() => setLayout(current => show(current, LAUNCH))}><Plus aria-hidden="true"/></Button>
+      <Button variant="ghost" size="icon" type="button" aria-label="새 에이전트" title="새 에이전트"
+        aria-current={activeId === LAUNCH ? 'true' : undefined} className="workbench-strip__agent" disabled={!state} onClick={() => newAgent(false)}><Plus aria-hidden="true"/></Button>
     </aside> : <aside className="workbench-rail" aria-label="작업대 탐색">{rail}</aside>}
     <div className="workbench-main">
       {error && <div className="workbench-error"><InlineError onRetry={!state ? () => reload(value => value + 1) : undefined} retryLabel="다시 불러오기">{error}</InlineError></div>}
@@ -489,7 +505,8 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
       {sessionId !== null && sessionLink?.id === sessionId && sessionLink.error && <div className="workbench-error"><InlineError>{sessionLink.error}</InlineError></div>}
       {roster && state && <aside ref={rosterRef} className="workbench-rail" aria-label="작업대 탐색"
         onScroll={event => { rosterScroll.current.set(selected, event.currentTarget.scrollTop); }}>{rail}</aside>}
-      {state && <div ref={panesRef} className="workbench-panes" data-covered={(roster || loadingLink || (compact && activeTerminal !== null)) || undefined}
+      {state && <div ref={panesRef} className="workbench-panes" data-split={!compact && layout.panes.length > 1 || undefined}
+        data-covered={(roster || loadingLink || (compact && Boolean(terminal))) || undefined}
         onDragOver={event => {
           if (compact || !event.dataTransfer.types.includes(AGENT_DRAG)) return;
           event.preventDefault();
@@ -508,27 +525,29 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
         {[...mounted].map(id => {
           const index = layout.panes.indexOf(id);
           const visible = compact ? detail && id === displayedId : index >= 0;
-          const style = { order: index * 2, flexGrow: layout.sizes[index] ?? 1 } as CSSProperties;
-          return <section key={id} className="workbench-pane" data-pane-index={visible ? index : undefined} hidden={!visible} style={style}
+          return <Fragment key={id}><section className="workbench-pane" data-pane-index={visible ? index : undefined} hidden={!visible}
+            style={{ flexGrow: layout.sizes[index] ?? 1 }}
             data-active={(!compact && layout.panes.length > 1 && index === layout.active) || undefined} data-drop={dropHint?.index === index ? dropHint.side : undefined}
             aria-label={id === LAUNCH ? '새 에이전트' : `에이전트: ${sessions.get(id)?.title ?? '에이전트'}`}
             onPointerDownCapture={() => { if (index >= 0 && index !== layout.active) setLayout(current => ({ ...current, active: index })); }}
             onFocusCapture={() => { if (index >= 0 && index !== layout.active) setLayout(current => ({ ...current, active: index })); }}>
             {!compact && paneHead(id, index)}
             {paneBody(id)}
-          </section>;
+            {!compact && visible && terminalPane?.paneId === id && terminal}
+          </section>
+          {!compact && index >= 0 && index < layout.panes.length - 1 && <div className="workbench-pane-border" role="separator" aria-orientation="vertical"
+            aria-label="패널 너비" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((layout.sizes[index] ?? 0) * 100)} tabIndex={0}
+            onPointerDown={event => startResize(index, event)}
+            onKeyDown={event => {
+              const step = event.key === 'ArrowLeft' ? -0.05 : event.key === 'ArrowRight' ? 0.05 : 0;
+              if (!step) return;
+              event.preventDefault();
+              setLayout(current => resize(current, index, step));
+            }}/>}
+          </Fragment>;
         })}
-        {!compact && layout.panes.slice(0, -1).map((_, index) => <div key={`border-${index}`} className="workbench-pane-border" role="separator" aria-orientation="vertical"
-          aria-label="패널 너비" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((layout.sizes[index] ?? 0) * 100)} tabIndex={0}
-          style={{ order: index * 2 + 1 }} onPointerDown={event => startResize(index, event)}
-          onKeyDown={event => {
-            const step = event.key === 'ArrowLeft' ? -0.05 : event.key === 'ArrowRight' ? 0.05 : 0;
-            if (!step) return;
-            event.preventDefault();
-            setLayout(current => resize(current, index, step));
-          }}/>)}
       </div>}
-      {activeTerminal?.cwd && !roster && <WorkbenchTerminal key={activeTerminal.cwd} cwd={activeTerminal.cwd} onHide={() => setTerminalRequest(null)}/>}
+      {compact && !roster && terminal}
     </div>
     {sheet}
     {compact && <Dialog open={projectSheetOpen} onOpenChange={setProjectSheetOpen}>

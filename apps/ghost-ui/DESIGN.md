@@ -106,9 +106,16 @@ Bespoke redraw of the landing screens around what the owner does: settle what wa
 ## Screen structure, round 3 — 2026-11-27
 
 - **메일**: the folder column is gone. A head over the list holds the accounts and mailboxes as inline text tabs with unread counts, search, refresh and 메일 쓰기; list and reader fill the rest. Rows follow the row grammar (unread: ink name, 650 weight and a signal dot; read: quiet), the reader's header is subject, sender → recipients · date on one line, with reply and forward as words and the other actions as a labelled icon group. Wide screens preview the first unread message without marking it read. Phones keep tabs on one scrolling line and restore the list on Back.
-- **코딩 작업대**: the attention control identifies the waiting or failed agent. A single target opens directly; with several, choose a session by subject and project. Opening a session never answers it. The rail keeps context visible as the owner switches panes. A pane head is state, an editable name, branch, terminal, changes, menu and close.
+- **코딩 작업대**: the attention control identifies the waiting or failed agent. Opening a session never answers it. The roster fills the current row; each parallel pane keeps its own transcript and draft. The active pane has a named marker, separate from execution status. Pane management sits by its name, while terminal and changes sit by the branch. A terminal opens under its owning pane, not across its neighbours; a changes sheet names the agent and branch and returns focus to its trigger.
 - **코딩 대화**: one text column; a turn's tool calls are one group on a left rule that folds to a sentence (파일 수정 1 · 명령 실행 1) and opens to rows that name a state only when not done; diffs open inline; sub-agent tools nest. Questions from the agent sit above the composer like a 확인할 일 card with an amber mark. 중단 is a labelled button only while running.
 - `--ghost-amber-ink` is `#995400` in light so amber text keeps AA on selected rows.
+
+### Trailing areas
+
+- **Supporting context** (Home activity, Work metadata): keep it beside the main task only while there is room and content; below it on narrow screens. No close control for a permanent part of the page.
+- **Parallel work** (coding splits): every pane can be the active one. Keep names, close controls, local tools, scrolling and drafts with their own pane. Focus must not move, dismiss or resize another pane’s tools.
+- **Selected detail** (Inbox, Mail, project documents, orchestration inspector): show the current subject and the actions that affect it beside the evidence. On narrow screens, keep the evidence and action together and preserve the list position when returning.
+- **Temporary detail** (coding changes, conversation threads or browser): name the source in the header, keep close in the header, and return to the originating control. Use an overlay only if the detail needs the focus or width; a required decision must not disappear just because the side area no longer fits.
 
 ## Agent components
 

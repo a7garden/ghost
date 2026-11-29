@@ -108,7 +108,7 @@ export function InlineName({ value, label, editing, onEditing, onSave }: {
 
 export type PaneActions = {
   rename(title: string): Promise<unknown>;
-  changes(): void;
+  changes(trigger: HTMLButtonElement): void;
   closeSession?(): void;
   remove?(): void;
   pin?(): void;
@@ -141,29 +141,32 @@ export function AgentMenu({ projects, currentScopeId, actions, onRename }: {
 }
 
 /** One pane's header: whose agent, what it is called, where it works, and what can be done with it. */
-export function PaneHead({ session, ghost, attention, projects, currentScopeId, fallbackContext, actions, onClosePane, children }: {
-  session: Session | undefined; ghost?: GhostIdentity; attention?: Attention; fallbackContext?: string;
+export function PaneHead({ session, ghost, attention, projects, currentScopeId, fallbackContext, active, actions, onClosePane, children }: {
+  session: Session | undefined; ghost?: GhostIdentity; attention?: Attention; fallbackContext?: string; active: boolean;
   projects: readonly Scope[]; currentScopeId: string | null; actions: PaneActions; onClosePane?(): void; children?: ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const title = session?.title ?? '에이전트';
   const branch = session?.branch;
   return <header className="workbench-pane__head" data-waiting={session?.state === 'waiting' || undefined}>
-    <AgentState state={session?.state} attention={attention} withCopy/>
     <div className="workbench-pane__identity">
+      <AgentState state={session?.state} attention={attention} withCopy/>
       <InlineName value={title} label="에이전트 이름" editing={editing} onEditing={setEditing} onSave={actions.rename}/>
-      <div className="workbench-pane__meta">
-        {ghost && <AgentFace ghost={ghost} size={14}/>}
-        <StateWord state={session?.state}/>
-        {branch ? <code className="workbench-pane__branch" title={branch}>{branch}</code>
-          : fallbackContext && <span className="workbench-pane__context" title={fallbackContext}>{fallbackContext}</span>}
-      </div>
+      {active && <span className="workbench-pane__current">활성</span>}
     </div>
-    <div className="workbench-pane__actions" role="group" aria-label="패널 작업">
-      {children}
-      <Button variant="ghost" size="sm" type="button" onClick={actions.changes} title="작업 변경" aria-label="작업 변경"><GitCompare aria-hidden="true"/><span>변경</span></Button>
+    <div className="workbench-pane__window" role="group" aria-label="에이전트 및 패널 관리">
       <AgentMenu projects={projects} currentScopeId={currentScopeId} actions={actions} onRename={() => setEditing(true)}/>
-      {onClosePane && <Button variant="ghost" size="sm" type="button" aria-label="패널 닫기" title="패널 닫기" onClick={onClosePane}><X aria-hidden="true"/><span>닫기</span></Button>}
+      {onClosePane && <Button variant="ghost" size="icon" type="button" aria-label="패널 닫기" title="패널 닫기" onClick={onClosePane}><X aria-hidden="true"/></Button>}
+    </div>
+    <div className="workbench-pane__meta">
+      {ghost && <AgentFace ghost={ghost} size={14}/>}
+      <StateWord state={session?.state}/>
+      {branch ? <code className="workbench-pane__branch" title={branch}>{branch}</code>
+        : fallbackContext && <span className="workbench-pane__context" title={fallbackContext}>{fallbackContext}</span>}
+    </div>
+    <div className="workbench-pane__actions" role="group" aria-label="작업 도구">
+      {children}
+      <Button variant="ghost" size="sm" type="button" onClick={event => actions.changes(event.currentTarget)} title="작업 변경" aria-label="작업 변경"><GitCompare aria-hidden="true"/><span>변경</span></Button>
     </div>
   </header>;
 }

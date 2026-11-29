@@ -41,7 +41,7 @@ const wantsSplit = (event: MouseEvent) => event.metaKey || event.ctrlKey;
 export function WorkbenchRail(props: RailProps) {
   const { scope, busy, onCollapse, navigate } = props;
   const project = scope ? `/scopes/${encodeURIComponent(scope.id)}` : undefined;
-  const addAgent = <button type="button" className="workbench-agent-add" data-selected={props.launching || undefined} disabled={busy}
+  const addAgent = <button type="button" className="workbench-agent-add" aria-current={props.launching ? 'true' : undefined} disabled={busy}
     onClick={event => props.newAgent(props.canSplit && wantsSplit(event))}><Plus size={16} aria-hidden="true"/>새 에이전트</button>;
   return <>
     {props.attentionAction}

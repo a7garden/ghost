@@ -85,6 +85,21 @@ for (const width of [1440, 390]) {
         await rail(page).getByTitle('새 작업 트리', { exact: true }).click({ modifiers: ['ControlOrMeta'] });
         await expect(existing).toBeVisible();
         await expect(created).toBeVisible();
+        const leftDraft = existing.getByRole('textbox', { name: '코딩 지시' });
+        await leftDraft.fill('왼쪽 패널 초안');
+        await expect(existing.getByText('활성', { exact: true })).toBeVisible();
+        await expect(rail(page).getByTitle(sampleSession.title, { exact: true })).toHaveAttribute('aria-current', 'true');
+        const changesToggle = created.getByRole('button', { name: '작업 변경' });
+        await changesToggle.click();
+        const changes = page.getByRole('dialog', { name: '작업 변경', exact: true });
+        await expect(changes.getByText('새 작업 트리', { exact: true })).toBeVisible();
+        await expect(changes.getByText('ghost/new-worktree', { exact: true })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(changesToggle).toBeFocused();
+        await expect(created.getByText('활성', { exact: true })).toBeVisible();
+        await expect(leftDraft).toHaveValue('왼쪽 패널 초안');
+        await leftDraft.clear();
+        await changesToggle.focus();
         const border = page.getByRole('separator', { name: '패널 너비' });
         await expect(border).toHaveAttribute('aria-valuenow', '50');
         await border.focus();
@@ -279,15 +294,22 @@ for (const width of [1440, 390]) {
     test('opens a shell only on request, keeps it when hidden and ends it on request', async ({ page }) => {
       const folder = mkdtempSync(join(tmpdir(), 'ghost-terminal-e2e-'));
       const coding = await mockCodingSessions(page);
-      await page.route('**/api/coding/sessions', route => route.request().method() === 'GET'
-        ? route.fulfill({ json: [{ ...sampleSession, cwd: folder, state: 'idle' }] }) : route.fallback());
+      await coding.patch({ cwd: folder, state: 'idle', updatedAt: readRunState().fixedNow - 60_000 });
       const { service } = await mockWorkbench(page, coding.creates);
       service.addAgent({ version: 0, sessionId: sampleSession.id, scopeId: null });
       await openScreen(page, { name: 'workbench terminal', route: () => '/coding', waits: () => [sampleSession.title] }, 'light');
       if (phone) await rail(page).getByTitle(sampleSession.title, { exact: true }).click();
+      const owner = agentPane(page, sampleSession.title);
+      const launch = page.getByRole('region', { name: '새 에이전트', exact: true });
+      if (!phone) {
+        await rail(page).getByRole('button', { name: '새 에이전트', exact: true }).click();
+        await rail(page).getByTitle(sampleSession.title, { exact: true }).click({ modifiers: ['ControlOrMeta'] });
+        await expect(launch).toBeVisible();
+        expect((await owner.boundingBox())!.x).toBeGreaterThan((await launch.boundingBox())!.x);
+      }
       const terminal = page.locator('section.workbench-terminal');
       await expect(terminal).toHaveCount(0);
-      const toggle = page.getByRole('button', { name: '터미널', exact: true }).filter({ visible: true }).first();
+      const toggle = (phone ? page : owner).getByRole('button', { name: '터미널', exact: true }).filter({ visible: true }).first();
       await toggle.click();
       await expect(terminal.getByRole('textbox', { name: '터미널 입력' })).toBeVisible();
       // A login shell reads the owner's rc files first; keep typing until it answers.
@@ -297,9 +319,18 @@ for (const width of [1440, 390]) {
         await expect(terminal).toContainText('ghost-42', { timeout: 2500 });
       }).toPass({ timeout: 30_000 });
       const evidence = process.env.GHOST_WORKBENCH_EVIDENCE_DIR;
+      if (!phone) {
+        const leftDraft = launch.getByRole('textbox', { name: '코딩 지시' });
+        const before = (await leftDraft.boundingBox())!;
+        await leftDraft.fill('오른쪽 터미널이 열린 채로 왼쪽에서 작성');
+        await expect(owner.getByRole('textbox', { name: '터미널 입력', exact: true })).toBeVisible();
+        await expect(launch.getByRole('button', { name: '터미널', exact: true })).toHaveAttribute('aria-pressed', 'false');
+        expect((await leftDraft.boundingBox())!.y).toBe(before.y);
+      }
       if (evidence) await page.screenshot({ path: join(evidence, `terminal-${width}.png`), animations: 'disabled', caret: 'hide' });
       await terminal.getByRole('button', { name: '터미널 숨기기' }).click();
       await expect(terminal).toHaveCount(0);
+      await expect(toggle).toBeFocused();
       await toggle.click();
       await expect(terminal).toContainText('ghost-42');
       await terminal.getByRole('button', { name: '터미널 종료' }).click();

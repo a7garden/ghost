@@ -6,7 +6,7 @@
   .workbench-strip { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 0; padding: 8px 0; overflow-y: auto; border-inline-end: 1px solid var(--ghost-line); }
   .workbench-strip__agent { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-control); }
   .workbench-strip__agent:hover { background: var(--ghost-hover); }
-  .workbench-strip__agent[aria-current] { background: var(--ghost-hover2); box-shadow: inset 2px 0 var(--workbench-row-rule, var(--ghost-ink3)); }
+  .workbench-strip__agent[aria-current] { background: var(--ghost-hover2); box-shadow: inset 0 0 0 1px var(--ghost-line-strong); }
 
   .workbench-review {
     display: flex; flex: none; align-items: center; gap: 8px; min-height: 38px; padding: 6px 8px; margin-block-end: 8px;
@@ -36,7 +36,7 @@
     display: flex; min-width: 0; min-height: 34px; align-items: center; gap: 8px; padding: 5px 8px;
     border-radius: var(--radius-control); text-align: start; color: var(--ghost-ink2); font-size: var(--workbench-row-size, 13px); font-weight: 560;
   }
-  .workbench-agents { margin: 0 2px 0 8px; }
+  .workbench-agents { margin: 0 0 0 8px; }
   :is(.workbench-agents, .agent-launch__earlier ul) { padding: 0; list-style: none; }
   :is(.workbench-agents, .agent-launch__earlier ul):has(> li + li) {
     border: 1px solid var(--ghost-line); border-radius: var(--radius-control);
@@ -45,12 +45,9 @@
   :is(.workbench-agents, .agent-launch__earlier ul) > li:first-child { border-start-start-radius: inherit; border-start-end-radius: inherit; }
   :is(.workbench-agents, .agent-launch__earlier ul) > li:last-child { border-end-start-radius: inherit; border-end-end-radius: inherit; }
   .workbench-agents .touch-context { border-radius: inherit; }
-  .workbench-agent-row { border-radius: inherit; }
-  :is(.workbench-agent-row, .workbench-strip__agent):has(.workbench-state[data-tone='amber']) { --workbench-row-rule: var(--ghost-amber); }
-  :is(.workbench-agent-row, .workbench-strip__agent):has(.workbench-state[data-tone='danger']) { --workbench-row-rule: var(--ghost-danger); }
-  :is(.workbench-agent-row, .workbench-strip__agent):has(.workbench-state[data-tone='signal']) { --workbench-row-rule: var(--ghost-signal); }
-  :is(.workbench-agent-row, .workbench-strip__agent):has(.workbench-state[data-tone='success']) { --workbench-row-rule: var(--ghost-success); }
-  .workbench-agent-row[data-selected] { background: var(--ghost-hover2); box-shadow: inset 2px 0 var(--workbench-row-rule, var(--ghost-ink3)); }
+  .workbench-agent-row { border-radius: var(--radius-chip); }
+  .workbench-agent-row[data-selected] { background: var(--ghost-hover2); }
+  .workbench-agent-row[data-selected] :is(.workbench-agent-title, .workbench-agent-lead) { font-weight: 650; }
   .workbench-agent-open, .workbench-agent-rename {
     display: grid; flex: 1; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; align-content: center; gap: 1px 8px;
     min-width: 0; width: 100%; min-height: 36px; padding: 6px 8px; border-radius: inherit; text-align: start;
@@ -81,16 +78,17 @@
   .workbench-agent-add[aria-expanded] { border-radius: inherit; }
   :is(.workbench-agent-add, .workbench-git, .agent-launch__earlier .workbench-agent-open):hover,
   .workbench-agent-row:not([data-selected]):hover { background: var(--ghost-hover); }
-  .workbench-agent-add[data-selected] { color: var(--ghost-ink); background: var(--ghost-hover2); }
+  .workbench-agent-add[aria-current] { color: var(--ghost-ink); background: var(--ghost-hover2); font-weight: 650; }
   .workbench-git { flex: none; margin-block-start: 8px; }
 
   /* Panes: side by side on wide screens, one at a time on the phone. */
   .workbench-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .workbench-panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
+  .workbench-panes[data-split] { overflow-x: auto; }
+  .workbench-panes[data-split] > .workbench-pane { min-inline-size: 11rem; }
   .workbench-panes[data-covered] { display: none; }
   .workbench-pane { position: relative; display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
   .workbench-pane[hidden] { display: none; }
-  .workbench-pane[data-active]::before { content: ''; position: absolute; inset: 0 0 auto; z-index: 1; height: 2px; background: var(--ghost-ink); pointer-events: none; }
   .workbench-pane[data-drop]::after { content: ''; position: absolute; z-index: 2; inset: 6px; border-radius: var(--radius-card); background: var(--ghost-signal-tint); box-shadow: inset 0 0 0 1.5px var(--ghost-signal); pointer-events: none; }
   .workbench-pane[data-drop='split']::after { inset: 6px 6px 6px 50%; }
   .workbench-pane > .embedded-workspace, .workbench-pane > .agent-launch { flex: 1; min-height: 0; }
@@ -98,35 +96,44 @@
   .workbench-pane-border::after { content: ''; position: absolute; inset: 0 -4px; }
   .workbench-pane-border:is(:hover, :focus-visible) { background: var(--ghost-ink3); outline: none; }
 
+  /* Pane management stays above local workspace tools in every desktop split. */
   .workbench-pane__head {
-    position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; flex: none; align-items: center;
-    gap: 8px; min-width: 0; min-height: 44px; padding: 4px 6px 4px 10px; border-block-end: 1px solid var(--ghost-line);
+    display: grid; grid-template: "identity window" minmax(30px, auto) "meta actions" minmax(30px, auto) / minmax(0, 1fr) auto;
+    flex: none; align-items: center; column-gap: 8px; min-width: 0;
+    padding: 3px 8px 4px 12px; border-block-end: 1px solid var(--ghost-line); background: var(--ghost-page);
   }
-  .workbench-pane__head[data-waiting]::before { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: var(--ghost-amber); pointer-events: none; }
-  .workbench-pane__head > svg { color: var(--ghost-ink3); }
-  .workbench-pane__identity, .workbench-pane__head > h2 { grid-column: 2; min-width: 0; }
-  .workbench-pane__identity { display: grid; align-items: center; }
-  .workbench-pane__meta { padding-inline: 4px; }
+  .workbench-pane[data-active] > .workbench-pane__head, .workbench-panes:not([data-split]) .workbench-pane__head { background: var(--ghost-surface); }
+  .workbench-pane__identity { grid-area: identity; display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .workbench-pane__identity > :is(svg, .workbench-state-icon) { flex: none; }
+  .workbench-pane__identity > svg { color: var(--ghost-ink3); }
+  .workbench-pane__current {
+    flex: none; padding: 2px 5px; border-radius: var(--radius-chip); background: var(--ghost-hover2);
+    color: var(--ghost-ink2); font-size: var(--text-micro); font-weight: 650; line-height: 1.15;
+  }
+  .workbench-pane[data-active] .workbench-name { font-weight: 650; }
+  .workbench-pane__meta { grid-area: meta; padding-inline-start: 26px; }
   .workbench-pane__branch, .workbench-pane__context { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .workbench-pane__branch { font: inherit; font-family: var(--font-mono); }
-  .workbench-pane__actions { grid-column: 3; display: flex; align-items: center; }
+  .workbench-pane__actions, .workbench-pane__window { display: flex; justify-content: end; align-items: center; }
+  .workbench-pane__window { grid-area: window; }
+  .workbench-pane__actions { grid-area: actions; }
+  .workbench-pane__window > button { width: 28px; height: 28px; }
   .workbench-pane__actions > [aria-pressed='true'] { background: var(--ghost-hover2); color: var(--ghost-ink); }
   .workbench-name {
     min-width: 0; max-width: 100%; margin: 0; padding: 2px 4px; border-radius: var(--radius-chip);
     overflow: hidden; color: var(--ghost-ink); font-size: 15px; font-weight: 560; line-height: 1.3; text-align: start; text-overflow: ellipsis; white-space: nowrap;
   }
-  button.workbench-name { justify-self: start; cursor: text; }
+  button.workbench-name { cursor: text; }
   button.workbench-name:hover { background: var(--ghost-hover); }
   .workbench-name-field { min-width: 0; width: 100%; height: 28px; padding: 0 6px; border: 0; border-radius: var(--radius-chip); background: var(--ghost-field); box-shadow: inset 0 0 0 1px var(--ghost-signal); color: var(--ghost-ink); font: inherit; font-size: 15px; font-weight: 560; outline: none; }
   .workbench-pane .embedded-workspace .ghost-conversation__header { border-block-end: 0; }
   .workbench-pane { container: workbench-pane / inline-size; }
-  @container workbench-pane (max-width: 25rem) {
+  @container workbench-pane (max-width: 19rem) {
     .workbench-pane__actions > button > span { display: none; }
-    .workbench-pane__actions > button { max-width: 28px; }
+    .workbench-pane__actions > button { width: 28px; padding-inline: 0; }
   }
-  @container workbench-pane (max-width: 12rem) {
-    .workbench-pane__head { grid-template-columns: 16px minmax(0, 1fr); gap: 0 5px; }
-    .workbench-pane__actions { grid-column: 1 / -1; justify-self: end; justify-content: end; flex-wrap: wrap; }
+  @media (pointer: coarse) {
+    .workbench-pane__head :is(.workbench-pane__actions, .workbench-pane__window) > button { min-width: 44px; min-height: 44px; }
   }
 
   /* Launch pad: the instruction is the form; earlier sessions wait below. */
@@ -200,8 +207,13 @@
   .workbench[data-compact] :is(.workbench-agent-open, .workbench-agent-add, .workbench-git, .workbench-review) { min-height: 48px; }
   .workbench-project-sheet { max-height: 86dvh; overflow-y: auto; }
   .workbench-project-sheet .sidebar-project { min-height: 44px; }
-  .workbench[data-compact] .workbench-pane__head { gap: 6px; padding: 2px 2px 2px 12px; min-height: 48px; }
-  .workbench[data-compact] .workbench-pane__actions > button { min-width: 44px; min-height: 44px; }
+  .workbench[data-compact] .workbench-pane__head {
+    grid-template: "identity actions window" auto "meta actions window" auto / minmax(0, 1fr) auto auto;
+    gap: 0 4px; padding: 4px 4px 4px 10px; min-height: 52px; background: var(--ghost-surface);
+  }
+  .workbench[data-compact] .workbench-pane__head :is(.workbench-pane__actions, .workbench-pane__window) > button {
+    width: 44px; height: 44px; padding-inline: 0;
+  }
   .workbench[data-compact] .workbench-pane__actions > button > span { display: none; }
   .workbench[data-compact] .agent-launch { justify-content: flex-end; gap: 12px; overflow: hidden; padding: 12px 10px max(8px, env(safe-area-inset-bottom)); }
   .workbench[data-compact] .agent-launch__composer { flex: none; }

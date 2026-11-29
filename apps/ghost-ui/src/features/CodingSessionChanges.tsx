@@ -8,7 +8,9 @@ import { DiffText } from './DiffText';
 import { changeStatus } from './codingChangesDisplay';
 import { codingError } from './CodingSessionModel';
 
-export function CodingSessionChanges({ id, revision, onClose }: { id: string; revision: number; onClose(): void }) {
+export function CodingSessionChanges({ id, title, branch, revision, onClose }: {
+  id: string; title: string; branch?: string | null; revision: number; onClose(): void;
+}) {
   const { client } = useHost();
   const [result, setResult] = useState<Changes | null>(null);
   const [error, setError] = useState('');
@@ -26,6 +28,9 @@ export function CodingSessionChanges({ id, revision, onClose }: { id: string; re
   }, [client, id, revision, attempt]);
 
   return <Modal title="작업 변경" onClose={onClose} drawer className="embedded-changes-sheet">
+    <p className="embedded-changes__origin">
+      <strong>{title}</strong>{branch && <code>{branch}</code>}
+    </p>
     {error && <InlineError onRetry={refresh} retryLabel="다시 불러오기">{error}</InlineError>}
     {!result && !error && <SkeletonRows label="변경 사항을 불러오는 중…"/>}
     {result && <>
