@@ -85,21 +85,25 @@ export function ThreadPanel({ workId, state, closing = false, onClosed, onClose,
   const carrier = work ? names.get(work.ghostId) ?? 'Ghost' : '';
   const reason = work ? workReason(work) : null;
 
-  return <aside className="thread-panel" data-closing={closing || undefined} aria-label={work ? `스레드: ${work.title}` : '스레드'} aria-hidden={closing || undefined}
+  return <aside className="thread-panel" data-closing={closing || undefined} aria-label={work ? `스레드: ${work.title}` : '스레드'} inert={closing || undefined} tabIndex={-1}
     onAnimationEnd={event => { if (closing && event.target === event.currentTarget) onClosed?.(); }}>
-    <header className="thread-panel__head">
-      {work && <StateGlyph state={workGlyph(work.state, pending.length > 0)}/>}
-      <h2>{work?.title ?? (missing ? '스레드를 찾을 수 없습니다' : '스레드')}</h2>
+    <header className="chat-pane__head">
+      <div className="chat-pane__identity">
+        {work && <StateGlyph state={workGlyph(work.state, pending.length > 0)}/>}
+        <h2>{work?.title ?? (missing ? '스레드를 찾을 수 없습니다' : '스레드')}</h2>
+      </div>
       {work && <button type="button" className="shell-icon-button" aria-label="맡긴 일 전체 화면" title="전체 화면" onClick={() => onOpenPage(work.id)}><ArrowUpRight aria-hidden="true"/></button>}
       <button type="button" className="shell-icon-button" aria-label="스레드 닫기" title="닫기" onClick={onClose}><X aria-hidden="true"/></button>
-    </header>
-    {loadError && <InlineError className="mx-4 mb-2" onRetry={() => setAttempt(value => value + 1)} retryLabel="다시 시도">스레드를 새로 읽지 못했습니다 · {loadError}</InlineError>}
-    {work && <div className="thread-panel__body">
-      <div className="thread-panel__meta">
+      {work && <div className="chat-pane__meta">
         <span className="work-head__who"><DotAvatar profileId={work.ghostId} tone={toneFor(work.ghostId)} size={16}/>{carrier}</span>
         <span>{glyphLabel[workGlyph(work.state, pending.length > 0)]}</span>
         <time className="tabular">{relativeTime(work.updatedAt, now)}</time>
-      </div>
+      </div>}
+    </header>
+    <div className="thread-panel__body">
+      {loadError && <InlineError onRetry={() => setAttempt(value => value + 1)} retryLabel="다시 시도">스레드를 새로 읽지 못했습니다 · {loadError}</InlineError>}
+      {!work && !missing && !loadError && <SkeletonChat label="스레드를 불러오는 중"/>}
+      {work && <>
       {!TERMINAL_WORK_STATES.includes(work.state) && <LifecycleTrack state={work.state} needsOwner={pending.length > 0}/>}
       {reason && <p className="work-head__reason" data-state={work.state}><InlineText text={reason}/></p>}
       {pending.map(decision => <DecisionCard key={decision.id} decision={decision} ghostName={names.get(decision.ghostId) ?? 'Ghost'} workTitle={work.title} onResolved={() => undefined}/>)}
@@ -120,6 +124,7 @@ export function ThreadPanel({ workId, state, closing = false, onClosed, onClose,
                 speaker={message => message.role === 'user' ? `${carrier}에게 전달` : message.role === 'tool' ? '도구 기록' : message.role === 'note' ? '기록' : carrier}/>
             </div>}
       </section>
-    </div>}
+      </>}
+    </div>
   </aside>;
 }

@@ -8,7 +8,7 @@ export function OrchestrationInspector({ selected, config, models, issues, previ
   selected: NodeKey | null; config: OrchestrationConfig; models: OrchestrationView['models']; issues: OrchestrationIssue[]; preview: boolean;
   onConfig(config: OrchestrationConfig): void; onRename(name: string): boolean; onRemove(): void; onClose(): void;
 }) {
-  if (!selected) return <aside className="orchestration-inspector orchestration-inspector-empty"><p>편집할 노드를 선택하세요.</p></aside>;
+  if (!selected) return null;
   const { name, kind } = selected;
   const agent = kind === 'agents' ? config.agents.find(agent => agent.name === name) : undefined;
   const role = kind === 'roles' && Object.hasOwn(config.modelRoles, name) ? config.modelRoles[name] : undefined;
@@ -19,8 +19,9 @@ export function OrchestrationInspector({ selected, config, models, issues, previ
   const updateAgent = (patch: Partial<OrchestrationAgent>) => onConfig({ ...config, agents: config.agents.map(row => row === agent ? { ...row, ...patch } : row) });
   const chain = Object.hasOwn(config.fallbackChains, name) ? config.fallbackChains[name]! : [];
   const updateChain = (next: OrchestrationFallback[]) => onConfig({ ...config, fallbackChains: { ...config.fallbackChains, [name]: next } });
+  const kindLabel = agent ? '에이전트' : '모델 역할';
   return <aside className="orchestration-inspector" aria-label="노드 설정">
-    <header><h2>{title}</h2><Button variant="ghost" size="icon" aria-label="노드 설정 닫기" onClick={onClose}><X size={16}/></Button></header>
+    <header><h2>{title}</h2><span className="orchestration-inspector-kind">{kindLabel}</span><Button variant="ghost" size="icon" aria-label="노드 설정 닫기" onClick={onClose}><X size={16}/></Button></header>
     {notes.length > 0 && <ul className="orchestration-issues">{notes.map((issue, i) => <li key={i} data-warning={['model', 'thinking', 'credential'].includes(issue.code) || undefined}>{issueText(issue)}</li>)}</ul>}
     <fieldset disabled={preview}>
       {!fixed && <Rename key={nodeId(selected)} name={name} onRename={onRename}/>}

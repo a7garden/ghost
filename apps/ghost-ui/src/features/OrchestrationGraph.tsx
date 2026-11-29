@@ -177,7 +177,7 @@ export function OrchestrationGraph({ config, selected, issues, activity, editabl
           {status && <span className="orchestration-node-activity"><CircleDot size={11}/>{activityLabel[status.status]}{status.count > 1 ? ` ${status.count}개` : ''} · {status.elapsed}초</span>}</>;
         const title = [node.title, node.detail, ...warnings.map(issueText)].join('\n');
         return key ? <div key={node.id} className="orchestration-node-wrap" style={position}>
-          <button type="button" className="orchestration-node" data-kind={key.kind} data-agent={isAgent ? key.name : undefined} data-status={status?.status}
+          <button type="button" className="orchestration-node" data-kind={key.kind} data-node={node.id} data-agent={isAgent ? key.name : undefined} data-status={status?.status}
             aria-pressed={Boolean(selectedNode)} aria-description={warnings.length ? warnings.map(issueText).join(' ') : undefined}
             title={title} onClick={() => { if (!drag.current?.moved) choose(key); }}
             onKeyDown={event => keydown(event, node)} onPointerDown={event => begin(event, key, node, 'move')}

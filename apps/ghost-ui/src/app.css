@@ -292,11 +292,8 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
   .browser-live__url { flex-basis: 100%; order: -1; }
 }
 @media (prefers-reduced-motion: reduce) { .browser-live__state[data-state="connecting"], .browser-live__state[data-state="reconnecting"] { animation: none; } }
-/* The pane opens beside the transcript; below 64rem it covers the conversation like a thread panel. */
+/* A browser session needs more width than a work thread before it can dock. */
 .browser-pane { display: flex; width: clamp(420px, 50cqi, 660px); flex: none; min-height: 0; flex-direction: column; overflow: hidden; border-left: 1px solid var(--ghost-line); background: var(--ghost-canvas); animation: thread-open 380ms var(--ease-enter) both; }
-.browser-pane__head { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 12px 12px 10px 18px; border-bottom: 1px solid var(--ghost-line); }
-.browser-pane__head svg { flex: none; color: var(--ghost-ink3); }
-.browser-pane__head h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: var(--text-ui); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .browser-pane__engine { flex: none; color: var(--ghost-ink3); font: 500 11px/1 var(--font-mono); }
 .browser-pane__body { display: flex; flex: 1; min-height: 0; padding: 12px 16px 16px; }
 .browser-pane__body > .browser-live { flex: 1; }
@@ -305,9 +302,7 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 .browser-pane__body[data-handoff] > .decision:focus-visible { outline-offset: 4px; }
 .browser-pane__empty { margin: auto; color: var(--ghost-ink3); font-size: var(--text-ui); }
 .chat-browser[data-live] { color: var(--ghost-signal-ink); }
-@media (max-width: 64rem) {
-  .browser-pane { position: absolute; z-index: 5; inset: 0; width: auto; border-left: 0; box-shadow: var(--shadow-overlay); animation-name: thread-slide-in; }
-}
+.chat-layout[data-overlay="browser"] > .browser-pane { position: absolute; z-index: 5; inset: 0; width: auto; border-left: 0; animation-name: thread-slide-in; }
 .decision__secure { display: grid; gap: 12px; min-width: 0; }
 .deck[data-docked] .decision__secure > .decision__actions { position: sticky; bottom: 0; padding-top: 10px; background: var(--ghost-surface); }
 .decision__secure-origin { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--ghost-ink3); font: 500 12px/1.4 var(--font-mono); overflow-wrap: anywhere; }
@@ -500,6 +495,8 @@ details.transcript-event[open] { background: var(--ghost-hover); }
 /* A thread opens beside the conversation on wide sheets and over it on narrow ones. */
 .chat-layout { --thread-w: clamp(340px, 42cqi, 440px); --chat-dock-gap: var(--ghost-space-3); position: relative; display: flex; height: 100%; min-height: 0; width: 100%; min-width: 0; container-type: inline-size; }
 .chat-layout > .ghost-conversation { flex: 1; min-width: 0; animation: fade-in var(--duration-base) ease both; }
+.chat-layout[data-overlay] > .ghost-conversation { visibility: hidden; }
+.chat-layout:has(> .browser-pane) > .thread-panel[data-closing] { display: none; }
 /* The panel opens by growing its width, so the conversation eases aside instead of jumping; its content
    keeps its final width and slides in behind the edge. Closing plays the same in reverse. */
 .thread-panel { display: flex; width: var(--thread-w); flex: none; min-height: 0; flex-direction: column; overflow: hidden; border-left: 1px solid var(--ghost-line); background: var(--ghost-canvas); animation: thread-open 380ms var(--ease-enter) both; }
@@ -511,18 +508,28 @@ details.transcript-event[open] { background: var(--ghost-hover); }
 @keyframes thread-close { to { width: 0; border-left-color: transparent; } }
 @keyframes thread-content { from { opacity: 0; transform: translateX(28px); } 30% { opacity: 0; } }
 @keyframes thread-content-out { to { opacity: 0; transform: translateX(20px); } }
-@media (max-width: 64rem) {
-  .thread-panel { position: absolute; z-index: 5; inset: 0; width: auto; border-left: 0; box-shadow: var(--shadow-overlay); animation-name: thread-slide-in; }
-  .thread-panel > * { width: auto; animation: none; }
-  .thread-panel[data-closing] { animation-name: thread-slide-out; }
-  .thread-panel[data-closing] > * { animation: none; }
-}
+.chat-layout[data-thread-overlay] > .thread-panel { position: absolute; z-index: 5; inset: 0; width: auto; border-left: 0; animation-name: thread-slide-in; }
+.chat-layout[data-thread-overlay] > .thread-panel > * { width: auto; animation: none; }
+.chat-layout[data-thread-overlay] > .thread-panel[data-closing] { animation-name: thread-slide-out; }
 @keyframes thread-slide-in { from { opacity: 0; transform: translateX(32px); } }
 @keyframes thread-slide-out { to { opacity: 0; transform: translateX(32px); } }
-.thread-panel__head { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 12px 12px 10px 18px; border-bottom: 1px solid var(--ghost-line); }
-.thread-panel__head h2 { min-width: 0; flex: 1; margin: 0; overflow: hidden; font-size: var(--text-ui); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.thread-panel__body { display: grid; align-content: start; gap: 18px; min-height: 0; flex: 1; overflow-y: auto; padding: 16px 18px 32px; }
-.thread-panel__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--ghost-ink3); font-size: var(--text-caption); }
+.chat-pane__head { display: flex; flex: none; flex-wrap: wrap; min-width: 0; align-items: center; gap: 2px 6px; padding: 8px 12px 10px 18px; border-bottom: 1px solid var(--ghost-line); }
+.chat-layout > :is(.thread-panel, .browser-pane):focus { outline: none; }
+.chat-layout > :is(.thread-panel, .browser-pane):focus-visible > .chat-pane__head { box-shadow: inset 0 -2px var(--ghost-line-strong); }
+.chat-pane__identity { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; }
+.chat-pane__identity > svg { flex: none; color: var(--ghost-ink3); }
+.chat-pane__identity > .state-glyph { flex: none; }
+.chat-pane__identity h2 { display: -webkit-box; min-width: 0; margin: 0; overflow: hidden; font-size: var(--text-bodyLg); font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.chat-pane__meta { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--ghost-ink3); font-size: var(--text-caption); }
+.thread-panel__body { display: grid; align-content: start; gap: 16px; min-width: 0; min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 14px 18px 28px; }
+@media (pointer: coarse) {
+  .chat-pane__head { padding-inline-end: 8px; gap: 2px; }
+  .chat-pane__head .shell-icon-button { width: 44px; height: 44px; }
+  .chat-pane__head .shell-icon-button::after { content: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-layout > :is(.thread-panel, .browser-pane), .thread-panel > * { animation-duration: 1ms; }
+}
 .thread-panel__section { display: grid; gap: 8px; min-width: 0; }
 .thread-panel__transcript { gap: 0; font-size: var(--text-ui); }
 .thread-panel__transcript .ghost-conversation-message { font-size: 14px; line-height: 1.65; }
@@ -611,7 +618,6 @@ details.transcript-event[open] { background: var(--ghost-hover); }
 .work-head__reason[data-state="failed"] { background: var(--ghost-danger-tint); }
 .work-head__reason[data-state="blocked"] { background: var(--ghost-amber-tint); }
 .work-body { display: grid; gap: 40px; }
-@media (min-width: 64rem) { .work-body { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; } }
 .work-main, .work-aside { display: grid; align-content: start; gap: 32px; min-width: 0; }
 .work-section { display: grid; gap: 12px; min-width: 0; }
 .work-brief { margin: 0; color: var(--ghost-ink); font-size: var(--text-body); line-height: 1.7; overflow-wrap: anywhere; }

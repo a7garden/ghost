@@ -93,11 +93,17 @@ export default function PageEditor({ scopeId, pageId, onClose, onSaved, onDirtyC
     if (event.key.toLowerCase() === 's' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void save(); }
   }}>
     <header className="doc-pane__bar">
-      <Button variant="ghost" size="sm" type="button" data-list-back={!unsaved || undefined} disabled={saving} onClick={onClose}>
+      <Button variant="ghost" size="sm" type="button" className="doc-pane__back justify-start px-0" data-list-back={!unsaved || undefined} disabled={saving} onClick={onClose}>
         <ChevronLeft size={15} aria-hidden="true"/>{unsaved ? (view ? '수정 취소' : '취소') : '문서 목록'}
       </Button>
+      {ready && <div className="doc-pane__identity">
+        {editable
+          ? <input ref={titleField} className="doc-page__title" aria-label="제목" placeholder="문서 제목" value={draft.title}
+            required maxLength={512} readOnly={saving} onChange={event => setDraft(current => ({ ...current, title: event.target.value }))}/>
+          : <h2 className="doc-page__title">{title}</h2>}
+        {view && !editable && <span className="doc-pane__profile">읽기 전용 · {view.profile}</span>}
+      </div>}
       <div className="doc-pane__tools">
-        {ready && view && <span className="doc-pane__profile">{view.profile}{!editable && ' · 읽기 전용'}</span>}
         {ready && !view && <select className="doc-pane__format" aria-label="형식" value={draft.profile} disabled={saving}
           onChange={event => {
             const profile = event.target.value as EditableProfile;
@@ -107,9 +113,9 @@ export default function PageEditor({ scopeId, pageId, onClose, onSaved, onDirtyC
           <option value="pdc-markdown/1">마크다운</option>
           <option value="pdc-html/1">HTML</option>
         </select>}
-        {ready && editable && <Button size="sm" type="button" disabled={saving || !dirty || !draft.title.trim()} onClick={() => void save()}>
-          {saving ? '저장 중…' : dirty ? '저장' : '저장됨'}
-        </Button>}
+        {ready && editable && (dirty
+          ? <Button size="sm" type="button" disabled={saving || !draft.title.trim()} onClick={() => void save()}>{saving ? '저장 중…' : '저장'}</Button>
+          : <span className="doc-pane__saved" role="status">저장됨</span>)}
       </div>
     </header>
     {loading && <SkeletonText label="문서를 불러오는 중…" lines={6}/>}
@@ -121,10 +127,6 @@ export default function PageEditor({ scopeId, pageId, onClose, onSaved, onDirtyC
       </Button>
     </div>}
     {ready && <article className="doc-page">
-      {editable
-        ? <input ref={titleField} className="doc-page__title" aria-label="제목" placeholder="문서 제목" value={draft.title}
-          required maxLength={512} readOnly={saving} onChange={event => setDraft(current => ({ ...current, title: event.target.value }))}/>
-        : <h2 className="doc-page__title">{title}</h2>}
       {draft.profile === 'pdc-html/1'
         ? <>
           <div className="doc-page__mode">

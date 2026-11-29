@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CompactTitleSlot } from '../components/AppFrame';
 import { ArrowRight, CircleAlert, GitBranch, Monitor, PencilLine, Phone, X } from 'lucide-react';
@@ -30,7 +30,7 @@ import { relativeTime, useNow } from './time';
 import { uiTerms } from '../uiText';
 import { useHost } from '../host/context';
 import type { BrowserSession } from '../host/client';
-import { useCompact, useTouch } from '../ui/adaptive';
+import { useCompact, usePaneWidth, useTouch } from '../ui/adaptive';
 import { recoverMessage, type RecoveredMessage } from './composerRecovery';
 import { useCallActions } from './call/CallProvider';
 import { callStartBlock } from './call/call-state';
@@ -97,6 +97,10 @@ export function GhostChat({ ghost, state, conversationId, threadId, navigate, in
   const calls = useCallActions();
   const touch = useTouch();
   const compact = useCompact();
+  const layout = useRef<HTMLDivElement>(null);
+  const width = usePaneWidth(layout);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const previousPane = useRef<'thread' | 'browser' | null>(null);
   const titleSlot = useContext(CompactTitleSlot);
   const toolsSlot = toolsHost !== undefined ? toolsHost : compact ? titleSlot : null;
   const showHead = !compact && toolsHost === undefined;
@@ -123,7 +127,15 @@ export function GhostChat({ ghost, state, conversationId, threadId, navigate, in
   const stop = () => { if (conversationId) void run(() => client.send({ type: 'message.cancel', conversationId })); };
   // The thread lives in the URL so it survives reloads and can be linked; the conversation stays put.
   const chatPath = `/ghosts/${encodeURIComponent(ghost.id)}${conversationId && conversationId !== ghost.directConversationId ? `?conversation=${encodeURIComponent(conversationId)}` : ''}`;
-  const openThread = (id: string) => navigate(`${chatPath}${chatPath.includes('?') ? '&' : '?'}thread=${encodeURIComponent(id)}`);
+  const rememberPaneTrigger = () => {
+    const focused = document.activeElement;
+    if (!previousPane.current && focused instanceof HTMLElement && focused !== document.body) returnFocus.current = focused;
+  };
+  const openThread = (id: string) => {
+    rememberPaneTrigger();
+    setBrowserOpen(false);
+    navigate(`${chatPath}${chatPath.includes('?') ? '&' : '?'}thread=${encodeURIComponent(id)}`);
+  };
   const closeThread = () => navigate(chatPath);
   // The panel stays mounted while it slides out after the thread closes; a new thread replaces it at once.
   const [panelId, setPanelId] = useState(threadId);
@@ -155,7 +167,10 @@ export function GhostChat({ ghost, state, conversationId, threadId, navigate, in
   const liveHandoff = !threadId && decisions.find(decision =>
     decision.conversationId === conversationId && browserHandoffProposal(decision)?.live);
   const activeHandoff = liveHandoff && liveHandoff.id !== dismissedHandoffId ? liveHandoff : null;
-  const paneOpen = Boolean(activeHandoff || browserOpen);
+  const paneOpen = !threadId && Boolean(activeHandoff || browserOpen);
+  const activePane = threadId ? 'thread' : paneOpen ? 'browser' : null;
+  const threadOverlay = panelId !== null && width < 800;
+  const overlay = activePane === 'thread' ? threadOverlay : activePane === 'browser' && width < 940;
   const handoffOpen = Boolean(activeHandoff);
   useEffect(() => {
     if (!touch && !handoffOpen) inputRef.current?.focus();
@@ -164,7 +179,38 @@ export function GhostChat({ ghost, state, conversationId, threadId, navigate, in
     setBrowserOpen(false);
     if (activeHandoff) setDismissedHandoffId(activeHandoff.id);
   };
+  useLayoutEffect(() => {
+    const previous = previousPane.current;
+    previousPane.current = activePane;
+    if (!previous && activePane && !returnFocus.current) {
+      const focused = document.activeElement;
+      returnFocus.current = focused instanceof HTMLElement && focused !== document.body ? focused : null;
+    }
+    if (!activePane && !previous && !returnFocus.current) return;
+    const frame = requestAnimationFrame(() => {
+      if (activePane) {
+        if (!handoffOpen) layout.current?.querySelector<HTMLElement>(activePane === 'thread' ? '.thread-panel' : '.browser-pane')?.focus({ preventScroll: true });
+      } else {
+        const trigger = returnFocus.current;
+        returnFocus.current = null;
+        const selector = previous === 'browser' ? '.chat-browser' : '.chat-tool[title="스레드"]';
+        const fallback = toolsSlot?.querySelector<HTMLElement>(selector) ?? layout.current?.querySelector<HTMLElement>(selector);
+        (trigger?.isConnected ? trigger : fallback ?? inputRef.current)?.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activePane, threadId, handoffOpen, toolsSlot]);
+
+  const closeBrowserFromBack = useEffectEvent(() => closeBrowser());
+  useEffect(() => {
+    if (activePane !== 'browser' || !overlay) return;
+    const back = (event: Event) => { event.preventDefault(); closeBrowserFromBack(); };
+    window.addEventListener('ghost:back', back);
+    return () => window.removeEventListener('ghost:back', back);
+  }, [activePane, overlay]);
   const openBrowser = () => {
+    rememberPaneTrigger();
+    if (threadId) closeThread();
     if (liveHandoff) setDismissedHandoffId(null);
     else setBrowserOpen(true);
   };
@@ -219,8 +265,9 @@ export function GhostChat({ ghost, state, conversationId, threadId, navigate, in
     scopes={(entry.command.scopeId ? [entry.command.scopeId] : []).flatMap(id => state.scopes.filter(space => space.id === id))}
     attachments={entry.command.attachments ?? []} state={entry.state} note={note}
     onRetry={() => outbox.retry(entry.requestId)} onDiscard={() => takeBack(entry.requestId)}/>);
-  return <OpenWorkProvider value={openThread}><div className="chat-layout" data-thread={threadId ? '' : undefined}>
-    {toolsSlot && !threadId && createPortal(tools, toolsSlot)}
+  return <OpenWorkProvider value={openThread}><div ref={layout} className="chat-layout" data-thread={threadId ? '' : undefined}
+    data-thread-overlay={threadOverlay || undefined} data-overlay={overlay ? activePane : undefined}>
+    {toolsSlot && !threadId && !overlay && createPortal(tools, toolsSlot)}
     <Conversation label={`${ghost.name}와 대화`} transcriptLabel={uiTerms.conversationHistory} jumpToLatestLabel="최신 메시지"
       scrollKey={`${page.messages.length}:${outbox.rows.length}:${live?.running ? 1 : 0}:${live?.partial ? 1 : 0}`} followKey={followKey}
       header={showHead ? <div className="chat-head" data-presence={presence}>
@@ -260,10 +307,17 @@ export function GhostChat({ ghost, state, conversationId, threadId, navigate, in
           await client.send({ type: 'message.send', conversationId: message.conversationId, text }, requestId);
         } : undefined}/>
     </Conversation>
-    {paneOpen && conversationId && <aside className="browser-pane" aria-label="브라우저 화면">
-      <header className="browser-pane__head">
-        <Monitor size={16} aria-hidden="true"/>
-        <h2>{activeHandoff ? '브라우저 직접 조작' : '브라우저'}</h2>
+    {paneOpen && conversationId && <aside className="browser-pane" aria-label="브라우저 화면" tabIndex={-1} onKeyDown={event => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      event.preventDefault();
+      closeBrowser();
+    }}>
+      <header className="chat-pane__head">
+        <div className="chat-pane__identity">
+          <Monitor size={16} aria-hidden="true"/>
+          <h2>{activeHandoff ? '브라우저 직접 조작' : '브라우저'}</h2>
+        </div>
         {!activeHandoff && browserSession && <span className="browser-pane__engine">{browserSession.engine === 'obscura' ? 'Obscura' : 'Chrome'}</span>}
         <button type="button" className="shell-icon-button" aria-label="브라우저 화면 닫기" title="닫기" onClick={closeBrowser}><X aria-hidden="true"/></button>
       </header>

@@ -52,20 +52,8 @@
   .transcript-activity .thread-card[data-settled] > button { min-height: 36px; }
   .transcript-activity .thread-card > button:hover { background: var(--ghost-hover); }
   .transcript-activity .thread-card > button[aria-expanded='true'] { background: var(--ghost-hover2); }
-  .thread-card[data-rail-tone='signal'] { --thread-mark: var(--ghost-signal); }
-  .thread-card[data-rail-tone='amber'] { --thread-mark: var(--ghost-amber); }
-  .thread-card[data-rail-tone='danger'] { --thread-mark: var(--ghost-danger); }
-  .thread-card[data-rail-tone='success'] { --thread-mark: var(--ghost-success); }
-  .transcript-activity .thread-card > button[aria-expanded='true']::before {
-    content: '';
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: -13px;
-    width: 2px;
-    background: var(--thread-mark, var(--ghost-ink3));
-    pointer-events: none;
-  }
   .transcript-activity :is(.thread-card__title, .outcome__title) { font-size: 15px; font-weight: 560; line-height: 1.35; }
+  .transcript-activity .thread-card > button[aria-expanded='true'] .thread-card__title { font-weight: 650; }
   .thread-card__time { flex: none; margin-inline-start: auto; color: var(--ghost-ink3); font-size: var(--text-caption); }
   .transcript-activity .outcome { justify-items: stretch; gap: 4px; padding: 0 0 4px; }
   .transcript-activity .outcome__head {

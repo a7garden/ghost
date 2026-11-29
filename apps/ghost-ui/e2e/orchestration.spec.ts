@@ -117,6 +117,47 @@ for (const width of [1440, 390]) {
       } finally { await write(original); }
     });
 
+    test('returns focus to the graph node when the selection detail closes or deletes it', async ({ page, request }) => {
+      const { baseUrl } = readRunState();
+      const endpoint = `${baseUrl}/api/orchestration/config`;
+      const { token } = JSON.parse(readFileSync(join(process.env.GHOST_VISUAL_RUN_ROOT!, 'primary/host/host.json'), 'utf8')) as { token: string };
+      const headers = { Authorization: `Bearer ${token}` };
+      const original = (await (await request.get(endpoint, { headers })).json()).config as OrchestrationConfig;
+      const seeded = structuredClone(original);
+      seeded.enabled = true;
+      seeded.agents = ['focus-scout', 'focus-worker'].map(name =>
+        ({ name, description: '', modelRole: 'session', instructions: '', tools: ['read' as const], readOnly: true, canDelegateTo: [] }));
+      try {
+        expect((await request.put(endpoint, { data: seeded, headers })).ok()).toBe(true);
+        await page.goto(`${baseUrl}/#/settings/orchestration`);
+        const scout = page.locator('[data-agent="focus-scout"]');
+        const worker = page.locator('[data-agent="focus-worker"]');
+        const detail = page.getByRole('complementary', { name: '노드 설정' });
+        await expect(detail.getByRole('heading', { name: 'focus-scout', exact: true })).toBeVisible();
+        await expect(detail.getByText('에이전트', { exact: true })).toBeVisible();
+        if (width === 390) {
+          // The detail sits right after the graph, before the limits and session settings.
+          const graph = await page.locator('.orchestration-viewport').boundingBox();
+          const panel = await page.locator('.orchestration-inspector-slot').boundingBox();
+          const limits = await page.locator('.orchestration-limits').boundingBox();
+          expect(panel!.y).toBeGreaterThan(graph!.y);
+          expect(limits!.y).toBeGreaterThan(panel!.y);
+        }
+        await detail.getByRole('button', { name: '노드 설정 닫기' }).click();
+        await expect(detail).toBeHidden();
+        await expect(scout).toBeFocused();
+        // Closing the detail frees the reserved right column instead of leaving it empty.
+        const layoutWidth = await page.locator('.orchestration-layout').evaluate(el => el.clientWidth);
+        const graphWidth = await page.locator('.orchestration-viewport').evaluate(el => el.clientWidth);
+        expect(graphWidth).toBeGreaterThanOrEqual(layoutWidth - 2);
+        await worker.click();
+        await expect(detail.getByRole('heading', { name: 'focus-worker', exact: true })).toBeVisible();
+        await detail.getByRole('button', { name: '에이전트 삭제' }).click();
+        await expect(detail).toBeHidden();
+        await expect(scout).toBeFocused();
+      } finally { await request.put(endpoint, { data: original, headers }); }
+    });
+
     test('opens the import panel from Settings and consumes the ?import=1 query', async ({ page }) => {
       const { baseUrl } = readRunState();
       const imported = { name: 'omp-auditor', description: 'omp 검토', modelRole: 'session', instructions: '', tools: ['read' as const], readOnly: true, canDelegateTo: [] };

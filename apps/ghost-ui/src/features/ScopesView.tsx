@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { FolderPlus } from 'lucide-react';
 import { Button, Page, PageHeader, SkeletonText } from '../ui';
+import { usePaneWidth } from '../ui/adaptive';
 import type { Ghost, PageSummary, Scope, State } from '@ghost/contract';
 import { useHost } from '../host/context';
 import { useHostState } from '../host/store';
@@ -24,12 +25,6 @@ import './scopes.css';
 import './Project.css';
 
 const PageEditor = lazy(() => import('./PageEditor'));
-
-/** The editor takes the index's place until both can fit side by side. */
-const wideQuery = '(min-width: 56rem)';
-const documentSnapshot = () => matchMedia(wideQuery).matches;
-const serverDocumentSnapshot = () => false;
-const subscribeWide = (notify: () => void) => { const media = matchMedia(wideQuery); media.addEventListener('change', notify); return () => media.removeEventListener('change', notify); };
 
 /** The view ids a project address may carry; the machinery lives under 설정, and 결정 became part of 맡긴 일. */
 function tabOf(view: string | undefined, fallback: string): string {
@@ -92,7 +87,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
   const dispatch = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
   const [toolsHost, setToolsHost] = useState<HTMLDivElement | null>(null);
-  const wide = useSyncExternalStore(subscribeWide, documentSnapshot, serverDocumentSnapshot);
+  const wide = usePaneWidth(body, Boolean(scope && state && !creating)) >= 848;
   const now = useNow();
   const active = tabOf(section, receiver ? 'conversation' : 'work');
   const opened = open && open.scopeId === scope?.id ? open : undefined;
@@ -129,7 +124,8 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
   };
   const closeEditor = () => {
     dirty.current = false;
-    restoreIndex.current = { trigger: opened?.trigger, scrollTop: wide ? undefined : indexScroll.current };
+    restoreIndex.current = { trigger: opened?.trigger ?? index.current?.querySelector<HTMLButtonElement>('.doc__row[aria-current="true"]') ?? undefined,
+      scrollTop: wide ? undefined : indexScroll.current };
     if (wide) setIndexOnly(true);
     setAutoDirty(false);
     setSavedPageId(undefined);
@@ -194,7 +190,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
     };
     const tabs = [{ id: 'conversation', label: '대화' }, { id: 'work', label: '맡긴 일', count: projectWork(state, scope.id).pending.length }, { id: 'documents', label: '문서' }, { id: 'goals', label: '목표' }];
     const editor = editorPageId !== undefined && <Suspense fallback={<section className="doc-pane" aria-label="문서">
-      <div className="doc-pane__bar"><Button variant="ghost" size="sm" onClick={closeEditor}>문서 목록</Button></div>
+      {!wide && <div className="doc-pane__bar"><Button variant="ghost" size="sm" onClick={closeEditor}>문서 목록</Button></div>}
       <SkeletonText label="편집기를 불러오는 중…" lines={6}/>
     </section>}>
       <PageEditor key={`${scope.id}:${editorPageId ?? 'new'}:${opened?.key ?? 0}`} scopeId={scope.id} pageId={editorPageId} onClose={closeEditor}

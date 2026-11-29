@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Download, Plus, SlidersHorizontal } from 'lucide-react';
 import {
   ORCHESTRATION_MAX_CONCURRENCY, ORCHESTRATION_MAX_DEPTH, OrchestrationConfig as ConfigSchema, SESSION_MODEL_ROLE, orchestrationIssues, validate,
@@ -10,7 +10,7 @@ import { Button, InlineError, SkeletonRows } from '../ui';
 import { uiTerms } from '../uiText';
 import { OrchestrationGraph } from './OrchestrationGraph';
 import { OrchestrationInspector } from './OrchestrationInspector';
-import { addNode, connectAgents, issueText, moveNode, removeNode, renameNode, type NodeKey } from './OrchestrationModel';
+import { addNode, connectAgents, issueText, moveNode, nodeId, removeNode, renameNode, type NodeKey } from './OrchestrationModel';
 import { mergeImport, selectableItems, type ImportSelection } from './OrchestrationImport';
 import { useOrchestrationActivity } from './OrchestrationActivity';
 import './Orchestration.css';
@@ -31,6 +31,8 @@ export function Orchestration({ importRequested, onImportOpened }: { importReque
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState('');
   const inspector = useRef<HTMLDivElement>(null);
+  const layout = useRef<HTMLDivElement>(null);
+  const restoreFocus = useRef<NodeKey | null | undefined>(undefined);
   const { sessions, activity } = useOrchestrationActivity(client);
   useEffect(() => {
     const abort = new AbortController();
@@ -43,6 +45,17 @@ export function Orchestration({ importRequested, onImportOpened }: { importReque
     return () => abort.abort();
   }, [client, reload]);
 
+  // After the detail closes, focus returns to the closed node; after a deletion, to the first living node.
+  useLayoutEffect(() => {
+    const node = restoreFocus.current;
+    if (selected || node === undefined) return;
+    restoreFocus.current = undefined;
+    const root = layout.current;
+    if (!root) return;
+    const wanted = node && root.querySelector<HTMLElement>(`button[data-node="${CSS.escape(nodeId(node))}"]`);
+    (wanted ?? root.querySelector<HTMLElement>('button.orchestration-node:not(.orchestration-fallback-node)'))?.focus();
+  }, [selected]);
+
   const config = draft;
   const issues = config && stored ? orchestrationIssues(config, stored) : [];
   const structural = config ? orchestrationIssues(config) : [];
@@ -52,7 +65,8 @@ export function Orchestration({ importRequested, onImportOpened }: { importReque
 
   function select(node: NodeKey, showInspector = false) {
     setSelected(node);
-    if (showInspector && matchMedia('(max-width: 700px)').matches) {
+    // 810px matches the container query that stacks the detail below the graph.
+    if (showInspector && layout.current && layout.current.clientWidth <= 810) {
       requestAnimationFrame(() => inspector.current?.scrollIntoView({ block: 'start' }));
     }
   }
@@ -191,12 +205,27 @@ export function Orchestration({ importRequested, onImportOpened }: { importReque
           </div>
         </>}
       </section>}
-      <div className="orchestration-layout">
+      <p className="orchestration-selection" role="status">{selected ? `${selected.name === SESSION_MODEL_ROLE ? '세션 모델' : selected.name} ${selected.kind === 'agents' ? '에이전트' : '모델 역할'} 선택` : ''}</p>
+      <div ref={layout} className="orchestration-layout" data-detail={selected ? true : undefined}>
         <div className="orchestration-diagram">
           <OrchestrationGraph config={config} selected={selected} issues={issues} activity={activity} editable={editable}
             onSelect={node => select(node, true)} onMove={(node, position) => change(moveNode(config, node, position))}
             onConnect={(from, to) => change(connectAgents(config, from, to))}/>
           <div className="orchestration-legend"><span><i/>사용 모델</span><span><i data-line="delegate"/>위임</span><span><i data-line="fallback"/>대체 순서</span></div>
+        </div>
+        <div ref={inspector} className="orchestration-inspector-slot">
+          <OrchestrationInspector key={selected ? `${selected.kind}:${selected.name}` : 'empty'} selected={selected} config={config} models={stored.models} issues={issues} preview={!editable}
+            onConfig={change} onClose={() => { restoreFocus.current = selected; setSelected(null); }}
+            onRemove={() => { if (selected) { change(removeNode(config, selected)); restoreFocus.current = null; setSelected(null); } }}
+            onRename={name => {
+              if (!selected) return false;
+              const next = renameNode(config, selected, name);
+              if (!next) return false;
+              if (next !== config) { change(next); setSelected({ ...selected, name }); }
+              return true;
+            }}/>
+        </div>
+        <div className="orchestration-followups">
           <div className="orchestration-limits" aria-label="실행 한도">
             <SlidersHorizontal size={15} aria-hidden="true"/>
             <label>동시 실행<input type="number" min={1} max={ORCHESTRATION_MAX_CONCURRENCY} value={config.limits.maxConcurrency || ''} disabled={!editable}
@@ -206,17 +235,6 @@ export function Orchestration({ importRequested, onImportOpened }: { importReque
           </div>
           <SessionPolicy sessions={sessions} globalEnabled={stored.config.enabled}/>
           {dirty && (!valid || structural[0]) && <p className="orchestration-invalid" role="status">{structural[0] ? `${structural[0].name}: ${issueText(structural[0])}` : '비어 있거나 범위를 벗어난 설정을 확인하세요.'}</p>}
-        </div>
-        <div ref={inspector} className="orchestration-inspector-slot">
-          <OrchestrationInspector key={selected ? `${selected.kind}:${selected.name}` : 'empty'} selected={selected} config={config} models={stored.models} issues={issues} preview={!editable}
-            onConfig={change} onClose={() => setSelected(null)} onRemove={() => { if (selected) { change(removeNode(config, selected)); setSelected(null); } }}
-            onRename={name => {
-              if (!selected) return false;
-              const next = renameNode(config, selected, name);
-              if (!next) return false;
-              if (next !== config) { change(next); setSelected({ ...selected, name }); }
-              return true;
-            }}/>
         </div>
       </div>
     </>}

@@ -1,5 +1,5 @@
 import { haptic } from '../host/shell';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowRight, ArrowUp, ArrowUpRight, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleHelp, FileText, Flag, KeyRound,
   ListChecks, Lock, MousePointerClick, type LucideIcon } from 'lucide-react';
 import { Button, Checkbox, FormField, InlineError, Input } from '../ui'
@@ -168,13 +168,14 @@ export function resolvedText(kind: Decision['kind'], outcome: 'approve' | 'deny'
  * One decision: the question or consequence first, evidence underneath, and a
  * separate response area that stays reachable while long evidence scrolls.
  */
-export function DecisionCard({ decision, ghostName, workTitle, onResolved, onOpenWork, autoFocus = false }: {
+export function DecisionCard({ decision, ghostName, workTitle, onResolved, onOpenWork, autoFocus = false, headerAction }: {
   decision: Decision;
   ghostName: string;
   workTitle?: string;
   onResolved(outcome: 'approve' | 'deny' | 'answer'): void;
   onOpenWork?(workId: string): void;
   autoFocus?: boolean;
+  headerAction?: ReactNode;
 }) {
   const { client } = useHost();
   const now = useNow();
@@ -269,6 +270,7 @@ export function DecisionCard({ decision, ghostName, workTitle, onResolved, onOpe
     }
   };
   const approveKeys = isMac ? 'Meta+Enter' : 'Control+Enter';
+  const title = <h3 className="decision__title">{proposedGoal ? '이 방향을 목표로 등록할까요?' : heading}</h3>;
 
   return <article ref={cardRef} tabIndex={-1} onKeyDown={onKeyDown} data-decision-kind={decision.kind} aria-label={heading} className="decision"
     onBlur={event => { if (armed && !event.currentTarget.contains(event.relatedTarget as Node | null)) setArmedAt(null); }}>
@@ -282,7 +284,7 @@ export function DecisionCard({ decision, ghostName, workTitle, onResolved, onOpe
         <span className="truncate">{workTitle && workTitle !== heading ? workTitle : uiTerms.work}</span><ArrowUpRight size={13} aria-hidden="true"/>
       </button>}
     </div>
-    <h3 className="decision__title">{proposedGoal ? '이 방향을 목표로 등록할까요?' : heading}</h3>
+    {headerAction ? <div className="decision__title-row">{title}{headerAction}</div> : title}
     </header>
     <div className="decision__body">
     {showDetail && <div className="decision__detail decision__detail--md"><MessageBody text={detail}/></div>}

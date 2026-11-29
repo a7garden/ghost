@@ -16,7 +16,8 @@ export type MailReaderAction =
   | { type: 'move'; target: string };
 
 /**
- * One message in full: headers, actions, then the body — plain text by default, HTML only
+ * One message in full: a slim bar keeps the subject with 답장/전달 at the pane top while the
+ * sender line, mail management and the body scroll beneath — plain text by default, HTML only
  * inside an empty-sandbox iframe whose CSP blocks scripts, remote loads and form actions.
  */
 export function MailReader({ connectionId, mailboxPath, ownerAddress, mailboxes, message, busy, actionError, onAction, draft }: {
@@ -60,15 +61,25 @@ export function MailReader({ connectionId, mailboxPath, ownerAddress, mailboxes,
     moveTrigger.current?.focus();
   };
   return <article className="mail-reader" aria-label={`메일 읽기: ${message.subject || '제목 없음'}`}>
+    <header className="mail-reader__bar">
+      <h2 className="mail-reader__subject" title={message.subject || undefined}>{message.subject || '(제목 없음)'}</h2>
+      <span className="mail-reader__reply">
+        <Button type="button" variant="outline" size="sm" disabled={waiting} onClick={event => {
+          setMoving(false); onAction({ type: 'reply', trigger: event.currentTarget });
+        }}><Reply size={14} aria-hidden="true"/>답장</Button>
+        <Button type="button" variant="outline" size="sm" disabled={waiting} onClick={event => {
+          setMoving(false); onAction({ type: 'forward', trigger: event.currentTarget });
+        }}><Forward size={14} aria-hidden="true"/>전달</Button>
+      </span>
+    </header>
     <div className="mail-reader__scroll">
       <div className="mail-reader__measure">
-        <header className="mail-reader__head" onKeyDown={event => {
+        <div className="mail-reader__head" onKeyDown={event => {
           if (destinations && event.key === 'Escape' && busy !== 'move') {
             event.preventDefault();
             closeMove();
           }
         }}>
-          <h2 className="mail-reader__subject">{message.subject || '(제목 없음)'}</h2>
           <p className="mail-reader__meta">
             <span>
               <span className={from?.name ? 'mail-reader__sender' : 'mail-reader__raw'}>{mailAddressName(from)}</span>
@@ -87,30 +98,20 @@ export function MailReader({ connectionId, mailboxPath, ownerAddress, mailboxes,
             {message.cc.length > 0 && <div><dt>참조</dt><dd>{mailAddressList(message.cc, message.cc.length)}</dd></div>}
             {message.replyTo.length > 0 && <div><dt>답장 주소</dt><dd>{mailAddressList(message.replyTo, message.replyTo.length)}</dd></div>}
           </dl>}
-          <div className="mail-reader__actions">
-            <span className="mail-reader__reply">
-              <Button type="button" variant="outline" size="sm" disabled={waiting} onClick={event => {
-                setMoving(false); onAction({ type: 'reply', trigger: event.currentTarget });
-              }}><Reply size={14} aria-hidden="true"/>답장</Button>
-              <Button type="button" variant="outline" size="sm" disabled={waiting} onClick={event => {
-                setMoving(false); onAction({ type: 'forward', trigger: event.currentTarget });
-              }}><Forward size={14} aria-hidden="true"/>전달</Button>
-            </span>
-            <span className="mail-reader__tools" role="group" aria-label="메일 상태 및 이동">
-              <Button type="button" variant="ghost" size="icon" disabled={waiting} title={message.seen ? '안읽음으로 표시' : '읽음으로 표시'}
-                aria-label={message.seen ? '안읽음으로 표시' : '읽음으로 표시'}
-                onClick={() => onAction({ type: 'toggleSeen' })}>{message.seen ? <Mail size={15}/> : <MailOpen size={15}/>}</Button>
-              <Button type="button" variant="ghost" size="icon" disabled={waiting} title={message.flagged ? '별표 해제' : '별표'}
-                aria-label={message.flagged ? '별표 해제' : '별표'} aria-pressed={message.flagged}
-                onClick={() => onAction({ type: 'toggleFlag' })}><Star size={15} fill={message.flagged ? 'currentColor' : 'none'}/></Button>
-              <Button type="button" variant="ghost" size="icon" disabled={waiting} title="보관함으로 이동" aria-label="보관함으로 이동"
-                onClick={() => onAction({ type: 'archive' })}><Archive size={15}/></Button>
-              <Button type="button" variant="ghost" size="icon" disabled={waiting} title="휴지통으로 이동" aria-label="휴지통으로 이동"
-                onClick={() => onAction({ type: 'trash' })}><Trash2 size={15}/></Button>
-              <Button type="button" ref={moveTrigger} variant="ghost" size="icon" disabled={waiting} title="메일함 이동" aria-label="메일함 이동"
-                aria-expanded={destinations !== null} aria-controls={destinations ? moveChoicesId : undefined}
-                onClick={() => setMoving(current => !current)}><FolderInput size={15}/></Button>
-            </span>
+          <div className="mail-reader__tools" role="group" aria-label="메일 관리">
+            <Button type="button" variant="ghost" size="icon" disabled={waiting} title={message.seen ? '안읽음으로 표시' : '읽음으로 표시'}
+              aria-label={message.seen ? '안읽음으로 표시' : '읽음으로 표시'}
+              onClick={() => onAction({ type: 'toggleSeen' })}>{message.seen ? <Mail size={15}/> : <MailOpen size={15}/>}</Button>
+            <Button type="button" variant="ghost" size="icon" disabled={waiting} title={message.flagged ? '별표 해제' : '별표'}
+              aria-label={message.flagged ? '별표 해제' : '별표'} aria-pressed={message.flagged}
+              onClick={() => onAction({ type: 'toggleFlag' })}><Star size={15} fill={message.flagged ? 'currentColor' : 'none'}/></Button>
+            <Button type="button" variant="ghost" size="icon" disabled={waiting} title="보관함으로 이동" aria-label="보관함으로 이동"
+              onClick={() => onAction({ type: 'archive' })}><Archive size={15}/></Button>
+            <Button type="button" variant="ghost" size="icon" disabled={waiting} title="휴지통으로 이동" aria-label="휴지통으로 이동"
+              onClick={() => onAction({ type: 'trash' })}><Trash2 size={15}/></Button>
+            <Button type="button" ref={moveTrigger} variant="ghost" size="icon" disabled={waiting} title="메일함 이동" aria-label="메일함 이동"
+              aria-expanded={destinations !== null} aria-controls={destinations ? moveChoicesId : undefined}
+              onClick={() => setMoving(current => !current)}><FolderInput size={15}/></Button>
           </div>
           {destinations && <div id={moveChoicesId} className="mail-reader__destinations" role="group" aria-label="이동할 메일함">
             {destinations.length > 0 ? <ul className="mail-reader__destination-list">
@@ -124,7 +125,7 @@ export function MailReader({ connectionId, mailboxPath, ownerAddress, mailboxes,
             <Button variant="ghost" size="sm" type="button" disabled={busy === 'move'} onClick={closeMove}>취소</Button>
           </div>}
           {actionError && <InlineError>{actionError}</InlineError>}
-        </header>
+        </div>
         {message.attachments.length > 0 && <ul className="mail-attachments" aria-label="첨부 파일">
           {message.attachments.map(file => <li key={file.part}>
             <Button type="button" variant="outline" size="sm" disabled={downloading !== ''} aria-label={`${file.filename || '첨부 파일'} 저장`}
@@ -137,8 +138,10 @@ export function MailReader({ connectionId, mailboxPath, ownerAddress, mailboxes,
           </li>)}
         </ul>}
         {downloadError && <InlineError>{downloadError}</InlineError>}
-        {message.html && <Button type="button" className="mail-reader__mode" variant="ghost" size="sm" aria-pressed={html}
-          onClick={() => setHtml(value => !value)}>{html ? '텍스트 보기' : 'HTML 보기'}</Button>}
+        {message.html && <div className="mail-reader__body-tools" role="group" aria-label="본문 도구">
+          <Button type="button" className="mail-reader__mode" variant="ghost" size="sm" aria-pressed={html}
+            onClick={() => setHtml(value => !value)}>{html ? '텍스트 보기' : 'HTML 보기'}</Button>
+        </div>}
         {html && message.html
           ? <iframe className="mail-reader__frame" title="메일 본문" sandbox={MAIL_IFRAME_SANDBOX} srcDoc={mailHtmlDoc(message.html)}/>
           : <div className="mail-reader__text">{message.text || '(내용 없음)'}</div>}

@@ -2,8 +2,9 @@
   .orchestration {
     width: 100%; max-width: 1460px; margin: 0 auto; min-width: 0;
     padding: clamp(16px, 3vw, 36px); color: var(--ghost-ink); font-size: var(--text-ui);
-    overflow-y: auto; overscroll-behavior-y: contain;
+    overflow-y: auto; overscroll-behavior-y: contain; container-type: inline-size;
   }
+  .orchestration-selection { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .orchestration-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
   .orchestration-heading h1 { margin: 0; font-size: var(--text-headingLg); font-weight: 650; letter-spacing: -.03em; line-height: 1.2; }
   .orchestration-back { display: grid; place-items: center; flex: 0 0 33px; height: 33px; border-radius: var(--radius-control); color: var(--ghost-ink2); }
@@ -17,9 +18,13 @@
   .orchestration-toolbar { justify-content: space-between; margin-bottom: 11px; }
   .orchestration-save { margin-left: auto; }
   .orchestration-save [role="status"] { color: var(--ghost-ink3); font-size: var(--text-caption); }
-  .orchestration-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(242px, 285px); gap: clamp(14px, 2.7vw, 28px); align-items: start; }
-  .orchestration-diagram, .orchestration-inspector-slot { min-width: 0; }
-  .orchestration-inspector-slot { scroll-margin-top: 12px; }
+  .orchestration-layout { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "graph" "followups"; align-items: start; }
+  .orchestration-layout[data-detail] { grid-template-columns: minmax(0, 1fr) minmax(242px, 285px); grid-template-areas: "graph detail" "followups detail"; column-gap: clamp(14px, 2.7vw, 28px); }
+  .orchestration-layout > * { min-width: 0; }
+  .orchestration-diagram { grid-area: graph; }
+  .orchestration-inspector-slot { grid-area: detail; scroll-margin-top: 12px; }
+  .orchestration-inspector-slot:empty { display: none; }
+  .orchestration-followups { grid-area: followups; }
   .orchestration-viewport {
     overflow: auto; position: relative; max-height: clamp(330px, 54vh, 560px); border-radius: var(--radius-card);
     background-color: var(--ghost-inset); background-image: radial-gradient(var(--ghost-line-strong) .8px, transparent .8px); background-size: 16px 16px;
@@ -70,8 +75,9 @@
   .orchestration-limits label { display: inline-flex; align-items: center; gap: 6px; }
   .orchestration-limits input { width: 48px; text-align: center; }
   .orchestration-inspector { padding: 12px 0 16px 16px; border-left: 1px solid var(--ghost-line); min-width: 0; }
-  .orchestration-inspector header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-  .orchestration-inspector h2 { overflow-wrap: anywhere; margin: 0; font-size: var(--text-headingSm); font-weight: 650; }
+  .orchestration-inspector header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .orchestration-inspector-kind { flex: none; color: var(--ghost-ink3); font-size: var(--text-caption); }
+  .orchestration-inspector h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; margin: 0; font-size: var(--text-headingSm); font-weight: 650; }
   .orchestration-inspector > fieldset { display: flex; flex-direction: column; gap: 12px; min-width: 0; border: 0; padding: 0; margin: 0; }
   .orchestration-inspector p, .orchestration-session-policy p { margin: 0; color: var(--ghost-ink3); font-size: var(--text-caption); }
   .orchestration-inspector h3, .orchestration-import-notes h3 { margin: 4px 0; font-weight: 600; font-size: var(--text-caption); }
@@ -118,8 +124,8 @@
   .orchestration-issues { margin: 0 0 12px; padding-left: 16px; color: var(--ghost-danger-ink); font-size: var(--text-caption); overflow-wrap: anywhere; }
   .orchestration-issues [data-warning] { color: var(--ghost-amber-ink); }
   .orchestration-invalid { color: var(--ghost-danger-ink); font-size: var(--text-caption); }
-  @media (max-width: 810px) {
-    .orchestration-layout { grid-template-columns: minmax(0, 1fr); }
+  @container (max-width: 810px) {
+    .orchestration-layout, .orchestration-layout[data-detail] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "graph" "detail" "followups"; }
     .orchestration-inspector { border: 0; border-top: 1px solid var(--ghost-line); padding: 10px 0 20px; }
   }
   @media (max-width: 520px) {

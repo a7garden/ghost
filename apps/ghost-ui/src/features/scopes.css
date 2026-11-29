@@ -31,25 +31,31 @@
 .project-row__control > .infra-select { max-width: 320px; }
 .project-row__summary { display: flex; align-items: center; gap: 8px; min-height: 36px; color: var(--ghost-ink2); font-size: var(--text-ui); }
 .project-machinery { display: grid; gap: 6px; }
-.doc-pane { display: grid; gap: 12px; min-width: 0; }
+.doc-pane {
+  --doc-inset: clamp(12px, 2vw, 26px);
+  display: grid; gap: 12px; min-width: 0; width: 100%; max-width: var(--ghost-layout-document-max); margin-inline: auto;
+  border: 1px solid var(--ghost-line); border-radius: var(--radius-card); background: var(--ghost-surface);
+}
 .doc-pane__bar {
   position: sticky; top: 0; z-index: 2;
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px;
-  padding-block: 4px; background: var(--ghost-canvas);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+  padding: 12px var(--doc-inset); border-block-end: 1px solid var(--ghost-line);
+  border-radius: var(--radius-card) var(--radius-card) 0 0; background: var(--ghost-surface);
 }
-.doc-pane__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-inline-start: auto; }
+.doc-pane__back { flex: 0 0 auto; }
+.doc-pane__identity { display: grid; flex: 1 1 8rem; min-width: 0; gap: 4px; }
+.doc-pane__tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-inline-start: auto; }
+.doc-pane__saved { padding-inline: 6px; color: var(--ghost-ink2); font-size: var(--text-caption); }
+.doc-pane > :not(.doc-pane__bar, .doc-page) { margin-inline: var(--doc-inset); }
+.project[data-doc-detail] .doc-pane__back { flex-basis: 100%; }
 .doc-pane__format {
   min-height: 32px; padding-inline: 6px; border: 0; border-radius: var(--radius-chip);
   color: var(--ghost-ink2); background: var(--ghost-inset); font-size: var(--text-ui);
 }
-.doc-page {
-  box-sizing: border-box; width: 100%; min-width: 0; max-width: var(--ghost-layout-document-max); margin-inline: auto;
-  padding: clamp(14px, 3.4vw, 32px); border-radius: var(--radius-card);
-  background: var(--ghost-surface); box-shadow: var(--shadow-card);
-}
+.doc-page { box-sizing: border-box; min-width: 0; padding: 0 var(--doc-inset) var(--doc-inset); }
 .doc-page__title {
-  display: block; width: 100%; min-width: 0; margin: 0; padding: 0 0 12px;
-  border: 0; border-radius: 0; border-bottom: 1px solid var(--ghost-line);
+  display: block; width: 100%; min-width: 0; margin: 0; padding: 2px 0;
+  border: 0;
   color: var(--ghost-ink); background: transparent; font: 650 var(--text-headingLg)/1.25 var(--font-sans);
   letter-spacing: -.02em; overflow-wrap: anywhere;
 }

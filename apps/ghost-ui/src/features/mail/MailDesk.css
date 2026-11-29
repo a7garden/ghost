@@ -83,9 +83,9 @@
   }
   button.mail-row { cursor: pointer; }
   button.mail-row:hover { background: var(--ghost-hover); }
-  .mail-row[aria-current='true'] { background: var(--ghost-hover2); box-shadow: inset 2px 0 var(--mail-state, var(--ghost-ink3)); }
-  .mail-row[data-unread] { --mail-state: var(--ghost-signal); }
-  .mail-row[data-flagged]:not([data-unread]) { --mail-state: var(--ghost-amber); }
+  .mail-row[aria-current='true'] { background: var(--ghost-hover2); }
+  .mail-row[aria-current='true'] .mail-row__from { color: var(--ghost-ink); font-weight: 700; }
+  .mail-row[aria-current='true'] .mail-row__subject { color: var(--ghost-ink2); font-weight: 600; }
   .mail-row__mark { display: grid; min-height: 20px; place-items: center; }
   .mail-row__dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ghost-signal); }
   .mail-row__copy { display: grid; min-width: 0; gap: 2px; }
@@ -121,10 +121,37 @@
 
   .mail-reader { flex: 1; }
   .mail-pane__back { flex: none; align-self: flex-start; margin: 4px 12px 0; }
-  .mail-reader__scroll { flex: 1; min-height: 0; overflow-y: auto; padding: clamp(16px, 2.5vw, 36px); }
+  /* The pane leads with a bar of its own: the subject and 답장/전달 stay put while the rest scrolls. */
+  .mail-reader { --mail-reader-gutter: clamp(16px, 2.5vw, 36px); }
+  .mail-reader__bar {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 12px;
+    width: min(100%, calc(680px + var(--mail-reader-gutter) * 2));
+    margin-inline: auto;
+    padding: 10px var(--mail-reader-gutter) 9px;
+    border-block-end: 1px solid var(--ghost-line);
+  }
+  .mail-reader__scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--mail-reader-gutter); }
   .mail-reader__measure { display: grid; grid-template-columns: minmax(0, 1fr); width: min(100%, 680px); align-content: start; gap: 16px; margin-inline: auto; }
   .mail-reader__head { display: grid; gap: 8px; min-width: 0; padding-block-end: 12px; border-block-end: 1px solid var(--ghost-line); }
-  .mail-reader__subject { margin: 0; color: var(--ghost-ink); font-size: clamp(21px, 2.25vw, 28px); font-weight: 650; line-height: 1.2; letter-spacing: -.02em; overflow-wrap: anywhere; }
+  .mail-reader__subject {
+    display: -webkit-box;
+    flex: 1 1 14rem;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--ghost-ink);
+    font-size: clamp(16px, 1.8vw, 21px);
+    font-weight: 650;
+    letter-spacing: -.01em;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
   .mail-reader__meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; margin: 0; color: var(--ghost-ink3); font-size: var(--text-caption); line-height: 1.5; overflow-wrap: anywhere; }
   .mail-reader__meta > span:first-child { min-width: 0; }
   .mail-reader__meta time { font-variant-numeric: tabular-nums; }
@@ -135,9 +162,8 @@
   .mail-reader__addresses > div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
   .mail-reader__addresses dt { color: var(--ghost-ink3); }
   .mail-reader__addresses dd { margin: 0; overflow-wrap: anywhere; }
-  .mail-reader__actions, .mail-reader__reply, .mail-reader__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-  .mail-reader__actions { gap: 4px 12px; }
-  .mail-reader__tools { gap: 1px; padding-inline-start: 8px; border-inline-start: 1px solid var(--ghost-line); }
+  .mail-reader__reply { display: flex; flex: none; align-items: center; gap: 4px; }
+  .mail-reader__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 1px; }
   .mail-reader__tools [aria-expanded='true'] { background: var(--ghost-hover2); color: var(--ghost-ink); }
   .mail-reader__destinations {
     display: flex; flex-wrap: wrap; min-width: 0; align-items: start; gap: 6px;
@@ -150,6 +176,7 @@
   .mail-reader__destination-list li { min-width: 0; max-width: 100%; }
   .mail-reader__destinations > span { align-self: center; }
   .mail-reader__destinations > button { margin-inline-start: auto; }
+  .mail-reader__body-tools { display: flex; flex-wrap: wrap; gap: 4px; }
   .mail-reader__mode { justify-self: start; }
   /* HTML mail stays inside the existing empty-sandbox frame. */
   .mail-reader__frame { width: 100%; height: min(60vh, 680px); min-height: 320px; border: 1px solid var(--ghost-line); border-radius: var(--radius-card); background: var(--ghost-surface); }

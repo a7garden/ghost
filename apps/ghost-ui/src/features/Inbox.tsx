@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { ChevronLeft, MessageCircle, Undo2 } from 'lucide-react';
 import { Banner, Button, Checkbox, InlineError, Page, PageHeader } from '../ui';
+import { usePaneWidth } from '../ui/adaptive';
 import type { Decision, Notification, State } from '@ghost/contract';
 import { reviewOf } from '@ghost/contract';
 import { glyphLabel, PresenceAvatar, StateGlyph, type GlyphState } from '../components/agent';
@@ -19,13 +20,6 @@ const SETTLED_PREVIEW = 8;
 const NOTIFICATION_PAGE = 20;
 
 const settledLabel: Record<Decision['state'], string> = { pending: '', approved: '승인됨', denied: '거부됨', answered: '답변됨', cancelled: '취소됨' };
-
-const wideQuery = '(min-width: 56rem)';
-function subscribeWide(notify: () => void) {
-  const media = matchMedia(wideQuery);
-  media.addEventListener('change', notify);
-  return () => media.removeEventListener('change', notify);
-}
 
 const decisionPath = (id: string) => `/inbox?decision=${encodeURIComponent(id)}`;
 
@@ -47,7 +41,8 @@ export function InboxView({ state, navigate, focusDecisionId }: {
   focusDecisionId: string | null;
 }) {
   const { client } = useHost();
-  const wide = useSyncExternalStore(subscribeWide, () => matchMedia(wideQuery).matches, () => false);
+  const page = useRef<HTMLDivElement>(null);
+  const wide = usePaneWidth(page) >= 700;
   const now = useNow();
   const later = useLater();
   const [error, setError] = useState('');
@@ -233,17 +228,20 @@ export function InboxView({ state, navigate, focusDecisionId }: {
     event.preventDefault();
     putOff(selected);
   };
+  const defer = selectedCanDefer && <Button variant="ghost" size="sm" aria-keyshortcuts="L" title="나중에 (L)"
+    onClick={() => putOff(selected)}>나중에</Button>;
   const evidence = selected && <div key={selected.id} id={`queue-card-${selected.id}`} className="queue__card">
     <DecisionCard decision={selected} ghostName={ghostName(selected.ghostId)}
+      headerAction={wide ? defer : undefined}
       workTitle={state.works.find(work => work.id === selected.workId)?.title} autoFocus
       onOpenWork={id => navigate(`/work/${encodeURIComponent(id)}`)}
       onResolved={outcome => complete([selected.id], `${resolvedText(selected.kind, outcome)} · ${decisionHeading(selected, state)}`)}/>
   </div>;
 
-  if (detailScreen) return <Page className="inbox inbox--detail" width="reading" onKeyDown={deferFromEvidence}>
+  if (detailScreen) return <Page ref={page} className="inbox inbox--detail" onKeyDown={deferFromEvidence}>
     <div className="inbox__detail-nav">
       <Button variant="ghost" size="sm" aria-label="확인할 일 목록으로" onClick={leaveDetail}><ChevronLeft aria-hidden="true"/>목록</Button>
-      {selectedCanDefer && <Button variant="ghost" size="sm" aria-keyshortcuts="L" title="나중에 (L)" onClick={() => putOff(selected)}>나중에</Button>}
+      {defer}
     </div>
     {error && <InlineError>{error}</InlineError>}
     {evidence
@@ -252,7 +250,7 @@ export function InboxView({ state, navigate, focusDecisionId }: {
   </Page>;
 
   const acknowledgement = <p className="inbox__ack" role="status" aria-live="polite" title={ack || undefined}>{ack}</p>;
-  return <Page className="inbox">
+  return <Page ref={page} className="inbox">
     <PageHeader title={uiTerms.inbox}/>
     {error && <InlineError>{error}</InlineError>}
     {unavailable && <Banner variant="info">{unavailable}</Banner>}
@@ -289,10 +287,10 @@ export function InboxView({ state, navigate, focusDecisionId }: {
         </section>}
         {!wide && acknowledgement}
       </div>
-      {wide && <div className="inbox__evidence" onKeyDown={deferFromEvidence}>
+      {wide && <section className="inbox__evidence" aria-label="결정 상세" onKeyDown={deferFromEvidence}>
         {acknowledgement}
         {evidence}
-      </div>}
+      </section>}
     </div>
 
     {withMain.length > 0 && <section className="inbox__group" aria-labelledby="queue-main">
@@ -412,7 +410,7 @@ function QueueRow({ decision, state, now, ghostName, project, selected, place, o
     onLater();
   };
 
-  return <li className="inbox__item" data-selected={selected || undefined} data-tone={tone}>
+  return <li className="inbox__item" data-selected={selected || undefined}>
     {shift < 0 && <span className="inbox__swipe" data-ready={shift <= -SWIPE_AT || undefined} aria-hidden="true">나중에</span>}
     <div className="inbox__row" data-swipe={canPutOff || undefined} data-swiping={shift < 0 || undefined}
       style={shift < 0 ? { transform: `translateX(${shift}px)` } : undefined}
@@ -433,7 +431,7 @@ function QueueRow({ decision, state, now, ghostName, project, selected, place, o
         {recommended && <button type="button" className="inbox__recommended" title={`추천대로 처리: ${recommended}`} onClick={onRecommended}>{recommended}</button>}
         {canHandOver(decision, state) && <Button size="sm" variant="ghost" title="메인 Ghost가 대신 정합니다" onClick={onHandOver}>메인에게</Button>}
         {canPutOff
-          ? <Button size="sm" variant="ghost" title="나중에 (L)" aria-keyshortcuts="L" onClick={onLater}>나중에</Button>
+          ? !selected && <Button size="sm" variant="ghost" title="나중에 (L)" aria-keyshortcuts="L" onClick={onLater}>나중에</Button>
           : <Button size="sm" variant="ghost" onClick={onNow}><Undo2 aria-hidden="true"/>지금 보기</Button>}
       </div>
     </div>

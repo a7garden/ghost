@@ -135,7 +135,7 @@
   }
   .work-row__cancel { max-width: 100%; justify-self: center; }
 
-  .ghost-page.work-detail { max-width: 64rem; gap: var(--ghost-space-6); }
+  .ghost-page.work-detail { container: work-detail / inline-size; max-width: 64rem; gap: var(--ghost-space-6); }
   .work-detail .work-head { min-width: 0; max-width: var(--ghost-layout-document-max); gap: var(--ghost-space-2); padding-block-end: var(--ghost-space-3); border-block-end: 1px solid var(--ghost-line); }
   .work-detail__title {
     margin: 0;
@@ -181,9 +181,12 @@
   .work-detail .work-aside > .work-section + .work-section { border-block-start: 1px solid var(--ghost-line); }
   .work-detail .work-fold > summary { min-height: 36px; }
   .work-aside__environment { margin: 0; color: var(--ghost-ink2); font-size: var(--text-ui); overflow-wrap: anywhere; }
+  .work-environment { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; }
+  .work-environment dt { color: var(--ghost-ink3); font-size: var(--text-caption); }
+  .work-environment dd { min-width: 0; margin: 0; }
   .work-aside__time { flex: none; color: var(--ghost-ink3); font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
   .work-detail .branch-map__dot > .state-glyph { background: var(--ghost-canvas); }
-  @media (min-width: 56rem) {
+  @container work-detail (min-width: 720px) {
     .work-detail .work-body:has(> .work-aside) { grid-template-columns: minmax(0, 1fr) clamp(11rem, 29%, 17.5rem); }
     /* The head shares the main column's measure, so title · who · time · actions sit beside the body they name. */
     .work-detail:has(.work-body > .work-aside) .work-head { max-width: calc(100% - clamp(11rem, 29%, 17.5rem) - clamp(20px, 3vw, 32px)); }

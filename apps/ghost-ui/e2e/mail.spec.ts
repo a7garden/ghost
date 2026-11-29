@@ -530,3 +530,71 @@ test('a quiet refresh puts new mail on top without a click', async ({ page }) =>
   await expect(row(page, 'Fresh arrival')).toBeVisible();
   await expect(page.locator('.mail-row').first()).toContainText('Fresh arrival');
 });
+
+test('a long message keeps its subject and reply commands at the pane top', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await mailApi(page);
+  await page.route('**/api/mail/A/message?*', route => json(route, {
+    ...message('Long reading subject'),
+    text: ['첫 줄입니다.', ...Array.from({ length: 160 }, (_, index) => `긴 본문 줄 ${index + 1}`)].join('\n'),
+  }));
+  await openMail(page);
+  await row(page, 'A INBOX #1').click();
+  const reader = page.getByRole('article', { name: '메일 읽기: Long reading subject' });
+  const bar = reader.locator('.mail-reader__bar');
+  const replyButton = bar.getByRole('button', { name: '답장', exact: true });
+  await expect(bar.getByRole('heading', { name: 'Long reading subject' })).toBeVisible();
+  await expect(replyButton).toBeVisible();
+  await expect(bar.getByRole('button', { name: '전달', exact: true })).toBeVisible();
+  const barTop = await bar.evaluate(element => element.getBoundingClientRect().top);
+  expect(await reader.locator('.mail-reader__scroll').evaluate(element => {
+    element.scrollTop = element.scrollHeight;
+    return element.scrollTop;
+  })).toBeGreaterThan(0);
+  await expect(bar.getByRole('heading', { name: 'Long reading subject' })).toBeVisible();
+  await expect(replyButton).toBeVisible();
+  expect(await bar.evaluate(element => element.getBoundingClientRect().top)).toBe(barTop);
+  await replyButton.click();
+  const reply = reader.getByRole('form', { name: '답장 쓰기', exact: true });
+  await expect(reply).toBeVisible();
+  await reply.getByRole('button', { name: '취소', exact: true }).click();
+  await expect(reply).toHaveCount(0);
+  await expect(replyButton).toBeFocused();
+});
+
+test('on a 390px screen the pinned bar fits a long subject and the list returns after a cancelled reply', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mailApi(page);
+  const subject = `좁은 화면에서도 제목과 답장이 잘리지 않는지 확인하는 긴 제목 ${'함'.repeat(20)}`;
+  await page.route('**/api/mail/A/message?*', route => json(route, {
+    ...message(subject),
+    text: Array.from({ length: 160 }, (_, index) => `본문 줄 ${index + 1}`).join('\n'),
+  }));
+  await openMail(page);
+  await row(page, 'A INBOX #1').click();
+  const reader = page.getByRole('article', { name: `메일 읽기: ${subject}` });
+  const bar = reader.locator('.mail-reader__bar');
+  await expect(bar).toBeVisible();
+  const replyButton = reader.getByRole('button', { name: '답장', exact: true });
+  await expect(replyButton).toBeVisible();
+  await expect(reader.getByRole('button', { name: '전달', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  const barBox = await bar.boundingBox();
+  expect(barBox).not.toBeNull();
+  expect(barBox!.x).toBeGreaterThanOrEqual(0);
+  expect(barBox!.x + barBox!.width).toBeLessThanOrEqual(390);
+  expect(await reader.locator('.mail-reader__scroll').evaluate(element => {
+    element.scrollTop = element.scrollHeight;
+    return element.scrollTop;
+  })).toBeGreaterThan(0);
+  await expect(replyButton).toBeVisible();
+  await replyButton.click();
+  const reply = reader.getByRole('form', { name: '답장 쓰기', exact: true });
+  await expect(reply).toBeVisible();
+  await reply.getByRole('button', { name: '취소', exact: true }).click();
+  await expect(reply).toHaveCount(0);
+  await page.getByRole('navigation', { name: '위치' }).getByRole('button', { name: '뒤로', exact: true }).click();
+  await expect(page.getByRole('article', { name: /메일 읽기/ })).toHaveCount(0);
+  await expect(row(page, 'A INBOX #1')).toBeVisible();
+  await expect(row(page, 'A INBOX #1')).toBeFocused();
+});

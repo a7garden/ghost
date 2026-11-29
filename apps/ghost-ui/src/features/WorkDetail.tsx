@@ -129,7 +129,8 @@ function WorkDetailPage({ state, workId, navigate }: WorkDetailProps) {
   const codingRuns = detail.codingRuns ?? [];
   // Only the Mac is named; there the Ghost acts with the owner's own access.
   const hostExecution = work.execution?.kind === 'host' ? work.execution : null;
-  const hasRail = Boolean(children.length || codingRuns.length || effects.length || hostExecution);
+  const hasRail = Boolean(children.length || codingRuns.length || effects.length);
+  const environment = hostExecution && <span className="work-aside__environment">{executionLabel.host} · {hostExecution.cwd}</span>;
 
   const openEditor = () => { setSaveError(''); setDraft(work); };
   const closeEditor = () => {
@@ -229,12 +230,15 @@ function WorkDetailPage({ state, workId, navigate }: WorkDetailProps) {
             <MessageBody text={criteria}/>
           </section>}
           {work.activityId && <Button variant="ghost" size="sm" onClick={() => navigate('/settings?tab=activities')}>자동 활동 열기</Button>}
+          {!hasRail && environment && <dl className="work-environment">
+            <dt>실행 환경</dt><dd>{environment}</dd>
+          </dl>}
         </section>
 
         <WorkConversation work={work} ghostName={ghostName(work.ghostId)} onEdit={live && !draft ? openEditor : undefined}/>
       </div>
 
-      {hasRail && <aside className="work-aside">
+      {hasRail && <aside className="work-aside" aria-label="위임과 실행 기록">
         {/* Parents are the trail above the title; only the Work handed on from here is listed. */}
         {children.length > 0 && <AsideSection compact={compact} title="위임">
           <ol className="branch-map">
@@ -243,9 +247,7 @@ function WorkDetailPage({ state, workId, navigate }: WorkDetailProps) {
           </ol>
         </AsideSection>}
 
-        {hostExecution && <AsideSection compact={compact} title="실행 환경">
-          <p className="work-aside__environment">{executionLabel.host} · {hostExecution.cwd}</p>
-        </AsideSection>}
+        {environment && <AsideSection compact={compact} title="실행 환경">{environment}</AsideSection>}
 
         {codingRuns.length > 0 && <AsideSection compact={compact} title="코딩">
           <WorkCodingRuns runs={codingRuns} now={now}/>

@@ -224,11 +224,9 @@
 .project-drill > svg { color: var(--ghost-ink3); }
 
 /* The index is a separate scroll region only when it sits beside the editor. */
-.project__page--docs[data-split] { grid-template-columns: clamp(11rem, 23vw, 260px) minmax(0, 1fr); align-items: start; gap: clamp(14px, 2vw, 28px); }
+.project__page--docs[data-split] { grid-template-columns: clamp(11rem, 24%, 260px) minmax(0, 1fr); align-items: start; gap: clamp(14px, 2vw, 28px); }
 .project__page--docs[data-split] > :first-child { position: sticky; top: 12px; max-height: calc(100dvh - 10rem); overflow-y: auto; }
-@media (min-width: 56rem) {
-  .project__page--docs:not([data-split]) > :first-child { width: min(100%, 260px); }
-}
+.project__page--docs[data-split] .doc-pane__bar [data-list-back] { display: none; }
 .doc { display: grid; min-width: 0; gap: 12px; }
 .doc__head { display: grid; gap: 8px; }
 .doc__tools { display: flex; min-width: 0; align-items: center; gap: 6px; }
@@ -242,7 +240,8 @@
 .doc__clear svg { width: 13px; height: 13px; }
 .doc__row { grid-template-columns: 18px minmax(0, 1fr); align-items: center; }
 .doc-pane__profile { color: var(--ghost-ink3); font: 12px/1.45 var(--font-mono); overflow-wrap: anywhere; }
-.doc-pane .doc-page { padding: clamp(12px, 2vw, 26px); border: 1px solid var(--ghost-line); box-shadow: none; }
+.doc__index .doc__row[aria-current="true"] { box-shadow: none; }
+.doc__row[aria-current="true"] .project-item__title { font-weight: 650; }
 @media (pointer: coarse) {
   .doc__tools :is(input, button), .project-pulse :is(.project-pulse__fold, .project-pulse__work) { min-height: 44px; }
   .doc__search input { font-size: 16px; }
@@ -250,11 +249,4 @@
 @media (prefers-reduced-motion: reduce) {
   .project, .project-decisions .deck__top { animation: none; }
 }
-}
-
-@layer components {
-  /* With the index beside it the open document needs no way back to the list; Escape still closes it. */
-  @media (min-width: 56rem) {
-    .doc-pane__bar [data-list-back] { display: none; }
-  }
 }
