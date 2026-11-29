@@ -115,7 +115,7 @@
 .sidebar-scroll-frame:hover > .ghost-rail { opacity: .7; }
 .sidebar-primary { display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; margin-bottom: 2px; border-bottom: 1px solid var(--ghost-line-strong); }
 .sidebar-primary .ghost-navigation-item[aria-current="page"], .sidebar-tools .ghost-navigation-item[aria-current="page"] {
-  border-radius: var(--radius-chip); background: var(--ghost-hover2); box-shadow: inset 2px 0 var(--ghost-ink); font-weight: 650;
+  border-radius: var(--radius-chip); background: var(--ghost-hover2); box-shadow: none; font-weight: 650;
 }
 .sidebar-tools { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding-block: 6px; border-block-start: 1px solid var(--ghost-line); }
 .sidebar-tools .ghost-navigation-item { min-height: 40px; justify-content: center; gap: 5px; padding-inline: 2px; font-size: var(--text-caption); }

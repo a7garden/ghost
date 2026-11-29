@@ -86,10 +86,10 @@
   .sidebar-project.sidebar-project--unscoped { color: var(--ghost-ink3); }
   .ghost-sidebar .presence-row__main[aria-current='page'], .sidebar-project[aria-current='page'] {
     background: var(--ghost-hover2);
-    box-shadow: inset 2px 0 var(--roster-state, var(--ghost-ink3));
+    box-shadow: none;
   }
-  .ghost-sidebar .presence-row__main[data-tone='attention'] { --roster-state: var(--ghost-amber); }
-  .ghost-sidebar .presence-row__main[data-tone='working'] { --roster-state: var(--ghost-signal); }
+  .ghost-sidebar .presence-row__main[aria-current='page'] .presence-row__name,
+  .sidebar-project[aria-current='page'] { font-weight: 650; }
   .ghost-sidebar :is(.presence-row__main, .sidebar-project):focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
   @media (pointer: coarse) {
     .sidebar-project, .ghost-sidebar .sidebar-project { min-height: 44px; align-items: center; }

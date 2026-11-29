@@ -14,6 +14,7 @@ export interface ComposerProps {
   label: string
   placeholder: string
   submitLabel: string
+  showSubmitLabel?: boolean
   inputId?: string
   disabled?: boolean
   pending?: boolean
@@ -57,6 +58,7 @@ export function Composer({
   label,
   placeholder,
   submitLabel,
+  showSubmitLabel = false,
   inputId,
   disabled = false,
   pending = false,
@@ -181,8 +183,11 @@ export function Composer({
           <div className="ghost-composer__footer-slot">{footer}</div>
           <div className="ghost-composer__footer-actions">
             {trailing}
-            <Button type="button" size="icon" aria-label={submitLabel} title={submitLabel} disabled={!canSubmit} onClick={submit}
-              className="ghost-composer__send size-[var(--composer-action-size,34px)] rounded-[var(--composer-action-radius,var(--radius-pill))] disabled:opacity-100 disabled:bg-hover-2 disabled:text-ink-3">
+            <Button type="button" size={showSubmitLabel ? "default" : "icon"} data-labeled={showSubmitLabel || undefined}
+              aria-label={submitLabel} title={submitLabel} disabled={!canSubmit} onClick={submit}
+              className={cn("ghost-composer__send rounded-[var(--composer-action-radius,var(--radius-pill))] disabled:opacity-100 disabled:bg-hover-2 disabled:text-ink-3",
+                showSubmitLabel ? "h-[var(--composer-action-size,34px)]" : "size-[var(--composer-action-size,34px)]")}>
+              {showSubmitLabel && <span>{submitLabel}</span>}
               <ArrowUp aria-hidden="true" />
             </Button>
           </div>

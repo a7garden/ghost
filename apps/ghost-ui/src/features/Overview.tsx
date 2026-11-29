@@ -39,7 +39,7 @@ function newConversations(notifications: State['notifications']) {
   return [...latest.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, 4);
 }
 
-/** The owner judges first; the dispatch column remains available without interrupting that reading. */
+/** Keep the owner’s decisions and draft on one side and incoming activity on the other. */
 export function Overview({ state, navigate }: { state: State; navigate(path: string): void }) {
   const wide = useSyncExternalStore(subscribeDesk, deskMatches, () => true);
   const now = useNow();
@@ -88,7 +88,7 @@ export function Overview({ state, navigate }: { state: State; navigate(path: str
   const lead = state.ghosts.find(ghost => ghost.isDefault) ?? state.ghosts[0];
   const quiet = !awaiting && !roots.length && !recent.length && !messages.length;
   const messagesBand = messages.length > 0 && <section className="home__band" aria-labelledby="home-messages">
-    <header className="home__band-head"><h2 id="home-messages" className="section-title">새 대화</h2></header>
+    <header className="home__band-head"><h2 id="home-messages" className="section-title">읽지 않은 메시지</h2></header>
     {error && <InlineError>{error}</InlineError>}
     <ul className="feed">{messages.map(item => <NotificationRow key={item.id} item={item} ghostName={names.get(item.ghostId ?? '') ?? item.title} now={now}
       onOpen={() => {
@@ -110,7 +110,10 @@ export function Overview({ state, navigate }: { state: State; navigate(path: str
       onClick={() => open('/work')}>+{roots.length - LIVE_LANES}<ArrowRight size={13} aria-hidden="true"/></button>}
   </section>;
   const recentBand = recent.length > 0 && <section className="home__band" aria-labelledby="home-recent">
-    <header className="home__band-head"><h2 id="home-recent" className="section-title">최근 끝난 일</h2></header>
+    <header className="home__band-head">
+      <h2 id="home-recent" className="section-title">최근 끝난 일</h2>
+      {!roots.length && <button type="button" className="link-quiet" onClick={() => open('/work')}>{uiTerms.work}<ArrowRight size={13} aria-hidden="true"/></button>}
+    </header>
     <div className="lanes">{recent.map(work => <WorkLane key={work.id} work={work} ghostName={names.get(work.ghostId) ?? 'Ghost'} projectName={projectOf(work)} needsOwner={false} now={now}
       onOpen={() => open(`/work/${encodeURIComponent(work.id)}`)}/>)}</div>
   </section>;
@@ -123,22 +126,20 @@ export function Overview({ state, navigate }: { state: State; navigate(path: str
       </span>
       <ChevronRight size={18} aria-hidden="true"/>
     </button>}
-    {!wide && <WaitingLine state={state} now={now} navigate={open}/>}
-    <div className="home__desk" data-awaiting={awaiting || undefined} data-quiet={quiet || undefined}
-      data-split={awaiting || messages.length > 0 || recent.length > 0 || undefined}>
-      <div className="home__judgment">
-        <DecisionDeck state={state} navigate={open} decisions={decisions}/>
-        {wide && messagesBand}
-        {wide && !awaiting && recentBand}
-      </div>
-      <div className="home__dispatch" data-short={live.length + recent.length <= 4 || undefined}>
+    <div className="home__desk" data-quiet={quiet || undefined}>
+      <div className="home__main">
+        {wide
+          ? <div className="home__judgment"><DecisionDeck state={state} navigate={open} decisions={decisions}/></div>
+          : <WaitingLine state={state} now={now} navigate={open}/>}
         <HandoffComposer ghosts={state.ghosts} navigate={open} showStarters={quiet && !setup}/>
-        {!wide && messagesBand}
-        {liveBand}
-        {(!wide || awaiting) && recentBand}
-        {!wide && !quiet && !roots.length && <button type="button" className="link-quiet justify-self-start"
-          onClick={() => open('/work')}>{uiTerms.work} 전체<ArrowRight size={13} aria-hidden="true"/></button>}
       </div>
+      {(messagesBand || liveBand || recentBand || (!wide && awaiting)) && <aside className="home__activity" aria-label="최근 활동">
+        {messagesBand}
+        {liveBand}
+        {recentBand}
+        {!wide && !roots.length && !recent.length && <button type="button" className="link-quiet justify-self-start"
+          onClick={() => open('/work')}>{uiTerms.work} 전체<ArrowRight size={13} aria-hidden="true"/></button>}
+      </aside>}
     </div>
   </Page>;
 }

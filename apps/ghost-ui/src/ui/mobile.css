@@ -61,7 +61,6 @@
   .title-nav__crumb:last-child::before { display: none; }
   .title-nav__crumb > [aria-current] { font-size: 15px; }
   .shell-sheet:not([data-fill]) { padding: 24px 18px 32px; }
-  .home, .home[data-quiet] { padding-top: 0; gap: 32px; }
   /* The top bar carries the screen title; a page header keeps only what it adds. */
   .ghost-page-header:not(:has(.ghost-page-header__description, .ghost-page-header__actions)) { display: none; }
   .ghost-page-header__title { display: none; }
@@ -170,7 +169,7 @@
   body [data-slot="checkbox"]::before { content: ''; position: absolute; inset: 13px; border: 1px solid var(--ghost-line-strong); border-radius: var(--radius-chip); background: var(--ghost-field); }
   body [data-slot="checkbox"]:is([data-state="checked"], [data-state="indeterminate"])::before { background: var(--ghost-primary); border-color: var(--ghost-primary); }
   body [data-slot="checkbox-indicator"] { position: relative; z-index: 1; }
-  .ghost-composer__footer-actions > [data-slot="button"] { width: 44px; height: 44px; }
+  .ghost-composer__footer-actions > [data-slot="button"]:not([data-labeled]) { width: 44px; height: 44px; }
   :root[data-keyboard="open"] .ghost-composer { --composer-glow-blur: 3px; }
   :root[data-keyboard="open"] .ghost-composer__textarea {
     max-height: max(44px, calc(var(--ghost-visible-height, 100dvh) * var(--composer-draft-share, .25)));

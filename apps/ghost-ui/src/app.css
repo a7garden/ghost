@@ -62,8 +62,6 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 .artifact-tile__copy > small { color: var(--ghost-ink3); font-size: var(--text-micro); }
 
 /* Home ---------------------------------------------------------------- */
-.home { display: grid; align-content: start; gap: 48px; padding-top: clamp(0px, 6vh, 56px); }
-.home[data-quiet] { padding-top: clamp(24px, 20vh, 200px); }
 .home__band { display: grid; gap: 10px; }
 .home__band-head { display: flex; min-height: 26px; align-items: center; justify-content: space-between; gap: 8px; padding-inline: 4px; }
 .setup-card { display: flex; width: 100%; min-width: 0; align-items: center; gap: 16px; padding: 16px 18px; border: 0; border-radius: var(--radius-xl); color: var(--ghost-ink); background: var(--ghost-amber-tint); text-align: left; font: inherit; cursor: pointer; transition: box-shadow var(--duration-fast) ease; }
@@ -75,13 +73,16 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 .setup-card > svg { flex: none; color: var(--ghost-ink3); }
 
 /* Hand-off composer ------------------------------------------------------ */
-.handoff__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -2px -2px 2px -6px; }
-.recipient {
-  display: inline-flex; min-width: 0; max-width: 60%; align-items: center; gap: 7px; height: 30px; padding: 0 10px 0 6px;
-  border: 0; border-radius: var(--radius-pill); color: var(--ghost-ink); background: var(--ghost-hover); font: 600 var(--text-caption)/1 var(--font-sans); cursor: pointer;
+.handoff__head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0;
+  margin-inline: -14px; padding-inline: 10px; border-block-end: 1px solid var(--ghost-line);
 }
-.recipient:hover:not(:disabled) { background: var(--ghost-hover2); }
-.recipient .dot-avatar { border-radius: 50%; }
+.recipient {
+  display: inline-flex; min-width: 0; max-width: 50%; align-items: center; gap: 7px; min-height: 32px; padding: 0 8px;
+  border: 0; border-radius: var(--radius-chip); color: var(--ghost-ink); background: none; font: 600 var(--text-ui)/1 var(--font-sans); cursor: pointer;
+}
+.recipient:hover:not(:disabled), .recipient[aria-expanded="true"] { background: var(--ghost-hover); }
+.recipient .dot-avatar { flex: none; border-radius: 50%; }
 .recipient > svg { flex: none; color: var(--ghost-ink3); }
 /* The readdress list keeps a bounded height; a big team gets its own filter. */
 .recipient-search {
@@ -91,13 +92,17 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 }
 .recipient-search::placeholder { color: var(--ghost-ink3); }
 .recipient-search:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
-.handoff__mode { display: inline-flex; padding: 2px; border-radius: var(--radius-pill); background: var(--ghost-hover); }
-.handoff__mode button { height: 26px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); color: var(--ghost-ink3); background: none; font: 600 var(--text-caption)/1 var(--font-sans); cursor: pointer; transition: color var(--duration-fast) ease, background-color var(--duration-fast) ease, box-shadow var(--duration-fast) ease; }
-.handoff__mode button:hover { color: var(--ghost-ink); }
-.handoff__mode button[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
-.handoff__mode button[aria-disabled="true"]:hover { color: var(--ghost-ink3); }
-.handoff__mode button[aria-checked="true"] { color: var(--ghost-ink); background: var(--ghost-surface); box-shadow: var(--shadow-btn); }
-.handoff[data-mode="work"] .handoff__mode button[aria-checked="true"] { color: var(--ghost-primary-ink); background: var(--ghost-primary); box-shadow: none; }
+.handoff__mode { display: inline-flex; flex: none; }
+.handoff__mode button {
+  position: relative; min-height: 42px; padding: 0 9px; border: 0; color: var(--ghost-ink3); background: none;
+  font: 600 var(--text-ui)/1 var(--font-sans); white-space: nowrap; cursor: pointer;
+}
+.handoff__mode button:hover, .handoff__mode button[aria-checked="true"] { color: var(--ghost-ink); }
+.handoff__mode button[aria-checked="true"]::after {
+  content: ""; position: absolute; inset: auto 9px -1px; height: 2px; border-radius: 1px; background: currentColor;
+}
+.handoff__mode button[aria-disabled="true"] { color: var(--ghost-ink3); opacity: .6; cursor: not-allowed; }
+@media (pointer: coarse) { .handoff__mode button, .recipient { min-width: 44px; min-height: 44px; } }
 .handoff__brief { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 2px; padding-top: 10px; border-top: 1px dashed var(--ghost-line-strong); animation: rise-in var(--duration-base) var(--ease-enter) both; }
 .handoff__field { display: flex; min-width: 0; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: var(--radius-control); background: var(--ghost-hover); }
 .handoff__field > span { flex: none; color: var(--ghost-ink3); font-size: var(--text-caption); font-weight: 600; }

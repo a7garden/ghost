@@ -1,12 +1,11 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronDown, Paperclip } from 'lucide-react';
-import { Composer, InlineError, Popover, PopoverContent, PopoverTrigger, Row } from '../ui'
+import { Button, Composer, InlineError, Popover, PopoverContent, PopoverTrigger, Row } from '../ui';
 import type { Ghost } from '@ghost/contract';
 import { DotAvatar } from './DotAvatar';
 import { toneFor, visibleGhosts } from '../features/ghostState';
 import { ModelPicker } from '../pets/ModelPicker';
 import { useHost } from '../host/context';
-import { ComposerPlus } from './composer/ComposerPlus';
 import { AttachmentTray, useAttachments } from './composer/attachments';
 import { blurTouchSearchOnEnter } from '../ui/adaptive';
 import { useProjectMentions } from './composer/ProjectMentions';
@@ -76,7 +75,6 @@ export function HandoffComposer({ ghosts, navigate, showStarters = false }: {
   const assigning = mode === 'work';
   // work.create carries text only; files ride on message.send alone.
   const workBlocked = attachments.items.length > 0 ? '파일이 붙은 메시지는 일로 맡길 수 없습니다 · 대화로 보내세요' : null;
-  const filesBlocked = '맡기기에는 파일을 붙일 수 없습니다 · 대화로 보내세요';
   const choose = (value: Mode, focusInput: boolean) => {
     if (value === 'work' && workBlocked) { setBlocked(workBlocked); return; }
     setMode(value); setBlocked('');
@@ -94,8 +92,8 @@ export function HandoffComposer({ ghosts, navigate, showStarters = false }: {
   };
   // The first line becomes the Work title; the host keeps 256 characters of it.
   const titleCut = assigning && text.split(/\n/, 1)[0].length > 256;
-  const hint = blocked && (assigning || workBlocked) ? blocked : titleCut ? '제목은 앞 256자만 씁니다' : null;
-  return <div className="handoff" data-mode={mode}>
+  const hint = blocked && workBlocked ? blocked : titleCut ? '제목은 앞 256자만 씁니다' : null;
+  return <div className="handoff">
     <input ref={fileInput} type="file" multiple hidden onChange={event => { attachments.add(Array.from(event.target.files ?? [])); event.target.value = ''; inputRef.current?.focus(); }}/>
     <Composer inputId="handoff-message" inputRef={inputRef} value={text} onValueChange={projects.onChange} onSubmit={value => void send(value)}
       onSelect={projects.onSelect} onKeyDown={projects.onKeyDown} above={projects.above} inputAria={projects.inputAria}
@@ -103,15 +101,15 @@ export function HandoffComposer({ ghosts, navigate, showStarters = false }: {
       tray={<>{projects.chips}<AttachmentTray items={attachments.items} onRemove={attachments.remove}/></>}
       label={`${target.name}에게 ${assigning ? '일 맡기기' : '메시지'}`}
       placeholder={assigning ? '맡길 일을 적어 주세요. 첫 줄이 제목이 됩니다.' : `${target.name}에게 메시지`}
-      submitLabel={assigning ? '일 맡기기' : '보내기'} disabled={sending} pending={sending}
+      submitLabel={assigning ? '일 맡기기' : '보내기'} showSubmitLabel disabled={sending} pending={sending}
       header={<div className="handoff__head">
-        <RecipientToken ghosts={roster} value={target} disabled={sending} onChange={id => { setGhostId(id); inputRef.current?.focus(); }}/>
         <div className="handoff__mode" role="radiogroup" aria-label="보내는 방식" onKeyDown={modeKeys}>
           {modes.map((value, index) => { const reason = value === 'work' ? workBlocked : null; return <button key={value} ref={node => { modeButtons.current[index] = node; }}
             type="button" role="radio" aria-checked={mode === value} tabIndex={mode === value ? 0 : -1}
             aria-disabled={reason ? true : undefined} title={reason ?? undefined}
             onClick={() => choose(value, true)}>{value === 'talk' ? '대화' : '맡기기'}</button>; })}
         </div>
+        <RecipientToken ghosts={roster} value={target} disabled={sending} onChange={id => { setGhostId(id); inputRef.current?.focus(); }}/>
       </div>}
       extension={assigning && <div className="handoff__brief">
         <label className="handoff__field">
@@ -124,9 +122,8 @@ export function HandoffComposer({ ghosts, navigate, showStarters = false }: {
         </label>
         <WorkModelFields slot={slot} retrySlot={retrySlot} onSlot={setSlot} onRetry={setRetrySlot}/>
       </div>}
-      leading={<ComposerPlus disabled={sending} onBlocked={setBlocked} actions={[
-        { id: 'files', icon: <Paperclip/>, label: '사진·파일 첨부', disabled: assigning, reason: filesBlocked, onSelect: () => fileInput.current?.click() },
-      ]}/>}
+      leading={!assigning && <Button type="button" variant="ghost" size="icon" aria-label="사진·파일 첨부" title="사진·파일 첨부"
+        disabled={sending} onClick={() => fileInput.current?.click()}><Paperclip aria-hidden="true"/></Button>}
       footer={hint && <span className="composer-hint" role="status">{hint}</span>}
       trailing={!assigning && <ModelPicker conversationId={target.directConversationId} disabled={sending}/>}/>
     {showStarters && !assigning && !text && <div className="handoff__starters" role="group" aria-label="대화 시작 제안">
@@ -137,7 +134,7 @@ export function HandoffComposer({ ghosts, navigate, showStarters = false }: {
   </div>;
 }
 
-/** The addressed Ghost as a token at the start of the message; opens the team to readdress. */
+/** Readdress the draft without losing its contents. */
 function RecipientToken({ ghosts, value, onChange, disabled }: { ghosts: Ghost[]; value: Ghost; onChange(id: string): void; disabled: boolean }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -154,7 +151,7 @@ function RecipientToken({ ghosts, value, onChange, disabled }: { ghosts: Ghost[]
         <ChevronDown size={13} aria-hidden="true"/>
       </button>
     </PopoverTrigger>
-    <PopoverContent side="bottom" align="start" aria-label="받는 Ghost"
+    <PopoverContent side="bottom" align="end" aria-label="받는 Ghost"
       className="grid w-60 gap-0.5 p-1.5 max-h-[min(320px,var(--radix-popover-content-available-height))]"
       onOpenAutoFocus={event => { if (searchable) { event.preventDefault(); searchRef.current?.focus(); } }}>
       {searchable && <input ref={searchRef} type="text" enterKeyHint="search" className="recipient-search" aria-label="Ghost 찾기"
