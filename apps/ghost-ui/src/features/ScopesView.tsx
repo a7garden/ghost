@@ -21,6 +21,7 @@ import { GhostChat } from './GhostChat';
 import { ScopeGoals } from './goals/Goals';
 import { ProjectSettings, settingsParts } from './ProjectSettings';
 import { projectWork, scopeDigests, type ScopeDigest } from './scopeState';
+import { ProjectWorkspace } from './ProjectWorkspace';
 import './scopes.css';
 import './Project.css';
 
@@ -87,6 +88,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
   const dispatch = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
   const [toolsHost, setToolsHost] = useState<HTMLDivElement | null>(null);
+  const [workspaceTabsHost, setWorkspaceTabsHost] = useState<HTMLDivElement | null>(null);
   const wide = usePaneWidth(body, Boolean(scope && state && !creating)) >= 848;
   const now = useNow();
   const active = tabOf(section, receiver ? 'conversation' : 'work');
@@ -100,9 +102,13 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
     if (active === 'documents' && dirty.current) setDiscard({ leave });
     else leave();
   };
-  const changeSection = (id: string) => {
+  const changeSection = (id: string, beforeNavigate?: () => void) => {
     if (id === 'documents' && id === active) return;
-    leaveEditor(() => onSectionChange ? onSectionChange(id) : navigate(`/scopes/${encodeURIComponent(scope!.id)}?view=${id}`));
+    leaveEditor(() => {
+      beforeNavigate?.();
+      if (onSectionChange) onSectionChange(id);
+      else navigate(`/scopes/${encodeURIComponent(scope!.id)}?view=${id}`);
+    });
   };
   const applyOpening = (next: DocumentOpening) => {
     if (next.pageId !== null && scope?.vaultPath) setDefaultPage({ vaultPath: scope.vaultPath, id: next.pageId });
@@ -188,7 +194,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
       setHandoff(null);
       requestAnimationFrame(() => { if (handoff?.isConnected) handoff.focus(); });
     };
-    const tabs = [{ id: 'conversation', label: '대화' }, { id: 'work', label: '맡긴 일', count: projectWork(state, scope.id).pending.length }, { id: 'documents', label: '문서' }, { id: 'goals', label: '목표' }];
+    const tabs = [{ id: 'work', label: '맡긴 일', count: projectWork(state, scope.id).pending.length }, { id: 'documents', label: '문서' }, { id: 'goals', label: '목표' }];
     const editor = editorPageId !== undefined && <Suspense fallback={<section className="doc-pane" aria-label="문서">
       {!wide && <div className="doc-pane__bar"><Button variant="ghost" size="sm" onClick={closeEditor}>문서 목록</Button></div>}
       <SkeletonText label="편집기를 불러오는 중…" lines={6}/>
@@ -204,7 +210,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
     </Suspense>;
     return <div className="project" data-view={active} data-handoff={Boolean(handoff) || undefined} data-doc-detail={documentDetail || undefined}>
       <ProjectBar scope={scope} receiver={receiver ? { id: receiver.id, name: receiver.name, presence: ghostPresence(receiver, state).state } : null}
-        folder={scope.paths[0] ?? scope.vaultPath ?? undefined} tabs={tabs} active={active} onTab={changeSection} toolsRef={setToolsHost}
+        folder={scope.paths[0] ?? scope.vaultPath ?? undefined} tabs={tabs} active={active} onTab={changeSection} toolsRef={setToolsHost} workspaceTabsRef={setWorkspaceTabsHost}
         canHandoff={canHandoff} onHandoff={openHandoff} onManage={() => changeSection('settings')}
         onOpenGhost={id => leaveEditor(() => navigate(`/ghosts/${encodeURIComponent(id)}`))} onOpenCoding={path => leaveEditor(() => navigate(path))}
         onRename={async name => { await client.send({ type: 'scope.update', scopeId: scope.id, name }); }}/>
@@ -213,13 +219,20 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
           <WorkDispatch ghosts={ghosts} defaultGhostId={receiver?.id ?? ''} hasProjects initialScopeId={scope.id}
             onClose={closeHandoff} onCreated={id => { setHandoff(null); navigate(`/work/${encodeURIComponent(id)}`); }}/>
         </div>}
-        {active === 'conversation' && (receiver
-          ? <>
-            <ProjectPulse state={state} scope={scope} now={now} navigate={navigate}/>
-            <GhostChat key={`${scope.id}:${receiver.id}`} ghost={receiver} state={state} conversationId={receiver.directConversationId} threadId={null} navigate={navigate}
-              initialScopeIds={[scope.id]} projectId={scope.id} toolsHost={toolsHost}/>
-          </>
-          : <div className="project__page"><p className="project-empty">{scope.ghostId ? '이 프로젝트의 받을 Ghost와 지금 대화할 수 없습니다.' : '받을 Ghost가 정해지지 않았습니다.'}</p></div>)}
+        <ProjectWorkspace scopeId={scope.id} scopes={scopes} active={active === 'conversation'} tabsHost={workspaceTabsHost}
+          onActivate={action => changeSection('conversation', action)}
+          renderPane={(pane, focused) => {
+            const target = scopes.find(item => item.id === pane.scopeId);
+            if (!target) return <div className="project__page"><p className="project-empty">이 프로젝트를 찾을 수 없습니다.</p></div>;
+            const owner = target.ghostId ? ghosts.find(item => item.id === target.ghostId) : ghosts.find(item => item.isDefault);
+            if (!owner) return <div className="project__page"><p className="project-empty">{target.ghostId ? '이 프로젝트의 받을 Ghost와 지금 대화할 수 없습니다.' : '받을 Ghost가 정해지지 않았습니다.'}</p></div>;
+            return <>
+              <ProjectPulse key={`pulse:${target.id}`} state={state} scope={target} now={now} navigate={navigate}/>
+              <GhostChat key={`${target.id}:${owner.id}`} ghost={owner} state={state} conversationId={owner.directConversationId} threadId={null} navigate={navigate}
+                initialScopeIds={[target.id]} projectId={target.id} toolsHost={focused ? toolsHost : null}
+                workspacePane={{ id: pane.id, focused }}/>
+            </>;
+          }}/>
         {active === 'work' && <div className="project__page"><ProjectWork state={state} scope={scope} now={now} navigate={navigate}/></div>}
         {active === 'documents' && (scope.vaultPath
           ? <div className="project__page project__page--docs" data-split={wide && editorPageId !== undefined || undefined}>

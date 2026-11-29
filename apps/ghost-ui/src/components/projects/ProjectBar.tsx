@@ -9,7 +9,7 @@ import { workbenchPath } from '../../features/workbenchRoute';
 export interface ProjectTab { id: string; label: string; /** Items waiting on the owner. */ count?: number }
 
 /** Keep project identity, destinations, and actions on the same edge. */
-export function ProjectBar({ scope, receiver, folder, tabs, active, onTab, onHandoff, canHandoff, onManage, onOpenGhost, onOpenCoding, toolsRef, onRename }: {
+export function ProjectBar({ scope, receiver, folder, tabs, active, onTab, onHandoff, canHandoff, onManage, onOpenGhost, onOpenCoding, toolsRef, workspaceTabsRef, onRename }: {
   scope: Scope;
   receiver: { id: string; name: string; presence: DotState } | null;
   folder?: string;
@@ -22,6 +22,7 @@ export function ProjectBar({ scope, receiver, folder, tabs, active, onTab, onHan
   onOpenGhost(id: string): void;
   onOpenCoding(path: string): void;
   toolsRef?: Ref<HTMLDivElement>;
+  workspaceTabsRef: Ref<HTMLDivElement>;
   onRename(name: string): Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
@@ -41,7 +42,7 @@ export function ProjectBar({ scope, receiver, folder, tabs, active, onTab, onHan
     catch (reason) { setError(reason instanceof Error ? reason.message : '이름을 바꾸지 못했습니다.'); }
   };
   const folderName = folder?.split('/').filter(Boolean).at(-1) ?? folder;
-  return <header className="project-bar">
+  return <header className="project-bar"><nav aria-label="프로젝트 내용">
     <div className="project-bar__layout">
       <div className="project-bar__id">
         <h1 className="project-bar__name">
@@ -64,7 +65,7 @@ export function ProjectBar({ scope, receiver, folder, tabs, active, onTab, onHan
         {folder && <span className="project-bar__folder" title={folder}><Folder size={13} aria-hidden="true"/><span>{folderName}</span></span>}
         <div ref={toolsRef} className="project-bar__tools"/>
       </div>
-      <nav className="project-nav" aria-label="프로젝트 내용">
+      <div className="project-nav">
         <div className="project-tabs">
           {tabs.map(item => <button key={item.id} type="button" className="project-tab" aria-current={active === item.id ? 'page' : undefined} onClick={() => onTab(item.id)}>
             {item.label}{item.count ? <span className="project-tab__count tabular" aria-label={`확인 필요 ${item.count}건`}>{item.count}</span> : null}
@@ -82,8 +83,9 @@ export function ProjectBar({ scope, receiver, folder, tabs, active, onTab, onHan
             <BriefcaseBusiness size={16} aria-hidden="true"/><span>일 맡기기</span>
           </Button>
         </div>
-      </nav>
+      </div>
     </div>
+    <div ref={workspaceTabsRef} className="project-tabs__workspace"/>
     {error && <p className="project-bar__error" role="alert">{error}</p>}
-  </header>;
+  </nav></header>;
 }

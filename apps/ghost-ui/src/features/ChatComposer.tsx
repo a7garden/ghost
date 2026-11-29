@@ -41,7 +41,7 @@ const whenLabel = (at: number) => new Date(at).toLocaleString('ko-KR', { month: 
  * Typing `/` at the start offers the same actions by keyboard; `@` hands the message to a Ghost as a 맡긴 일
  * that reports back here.
  */
-export function ChatComposer({ ghost, conversationId, running, busy, draft, setDraft, recoveredMessage, setRecoveredMessage, inputRef, onPost, onStop, onError, nextMessages = [], initialScopeIds = [], initialMode = 'talk' }: {
+export function ChatComposer({ ghost, conversationId, running, busy, draft, setDraft, recoveredMessage, setRecoveredMessage, inputRef, onPost, onStop, onError, nextMessages = [], initialScopeIds = [], initialMode = 'talk', inputId = 'message-input', keyboardHelpId }: {
   ghost: Ghost;
   conversationId: string | null;
   running: boolean;
@@ -61,6 +61,8 @@ export function ChatComposer({ ghost, conversationId, running, busy, draft, setD
   nextMessages?: readonly string[];
   initialScopeIds?: string[];
   initialMode?: 'talk' | 'work';
+  inputId?: string;
+  keyboardHelpId?: string;
 }) {
   const { client, store } = useHost();
   const { state } = useHostState(store);
@@ -185,14 +187,14 @@ export function ChatComposer({ ghost, conversationId, running, busy, draft, setD
   };
   return <>
     <input ref={fileInput} type="file" multiple hidden onChange={event => { attachments.add(Array.from(event.target.files ?? [])); event.target.value = ''; focus(); }}/>
-    <Composer className="chat-composer" inputId="message-input" inputRef={inputRef} value={draft} onValueChange={value => { projects.onChange(value); setActive(0); }} onSubmit={value => void send(value)}
+    <Composer className="chat-composer" inputId={inputId} inputRef={inputRef} value={draft} onValueChange={value => { projects.onChange(value); setActive(0); }} onSubmit={value => void send(value)}
       onKeyDown={steer}
       onSelect={projects.onSelect}
       inputAria={projects.open ? projects.inputAria : { role: 'combobox', 'aria-expanded': open, 'aria-controls': open ? suggestId : undefined, 'aria-activedescendant': open ? `${suggestId}-${current}` : undefined, 'aria-autocomplete': 'list' }}
       above={projects.above || (open && <ComposerSuggest id={suggestId} label={typed?.[1] === '@' ? '맡길 Ghost' : '명령'} items={suggestions} active={current} onActive={setActive}/>)}
       label={`${ghost.name}에게 ${mode === 'work' ? '일 맡기기' : '메시지'}`} placeholder={placeholder}
       submitLabel={mode === 'work' ? '일 맡기기' : mode === 'later' ? '예약하기' : '메시지 보내기'}
-      disabled={!conversationId} pending={sending} running={running} describedBy="composer-keyboard-help"
+      disabled={!conversationId} pending={sending} running={running} describedBy={keyboardHelpId}
       onFiles={mode === 'talk' ? attachments.add : undefined}
       header={mode !== 'talk' ? <div className="composer-mode" data-mode={mode}>
         <span className="composer-mode__token">

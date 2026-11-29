@@ -1,0 +1,169 @@
+@layer components {
+  .project-workspace-tabs {
+    display: flex;
+    flex: 1 0 max-content;
+    min-width: 100%;
+    align-items: stretch;
+    --workspace-tab-height: 36px;
+  }
+  .project-workspace-tab, .project-workspace-tabs__tail { position: relative; display: flex; flex: none; align-items: center; }
+  .project-workspace-tab .project-workspace-tab__name {
+    display: block;
+    min-height: var(--workspace-tab-height);
+    max-width: 12rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: grab;
+  }
+  .project-workspace-tab__actions, .project-workspace-tabs__add, .project-workspace__handle {
+    display: grid;
+    flex: none;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--ghost-ink3);
+    cursor: pointer;
+  }
+  .project-workspace-tab__actions { width: 26px; height: 28px; }
+  .project-workspace-tabs__tail { flex: 1 0 52px; }
+  .project-workspace-tabs__add { width: 32px; height: var(--workspace-tab-height); }
+  :is(.project-workspace-tab__actions, .project-workspace-tabs__add, .project-workspace__handle):not(:disabled):is(:hover, [aria-expanded='true']) {
+    background: var(--ghost-hover);
+    color: var(--ghost-ink);
+  }
+  .project-workspace-tabs__add:disabled { opacity: .55; cursor: default; }
+  .project-workspace-tab[data-preview], .project-workspace-tabs__tail[data-drop] {
+    box-shadow: inset 0 -2px var(--ghost-signal);
+    background: var(--ghost-signal-tint);
+  }
+  .project-workspace-tab[data-drop]::after {
+    position: absolute;
+    inset-block: 4px;
+    width: 2px;
+    background: var(--ghost-signal);
+    pointer-events: none;
+    content: '';
+  }
+  .project-workspace-tab[data-drop='before']::after { left: 0; }
+  .project-workspace-tab[data-drop='after']::after { right: 0; }
+
+  .project-workspace {
+    position: relative;
+    isolation: isolate;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--ghost-canvas);
+  }
+  .project-workspace[hidden], .project-workspace__pane[hidden] { display: none; }
+  .project-workspace__pane {
+    position: absolute;
+    isolation: isolate;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--ghost-canvas);
+  }
+  .project-workspace[data-compact] > .project-workspace__pane { inset: 0; }
+  .project-workspace__handle {
+    position: absolute;
+    z-index: 6;
+    inset-block-start: 5px;
+    inset-inline-end: 8px;
+    width: 32px;
+    height: 32px;
+    background: var(--ghost-canvas);
+    cursor: grab;
+  }
+  .project-workspace__handle:disabled { visibility: hidden; }
+  .project-workspace[data-multiple] .project-workspace__pane[data-focused] > .project-workspace__handle {
+    background: var(--ghost-hover2);
+    color: var(--ghost-ink);
+  }
+  .project-workspace__pane[data-drop]::after {
+    position: absolute;
+    z-index: 7;
+    inset: 4px;
+    border-radius: var(--radius-control);
+    box-shadow: inset 0 0 0 2px var(--ghost-signal);
+    background: var(--ghost-signal-tint);
+    pointer-events: none;
+    content: '';
+  }
+  .project-workspace__pane[data-drop='left']::after { right: 50%; }
+  .project-workspace__pane[data-drop='right']::after { left: 50%; }
+  .project-workspace__pane[data-drop='up']::after { bottom: 50%; }
+  .project-workspace__pane[data-drop='down']::after { top: 50%; }
+
+  .project-workspace__divider {
+    position: absolute;
+    background: var(--ghost-line-strong);
+    touch-action: none;
+  }
+  .project-workspace__divider::after { position: absolute; content: ''; }
+  .project-workspace__divider[aria-orientation='vertical'] { cursor: col-resize; }
+  .project-workspace__divider[aria-orientation='vertical']::after { inset: 0 -5px; }
+  .project-workspace__divider[aria-orientation='horizontal'] { cursor: row-resize; }
+  .project-workspace__divider[aria-orientation='horizontal']::after { inset: -5px 0; }
+  .project-workspace__divider:is(:hover, :focus-visible, :active) { background: var(--ghost-signal); }
+  .project-workspace__divider:focus-visible { outline: 1px solid var(--ghost-signal); }
+  :is(.project-workspace-tabs button, .project-workspace__handle, .project-workspace-menu :is(button, input)):focus-visible {
+    outline: 2px solid var(--ghost-signal);
+    outline-offset: -2px;
+  }
+
+  .project-workspace-menu { width: min(15rem, calc(100vw - 1rem)); padding: 6px; }
+  .project-workspace-menu:has(> .ghost-sheet-handle) > [data-slot='dialog-close'] { top: 0; }
+  .project-workspace-menu__list { display: grid; gap: 2px; }
+  .project-workspace-menu__list > p {
+    margin: 4px 8px;
+    color: var(--ghost-ink3);
+    font-size: var(--text-caption);
+    font-weight: 600;
+  }
+  .project-workspace-menu__list > button, .project-workspace-name-form > button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    min-width: 0;
+    padding: 5px 8px;
+    border-radius: var(--radius-control);
+    color: var(--ghost-ink);
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .project-workspace-menu__list > button > svg { flex: none; }
+  .project-workspace-menu__list > button > span { flex: 1; min-width: 0; }
+  .project-workspace-menu__list > button:disabled { color: var(--ghost-ink3); }
+  .project-workspace-menu__list > button:not(:disabled):hover, .project-workspace-menu__list > button[aria-current] { background: var(--ghost-hover); }
+  .project-workspace-menu__list > .project-workspace-menu__back { color: var(--ghost-ink3); }
+  .project-workspace-name-form { display: grid; gap: 8px; padding: 6px; }
+  .project-workspace-name-form > label { display: grid; gap: 4px; color: var(--ghost-ink2); font-size: var(--text-caption); }
+  .project-workspace-name-form input {
+    width: 100%;
+    min-height: 34px;
+    padding-inline: 8px;
+    border: 1px solid var(--ghost-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--ghost-field);
+    color: var(--ghost-ink);
+    font-size: var(--text-ui);
+  }
+  .project-workspace-name-form > button { justify-self: end; background: var(--ghost-hover2); }
+  .project-workspace-name-form > button:hover { background: var(--ghost-hover); }
+  @media (pointer: coarse) {
+    .project-workspace-tabs { --workspace-tab-height: 44px; }
+    .project-workspace-tab__name { min-width: 44px; }
+    :is(.project-workspace-tab__actions, .project-workspace-tabs__add, .project-workspace__handle) { width: 44px; height: 44px; }
+    :is(.project-workspace-menu__list, .project-workspace-name-form) :is(button, input) { min-height: 44px; }
+    .project-workspace-name-form input { font-size: 16px; }
+    .project-workspace__divider[aria-orientation='vertical']::after { inset-inline: -11px; }
+    .project-workspace__divider[aria-orientation='horizontal']::after { inset-block: -11px; }
+  }
+}

@@ -80,6 +80,8 @@
 .project-nav { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; }
 .project-tabs, .project-bar__actions, .project-bar__tools { display: flex; align-items: center; }
 .project-tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.project-tabs__workspace { display: flex; min-width: 0; max-width: 1080px; margin-inline: auto; overflow-x: auto; scrollbar-width: none; }
+.project-tabs__workspace:empty { display: none; }
 .project-bar__actions { gap: 4px; justify-content: end; }
 .project-bar__tools { flex: none; margin-inline-start: auto; }
 .project-bar__tools:empty { display: none; }
@@ -108,7 +110,7 @@
   outline-offset: -2px;
 }
 @container project-bar (min-width: 44rem) {
-  .project-bar__layout { grid-template-columns: minmax(0, 1fr) auto; gap: clamp(16px, 3cqi, 40px); min-height: 60px; }
+  .project-bar__layout { grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: clamp(16px, 3cqi, 40px); min-height: 60px; }
   .project-nav { gap: 16px; }
   .project-tab { min-height: 60px; }
 }

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CompactTitleSlot } from '../components/AppFrame';
 import { ArrowRight, CircleAlert, GitBranch, Monitor, PencilLine, Phone, X } from 'lucide-react';
@@ -74,12 +74,15 @@ function useBrowserSession(conversationId: string | null, enabled: boolean): Bro
   return session?.conversationId === conversationId ? session : null;
 }
 
+// Same browser visit: changing project routes does not discard a pane's text draft.
+const workspaceDrafts = new Map<string, string>();
+
 /**
  * The owner's conversation with one Ghost. Each Ghost keeps one durable conversation;
  * the work it takes on branches off as threads (맡긴 일), shown where they started and
  * gathered behind the thread button. Older direct conversations stay readable there.
  */
-export function GhostChat({ ghost, state, conversationId, threadId, navigate, initialScopeIds = [], toolsHost, projectId }: {
+export function GhostChat({ ghost, state, conversationId, threadId, navigate, initialScopeIds = [], toolsHost, projectId, workspacePane }: {
   ghost: Ghost;
   state: State;
   /** The conversation on screen; null when this Ghost has none yet. */
@@ -92,6 +95,7 @@ export function GhostChat({ ghost, state, conversationId, threadId, navigate, in
   toolsHost?: HTMLElement | null;
   /** Set inside a project: decisions, thread cards, threads and the agenda show only what belongs to it. */
   projectId?: string;
+  workspacePane?: { id: string; focused: boolean };
 }) {
   const { client } = useHost();
   const calls = useCallActions();
@@ -109,7 +113,17 @@ export function GhostChat({ ghost, state, conversationId, threadId, navigate, in
     .filter(conversation => conversation.ghostId === ghost.id && conversation.kind === 'direct')
     .sort((a, b) => b.lastActivityAt - a.lastActivityAt);
   const { feed: page, loading, olderLoading, loadOlder, error, setError } = useConversationFeed(conversationId);
-  const [draft, setDraft] = useState('');
+  const paneDraftKey = workspacePane ? `${workspacePane.id}:${projectId}:${ghost.id}` : null;
+  const [draft, setDraft] = useState(() => paneDraftKey ? workspaceDrafts.get(paneDraftKey) ?? '' : '');
+  const instanceId = useId();
+  const keyboardHelpId = `composer-keyboard-help-${instanceId}`;
+  useEffect(() => {
+    if (!paneDraftKey) return;
+    workspaceDrafts.delete(paneDraftKey);
+    if (!draft) return;
+    workspaceDrafts.set(paneDraftKey, draft);
+    if (workspaceDrafts.size > 64) workspaceDrafts.delete(workspaceDrafts.keys().next().value!);
+  }, [paneDraftKey, draft]);
   const [recoveredMessage, setRecoveredMessage] = useState<RecoveredMessage | null>(null);
   const [followKey, setFollowKey] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -166,15 +180,17 @@ export function GhostChat({ ghost, state, conversationId, threadId, navigate, in
   // The request and its browser belong in the same pane, including when that pane covers the chat.
   const liveHandoff = !threadId && decisions.find(decision =>
     decision.conversationId === conversationId && browserHandoffProposal(decision)?.live);
-  const activeHandoff = liveHandoff && liveHandoff.id !== dismissedHandoffId ? liveHandoff : null;
+  const paneFocused = workspacePane?.focused ?? true;
+  const activeHandoff = liveHandoff && liveHandoff.id !== dismissedHandoffId && paneFocused ? liveHandoff : null;
   const paneOpen = !threadId && Boolean(activeHandoff || browserOpen);
   const activePane = threadId ? 'thread' : paneOpen ? 'browser' : null;
   const threadOverlay = panelId !== null && width < 800;
   const overlay = activePane === 'thread' ? threadOverlay : activePane === 'browser' && width < 940;
   const handoffOpen = Boolean(activeHandoff);
-  useEffect(() => {
-    if (!touch && !handoffOpen) inputRef.current?.focus();
-  }, [conversationId, touch, handoffOpen]);
+  const focusComposer = useEffectEvent(() => {
+    if (!touch && !handoffOpen && paneFocused) inputRef.current?.focus();
+  });
+  useEffect(() => { focusComposer(); }, [conversationId, touch, handoffOpen]);
   const closeBrowser = () => {
     setBrowserOpen(false);
     if (activeHandoff) setDismissedHandoffId(activeHandoff.id);
@@ -203,11 +219,11 @@ export function GhostChat({ ghost, state, conversationId, threadId, navigate, in
 
   const closeBrowserFromBack = useEffectEvent(() => closeBrowser());
   useEffect(() => {
-    if (activePane !== 'browser' || !overlay) return;
+    if (activePane !== 'browser' || !overlay || !paneFocused) return;
     const back = (event: Event) => { event.preventDefault(); closeBrowserFromBack(); };
     window.addEventListener('ghost:back', back);
     return () => window.removeEventListener('ghost:back', back);
-  }, [activePane, overlay]);
+  }, [activePane, overlay, paneFocused]);
   const openBrowser = () => {
     rememberPaneTrigger();
     if (threadId) closeThread();
@@ -284,11 +300,12 @@ export function GhostChat({ ghost, state, conversationId, threadId, navigate, in
         </BrowserPaneContext.Provider>
         <ChatComposer ghost={ghost} conversationId={conversationId} running={running} busy={busy} draft={draft} setDraft={setDraft}
           recoveredMessage={recoveredMessage} setRecoveredMessage={setRecoveredMessage} inputRef={inputRef} initialScopeIds={initialScopeIds}
+          inputId={workspacePane ? `message-input-${instanceId}` : undefined} keyboardHelpId={keyboardHelpId}
           onPost={command => { setFollowKey(key => key + 1); outbox.post(command); }} onStop={stop} onError={setError} nextMessages={nextMessages}/>
       </>}
       footer={<>
         {error && <div className="chat-error" role="alert"><CircleAlert size={15} aria-hidden="true"/><span>{error}</span><Button type="button" variant="ghost" size="icon" className="size-6 shrink-0" aria-label="오류 메시지 닫기" onClick={() => setError('')}><X size={14}/></Button></div>}
-        <p id="composer-keyboard-help" className="sr-only m-0">{touch ? '보내기 버튼으로 전송 · Return으로 줄바꿈' : 'Enter로 보내기 · Shift + Enter로 줄바꿈'}{busy ? ' · 추가 지시는 진행 중인 응답에 전달됩니다.' : ''}</p>
+        <p id={keyboardHelpId} className="sr-only m-0">{touch ? '보내기 버튼으로 전송 · Return으로 줄바꿈' : 'Enter로 보내기 · Shift + Enter로 줄바꿈'}{busy ? ' · 추가 지시는 진행 중인 응답에 전달됩니다.' : ''}</p>
       </>}>
       {!hasContent && !running && !loading && !error && extras.length === 0 && <div className="chat-empty">
         <h2>무엇부터 이야기할까요?</h2>
