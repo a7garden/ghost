@@ -36,7 +36,7 @@ export function ThreadCard({ work, ghostName, needsOwner, now, delegates = [], s
   return <ContextMenu>
     <ContextMenuTrigger asChild touchAction="inline">
       <div className="thread-card" data-kind="thread" data-settled={settled || undefined} data-rail="thread" data-rail-tone={glyphTone(glyph)} data-rail-label={work.title}>
-        <button type="button" onClick={onOpen} aria-expanded={selected}
+        <button type="button" onClick={onOpen} aria-expanded={selected} data-thread-id={work.id}
           aria-label={`스레드: ${work.title}, ${glyphLabel[glyph]}${delegates.length ? `, 위임 ${delegates.length}` : ''}`}>
           <StateGlyph state={glyph}/>
           <span className="thread-card__copy">

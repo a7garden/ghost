@@ -9,7 +9,7 @@
 .hold-btn__label { position: relative; }
 
 /* Project page: a bar that stays put, and a body that scrolls (or, in 대화, holds the chat). ---------- */
-.project { --project-w: 720px; display: flex; height: 100%; min-height: 0; min-width: 0; flex-direction: column; animation: page-in var(--duration-slow) var(--ease-enter) both; }
+.project { --project-w: 720px; display: flex; height: 100%; min-height: 0; min-width: 0; flex-direction: column; }
 .project[data-view="work"] { --project-w: 800px; }
 .project[data-view="documents"] { --project-w: 1080px; }
 .project__body { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow-y: auto; }

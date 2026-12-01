@@ -674,7 +674,6 @@ details.transcript-event[open] { background: var(--ghost-hover); }
 
 }
 
-/* 근무 중에는 Ghost 가 스스로 일하고 있다는 것이 보이도록 원버튼에 색을 얹고, 퇴근하면 색을 빼 쉬는 상태로 둔다.
-   2026.11.11 : 퇴근을 주의 색으로 칠했더니 쉬는 쪽이 더 눈에 띄었다. 켜진 쪽에 색이 있어야 한다는 의견으로 뒤집었다. */
-.shell-search[data-duty="on"] { color: var(--ghost-success-ink); background: var(--ghost-success-tint); }
-.shell-search[data-duty="on"]:hover { background: color-mix(in srgb, var(--ghost-success) 18%, transparent); }
+/* Keep the duty state readable without making it compete with the current task. */
+.shell-search[data-duty="on"] { color: var(--ghost-success-ink); }
+.shell-search[data-duty="on"]:hover { background: var(--ghost-success-tint); }

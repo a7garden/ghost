@@ -69,12 +69,12 @@ function GoalsBody({ state, navigate, scopeId, composing, dismissComposer, empty
   const labelled = scopeId === undefined && groups.some(group => group.id !== null);
   return <>
     {proposals.length > 0 && <div className="goals-decisions"><DecisionDeck state={state} navigate={navigate} decisions={proposals}/></div>}
-    {composing && <GoalComposer state={state} initialScopeId={composing.scopeId} fixedScope={scopeId !== undefined} onClose={dismissComposer}/>}
+    {composing && <div className="goal-group__rows"><GoalComposer state={state} initialScopeId={composing.scopeId} fixedScope={scopeId !== undefined} onClose={dismissComposer}/></div>}
     {groups.map(group => <section key={group.id ?? 'team'} className="goal-group" aria-label={labelled ? group.name : undefined}>
       {labelled && <h2 className="section-title">{group.name}</h2>}
       <div className="goal-group__rows">{group.goals.map(goal => <GoalSection key={goal.id} goal={goal} state={state} grouped={labelled}/>)}</div>
     </section>)}
-    {!goals.length && !composing && <div className="goals-empty"><p>목표 없음</p>{emptyAction}</div>}
+    {!goals.length && !composing && <div className="goal-group__rows"><div className="goals-empty"><p>목표 없음</p>{emptyAction}</div></div>}
     {closed.length > 0 && <details className="goals-closed"><summary>종료된 목표</summary>
       <div className="goal-group__rows">{closed.map(goal => {
         const at = new Date(goal.closedAt ?? goal.updatedAt);
@@ -114,7 +114,7 @@ function GoalSection({ goal, state, grouped = false }: { goal: Goal; state: Stat
       <span className="goal-row__glyph" aria-hidden="true"><StateGlyph state={paused ? 'waiting' : 'queued'} mark="ring"/></span>
       <div className="goal-row__copy">
         <Title className="goal-row__title"><InlineEdit value={goal.title} label="방향" maxLength={GOAL_TITLE_MAX} required onSave={title => save({ title })}>{goal.title}</InlineEdit></Title>
-        <p className="goal-row__meta">{paused ? '일시정지' : '진행 중'}{milestones.length === 0 && <> · <span>이정표 없음</span></>}</p>
+        <p className="goal-row__meta">{paused ? '일시정지' : '진행 중'}</p>
       </div>
       <div className="goal-actions">
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => void changeState()}>{paused ? '재개' : '일시정지'}</Button>
@@ -124,7 +124,7 @@ function GoalSection({ goal, state, grouped = false }: { goal: Goal; state: Stat
     <div className="goal-section__body">
       <GoalClauses value={goal} onSave={closed ? undefined : (field, text) => save({ [field]: text })}/>
       {error && <InlineError>{error}</InlineError>}
-      {(milestones.length > 0 || closed) && <GoalLine milestones={milestones} state={state} readOnly={closed}/>}
+      {milestones.length > 0 && <GoalLine milestones={milestones} state={state} readOnly={closed}/>}
     </div>
     {closing && <ConfirmDialog title="목표 종료" confirmLabel="목표 종료" onClose={() => setClosing(false)} onConfirm={async () => {
       try { await client.send({ type: 'goal.update', goalId: goal.id, state: 'closed' }); }

@@ -6,13 +6,13 @@
   overflow: hidden;
 }
 .ghost-store__list > li + li { border-top: 1px solid var(--ghost-line); }
-.ghost-store__row, .ghost-store__make {
+.ghost-store__row {
   display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 14px;
   min-height: 76px; padding: 12px 16px 12px 12px; color: inherit; text-decoration: none;
   transition: background-color var(--duration-fast) ease;
 }
-.ghost-store__row:focus-visible, .ghost-store__make:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
-.ghost-store__portrait, .ghost-store__make-mark { display: grid; width: 52px; height: 52px; place-items: center; }
+.ghost-store__row:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
+.ghost-store__portrait { display: grid; width: 52px; height: 52px; place-items: center; }
 .ghost-store__copy { display: grid; min-width: 0; gap: 2px; }
 .ghost-store__title { color: var(--ghost-ink); font-size: 15px; font-weight: 620; line-height: 1.3; }
 .ghost-store__intro { color: var(--ghost-ink2); font-size: var(--text-ui); line-height: 1.45; }
@@ -21,29 +21,29 @@
 .ghost-store__arrow { width: 16px; height: 16px; color: var(--ghost-ink3); }
 .ghost-store__group { margin-top: var(--ghost-space-6); }
 .ghost-store__label { margin: 0 0 8px; color: var(--ghost-ink3); font-size: var(--text-caption); font-weight: 600; }
-.ghost-store__make { margin-top: var(--ghost-space-4); border-radius: var(--radius-control); }
-.ghost-store__make-mark > svg {
-  box-sizing: border-box; width: 40px; height: 40px; padding: 10px;
-  border: 1px dashed var(--ghost-line-strong); border-radius: 50%; color: var(--ghost-ink2);
+@media (max-width: 55.999rem) {
+  .ghost-store .ghost-page-header__copy { display: none; }
+  .ghost-store .ghost-page-header { justify-content: flex-end; margin-block-end: 12px; }
 }
 .ghost-store__errors { margin-top: var(--ghost-space-6); color: var(--ghost-ink2); font-size: var(--text-caption); }
 .ghost-store__errors ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .ghost-store__errors code { font-family: var(--font-mono); font-size: var(--text-mono); color: var(--ghost-ink); }
 @media (hover: hover) {
-  .ghost-store__row:hover, .ghost-store__make:hover { background: var(--ghost-hover); }
+  .ghost-store__row:hover { background: var(--ghost-hover); }
 }
 
 /* One package: identity, then what installing changes, in the order the owner decides it. */
 .ghost-install__head { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 18px; padding-block: 8px 20px; }
 .ghost-install__portrait { display: grid; width: 72px; height: 72px; place-items: center; }
 .ghost-install__who { display: grid; min-width: 0; gap: 4px; }
+.ghost-install__identity-field { display: grid; min-width: 0; gap: 2px; color: var(--ghost-ink3); font-size: var(--text-caption); }
 .ghost-install__name {
-  box-sizing: border-box; width: 100%; min-width: 0; margin: 0; padding: 2px 6px; margin-inline-start: -6px;
-  border: 0; border-radius: var(--radius-chip); color: var(--ghost-ink); background: none; outline: none;
+  box-sizing: border-box; width: 100%; min-width: 0; margin: 0; padding: 4px 0;
+  border: 0; color: var(--ghost-ink); background: none; outline: none;
   font: 650 var(--text-headingLg)/var(--text-headingLg--line-height) var(--font-sans);
 }
-input.ghost-install__name:hover { background: var(--ghost-hover); }
-input.ghost-install__name:focus-visible { background: var(--ghost-hover); box-shadow: inset 0 -2px var(--ghost-ink3); }
+input.ghost-install__name { border-block-end: 1px solid var(--ghost-line-strong); }
+input.ghost-install__name:focus-visible { border-color: var(--ghost-ink); }
 .ghost-install__intro { margin: 0; color: var(--ghost-ink2); font-size: var(--text-bodyLg); line-height: 1.5; }
 
 .ghost-install__facts { margin: 0; border-top: 1px solid var(--ghost-line); }

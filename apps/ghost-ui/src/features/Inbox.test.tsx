@@ -1,8 +1,9 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { Decision, Ghost, State } from '@ghost/contract';
 import { HostProvider } from '../host/context';
+import * as adaptive from '../ui/adaptive';
 import { InboxView } from './Inbox';
 
 const decision = (patch: Partial<Decision>): Decision => ({
@@ -31,7 +32,8 @@ it('lists what waits as rows with quick actions, and keeps what the main is deci
   expect(markup).toContain('제품 검토');
   expect(markup).toContain('메인에게');
   expect(markup).toContain('나중에');
-  expect(markup.match(/aria-controls="queue-card-/g)).toHaveLength(2);
+  expect(markup).toContain('어느 쪽으로 할까요?');
+  expect(markup).toContain('메일 보내기 승인');
   expect(markup).toContain('data-inbox-kind="handed-over"');
   expect(markup).not.toContain('자세한 근거');
 });
@@ -40,8 +42,19 @@ it('opens a deep link in the compact detail screen, apart from the queue', () =>
   const markup = render('quick');
   expect(markup).toContain('id="queue-card-quick"');
   expect(markup).toContain('자세한 근거');
-  expect(markup).not.toContain('aria-controls="queue-card-');
   expect(markup).not.toContain('data-inbox-kind="handed-over"');
+});
+
+it('does not substitute an actionable pending decision for a stale desktop deep link', () => {
+  const pane = vi.spyOn(adaptive, 'usePaneWidth').mockReturnValue(900);
+  try {
+    const markup = render('missing');
+    expect(markup).toContain('이 결정을 확인할 수 없습니다.');
+    expect(markup).toContain('어느 쪽으로 할까요?');
+    expect(markup).not.toContain('자세한 근거');
+  } finally {
+    pane.mockRestore();
+  }
 });
 
 it('shows the deadline on a folded row and keeps results out of the bulk recommendation', () => {
@@ -57,5 +70,5 @@ it('shows the deadline on a folded row and keeps results out of the bulk recomme
   expect(markup).toContain('마감 12분');
   expect(markup.match(/마감 \d/g)).toHaveLength(1);
   expect(markup).toContain('추천대로 처리 1');
-  expect(markup.match(/aria-controls="queue-card-/g)).toHaveLength(2);
+  expect(markup).toContain('결과 확인: R');
 });

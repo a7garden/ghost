@@ -73,7 +73,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
   ];
   const settings = !desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label={routeLabels.settings} title={routeLabels.settings}
     aria-current={section === 'settings' ? 'page' : undefined} onClick={() => navigate('/settings')}><Settings aria-hidden="true"/></button>;
-  const right = <span className="flex items-center gap-2">{duty}{search}{settings}</span>;
+  const right = <span className="shell-actions">{duty}{search}{settings}</span>;
   const sidebarToggle = <button type="button" className="shell-icon-button max-[56rem]:hidden" aria-label={sidebarHidden ? '사이드바 펼치기' : '사이드바 접기'}
     aria-expanded={!sidebarHidden} title={`${sidebarHidden ? '사이드바 펼치기' : '사이드바 접기'} · ${shortcut('\\')}`} onClick={toggleSidebar}><PanelLeft aria-hidden="true"/></button>;
   const left = <>{!detached && <>{desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label="전체 메뉴" onClick={() => setMenuOpen(true)}><Menu aria-hidden="true"/></button>}{sidebarToggle}</>}{location}</>;
@@ -113,7 +113,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
     </nav>}
     {desktop && !detached && <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
       <DialogContent closeLabel="닫기" aria-describedby={undefined} className="shell-menu max-h-[86dvh] w-[min(340px,calc(100vw-24px))] p-0"
-        onClick={event => { if ((event.target as Element).closest('button[aria-current], .ghost-navigation-item, .presence-row__main')) setMenuOpen(false); }}>
+        onClick={event => { if ((event.target as Element).closest('button[aria-current], .ghost-navigation-item, .presence-row__main, .sidebar-group-link')) setMenuOpen(false); }}>
         <DialogTitle className="sr-only">전체 메뉴</DialogTitle>
         <div className="flex max-h-[86dvh] flex-col">{sidebar}</div>
       </DialogContent>

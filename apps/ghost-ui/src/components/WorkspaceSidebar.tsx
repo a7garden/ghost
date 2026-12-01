@@ -106,7 +106,7 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
                 <Plus/><span>Ghost 추가</span>
               </NavigationItem>}
             </NavigationGroup>}
-            {state && <SidebarProjectGroup navigate={navigate}>
+            {state && <SidebarProjectGroup navigate={navigate} showDirectory>
               <SidebarProjectList scopes={scopes} digests={digests} coding={section === 'coding'} selectedScope={selectedScope}
                 signals={projectSignals} showUnscoped navigate={navigate}/>
             </SidebarProjectGroup>}
@@ -136,8 +136,8 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
   </>;
 }
 
-export function SidebarProjectGroup({ navigate, children }: { navigate(path: string): void; children: React.ReactNode }) {
-  return <NavigationGroup label={routeLabels.scopes}
+export function SidebarProjectGroup({ navigate, children, showDirectory }: { navigate(path: string): void; children: React.ReactNode; showDirectory?: boolean }) {
+  return <NavigationGroup label={routeLabels.scopes} labelHref={showDirectory ? '#/scopes' : undefined}
     action={<button type="button" aria-label="새 프로젝트" title="새 프로젝트" onClick={() => navigate('/scopes?new=1')} className="sidebar-group-action"><Plus size={14} aria-hidden="true"/></button>}>
     {children}
   </NavigationGroup>;

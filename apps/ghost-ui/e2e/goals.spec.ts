@@ -139,7 +139,7 @@ test('goals show chronology, proposals, inline evidence and owner settlement', a
   const { commands } = await mockGoals(page);
   await expect(page.getByRole('heading', { name: '오래 쓸 수 있는 도구 만들기' })).toBeVisible();
   await expect(page.getByRole('heading', { name: '팀의 판단 기록 남기기' })).toBeVisible();
-  await expect(page.getByText('이정표 없음', { exact: true })).toBeVisible();
+  await expect(page.getByText('이정표 없음', { exact: true })).toHaveCount(0);
   await expect(page.getByText('목표 제안', { exact: true })).toBeVisible();
   await expect(page.locator('.decision__goal')).toContainText('팀이 배운 것을 다시 쓸 수 있게');
   await expect(page.locator('.decision__goal')).toContainText('단,개인 정보는 남기지 않습니다.');

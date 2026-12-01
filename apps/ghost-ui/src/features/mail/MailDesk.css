@@ -5,17 +5,20 @@
     height: 100%;
     min-height: 0;
   }
+  /* Loading, a failed read and no account yet keep the list column's place: what comes later lands where they sat. */
   .mail--single {
     display: flex;
     flex: 1;
     flex-direction: column;
     align-items: flex-start;
-    justify-content: center;
     gap: 12px;
-    max-width: 460px;
-    margin-inline: auto;
-    padding: 24px;
+    width: 100%;
+    max-width: calc(clamp(16rem, 43%, 25rem) + 36px);
+    min-width: 0;
+    padding: clamp(24px, 4vw, 48px) 24px 24px 12px;
   }
+  .mail--single > .ghost-page-header { margin-bottom: 0; }
+  .mail-entry__body { margin: 0; color: var(--ghost-ink2); font-size: var(--text-body); line-height: 1.6; overflow-wrap: anywhere; }
   .mail-list, .mail-pane, .mail-reader {
     display: flex;
     min-width: 0;
@@ -190,6 +193,8 @@
 
   @media (max-width: 55.999rem) {
     .mail { grid-template-columns: minmax(0, 1fr); }
+    /* One column: the entry and the list share the full width. */
+    .mail--single { max-width: none; }
     /* The list keeps its own scrolling box while the detail occupies the same area. */
     .mail-list, .mail-pane { grid-area: 1 / 1; }
     .mail-list { border-inline-end: 0; }

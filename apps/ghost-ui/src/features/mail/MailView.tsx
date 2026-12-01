@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, MailPlus, MailX, Paperclip, Reply, RotateCw, Search, Star } from 'lucide-react';
-import { Button, EmptyState, InlineError, Popover, PopoverContent, PopoverTrigger, Skeleton } from '../../ui';
+import { Button, InlineError, PageHeader, Popover, PopoverContent, PopoverTrigger, Skeleton } from '../../ui';
 import type { MailAccounts, MailboxInfo, MailMessage } from '../../host/client';
 import { useHost } from '../../host/context';
 import { relativeTime, useNow } from '../time';
@@ -590,9 +590,13 @@ export function MailView({ navigate }: { navigate(path: string): void }) {
       <div className="mail-skeleton" aria-hidden="true"><Skeleton className="h-6 w-40"/><Skeleton className="h-14 w-full"/><Skeleton className="h-14 w-full"/></div>
     </div>;
   }
+  // Without an account the desk keeps its list column's place: what this desk does, and the one way in.
   if (!accounts.length) {
-    return <EmptyState className="mail mail--single" icon={<MailX aria-hidden="true"/>} title="메일 계정 없음"
-      action={<Button type="button" onClick={() => navigate('/settings?tab=connections')}>메일 계정 연결</Button>}/>;
+    return <section className="mail mail--single">
+      <PageHeader title="메일"/>
+      <p className="mail-entry__body">연결된 메일 계정이 없습니다. 계정을 연결하면 받은편지함을 여기서 읽고 답장할 수 있습니다.</p>
+      <Button type="button" onClick={() => navigate('/settings?tab=connections')}>메일 계정 연결</Button>
+    </section>;
   }
 
   const switchAccount = (id: string) => {

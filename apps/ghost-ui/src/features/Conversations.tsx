@@ -81,6 +81,10 @@ export function Conversations({ state, navigate, openGhost }: { state: State; na
   const digests = scopeDigests(state);
   return <section className="conversations" aria-labelledby="conversations-heading">
     <h1 id="conversations-heading" className="sr-only">{routeLabels.conversations}</h1>
+    <nav className="roster-links" aria-label="작업실">
+      {destinations.map(([path, label]) => <a key={path} id={`roster${path.replace('/', '-')}`} className="roster-link" href={`#${path}`}
+        onClick={event => follow(event, path)}>{label}</a>)}
+    </nav>
     {searchable && <input type="search" className="mobile-list-search roster-search" aria-label="Ghost 찾기" placeholder="Ghost 찾기"
       value={query} enterKeyHint="search" onChange={event => setQuery(event.target.value)} onKeyDown={blurTouchSearchOnEnter}/>}
     {rows.length > 0 ? <ul className="roster-list" aria-label="Ghost">
@@ -116,7 +120,8 @@ export function Conversations({ state, navigate, openGhost }: { state: State; na
 
     <section className="roster-projects" aria-labelledby="roster-projects-heading">
       <header className="roster-projects__head">
-        <h2 id="roster-projects-heading">{routeLabels.scopes}</h2>
+        <h2 id="roster-projects-heading"><a id="roster-project-directory" className="roster-link" href="#/scopes"
+          onClick={event => follow(event, '/scopes')}>{routeLabels.scopes}</a></h2>
         <a id="roster-new-project" className="roster-link" href="#/scopes?new=1" aria-label="새 프로젝트" title="새 프로젝트"
           onClick={event => follow(event, '/scopes?new=1')}><Plus size={16} aria-hidden="true"/></a>
       </header>
@@ -137,12 +142,5 @@ export function Conversations({ state, navigate, openGhost }: { state: State; na
         })}
       </ul>}
     </section>
-
-    <nav className="roster-links" aria-label="작업실">
-      {destinations.map(([path, label], index) => <span key={path}>
-        {index > 0 && <span aria-hidden="true">·</span>}
-        <a id={`roster${path.replace('/', '-')}`} className="roster-link" href={`#${path}`} onClick={event => follow(event, path)}>{label}</a>
-      </span>)}
-    </nav>
   </section>;
 }

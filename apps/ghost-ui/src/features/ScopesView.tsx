@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
-import { FolderPlus } from 'lucide-react';
+import { ArrowRight, ChevronDown, Folder, FolderPlus, MessageSquarePlus } from 'lucide-react';
 import { Button, InlineError, Input, Page, PageHeader, SkeletonText } from '../ui';
 import { usePaneWidth } from '../ui/adaptive';
 import type { Ghost, PageSummary, Scope, State } from '@ghost/contract';
@@ -74,7 +74,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
   const [savedPageId, setSavedPageId] = useState<string>();
   const [autoDirty, setAutoDirty] = useState(false);
   const [indexOnly, setIndexOnly] = useState(false);
-  const [handoff, setHandoff] = useState<HTMLButtonElement | null>(null);
+  const [handoff, setHandoff] = useState<{ trigger: HTMLButtonElement; originId: string | null } | null>(null);
   const [discard, setDiscard] = useState<DocumentOpening | { leave(): void }>();
   const index = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -86,6 +86,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
   const [toolsHost, setToolsHost] = useState<HTMLDivElement | null>(null);
   const [workspaceTabsHost, setWorkspaceTabsHost] = useState<HTMLDivElement | null>(null);
   const wide = usePaneWidth(body, Boolean(scope && state && !creating)) >= 848;
+  const focusedConversation = useRef<string | null>(null);
   const now = useNow();
   const active = tabOf(section, 'conversation');
   const opened = open && open.scopeId === scope?.id ? open : undefined;
@@ -98,10 +99,13 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
     if (active === 'documents' && dirty.current) setDiscard({ leave });
     else leave();
   };
-  const changeSection = (id: string, beforeNavigate?: () => void) => {
-    if (id === 'documents' && id === active) return;
+  const changeSection = (id: string) => {
+    if (id === 'conversation') {
+      if (active !== 'conversation') leaveEditor(() => onConversationChange(focusedConversation.current));
+      return;
+    }
+    if (id === 'documents' && active === id) return;
     leaveEditor(() => {
-      beforeNavigate?.();
       if (onSectionChange) onSectionChange(id);
       else navigate(`/scopes/${encodeURIComponent(scope!.id)}?view=${id}`);
     });
@@ -198,13 +202,14 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
     const canHandoff = ghosts.length > 0 && scope.state !== 'paused';
     const openHandoff = (event: MouseEvent<HTMLButtonElement>) => {
       if (handoff) dispatch.current?.querySelector('select')?.focus();
-      else setHandoff(event.currentTarget);
+      else setHandoff({ trigger: event.currentTarget, originId: active === 'conversation' ? focusedConversation.current : null });
     };
     const closeHandoff = () => {
       setHandoff(null);
-      requestAnimationFrame(() => { if (handoff?.isConnected) handoff.focus(); });
+      requestAnimationFrame(() => { if (handoff?.trigger.isConnected) handoff.trigger.focus(); });
     };
-    const tabs = [{ id: 'work', label: '맡긴 일', count: projectWork(state, scope.id).pending.length }, { id: 'documents', label: '문서' }, { id: 'goals', label: '목표' }];
+    const tabs = [{ id: 'conversation', label: '대화' }, { id: 'work', label: '맡긴 일', count: projectWork(state, scope.id).pending.length },
+      { id: 'documents', label: '문서' }, { id: 'goals', label: '목표' }];
     const editor = editorPageId !== undefined && <Suspense fallback={<section className="doc-pane" aria-label="문서">
       {!wide && <div className="doc-pane__bar"><Button variant="ghost" size="sm" onClick={closeEditor}>문서 목록</Button></div>}
       <SkeletonText label="편집기를 불러오는 중…" lines={6}/>
@@ -226,8 +231,8 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
         onRename={async name => { await client.send({ type: 'scope.update', scopeId: scope.id, name }); }}/>
       <div className="project__body" ref={body}>
         {handoff && <div ref={dispatch} className="project__page project__dispatch">
-          <WorkDispatch ghosts={ghosts} defaultGhostId={ghosts.find(ghost => ghost.id === requested?.ghostId)?.id ?? mainGhost?.id ?? ''} hasProjects initialScopeId={scope.id}
-            originId={requested?.id}
+          <WorkDispatch ghosts={ghosts} defaultGhostId={conversations.find(row => row.id === handoff.originId)?.ghostId ?? mainGhost?.id ?? ''} hasProjects initialScopeId={scope.id}
+            originId={handoff.originId ?? undefined}
             onClose={closeHandoff} onCreated={id => { setHandoff(null); navigate(`/work/${encodeURIComponent(id)}`); }}/>
         </div>}
         {active === 'conversation' && !routeError && <ProjectPulse state={state} scope={scope} now={now} navigate={navigate}/>}
@@ -240,7 +245,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
             return { id: row.id, label: `${ghost?.name ?? 'Ghost'} · ${conversationName(row, ghost)}` };
           })}
           routeConversationId={routeError ? null : requested?.id ?? null} requestDraft={!routeError && requestDraft}
-          onActivate={action => leaveEditor(action)} onConversationChange={onConversationChange}
+          onActivate={action => leaveEditor(action)} onConversationChange={onConversationChange} focusedConversationRef={focusedConversation}
           renderPane={(pane, focused, bindConversation) => {
             const current = conversations.find(row => row.id === pane.conversationId);
             const owner = state.ghosts.find(item => item.id === current?.ghostId);
@@ -283,7 +288,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
   return <Page width="reading"><PageHeader title={routeLabels.scopes} actions={<Button disabled={!state} onClick={() => setCreating(true)}><FolderPlus size={16}/>새 프로젝트</Button>}/>
     {scopes.length ? <ul className="project-list project-directory">{ranked.map(({ item, mark, next }) => <li key={item.id}>
       <button type="button" className="project-item" onClick={() => select(item.id)}>
-        <span className="project-item__mark" data-idle={mark === 'idle' || undefined} aria-hidden="true">{mark !== 'idle' && <StateGlyph state={mark}/>}</span>
+        <span className="project-item__mark" aria-hidden="true">{mark === 'idle' ? <Folder size={16}/> : <StateGlyph state={mark}/>}</span>
         <span className="project-item__copy"><span className="project-item__title">{item.name}</span>{item.state === 'paused' && <span className="project-item__meta">멈춤</span>}</span>
       </button>
       {next && <div className="project-directory__next">
@@ -336,20 +341,32 @@ function ProjectConversationStart({ scope, ghosts, initialGhostId, lockGhost, un
     }
   }
 
+  const recent = conversations[0];
+  const recentGhost = ghosts.find(ghost => ghost.id === recent?.ghostId);
+  const locked = busy || created !== null;
   return <div className="project-workspace-start">
-    <h2>{unavailable ? '이 대화를 열 수 없습니다' : '새 대화'}</h2>
+    <div className="project-workspace-start__title">
+      <MessageSquarePlus size={22} aria-hidden="true"/>
+      <h2>{unavailable ? '이 대화를 열 수 없습니다' : '새 대화'}</h2>
+    </div>
     {scope.state === 'paused' ? <p>프로젝트를 재개하면 새 대화를 시작할 수 있습니다.</p>
       : ghosts.length === 0 ? <p>지금 새 대화를 시작할 수 있는 Ghost가 없습니다.</p>
       : <form onSubmit={event => { event.preventDefault(); void start(); }}>
-        <label>대화할 Ghost<select className="infra-select" value={selected?.id ?? ''} disabled={lockGhost || busy || created !== null} onChange={event => setGhostId(event.target.value)}>
-          {!selected && <option value="" disabled>Ghost 선택</option>}
-          {ghosts.map(ghost => <option key={ghost.id} value={ghost.id}>{ghost.name}</option>)}
-        </select></label>
-        <Input aria-label="대화 제목" placeholder="제목 (선택)" value={title} maxLength={256} disabled={busy || created !== null} onChange={event => setTitle(event.currentTarget.value)}/>
-        <Button type="submit" disabled={!selected || busy || created !== null}>{busy || created ? '대화 여는 중…' : '대화 시작'}</Button>
+        <label>대화할 Ghost<span className="project-workspace-start__recipient">
+          <select value={selected?.id ?? ''} disabled={lockGhost || locked} onChange={event => setGhostId(event.target.value)}>
+            {!selected && <option value="" disabled>Ghost 선택</option>}
+            {ghosts.map(ghost => <option key={ghost.id} value={ghost.id}>{ghost.name}</option>)}
+          </select>
+          <ChevronDown size={15} aria-hidden="true"/>
+        </span></label>
+        <label>대화 제목 <span>(선택)</span>
+          <Input aria-label="대화 제목" value={title} maxLength={256} disabled={locked} onChange={event => setTitle(event.currentTarget.value)}/>
+        </label>
+        {error && <InlineError>{error}</InlineError>}
+        <Button type="submit" disabled={!selected || locked}>{locked ? '대화 여는 중…' : '대화 시작'}<ArrowRight size={15} aria-hidden="true"/></Button>
       </form>}
-    {conversations[0] && <Button type="button" variant="ghost" disabled={busy || created !== null}
-      onClick={() => onOpen(conversations[0]!.id)}>최근 대화 열기</Button>}
-    {error && <InlineError>{error}</InlineError>}
+    {recent && <button type="button" className="project-workspace-start__recent" disabled={locked} onClick={() => onOpen(recent.id)}>
+      <span><small>최근 대화 열기</small><strong>{conversationName(recent, recentGhost)}</strong></span><ArrowRight size={16} aria-hidden="true"/>
+    </button>}
   </div>;
 }

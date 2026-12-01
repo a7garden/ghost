@@ -33,7 +33,7 @@ test('inbox moves the current decision to a full view when the sidebar leaves to
   await expect(page.getByRole('heading', { name: '확인 필요', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /속도 지표/ })).toBeVisible();
   await page.getByRole('button', { name: '확인할 일 목록으로' }).click();
-  const row = page.getByRole('main').getByRole('button', { name: /어떤 항목부터 조사할까요/ });
+  const row = page.getByRole('main').getByRole('button', { name: /어떤 항목부터 조사할까요.*연구원/ });
   await row.click();
   await expect(page.getByRole('button', { name: /속도 지표/ })).toBeVisible();
   await page.getByRole('button', { name: '확인할 일 목록으로' }).click();

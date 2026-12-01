@@ -102,12 +102,12 @@ export function useEmbeddedModels(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     const request = new AbortController();
-    void client.codingModels(request.signal).then(({ models, last }) => {
+    void client.codingModels(request.signal).then(result => {
       if (request.signal.aborted) return;
-      setModels(models);
-      setLast(last);
+      setModels(result.models);
+      setLast(result.last);
       setError('');
-    }, reason => {
+    }).catch(reason => {
       if (!request.signal.aborted) setError(codingError(reason, '모델을 불러오지 못했습니다.'));
     });
     return () => request.abort();

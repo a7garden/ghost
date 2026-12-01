@@ -39,7 +39,7 @@ function newConversations(notifications: State['notifications']) {
   return [...latest.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, 4);
 }
 
-/** Keep the owner’s decisions and draft on one side and incoming activity on the other. */
+/** The quick draft and owner decisions share the desk; incoming activity reads as a separate ledger. */
 export function Overview({ state, navigate }: { state: State; navigate(path: string): void }) {
   const wide = useSyncExternalStore(subscribeDesk, deskMatches, () => true);
   const now = useNow();
@@ -128,16 +128,16 @@ export function Overview({ state, navigate }: { state: State; navigate(path: str
     </button>}
     <div className="home__desk" data-quiet={quiet || undefined}>
       <div className="home__main">
+        <HandoffComposer ghosts={state.ghosts} navigate={open} showStarters={quiet && !setup}/>
         {wide
           ? <div className="home__judgment"><DecisionDeck state={state} navigate={open} decisions={decisions}/></div>
           : <WaitingLine state={state} now={now} navigate={open}/>}
-        <HandoffComposer ghosts={state.ghosts} navigate={open} showStarters={quiet && !setup}/>
       </div>
-      {(messagesBand || liveBand || recentBand || (!wide && awaiting)) && <aside className="home__activity" aria-label="최근 활동">
+      {(messagesBand || liveBand || recentBand) && <aside className="home__activity" aria-label="최근 활동">
         {messagesBand}
         {liveBand}
         {recentBand}
-        {!wide && !roots.length && !recent.length && <button type="button" className="link-quiet justify-self-start"
+        {!wide && messagesBand && !roots.length && !recent.length && <button type="button" className="link-quiet justify-self-start"
           onClick={() => open('/work')}>{uiTerms.work} 전체<ArrowRight size={13} aria-hidden="true"/></button>}
       </aside>}
     </div>

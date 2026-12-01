@@ -96,7 +96,6 @@ test('directory offers each project its own next step and routes both destinatio
   // An empty project invents no state and has no assigned Ghost.
   const empty = rowOf(page, '기록 보관소');
   await expect(empty.locator('.project-directory__next')).toHaveCount(0);
-  await expect(empty.locator('.project-item__mark')).toHaveAttribute('data-idle', 'true');
   await expect(empty.getByRole('button', { name: '기록 보관소', exact: true })).toBeVisible();
   await expect(rowOf(page, '오래된 구상')).toContainText('멈춤');
 

@@ -1,6 +1,6 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { AppWindow, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronLeft, Ellipsis, Merge, MessageSquare, Plus, X } from 'lucide-react';
+import { AppWindow, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronLeft, Ellipsis, History, Merge, MessageSquare, Plus, X } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui';
 import { useCompact } from '../ui/adaptive';
 import { createTab, MAX_WORKSPACE_DEPTH, MAX_WORKSPACE_PANES, MAX_WORKSPACE_TABS, MIN_WORKSPACE_SPLIT_SHARE, panes, placeWorkspaceTab, readSavedWorkspace, readWorkspace, removePane, resizeSplit, splitPane, writeWorkspace, workspaceStorageKey, type Direction, type Layout, type Pane, type Workspace, type WorkspaceTab } from './projectWorkspaceLayout';
@@ -19,6 +19,7 @@ type Props = {
   onActivate(action: () => void): void;
   onConversationChange(id: string | null): void;
   renderPane(pane: Pane, focused: boolean, bindConversation: (id: string) => void): ReactNode;
+  focusedConversationRef: RefObject<string | null>;
 };
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -227,7 +228,7 @@ export function ProjectWorkspace(props: Props) {
   return <ScopeWorkspace key={props.scopeId} {...props}/>;
 }
 
-function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDraft, active, tabsHost, onActivate, onConversationChange, renderPane, windowTabId }: Props) {
+function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDraft, active, tabsHost, onActivate, onConversationChange, focusedConversationRef, renderPane, windowTabId }: Props) {
   const names = useMemo(() => new Map(conversations.map(conversation => [conversation.id, conversation.label])), [conversations]);
   const nameFor = (pane: Pane) => pane.conversationId === null ? '새 대화' : names.get(pane.conversationId) ?? '열 수 없는 대화';
   const [workspace, setWorkspace] = useState(() => readWorkspace(scopeId, requestDraft ? null : routeConversationId ?? conversations[0]?.id));
@@ -284,6 +285,9 @@ function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDr
   const detachedTabs = useMemo(() => windowMode ? [] : workspace.tabs.filter(tab => tab.detached), [windowMode, workspace.tabs]);
   // The strip never speaks for the whole record: a detached shell shows only its own tab, the main window only attached ones.
   const selected = windowMode ? ownTab : attached.find(tab => tab.id === workspace.activeId) ?? attached[0];
+  useLayoutEffect(() => {
+    focusedConversationRef.current = selected ? focusedPane(workspace, windowTabId)?.conversationId ?? null : null;
+  }, [focusedConversationRef, selected, windowTabId, workspace]);
   const shown = stripTabs.find(tab => tab.id === preview) ?? selected;
   const previewing = shown !== undefined && shown !== selected;
   const minimum = useMemo(() => shown ? measure(shown.root) : null, [shown?.root]);
@@ -339,10 +343,10 @@ function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDr
     else onActivate(action);
   }
 
-  function addTab(name: string) {
+  function addTab() {
     change(value => {
       if (value.tabs.length >= MAX_WORKSPACE_TABS) return value;
-      const tab = createTab(null, name);
+      const tab = createTab(null, '새 대화');
       return { tabs: [...value.tabs, tab], activeId: tab.id };
     }, next => focusTab(next.activeId));
   }
@@ -537,8 +541,10 @@ function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDr
   }
 
   const tabs = <div className="project-workspace-tabs" role="group" aria-label="대화 탭" ref={strip}>
+    <div className="project-workspace-tabs__scroll">
     {stripTabs.map((tab, index) => {
       const adjacent = (offset: number) => stripTabs[index + offset];
+      const name = tab.name === '새 대화' && tab.root.kind === 'pane' ? (names.get(tab.root.conversationId ?? '') ?? tab.name) : tab.name;
       const step = (offset: number) => {
         const target = adjacent(offset);
         if (target) change(value => reorder(value, tab.id, target.id, offset > 0), () => focusTab(tab.id));
@@ -549,11 +555,11 @@ function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDr
         onDragOver={event => overTab(event, tab)}
         onDragLeave={event => leave(event, source.current?.paneId ? 'tab' : 'order', tab.id)}
         onDrop={event => dropOnTab(event, tab)}>
-        <button type="button" className="project-tab project-workspace-tab__name" data-workspace-tab={tab.id} title={tab.name}
+        <button type="button" className="project-tab project-workspace-tab__name" data-workspace-tab={tab.id} title={name}
           aria-current={active && tab.id === selected?.id ? 'page' : undefined} draggable
           onClick={() => { if (!windowMode) change(value => value.activeId === tab.id ? value : { ...value, activeId: tab.id }); }}
-          onDragStart={event => startTabDrag(event, tab.id)} onDragEnd={endTabDrag}>{tab.name}</button>
-        <TabActions name={tab.name} canLeft={Boolean(adjacent(-1))} canRight={Boolean(adjacent(1))} canClose={workspace.tabs.length > 1}
+          onDragStart={event => startTabDrag(event, tab.id)} onDragEnd={endTabDrag}>{name}</button>
+        <TabActions name={name} canLeft={Boolean(adjacent(-1))} canRight={Boolean(adjacent(1))} canClose={workspace.tabs.length > 1}
           canDetach={windows && !windowMode} canMerge={windowMode}
           onDetach={() => openDetached(tab.id)}
           onMerge={() => void returnWorkspaceWindow(scopeId, tab.id).catch(reason => setNotice(reason instanceof Error ? reason.message : String(reason)))}
@@ -586,10 +592,7 @@ function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDr
         const last = stripTabs[stripTabs.length - 1];
         change(value => placeWorkspaceTab(value, tabId, false, last && last.id !== tabId ? { tabId: last.id, after: true } : undefined),
           next => focusTab(next.activeId));
-      }}>
-      <NewTab disabled={workspace.tabs.length >= MAX_WORKSPACE_TABS} onCreate={addTab} conversations={conversations}
-        onOpen={id => change(value => openConversation(value, id, names.get(id)!), next => focusTab(next.activeId))}/>
-    </div>}
+      }}/>}
     {!windowMode && windows && <button type="button" ref={detachHost} className="project-workspace-detach" data-workspace-detach-drop
       data-over={detachOver || undefined} data-blocked={pendingDetach !== null || undefined} title={pendingDetach !== null ? detachError : undefined}
       hidden={!detachDrag && pendingDetach === null}
@@ -618,6 +621,13 @@ function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDr
     {!windowMode && detachedTabs.length > 0 && <DetachedTabs tabs={detachedTabs} canReopen={windows} onReopen={openDetached}
       onMerge={tabId => change(value => placeWorkspaceTab(value, tabId, false), next => focusTab(next.activeId))}/>}
     {notice && <p className="project-workspace-notice" role="status" data-workspace-notice>{notice}</p>}
+    </div>
+    {!windowMode && <div className="project-workspace-tabs__toolbar">
+      <button type="button" className="project-workspace-tabs__add" aria-label="새 탭" title={workspace.tabs.length >= MAX_WORKSPACE_TABS ? `탭은 ${MAX_WORKSPACE_TABS}개까지 열 수 있습니다.` : '새 탭'}
+        disabled={workspace.tabs.length >= MAX_WORKSPACE_TABS} onClick={addTab}><Plus size={17} aria-hidden="true"/></button>
+      {conversations.length > 0 && <ConversationHistory conversations={conversations}
+        onOpen={id => change(value => openConversation(value, id, names.get(id)!), next => focusTab(next.activeId))}/>}
+    </div>}
   </div>;
 
   // Split borders belong to the tab on screen; holding its id keeps a late resize write off the neighbours.
@@ -706,7 +716,6 @@ function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDr
       </div>}
       {!windowMode && !shown && <div className="project-workspace__away" role="status">
         <p>모든 탭이 다른 창에 있어요</p>
-        <NewTab disabled={workspace.tabs.length >= MAX_WORKSPACE_TABS} onCreate={addTab}/>
       </div>}
       {dividerEls()}
     </div>
@@ -784,20 +793,15 @@ function NameForm({ initial = '', submit, onSubmit }: { initial?: string; submit
   </form>;
 }
 
-function NewTab({ disabled, onCreate, conversations = [], onOpen }: {
-  disabled: boolean; onCreate(name: string): void; conversations?: readonly Choice[]; onOpen?(id: string): void;
-}) {
+function ConversationHistory({ conversations, onOpen }: { conversations: readonly Choice[]; onOpen(id: string): void }) {
   const [open, setOpen] = useState(false);
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger asChild><button type="button" className="project-workspace-tabs__add" aria-label="새 탭"
-      disabled={disabled && conversations.length === 0} title="새 탭"><Plus size={16} aria-hidden="true"/></button></PopoverTrigger>
-    <PopoverContent align="start" className="project-workspace-menu" aria-label="새 탭">
-      {disabled ? <p className="project-workspace-menu__limit">탭은 {MAX_WORKSPACE_TABS}개까지 열 수 있습니다.</p>
-        : <NameForm submit="탭 만들기" onSubmit={name => { setOpen(false); onCreate(name); }}/>}
-      {conversations.length > 0 && <div className="project-workspace-menu__list project-workspace-menu__history">
-        <p>기존 대화 열기</p>
-        {conversations.map(item => <button type="button" key={item.id} onClick={() => { setOpen(false); onOpen?.(item.id); }}>{item.label}</button>)}
-      </div>}
+    <PopoverTrigger asChild><button type="button" className="project-workspace-tabs__add" aria-label="기존 대화 열기" title="기존 대화 열기"><History size={16} aria-hidden="true"/></button></PopoverTrigger>
+    <PopoverContent align="start" className="project-workspace-menu" aria-label="기존 대화 열기">
+      <div className="project-workspace-menu__list project-workspace-menu__history">
+        <p>기존 대화</p>
+        {conversations.map(item => <button type="button" key={item.id} onClick={() => { setOpen(false); onOpen(item.id); }}>{item.label}</button>)}
+      </div>
     </PopoverContent>
   </Popover>;
 }

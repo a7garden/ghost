@@ -11,7 +11,7 @@
 .goal-statement__lead { margin-right: .4em; color: var(--ghost-ink3); white-space: nowrap; }
 .goal-statement__blank { display: inline-block; width: 9em; max-width: 60%; height: 1.1em; vertical-align: -.25em; border-bottom: 1px dotted var(--ghost-ink3); }
 .decision__goal { display: grid; margin: 0; }
-.goal-composer { display: grid; gap: 4px; padding-bottom: 20px; border-bottom: 1px solid var(--ghost-line); animation: rise-in var(--duration-base) var(--ease-enter) both; }
+.goal-composer { display: grid; gap: 4px; animation: rise-in var(--duration-base) var(--ease-enter) both; }
 .goal-composer textarea { display: block; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ghost-ink); font: inherit; line-height: inherit; resize: none; field-sizing: content; outline: none; }
 .goal-composer textarea::placeholder { color: var(--ghost-ink3); }
 .goal-composer .goal-composer__direction { font-size: var(--text-heading); font-weight: 600; line-height: 1.4; }
@@ -35,7 +35,6 @@
 .inline-edit__row { display: flex; align-items: baseline; min-width: 0; }
 .inline-edit__field { display: block; flex: 1; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 2px; background: var(--ghost-hover); color: inherit; font: inherit; line-height: inherit; resize: none; field-sizing: content; box-shadow: 0 0 0 4px var(--ghost-hover); outline: 1.5px solid var(--ghost-ink3); outline-offset: 4px; }
 .goal-line { margin-top: 8px; }
-.goal-line__empty { margin: 24px 0 0; color: var(--ghost-ink3); font-size: var(--text-ui); }
 .goal-line__scroll { overflow-x: auto; overflow-y: hidden; padding: 0 8px; border-radius: var(--radius-control); }
 .goal-line__scroll:focus-visible, .goal-node:focus-visible { outline: 2px solid var(--ghost-ink2); outline-offset: 2px; }
 .goal-line__track { display: flex; width: max-content; min-width: 100%; }

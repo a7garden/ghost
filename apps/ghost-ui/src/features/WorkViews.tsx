@@ -2,13 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { ChevronDown, Plus } from 'lucide-react';
 import { Button, Input, Page, Popover, PopoverContent, PopoverTrigger } from '../ui';
 import type { Ghost, State, Work } from '@ghost/contract';
-import { LifecycleTrack, StateGlyph, glyphLabel, glyphTone, workGlyph } from '../components/agent';
+import { LifecycleTrack, StateGlyph, glyphLabel, workGlyph } from '../components/agent';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { uiTerms } from '../uiText';
 import { liveWork, pendingDecisions, visibleGhosts } from './ghostState';
 import { absoluteTime, relativeTime, useNow } from './time';
 import { useHost } from '../host/context';
-import { useCompact } from '../ui/adaptive';
+import { blurTouchSearchOnEnter, useCompact } from '../ui/adaptive';
 import { WorkDispatch } from './WorkBrief';
 import './Work.css';
 
@@ -36,14 +36,18 @@ function WorkGhostFilter({ ghosts, selected, onPick }: {
   const selectedName = ghosts.find(ghost => ghost.id === selected)?.name ?? '모든 Ghost';
   return <Popover open={open} onOpenChange={value => { setOpen(value); if (value) setQuery(''); }}>
     <PopoverTrigger asChild>
-      <button type="button" className="work-filter__choice work-filter__trigger" aria-label={`담당 Ghost: ${selectedName}`}>
+      <button type="button" className="work-filter__choice work-filter__trigger" data-filtered={selected !== null || undefined} aria-label={`담당 Ghost: ${selectedName}`}>
         <span>{selectedName}</span><ChevronDown size={14} aria-hidden="true"/>
       </button>
     </PopoverTrigger>
-    <PopoverContent side="bottom" align="end" aria-label="담당 Ghost" className="work-filter__menu">
-      <Input type="search" className="text-[16px] sm:text-ui" aria-label="Ghost 검색" placeholder="Ghost 검색" value={query} onChange={event => setQuery(event.target.value)}/>
-      <div role="group" aria-label="담당 Ghost">{all}{matches.map(choice)}</div>
-      {!matches.length && <p className="work-board__empty">검색 결과 없음</p>}
+    <PopoverContent side="bottom" align="start" aria-label="담당 Ghost" className="work-filter__menu p-2">
+      <div className="work-filter__search">
+        <Input type="search" className="text-[16px] sm:text-ui" aria-label="Ghost 검색" placeholder="Ghost 검색" value={query}
+          onChange={event => setQuery(event.target.value)} onKeyDown={blurTouchSearchOnEnter}/>
+      </div>
+      {all}
+      <div className="work-filter__matches" role="group" aria-label="Ghost 목록">{matches.map(choice)}</div>
+      {!matches.length && <p className="work-filter__empty" role="status">일치하는 Ghost가 없습니다.</p>}
     </PopoverContent>
   </Popover>;
 }
@@ -96,8 +100,8 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
       const selected = visit?.selectedId === work.id;
       const at = workTime(work);
       return <li key={work.id} className="work-tree__item">
-        <div className="work-row" data-selected={selected || undefined} data-tone={glyphTone(glyph)} style={{ '--work-indent': `${indent}px` } as CSSProperties}>
-          <button type="button" ref={selected ? selectedRow : undefined} className="work-row__open" onClick={() => openWork(work)}>
+        <div className="work-row" data-selected={selected || undefined} style={{ '--work-indent': `${indent}px` } as CSSProperties}>
+          <button type="button" ref={selected ? selectedRow : undefined} className="work-row__open" aria-current={selected || undefined} onClick={() => openWork(work)}>
             <span className="work-row__glyph" aria-hidden="true"><StateGlyph state={glyph}/></span>
             <span className="work-row__copy">
               <span className="work-row__title">{work.title}</span>
@@ -126,7 +130,7 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
       <h2 id="work-group-active" className="work-group__label">진행 중</h2>
       {tree(active)}
     </section>}
-    {(finished.length > 0 || hasOlder) && <section aria-labelledby="work-group-finished">
+    {(finished.length > 0 || hasOlder) && <section className="work-group--history" aria-labelledby="work-group-finished">
       <h2 id="work-group-finished" className="work-group__label">끝난 일</h2>
       <div id="work-finished-list">{finished.length > 0 && tree(finished)}</div>
       {hasOlder && <button type="button" className="work-filter__choice work-group__more" aria-expanded={older} aria-controls="work-finished-list" onClick={() => setOlder(!older)}>{older ? '접기' : '더 보기'}</button>}
@@ -152,7 +156,7 @@ export function WorkView({ state, navigate, filterGhostId, createRequested = fal
   const [cancelling, setCancelling] = useState<Work | null>(null);
   const ghosts = visibleGhosts(state.ghosts);
   const scoped = filterGhostId ? state.works.filter(work => work.ghostId === filterGhostId) : state.works;
-  const offerBrief = creator === null && !scoped.length && ghosts.length > 0;
+  const offerBrief = creator === null && !filterGhostId && !state.works.length && ghosts.length > 0;
   const creating = creator === 'open' || offerBrief;
   const createButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (createRequested || offerBrief) setCreator('open'); }, [createRequested, offerBrief]);
@@ -165,23 +169,29 @@ export function WorkView({ state, navigate, filterGhostId, createRequested = fal
     setCreator('closed');
     if (createRequested) onCreateClosed?.();
   };
+  const pickGhost = (id: string | null) => {
+    if (id === filterGhostId) return;
+    const query = new URLSearchParams();
+    if (id) query.set('ghost', id);
+    if (createRequested) query.set('new', '1');
+    const search = query.toString();
+    navigate(search ? `/work?${search}` : '/work');
+  };
   const createAction = !creating && <Button ref={createButton} aria-label="일 맡기기" onClick={() => setCreator('open')} disabled={!ghosts.length}>
     <Plus/><span>일 맡기기</span>
   </Button>;
   return <Page className="work-board">
-    <header className={`work-board__toolbar${compact ? '' : ' work-board__header'}`}>
+    <header className="work-board__toolbar">
       {!compact && <h1 className="work-board__title">{uiTerms.work}</h1>}
-      {filterGhosts.length > 0 && <WorkGhostFilter ghosts={filterGhosts} selected={filterGhostId} onPick={id => {
-        if (id === filterGhostId) return;
-        const query = new URLSearchParams();
-        if (id) query.set('ghost', id);
-        if (createRequested) query.set('new', '1');
-        const search = query.toString();
-        navigate(search ? `/work?${search}` : '/work');
-      }}/>}
       {createAction}
     </header>
-    {!scoped.length && <p className="work-board__empty">{filterGhostId ? '이 Ghost에게 맡긴 일이 없습니다.' : '아직 맡긴 일이 없습니다.'}</p>}
+    {filterGhosts.length > 0 && <div className="work-board__scope">
+      <WorkGhostFilter ghosts={filterGhosts} selected={filterGhostId} onPick={pickGhost}/>
+    </div>}
+    {!scoped.length && !creating && <div className="work-board__empty">
+      <p>{filterGhostId ? '이 Ghost에게 맡긴 일이 없습니다.' : '아직 맡긴 일이 없습니다.'}</p>
+      {filterGhostId && <Button variant="ghost" size="sm" onClick={() => pickGhost(null)}>모든 Ghost의 일 보기</Button>}
+    </div>}
     {creating && <WorkDispatch ghosts={ghosts} hasProjects={state.scopes.length > 0}
       defaultGhostId={ghosts.find(ghost => ghost.id === filterGhostId)?.id ?? ghosts.find(ghost => ghost.isDefault)?.id ?? ghosts[0]?.id ?? ''}
       onClose={() => { closeCreator(); requestAnimationFrame(() => createButton.current?.focus()); }}

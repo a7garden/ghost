@@ -145,7 +145,7 @@ test('the roster shows the lone main Ghost unbadged with Ghost 추가 beside it'
     await main.click({ button: 'right' });
     const menu = page.getByRole('menu', { name: '도우미 메뉴', exact: true });
     await expect(menu.getByRole('menuitem', { name: '대화 열기', exact: true })).toBeVisible();
-    await expect(menu.getByRole('menuitem', { name: '새 프로젝트', exact: true })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: '맡긴 일', exact: true })).toBeVisible();
   }
 });
 

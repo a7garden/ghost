@@ -52,6 +52,8 @@
   /* The 44px buttons grow their touch target 9px outward; the bar's 8px edge padding would let that last 1px widen the page. */
   .ghost-titlebar { overflow-x: clip; }
   .title-nav__step, .shell-search, .shell-icon-button { width: 44px; height: 44px; }
+  .ghost-titlebar .shell-search { justify-content: center; padding: 0; }
+  .ghost-titlebar .shell-search__label, .ghost-titlebar .shell-search kbd { display: none; }
   .ghost-titlebar:is([data-focused-coding], [data-focused-chat]) { min-height: calc(48px + env(safe-area-inset-top)); }
   .ghost-titlebar :is(.title-nav__step, .shell-icon-button)::after { content: none; }
   .title-nav__step:nth-child(2), .title-nav__crumb:not(:last-child) { display: none; }
@@ -64,18 +66,6 @@
   /* The top bar carries the screen title; a page header keeps only what it adds. */
   .ghost-page-header:not(:has(.ghost-page-header__description, .ghost-page-header__actions)) { display: none; }
   .ghost-page-header__title { display: none; }
-  .work-board .board-bar { display: grid; grid-template-columns: auto minmax(44px, 1fr) auto; align-items: center; gap: 4px; }
-  .work-board .board-bar > button { grid-column: 3; }
-  .board-assignee { position: relative; display: flex; align-items: center; justify-self: end; gap: 3px; min-height: 44px; min-width: 0; max-width: 100%; padding-inline: 8px; font-size: var(--text-ui); color: var(--ghost-ink2); }
-  .board-assignee span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .board-assignee svg { flex: none; }
-  .board-assignee[data-filtered] { color: var(--ghost-signal-ink); }
-  .board-assignee select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-  .board-assignee:focus-within { outline: 2px solid var(--ghost-signal); border-radius: var(--radius-control); }
-  @media (max-width: 24rem) {
-    .work-board .board-bar > button { width: 44px; min-height: 44px; padding: 0; }
-    .work-board .board-bar > button span { display: none; }
-  }
   .shell-sidebar { display: none; }
   .compact-dock { display: grid; flex: none; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 7px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); background: var(--ghost-canvas); border-top: 1px solid var(--ghost-line); }
   .compact-dock[data-hidden], &[data-keyboard="open"] .compact-dock, .shell:has(.cm-editor) .compact-dock { display: none; }

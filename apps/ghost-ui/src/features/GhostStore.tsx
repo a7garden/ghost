@@ -68,7 +68,9 @@ export function GhostCatalog({ state, navigate }: { state: State; navigate(path:
   const builtin = catalog?.packages.filter(entry => entry.origin === 'builtin') ?? [];
   const owned = catalog?.packages.filter(entry => entry.origin === 'owner') ?? [];
   return <Page width="reading" className="ghost-store">
-    <PageHeader title="Ghost 추가"/>
+    <PageHeader title="Ghost 추가" actions={<Button variant="outline" asChild>
+      <a href={`#${ghostMakePath}`} onClick={event => follow(event, ghostMakePath)}><Plus size={16} aria-hidden="true"/>직접 만들기</a>
+    </Button>}/>
     {error && <InlineError>{error}</InlineError>}
     {!catalog && !error && <SkeletonRows label="Ghost 목록을 불러오는 중…" rows={5}/>}
     {catalog && <>
@@ -77,13 +79,6 @@ export function GhostCatalog({ state, navigate }: { state: State; navigate(path:
         <h2 id="ghost-store-owned" className="ghost-store__label">내 패키지</h2>
         <ul className="ghost-store__list">{owned.map(row)}</ul>
       </section>}
-      <a className="ghost-store__make" href={`#${ghostMakePath}`} onClick={event => follow(event, ghostMakePath)}>
-        <span className="ghost-store__make-mark" aria-hidden="true"><Plus/></span>
-        <span className="ghost-store__copy">
-          <span className="ghost-store__title">직접 만들기</span>
-          <span className="ghost-store__intro">이름과 페르소나로 새 Ghost를 만듭니다</span>
-        </span>
-      </a>
       {catalog.errors.length > 0 && <section className="ghost-store__errors" aria-labelledby="ghost-store-errors">
         <h2 id="ghost-store-errors" className="ghost-store__label">불러오지 못한 패키지</h2>
         <ul>{catalog.errors.map(item => <li key={item.path}><code>{item.path}</code> {item.message}</li>)}</ul>
@@ -138,7 +133,9 @@ function InstallSheet({ entry, state, navigate }: { entry: GhostPackageEntry; st
     <span className="ghost-install__portrait">{installed ? <DotAvatar profileId={installed.id} size={72}/> : <PackagePortrait entry={entry} size={72}/>}</span>
     <div className="ghost-install__who">
       {installed || created ? <h1 className="ghost-install__name">{installed?.name ?? name}</h1>
-        : <input className="ghost-install__name" aria-label="이름" value={name} maxLength={128} disabled={pending} onChange={event => setName(event.target.value)}/>}
+        : <label className="ghost-install__identity-field">이름
+          <input className="ghost-install__name" value={name} maxLength={128} disabled={pending} onChange={event => setName(event.target.value)}/>
+        </label>}
       <p className="ghost-install__intro">{intro}</p>
     </div>
   </header>;

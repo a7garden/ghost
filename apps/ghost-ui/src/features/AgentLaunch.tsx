@@ -71,7 +71,12 @@ function FolderChip({ folder, folders, onChange }: { folder: string | null; fold
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button type="button" className="agent-launch__folder" aria-label={`작업 폴더: ${label}`} title={folder ?? '폴더 없이 빈 샌드박스에서 작업'}>
-          {folder ? <Folder size={16} aria-hidden="true"/> : <Box size={16} aria-hidden="true"/>}<span dir="auto">{label}</span><ChevronDown size={13} aria-hidden="true"/>
+          {folder ? <Folder size={16} aria-hidden="true"/> : <Box size={16} aria-hidden="true"/>}
+          <span className="agent-launch__folder-copy">
+            <span className="agent-launch__folder-name" dir="auto">{folder ? directoryName(folder) : label}</span>
+            <span className="agent-launch__folder-path" dir="auto">{folder ?? '폴더 없이 작업'}</span>
+          </span>
+          <ChevronDown size={13} aria-hidden="true"/>
         </button>
       </PopoverTrigger>
       <PopoverContent side="bottom" align="start" className="coding-model-menu agent-launch__folders" aria-label="작업 폴더">

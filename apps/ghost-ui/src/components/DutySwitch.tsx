@@ -28,11 +28,14 @@ export function DutySwitch({ state }: { state: State }) {
     finally { setPending(false); }
   };
   const Icon = duty.onDuty ? Sun : Moon;
-  return <button type="button" className="shell-search" aria-pressed={!duty.onDuty} disabled={pending}
-    title={[...detail, error].filter(Boolean).join('\n')} onClick={() => void toggle()}
-    data-duty={duty.onDuty ? 'on' : 'off'}>
-    <Icon aria-hidden="true"/>
-    <span className="shell-search__label">{duty.onDuty ? '근무 중' : '퇴근'}</span>
-    <span className="sr-only" role="status" aria-live="polite">{duty.onDuty ? '근무 중' : `퇴근${finishing ? `, 진행 중인 ${finishing}건은 마저 끝냅니다` : ''}`}</span>
-  </button>;
+  const label = duty.onDuty ? '근무 중' : '퇴근';
+  return <>
+    <button type="button" className="shell-search" aria-label={label} aria-pressed={!duty.onDuty} disabled={pending}
+      title={[...detail, error].filter(Boolean).join('\n')} onClick={() => void toggle()}
+      data-duty={duty.onDuty ? 'on' : 'off'}>
+      <Icon aria-hidden="true"/>
+      <span className="shell-search__label">{label}</span>
+    </button>
+    <span className="sr-only" role="status">{error || (duty.onDuty || !finishing ? label : `퇴근, 진행 중인 ${finishing}건은 마저 끝냅니다`)}</span>
+  </>;
 }

@@ -82,7 +82,8 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   const workMap = useMemo(() => new Map(works.map(work => [work.id, work])), [works]);
   const ghostMap = useMemo(() => new Map(ghosts.map(ghost => [ghost.id, { id: ghost.id, name: ghost.name }])), [ghosts]);
 
-  const layout = layouts[layoutKey(selected)] ?? emptyLayout;
+  const stored = layouts[layoutKey(selected)];
+  const layout = stored ?? emptyLayout;
   const activeId = layout.panes[layout.active] ?? null;
   const displayedId = compact && detail ? compactLaunch ? LAUNCH : linked ? sessionId : null : activeId;
   const activeSession = activeId && activeId !== LAUNCH ? activeId : null;
@@ -519,6 +520,9 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
           event.preventDefault();
           setLayout(current => (target.side === 'split' ? split : show)({ ...current, active: target.index }, id));
         }}>
+        {!compact && stored?.panes.length === 0 && !loadingLink && <div className="workbench-empty">
+          <Button variant="outline" onClick={() => newAgent()}><Plus aria-hidden="true"/>새 에이전트</Button>
+        </div>}
         {[...mounted].map(id => {
           const index = layout.panes.indexOf(id);
           const visible = compact ? detail && id === displayedId : index >= 0;

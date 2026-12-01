@@ -2,51 +2,56 @@
   .ghost-settings--frame { --ghost-layout-settings-top-padding: 24px; }
   .ghost-settings--frame .ghost-settings__content { padding-inline: clamp(16px, 2.6vw, 36px); }
   .ghost-settings--frame .ghost-settings__page-title { margin: 0 0 16px; font-weight: 600; }
-  .ghost-settings--frame .ghost-settings__navigation { padding: 24px 8px 20px; }
-  .ghost-settings--frame .ghost-settings__search { min-width: 0; width: 100%; min-height: 32px; margin: 0 0 12px; padding: 0 8px; border: 1px solid var(--ghost-line); border-radius: var(--radius-control); background: var(--ghost-inset); color: var(--ghost-ink); font-size: 13px; }
+
+  /* The index belongs to the window chrome: the page tone of the app nav beside it, so the content alone reads as the
+     sheet. Rules fall between groups, not between rows; a row is selected by one fine edge, by tone when it needs the owner. */
+  .ghost-settings--frame .ghost-settings__navigation { padding: 20px 8px; background: var(--ghost-page); border-inline-end: 1px solid var(--ghost-line-strong); }
+  .ghost-settings--frame .ghost-settings__search { min-width: 0; width: 100%; min-height: 32px; margin: 0 0 12px; padding: 0 8px; border: 1px solid var(--ghost-line); border-radius: var(--radius-control); background: var(--ghost-hover); color: var(--ghost-ink); font-size: 13px; }
   .ghost-settings--frame .ghost-settings__search::placeholder { color: var(--ghost-ink3); }
   .ghost-settings--frame .ghost-settings__search-empty { margin: 12px 8px 0; color: var(--ghost-ink3); font-size: 13px; }
   .ghost-settings--frame .ghost-settings__section-list { gap: 0; }
-  .ghost-settings--frame .ghost-settings__group-label { margin: 14px 8px 4px; }
-  .ghost-settings--frame .ghost-settings__section-list > .ghost-settings__group-label:first-child { margin-top: 0; }
+  .ghost-settings--frame .ghost-settings__group-label { margin: 14px 8px 6px; padding-block-start: 12px; border-block-start: 1px solid var(--ghost-line); }
+  .ghost-settings--frame .ghost-settings__section-list > .ghost-settings__group-label:first-child { margin-top: 0; padding-block-start: 0; border-block-start: 0; }
   .ghost-settings--frame .ghost-settings__section {
     --settings-nav-rule: var(--ghost-ink3);
     min-height: 34px;
     gap: 6px;
-    padding-inline: 8px;
+    padding: 4px 8px 4px 6px;
     border-inline-start: 2px solid transparent;
     border-radius: 0;
     font-weight: 560;
     font-size: 15px;
   }
-  .ghost-settings--frame .ghost-settings__section + .ghost-settings__section { border-block-start: 1px solid var(--ghost-line); }
   .ghost-settings--frame .ghost-settings__section:has([data-tone="amber"]) { --settings-nav-rule: var(--ghost-amber); }
   .ghost-settings--frame .ghost-settings__section:has([data-tone="danger"]) { --settings-nav-rule: var(--ghost-danger); }
   .ghost-settings--frame .ghost-settings__section:has([data-tone="signal"]) { --settings-nav-rule: var(--ghost-signal); }
-  .ghost-settings--frame .ghost-settings__section[aria-selected="true"] { border-inline-start-color: var(--settings-nav-rule); }
+  .ghost-settings--frame .ghost-settings__section[aria-selected="true"] { border-inline-start-color: var(--settings-nav-rule); background: transparent; }
+  /* The value under a label is what the owner scans for (the default model, the theme, the device); it reads as a second
+     line of the row, not as a caption. */
   .ghost-settings__section-copy { display: grid; flex: 1; gap: 1px; min-width: 0; }
   .ghost-settings__section-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .ghost-settings__section-value { overflow: hidden; color: var(--ghost-ink3); font-size: 12px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+  .ghost-settings__section-value { overflow: hidden; color: var(--ghost-ink2); font-size: 12px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
   .ghost-settings__section-status { flex: none; }
   .settings-status { display: inline-flex; align-items: center; gap: 2px; }
   .settings-status__count { color: var(--ghost-ink3); font-size: 12px; font-variant-numeric: tabular-nums; }
   .ghost-settings__section .settings-status svg { width: 15px; height: 15px; color: inherit; }
+  .ghost-settings--frame .ghost-settings__fold { margin: 0; padding: 4px 8px 4px 6px; color: var(--ghost-ink2); font-size: 13px; }
   .ghost-settings--frame .ghost-settings-row__label { font-size: 15px; font-weight: 560; }
   .ghost-settings--frame .ghost-settings-row__description { color: var(--ghost-ink3); }
   .ghost-settings--frame .ghost-settings-row__control { font-variant-numeric: tabular-nums; }
 
   @container ghost-settings (max-width: 700px) {
-    .ghost-settings--frame .ghost-settings__navigation { padding: 4px 10px; }
+    .ghost-settings--frame .ghost-settings__navigation { padding: 4px 10px; border-inline-end: 0; }
     .ghost-settings--frame .ghost-settings__section-list { gap: 2px; }
     .ghost-settings--frame .ghost-settings__section {
       min-height: 40px;
       border-inline-start: 0;
       border-block-end: 2px solid transparent;
     }
-    .ghost-settings--frame .ghost-settings__section + .ghost-settings__section { border-block-start: 0; }
     .ghost-settings--frame .ghost-settings__section[aria-selected="true"] { border-block-end-color: var(--settings-nav-rule); }
     .ghost-settings--frame .ghost-settings__section-value { display: none; }
   }
+
   @media (max-width: 55.999rem) {
     :root:not([data-desktop-shell]) .ghost-settings--frame[data-compact-detail] .ghost-settings__content { padding-inline: 0; }
     :root:not([data-desktop-shell]) .ghost-settings--frame[data-compact-detail] .ghost-settings__content-inner { padding-block-start: 12px; }
@@ -71,7 +76,7 @@
   .compact-settings-list .settings-index-row__icon .state-glyph > svg { color: inherit; }
   .settings-index-row__copy { display: grid; gap: 1px; min-width: 0; }
   .settings-index-row__title { overflow: hidden; font-size: 15px; font-weight: 560; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
-  .settings-index-row__value { overflow: hidden; color: var(--ghost-ink3); font-size: 12px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+  .settings-index-row__value { overflow: hidden; color: var(--ghost-ink2); font-size: 12px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
   .settings-index-row__arrow { color: var(--ghost-ink3); }
   :root:not([data-desktop-shell]) .compact-settings-list .settings-index-fold > summary { display: flex; min-height: 44px; align-items: center; gap: 8px; }
   .settings-index-fold > summary::before { content: '+' / ''; }

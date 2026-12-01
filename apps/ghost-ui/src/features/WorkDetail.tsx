@@ -198,7 +198,7 @@ function WorkDetailPage({ state, workId, navigate }: WorkDetailProps) {
       <div className="work-main">
         {live && <LifecycleTrack state={work.state} needsOwner={needsOwner} stageOnly className="work-detail__track"/>}
         {(live || !hasResult) && reasonLine}
-        {pending.length > 0 && <section ref={pendingRef} tabIndex={-1} className="work-pending grid gap-3" aria-label="확인 필요">
+        {pending.length > 0 && <section ref={pendingRef} tabIndex={-1} className="work-pending" aria-label="확인 필요">
           {pending.map(decision => <DecisionCard key={decision.id} decision={decision} ghostName={ghostName(decision.ghostId)} workTitle={work.title} onResolved={() => void reload()}/>)}
         </section>}
         {hasResult && <section className="work-section work-result" aria-labelledby="work-result">
@@ -295,9 +295,16 @@ export function WorkHeader({ work, ancestors, glyph, pending, ghostName, now, li
         <ChevronRight size={12} aria-hidden="true"/>
       </span>)}
     </nav>}
-    {editor
-      ? <><h1 className="sr-only">{work.title}</h1>{editor.title}</>
-      : <h1 className="work-detail__title">{work.title}</h1>}
+    <div className="work-head__line">
+      {editor
+        ? <><h1 className="sr-only">{work.title}</h1>{editor.title}</>
+        : <h1 className="work-detail__title">{work.title}</h1>}
+      {verbs && <div className="work-head__actions">
+        {onEdit && <Button ref={editTrigger} variant="ghost" onClick={onEdit}><Pencil/>수정</Button>}
+        {onCancel && <Button variant="ghost" onClick={onCancel}><Square/>취소</Button>}
+        {onResume && <Button onClick={onResume}><Play/>재개</Button>}
+      </div>}
+    </div>
     <div className="work-bar">
       <div className="work-bar__state">
         {glyph !== 'attention' && <StateGlyph state={glyph} label/>}
@@ -311,13 +318,6 @@ export function WorkHeader({ work, ancestors, glyph, pending, ghostName, now, li
         <span aria-hidden="true">·</span>
         <time dateTime={new Date(at).toISOString()} title={absoluteTime(at)}>{relativeTime(at, now)} {live ? '맡김' : '끝남'}</time>
       </div>
-      {verbs && <div className="work-bar__actions">
-        <span className="work-bar__verbs">
-          {onEdit && <Button ref={editTrigger} variant="ghost" onClick={onEdit}><Pencil/>수정</Button>}
-          {onCancel && <Button variant="ghost" onClick={onCancel}><Square/>취소</Button>}
-          {onResume && <Button onClick={onResume}><Play/>재개</Button>}
-        </span>
-      </div>}
       {link && <p className="work-bar__link" role="status">{link} · 마지막 기록 {relativeTime(work.updatedAt, now)}</p>}
     </div>
   </header>;

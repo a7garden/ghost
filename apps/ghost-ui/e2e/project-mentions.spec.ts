@@ -50,7 +50,8 @@ for (const viewport of [
       await page.screenshot({ path: info.outputPath(`project-page-${viewport.name}.png`), animations: 'disabled' });
       const tabs = page.getByRole('navigation', { name: '프로젝트 내용' });
       await expect(tabs.getByRole('button', { name: '대화', exact: true })).toHaveAttribute('aria-current', 'page');
-      await expect(tabs.getByRole('button', { name: '설정', exact: true })).toBeVisible();
+      const heading = page.locator('.project-bar');
+      await expect(heading.getByRole('button', { name: '설정', exact: true })).toBeVisible();
       const codingLink = tabs.getByRole('link', { name: '비행 기록 코딩 작업대' });
       await codingLink.click();
       await expect(page).toHaveURL(`${state.baseUrl}/#/coding/${state.scopeId}`);
@@ -63,9 +64,17 @@ for (const viewport of [
       await tabs.getByRole('button', { name: '문서', exact: true }).click();
       await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?view=documents`);
       await expect(page.getByText('비행 기록 노트', { exact: true })).toBeVisible();
+      const roomTabs = heading.getByRole('group', { name: '대화 탭', exact: true });
+      await expect(roomTabs).toBeHidden();
       await tabs.getByRole('button', { name: '대화', exact: true }).click();
       await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?conversation=${state.projectConversationId}`);
       const chat = page.getByRole('region', { name: '도우미와 대화', exact: true });
+      await expect(chat.getByLabel('도우미에게 메시지', { exact: true })).toBeVisible();
+      const history = roomTabs.getByRole('button', { name: '기존 대화 열기', exact: true });
+      await history.click();
+      const prior = page.getByRole('dialog', { name: '기존 대화 열기', exact: true });
+      await prior.getByRole('button', { name: '도우미 · 비행 기록 대화', exact: true }).click();
+      await expect(prior).toBeHidden();
       await expect(chat.getByLabel('도우미에게 메시지', { exact: true })).toBeVisible();
       await expect(chat.locator('[aria-label="이 대화의 프로젝트"]').getByRole('link', { name: '비행 기록', exact: true }))
         .toHaveAttribute('href', `#/scopes/${state.scopeId}?conversation=${state.projectConversationId}`);

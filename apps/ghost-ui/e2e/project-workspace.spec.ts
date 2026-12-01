@@ -14,6 +14,17 @@ function command<T extends Record<string, unknown>>(page: Page, command: Command
   }, command);
 }
 
+async function nameNewTab(page: Page, name: string) {
+  const strip = page.getByRole('group', { name: '대화 탭', exact: true });
+  await strip.getByRole('button', { name: '새 탭', exact: true }).click();
+  await expect(page.getByRole('button', { name: '대화 시작', exact: true })).toBeVisible();
+  await strip.getByRole('button', { name: '새 대화 탭 메뉴', exact: true }).click();
+  const menu = page.getByRole('dialog', { name: '새 대화 탭 메뉴', exact: true });
+  await menu.getByRole('button', { name: '이름 바꾸기', exact: true }).click();
+  await menu.getByRole('textbox', { name: '탭 이름' }).fill(name);
+  await menu.getByRole('button', { name: '이름 바꾸기', exact: true }).click();
+}
+
 test('a project restores its own ordered tabs and nested conversation panels', async ({ page }, info) => {
   test.setTimeout(20_000);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -28,19 +39,17 @@ test('a project restores its own ordered tabs and nested conversation panels', a
     await command(page, { type: 'conversation.create', scopeId, ghostId: state.scribeGhostId, title: '기록 검토' });
     await command(page, { type: 'conversation.create', scopeId, ghostId: state.researchGhostId, title: '자료 비교' });
     await page.goto(`${state.baseUrl}/#/scopes/${scopeId}?conversation=${primary}`);
-    const nav = page.getByRole('navigation', { name: '프로젝트 내용' });
-    const conversation = nav.getByRole('button', { name: '대화', exact: true });
-    const review = nav.getByRole('button', { name: '검토', exact: true });
+    const strip = page.getByRole('group', { name: '대화 탭', exact: true });
+    const conversation = strip.getByRole('button', { name: '대화', exact: true });
+    const review = strip.getByRole('button', { name: '검토', exact: true });
     const firstPath = `${state.baseUrl}/#/scopes/${scopeId}`;
     const secondPath = `${state.baseUrl}/#/scopes/${otherScopeId}`;
 
-    await nav.getByRole('button', { name: '새 탭', exact: true }).click();
-    await page.getByRole('textbox', { name: '탭 이름' }).fill('검토');
-    await page.getByRole('button', { name: '탭 만들기', exact: true }).click();
+    await nameNewTab(page, '검토');
     await expect(review).toHaveAttribute('aria-current', 'page');
-    await nav.getByRole('button', { name: '검토 탭 메뉴', exact: true }).click();
+    await strip.getByRole('button', { name: '검토 탭 메뉴', exact: true }).click();
     await page.getByRole('button', { name: '왼쪽으로 이동', exact: true }).click();
-    await expect(nav.getByRole('button', { name: /^(검토|대화)$/ })).toHaveText(['검토', '대화']);
+    await expect(strip.getByRole('button', { name: /^(검토|대화)$/ })).toHaveText(['검토', '대화']);
 
     const firstPanel = page.getByRole('button', { name: /^패널 메뉴: 기록가 · 기록 검토/ });
     const otherPanel = page.getByRole('button', { name: /^패널 메뉴: 연구원 · 자료 비교/ });
@@ -107,10 +116,9 @@ test('a project restores its own ordered tabs and nested conversation panels', a
     await page.mouse.up();
     await expect(conversation).toHaveAttribute('aria-current', 'page');
     await expect(otherPanel).toBeVisible();
-    const strip = nav.getByRole('group', { name: '대화 탭', exact: true });
-    const tail = (await strip.boundingBox())!;
-    await otherPanel.dragTo(strip, { targetPosition: { x: tail.width - 20, y: tail.height / 2 } });
-    await expect(nav.getByRole('button', { name: secondName, exact: true })).toHaveAttribute('aria-current', 'page');
+    const tail = strip.locator('[data-workspace-tabs-tail]');
+    await otherPanel.dragTo(tail);
+    await expect(strip.getByRole('button', { name: secondName, exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(otherPanel).toBeVisible();
   } finally {
     await command(page, { type: 'scope.delete', scopeId: otherScopeId });
@@ -126,13 +134,11 @@ test('a project tab opens in its own window and returns at the chosen slot', asy
   const { conversationId: primary } = await command<{ conversationId: string }>(page, { type: 'conversation.create', scopeId, ghostId: state.defaultGhostId, title: '처음' });
   const { conversationId: secondary } = await command<{ conversationId: string }>(page, { type: 'conversation.create', scopeId, ghostId: state.scribeGhostId, title: '별도 기록' });
   await page.goto(`${state.baseUrl}/#/scopes/${scopeId}?conversation=${primary}`);
-  const nav = page.getByRole('navigation', { name: '프로젝트 내용' });
+  const nav = page.getByRole('group', { name: '대화 탭', exact: true });
   const tab = (surface: Page, name: string) => surface.getByRole('group', { name: '대화 탭', exact: true }).getByRole('button', { name, exact: true });
   const divider = (surface: Page) => surface.getByRole('separator', { name: '패널 너비', exact: true });
 
-  await nav.getByRole('button', { name: '새 탭', exact: true }).click();
-  await page.getByRole('textbox', { name: '탭 이름' }).fill('별도 검토');
-  await page.getByRole('button', { name: '탭 만들기', exact: true }).click();
+  await nameNewTab(page, '별도 검토');
   const empty = page.getByRole('dialog', { name: '패널 메뉴: 새 대화' });
   await page.getByRole('button', { name: '패널 메뉴: 새 대화', exact: true }).click();
   await empty.getByRole('button', { name: '대화 바꾸기', exact: true }).click();

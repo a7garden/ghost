@@ -1,16 +1,20 @@
 @layer components {
   .project-workspace-tabs {
     display: flex;
-    flex: 1 0 max-content;
-    min-width: 100%;
+    min-width: 0;
     align-items: stretch;
     --workspace-tab-height: 36px;
   }
+  .project-workspace-tabs__scroll { display: flex; min-width: 0; overflow-x: auto; }
+  .project-workspace-tabs__toolbar { display: flex; flex: none; align-items: center; gap: 2px; }
   .project-workspace-tab, .project-workspace-tabs__tail { position: relative; display: flex; flex: none; align-items: center; }
+  .project-workspace-tab { margin-block: 3px; border-radius: var(--radius-control); }
+  .project-workspace-tab:has(.project-workspace-tab__name[aria-current]) { background: var(--ghost-hover2); }
   .project-workspace-tab .project-workspace-tab__name {
     display: block;
     min-height: var(--workspace-tab-height);
     max-width: 12rem;
+    padding-inline: 10px 4px;
     overflow: hidden;
     text-overflow: ellipsis;
     cursor: grab;
@@ -27,8 +31,8 @@
     cursor: pointer;
   }
   .project-workspace-tab__actions { width: 26px; height: 28px; }
-  .project-workspace-tabs__tail { flex: 1 0 52px; }
-  .project-workspace-tabs__add { width: 32px; height: var(--workspace-tab-height); }
+  .project-workspace-tabs__tail { flex: 1 0 24px; }
+  .project-workspace-tabs__add { width: 32px; min-height: 32px; }
   :is(.project-workspace-tab__actions, .project-workspace-tabs__add, .project-workspace-tabs__detached, .project-workspace__handle):not(:disabled):is(:hover, [aria-expanded='true']) {
     background: var(--ghost-hover);
     color: var(--ghost-ink);
@@ -117,22 +121,58 @@
   }
   .project-workspace[data-compact] > .project-workspace__pane { inset: 0; }
   .project-workspace-start {
-    display: grid;
-    justify-items: start;
-    align-content: center;
-    gap: 12px;
     flex: 1;
     min-height: 0;
-    width: min(100%, 22rem);
+    width: min(100%, 32rem);
     margin-inline: auto;
-    padding: 40px 20px 20px;
+    padding: clamp(32px, 8vh, 84px) clamp(16px, 4%, 28px) 24px;
     overflow-y: auto;
   }
-  .project-workspace-start h2 { margin: 0; font-size: var(--text-heading); }
-  .project-workspace-start p { margin: 0; color: var(--ghost-ink2); font-size: var(--text-ui); }
-  .project-workspace-start form { display: grid; justify-items: start; gap: 8px; min-width: 0; width: 100%; }
-  .project-workspace-start label { display: grid; gap: 4px; min-width: 0; max-width: 100%; font-size: var(--text-caption); color: var(--ghost-ink2); }
-  .project-workspace-start :is(input, select) { max-width: 100%; }
+  .project-workspace-start__title { display: flex; align-items: center; gap: 10px; margin-block-end: 20px; }
+  .project-workspace-start__title svg { flex: none; color: var(--ghost-ink3); }
+  .project-workspace-start h2 { margin: 0; font: 650 var(--text-headingLg)/1.2 var(--font-sans); letter-spacing: -.025em; }
+  .project-workspace-start > p { margin: 0; color: var(--ghost-ink2); font-size: var(--text-ui); }
+  .project-workspace-start form { display: grid; gap: 12px; min-width: 0; }
+  .project-workspace-start label { display: grid; grid-template-columns: auto 1fr; gap: 5px; align-items: baseline; min-width: 0; font-size: var(--text-ui); font-weight: 550; }
+  .project-workspace-start label > span { color: var(--ghost-ink3); font-size: var(--text-caption); font-weight: 400; }
+  .project-workspace-start label > :is(input, .project-workspace-start__recipient) { grid-column: 1 / -1; }
+  .project-workspace-start :is(input, select) { min-height: 40px; width: 100%; }
+  .project-workspace-start__recipient { position: relative; }
+  .project-workspace-start__recipient svg { position: absolute; inset-inline-end: 10px; inset-block-start: calc(50% - 7.5px); pointer-events: none; }
+  .project-workspace-start select {
+    appearance: none;
+    padding-inline: 10px 30px;
+    border: 1px solid var(--ghost-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--ghost-field);
+    color: var(--ghost-ink);
+    font-size: var(--text-ui);
+  }
+  .project-workspace-start form > button { justify-self: end; margin-block-start: 2px; }
+  .project-workspace-start__recent {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    margin-block-start: 24px;
+    padding: 12px 0 4px;
+    border-block-start: 1px solid var(--ghost-line-strong);
+    color: var(--ghost-ink2);
+    text-align: start;
+    cursor: pointer;
+  }
+  .project-workspace-start__recent > span { display: grid; gap: 3px; min-width: 0; }
+  .project-workspace-start__recent small { color: var(--ghost-ink3); font-size: var(--text-caption); }
+  .project-workspace-start__recent strong { overflow: hidden; color: var(--ghost-ink); font-size: var(--text-ui); font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+  .project-workspace-start__recent > svg { flex: none; }
+  .project-workspace-start__recent:not(:disabled):hover { color: var(--ghost-ink); }
+  .project-workspace-start__recent:disabled { opacity: .5; cursor: default; }
+  .project-workspace-start :is(button,select):focus-visible { outline: 2px solid var(--ghost-signal); outline-offset: 2px; }
+  @media (pointer: coarse) {
+    .project-workspace-start :is(input, select) { min-height: 44px; font-size: 16px; }
+  }
   .project-workspace__handle {
     position: absolute;
     z-index: 6;
@@ -206,7 +246,6 @@
   .project-workspace-menu:has(> .ghost-sheet-handle) > [data-slot='dialog-close'] { top: 0; }
   .project-workspace-menu__list { display: grid; gap: 2px; }
   .project-workspace-menu__history { max-height: min(45dvh, 20rem); overflow-y: auto; }
-  .project-workspace-menu__limit { margin: 4px 8px; color: var(--ghost-ink3); font-size: var(--text-caption); }
   .project-workspace-menu__list > p {
     margin: 4px 8px;
     color: var(--ghost-ink3);

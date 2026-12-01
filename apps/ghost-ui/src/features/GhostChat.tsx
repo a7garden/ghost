@@ -97,6 +97,7 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
   const layout = useRef<HTMLDivElement>(null);
   const width = usePaneWidth(layout);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const returnThreadId = useRef<string | null>(null);
   const previousPane = useRef<'thread' | 'browser' | null>(null);
   const titleSlot = useContext(CompactTitleSlot);
   const toolsSlot = toolsHost !== undefined ? toolsHost : compact ? titleSlot : null;
@@ -154,8 +155,9 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
     if (!previousPane.current && focused instanceof HTMLElement && focused !== document.body) returnFocus.current = focused;
   };
   const openWork = (id: string) => navigate(`/work/${encodeURIComponent(id)}`);
-  const openThread = (id: string) => {
+  const openThread = (id: string, fromTranscript = false) => {
     if (readOnly || !works.some(work => work.id === id)) { openWork(id); return; }
+    if (fromTranscript && !previousPane.current) returnThreadId.current = id;
     rememberPaneTrigger();
     setBrowserOpen(false);
     if (workspacePane) setLocalThreadId(id);
@@ -224,9 +226,12 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
       } else {
         const trigger = returnFocus.current;
         returnFocus.current = null;
+        const originId = returnThreadId.current;
+        returnThreadId.current = null;
+        const origin = originId ? layout.current?.querySelector<HTMLElement>(`[data-thread-id="${CSS.escape(originId)}"]`) : null;
         const selector = previous === 'browser' ? '.chat-browser' : '.chat-tool[title="스레드"]';
         const fallback = toolsSlot?.querySelector<HTMLElement>(selector) ?? layout.current?.querySelector<HTMLElement>(selector);
-        (trigger?.isConnected ? trigger : fallback ?? inputRef.current)?.focus({ preventScroll: true });
+        (origin ?? (trigger?.isConnected ? trigger : fallback ?? inputRef.current))?.focus({ preventScroll: true });
       }
     });
     return () => cancelAnimationFrame(frame);
@@ -267,7 +272,7 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
         .map(child => ({ work: child, ghostName: names.get(child.ghostId) ?? 'Ghost', needsOwner: waiting.has(child.id) }));
       return { key: `thread:${work.id}`, at: work.createdAt, returnsAs: TERMINAL_WORK_STATES.includes(work.state) ? work.id : undefined, node: <ThreadCard work={work} ghostName={names.get(work.ghostId) ?? 'Ghost'}
         needsOwner={waiting.has(work.id)} now={now} delegates={delegates} selected={threadId === work.id}
-        onOpen={() => openThread(work.id)} onOpenPage={() => openWork(work.id)}/> };
+        onOpen={() => openThread(work.id, true)} onOpenPage={() => openWork(work.id)}/> };
     }) : [];
 
   const callBlocked = calls ? callStartBlock(ghost, calls.occupied) : null;

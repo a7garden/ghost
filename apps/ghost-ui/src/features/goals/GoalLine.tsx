@@ -24,7 +24,6 @@ export function GoalLine({ milestones, state, readOnly = false }: { milestones: 
   const [selected, setSelected] = useState<string | null>(null);
   const columns = goalLine(milestones, state.works);
   const milestone = milestones.find(item => item.id === selected);
-  if (!columns.length) return <p className="goal-line__empty">이정표 없음</p>;
   return <div className="goal-line" data-compact={compact || undefined}>
     <div className="goal-line__scroll" tabIndex={0} role="region" aria-label="이정표 시간순">
       <div className="goal-line__track">
