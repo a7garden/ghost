@@ -13,6 +13,8 @@ const ghost = (id: string, isDefault: boolean) => ({ id, name: id === 'main' ? '
 
 const state = {
   ghosts: [ghost('main', true), ghost('mate', false)], works: [], notifications: [],
+  conversations: [{ id: 'c1', ghostId: 'mate', kind: 'direct', workId: null, title: '검토', model: null, busy: false, createdAt: 1, lastActivityAt: 1, scopeId: 's1' }],
+  scopes: [{ id: 's1', name: '제품 검토' }],
   settings: { approvals: { autoMinutes: 30, delegate: 'reversible' } },
   decisions: [
     decision({ id: 'quick', title: '어느 쪽으로 할까요?', proposal: { review: { recommend: 'answer', answer: 'A', expiresAt: null } } }),
@@ -26,6 +28,7 @@ const render = (focus: string | null = null) => renderToStaticMarkup(createEleme
 it('lists what waits as rows with quick actions, and keeps what the main is deciding apart', () => {
   const markup = render();
   expect(markup).toContain('「A」');
+  expect(markup).toContain('제품 검토');
   expect(markup).toContain('메인에게');
   expect(markup).toContain('나중에');
   expect(markup.match(/aria-controls="queue-card-/g)).toHaveLength(2);

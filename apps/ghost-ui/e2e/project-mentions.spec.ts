@@ -64,7 +64,7 @@ for (const viewport of [
       await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?view=documents`);
       await expect(page.getByText('비행 기록 노트', { exact: true })).toBeVisible();
       await tabs.getByRole('button', { name: '대화', exact: true }).click();
-      await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?view=conversation`);
+      await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?conversation=${state.projectConversationId}`);
       const chat = page.getByRole('region', { name: '도우미와 대화', exact: true });
       await expect(chat.getByLabel('도우미에게 메시지', { exact: true })).toBeVisible();
       await expect(chat.locator('[aria-label="이 대화의 프로젝트"]').getByRole('link', { name: '비행 기록', exact: true }))
@@ -85,7 +85,7 @@ for (const viewport of [
       await expect(dispatch).toHaveCount(0);
       await expect(assign).toBeFocused();
       await expect(chatDraft).toHaveValue('이 대화의 초안');
-      await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?view=conversation`);
+      await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?conversation=${state.projectConversationId}`);
 
       await assign.click();
       const [researcher] = await recipient.selectOption({ label: '연구원' });

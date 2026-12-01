@@ -225,7 +225,7 @@ test('project and Ghost links reopen one durable thread without changing its pro
   const projectPath = `${state.baseUrl}/#/scopes/${scopeId}`;
   const ghostPath = `${state.baseUrl}/#/ghosts/${state.scribeGhostId}`;
   const start = page.getByRole('button', { name: '대화 시작', exact: true });
-  const receiver = page.getByLabel('대화할 Ghost', { exact: true });
+  const receiver = page.getByRole('combobox', { name: '대화할 Ghost', exact: true });
   const chat = page.getByRole('region', { name: '기록가와 대화', exact: true });
   const draft = chat.getByLabel('기록가에게 메시지', { exact: true });
   const currentId = () => new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('conversation');
@@ -242,11 +242,11 @@ test('project and Ghost links reopen one durable thread without changing its pro
     expect(creations).toHaveLength(0);
     await expect(chat).toHaveCount(0);
     await receiver.selectOption(state.scribeGhostId);
+    await page.getByRole('textbox', { name: '대화 제목', exact: true }).fill('첫 번째 검토');
     await start.click();
     await expect(draft).toBeVisible();
     const first = currentId()!;
-    expect(creations).toEqual([{ type: 'conversation.create', ghostId: state.scribeGhostId, scopeId }]);
-    await command(page, { type: 'conversation.update', conversationId: first, title: '첫 번째 검토' });
+    expect(creations).toEqual([{ type: 'conversation.create', ghostId: state.scribeGhostId, scopeId, title: '첫 번째 검토' }]);
     await draft.fill('MEDIC-QUESTION 첫 번째 대화의 검토 조건');
     const sending = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/commands')
       && request.postDataJSON().command.type === 'message.send');
