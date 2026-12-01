@@ -1,8 +1,9 @@
-import { GHOST_TOOLS, TERMINAL_WORK_STATES, matchesToolPatterns, type Effect, type EffectTargetKind } from "@ghost/contract";
+import { GHOST_TOOLS, TERMINAL_WORK_STATES, matchesToolPatterns, type Decision, type Effect, type EffectTargetKind } from "@ghost/contract";
 import type { Core } from "./core.ts";
 import { CommandError, conflict } from "./errors.ts";
 import { digestOf, newId } from "./ids.ts";
 import { classifyEffect, evaluateStoredPolicy, workExecutionIdentity, type ObservedEffect, type PolicyReceipt } from "./policy-context.ts";
+import { NotFound } from "../ledger/ledger.ts";
 
 const MAX_RESULT = 16_384;
 
@@ -54,6 +55,7 @@ const OWNER_CONFIRMS: Record<string, { title: string; check: string }> = {
 export class Effects {
   /** Executors run by the host after the owner approves an effect (browser mutations). */
   private readonly approved = new Map<string, (effect: Effect) => Promise<string>>();
+  private readonly approvalChecks = new Map<string, (effect: Effect, decision: Decision) => unknown>();
   private readonly waiting = new Map<string, () => Promise<string>>();
   private readonly approvalExecutions = new Map<string, Promise<void>>();
 
@@ -308,8 +310,31 @@ export class Effects {
   }
 
   /** Register the executor for an approval-gated tool. */
-  onApproved(tool: string, execute: (effect: Effect) => Promise<string>) {
+  onApproved(tool: string, execute: (effect: Effect) => Promise<string>, check?: (effect: Effect, decision: Decision) => unknown) {
     this.approved.set(tool, execute);
+    if (check) this.approvalChecks.set(tool, check);
+  }
+
+  approvalIsStale(decision: Decision): boolean {
+    if (!decision.effectId) return false;
+    try {
+      const effect = this.ledger.effect(decision.effectId);
+      this.approvalChecks.get(effect.tool)?.(effect, decision);
+      return false;
+    } catch (error) {
+      if (error instanceof CommandError || error instanceof NoEffect || error instanceof NotFound) return true;
+      throw error;
+    }
+  }
+
+  /** Make unverifiable requests visible without replaying or removing them. Owners may dismiss them. */
+  flagStaleApprovals() {
+    const notice = "이 요청은 현재 권한으로 확인할 수 없습니다. 거절한 뒤 Ghost에게 다시 제안해 달라고 하세요.";
+    for (const decision of this.ledger.pendingDecisions()) {
+      if (decision.kind !== "approve_effect" || decision.detail.endsWith(notice)) continue;
+      if (!this.approvalIsStale(decision)) continue;
+      this.ledger.tx(() => this.ledger.putDecision({ ...decision, detail: `${decision.detail}\n\n${notice}` }));
+    }
   }
 
   /** Persist a proposed effect as pending and ask the owner. The host runs it after approval. */

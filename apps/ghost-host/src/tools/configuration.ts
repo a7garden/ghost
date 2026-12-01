@@ -1,6 +1,7 @@
 import { defineTool } from "./define.ts";
 import { Type } from "typebox";
 import { Command, matchesToolPatterns, parse, type Conversation, type GhostTool } from "@ghost/contract";
+import type { Decision, Effect } from "@ghost/contract";
 import { defineExtension, type Extension, type ToolExecutionResult } from "@earendil-works/pi-durable";
 import type { Core } from "../core/core.ts";
 import { configurationCommand, reviseConfiguration } from "../core/configuration.ts";
@@ -33,15 +34,21 @@ export function createConfigurationTools(core: Core): Extension {
     const commandType = requested === "rule.propose" ? "rule.create" : requested;
     const name = requested.replace(".", "_");
     const schema = Command.anyOf.find((entry) => entry.properties.type.const === commandType)!;
-    core.effects.onApproved(name, async (effect) => {
-      const decision = core.ledger.decisionsAwaitingFollowUp().find((entry) => entry.effectId === effect.id && entry.state === "approved");
-      const input = decision?.proposal?.input as Proposal | undefined;
+    const check = (effect: Effect, decision: Decision) => {
+      const input = decision.proposal?.input as Proposal | undefined;
       if (!input || input.tool !== name || digestOf({ command: input.command, reason: input.reason, ghostId: input.ghostId, tool: input.tool }) !== effect.inputDigest) throw new NoEffect("The approved configuration identity is invalid.");
       const conversation = core.ledger.conversation(effect.conversationId);
       const ghost = core.ledger.ghost(conversation.ghostId);
       if (ghost.id !== input.ghostId || ghost.state !== "active" || ghost.deletedAt !== null || !matchesToolPatterns(ghost.tools, name) || !["direct", "wake"].includes(conversation.kind)) throw new NoEffect("The configuring Ghost or tool grant was revoked.");
-      try { return apply(input, conversation); } catch (error) { throw new NoEffect(error instanceof Error ? error.message : String(error)); }
-    });
+      if (planGhostConfiguration(core, conversation, input.command).fingerprint !== input.fingerprint) throw conflict("Configuration or grants changed; propose again.");
+      return { input, conversation };
+    };
+    core.effects.onApproved(name, async (effect) => {
+      const decision = core.ledger.decisionsAwaitingFollowUp().find((entry) => entry.effectId === effect.id && entry.state === "approved");
+      if (!decision) throw new NoEffect("Missing configuration approval");
+      try { const { input, conversation } = check(effect, decision); return apply(input, conversation); }
+      catch (error) { throw new NoEffect(error instanceof Error ? error.message : String(error)); }
+    }, check);
     return defineTool({
       name,
       description: `Propose ${commandType}. Installed Ghosts are limited to their current project and require owner approval; the unscoped main can apply tightening changes immediately.`,

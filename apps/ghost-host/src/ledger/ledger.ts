@@ -851,7 +851,7 @@ export class Ledger {
       .query(
         `INSERT INTO decisions (id, kind, ghost_id, conversation_id, work_id, effect_id, title, detail, options, proposal, state, answer, created_at, resolved_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET state = excluded.state, answer = excluded.answer, resolved_at = excluded.resolved_at, proposal = excluded.proposal`,
+         ON CONFLICT (id) DO UPDATE SET state = excluded.state, answer = excluded.answer, resolved_at = excluded.resolved_at, proposal = excluded.proposal, detail = excluded.detail`,
       )
       .run(
         decision.id,

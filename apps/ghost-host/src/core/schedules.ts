@@ -34,7 +34,7 @@ export class Schedules {
     const conversationId = input.conversationId ?? ghost.directConversationId;
     const conversation = this.ledger.conversation(conversationId);
     if (conversation.ghostId !== ghost.id || conversation.kind !== "direct") throw invalid("a schedule targets one of the Ghost's direct conversations");
-    if (conversation.scopeId != null) this.ledger.scope(conversation.scopeId);
+    if (conversation.scopeId != null && this.ledger.scope(conversation.scopeId).state === "paused") throw conflict("프로젝트를 재개한 뒤 예약해 주세요.");
     const now = Date.now();
     if (input.spec.kind === "at" && input.spec.at <= now) throw invalid("the time is in the past");
     const schedule: Schedule = {
@@ -141,6 +141,8 @@ export class Schedules {
     const ghost = this.ledger.ghost(schedule.ghostId);
     if (ghost.state === "active") {
       try {
+        const project = this.ledger.conversation(schedule.conversationId).scopeId;
+        if (project != null && this.ledger.scope(project).state === "paused") throw conflict("프로젝트가 일시 중지되어 예약을 건너뜁니다.");
         await this.core.engine.submit(schedule.conversationId, {
           text: schedule.prompt,
           origin: "schedule",

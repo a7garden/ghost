@@ -105,6 +105,7 @@ export function createGoalTools(core: Core): Extension {
     async execute(args, api) {
       try {
         const scope = requireAllowed(core, api, "milestone_plan");
+        if (!scope.ghost.isDefault) throw forbidden("Only the main Ghost may change milestones.");
         requireGoalScope(scope, core.goals.goal(args.goal_id).scopeId);
         const milestone = core.goals.plan(scope.ghost, args.goal_id, args, idFor(scope.conversation.id, api.callId));
         return text(`Milestone "${milestone.title}" planned (${milestone.id}).`);
@@ -128,6 +129,7 @@ export function createGoalTools(core: Core): Extension {
     async execute(args, api) {
       try {
         const scope = requireAllowed(core, api, "milestone_update");
+        if (!scope.ghost.isDefault) throw forbidden("Only the main Ghost may change milestones.");
         requireGoalScope(scope, core.goals.milestone(args.milestone_id).scopeId);
         const milestone = core.goals.advance(scope.ghost, args.milestone_id, args.state, args.outcome);
         return text(`Milestone "${milestone.title}" is ${milestone.state}.`);

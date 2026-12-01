@@ -311,8 +311,17 @@ test("independent project threads keep the selected Ghost and route only their o
     expect(reopened.work(direct)).toMatchObject({ originConversationId: first, scopeId: project });
     expect(reopened.work(delegated)).toMatchObject({ originConversationId: main, scopeId: project, ghostId: specialist.id });
     expect(reopened.request(requestId)?.outcome.conversationId).toBe(first);
+    const due = Date.now() + 60_000;
+    const schedule = core.schedules.create({ ghostId: specialist.id, conversationId: first, prompt: "Check", spec: { kind: "every", seconds: 60, startAt: due } });
     await send({ type: "scope.update", scopeId: project, state: "paused" });
     await expect(send(create)).rejects.toThrow("project is paused");
+    await expect(send({ type: "message.send", conversationId: first, text: "Paused input" })).rejects.toThrow("재개");
+    await core.schedules.tick(due);
+    expect(engine.to(first).some(entry => entry.origin === "schedule")).toBe(false);
+    expect(core.ledger.schedule(schedule.id).nextAt).toBe(due + 60_000);
+    await send({ type: "scope.update", scopeId: project, state: "active" });
+    await core.schedules.tick(due + 60_000);
+    expect(engine.to(first).filter(entry => entry.origin === "schedule")).toHaveLength(1);
   } finally { reopened.close(); }
 });
 

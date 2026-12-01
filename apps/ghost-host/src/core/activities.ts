@@ -1,6 +1,7 @@
 import { isAbsolute, join, resolve, dirname } from "node:path";
 import { readFile, stat } from "node:fs/promises";
 import { ActivityConfig, ActivityAction, matchesToolPatterns, validate, type Activity, type ActivityRun, type ActivitySourceItem, type Connection, type GhostTool, type Work } from "@ghost/contract";
+import type { Decision, Effect } from "@ghost/contract";
 import type { Core } from "./core.ts";
 import type { ActivitySourceExclusion, ActivitySourcePoll, ActivitySourcePort } from "../integrations/activity-sources.ts";
 import { CommandError, conflict, forbidden, invalid } from "./errors.ts";
@@ -42,21 +43,26 @@ export class Activities {
       for (const activity of core.ledger.activities()) this.syncPolicy(activity);
       core.ledger.putSetting("policy:activities:seeded", true);
     });
-    core.effects.onApproved("activity_propose", async (effect) => {
-      const decision = [...core.ledger.decisionsAwaitingFollowUp(), ...core.ledger.pendingDecisions({ effectId: effect.id })].find((entry) => entry.effectId === effect.id);
-      const config = decision?.proposal?.config;
+    const checkProposal = (effect: Effect, decision: Decision) => {
+      const config = decision.proposal?.config;
       const conversation = core.ledger.conversation(effect.conversationId);
       const ghost = core.ledger.ghost(conversation.ghostId);
       if (conversation.kind !== "direct" || ghost.deletedAt !== null || ghost.state !== "active" || !matchesToolPatterns(ghost.tools, "activity_propose") || !validate(ActivityConfig, config) || (!ghost.isDefault && config.ghostId !== ghost.id)) throw new NoEffect("Activity proposal authority was revoked or the proposal is invalid; nothing was activated.");
-      const authority = decision?.proposal?.authority;
+      const authority = decision.proposal?.authority;
       if (typeof authority !== "string" || digestOf({ config, authority }) !== effect.inputDigest) throw new NoEffect("The approved configuration identity changed.");
+      if (this.proposalAuthority(config) !== authority) throw forbidden("The approved source account or Ghost authority changed");
+      if ((conversation.scopeId != null || !ghost.isDefault) && (!config.scopeId || conversation.scopeId !== config.scopeId)) throw forbidden("This conversation is no longer bound to the approved project");
+      return { config, ghost };
+    };
+    core.effects.onApproved("activity_propose", async (effect) => {
+      const decision = core.ledger.decisionsAwaitingFollowUp().find(entry => entry.effectId === effect.id && entry.state === "approved");
+      if (!decision) throw new NoEffect("Missing activity approval");
       try {
-        if (this.proposalAuthority(config) !== authority) throw forbidden("The approved source account or Ghost authority changed");
-        if ((conversation.scopeId != null || !ghost.isDefault) && (!config.scopeId || conversation.scopeId !== config.scopeId)) throw forbidden("This conversation is no longer bound to the approved project");
+        const { config, ghost } = checkProposal(effect, decision);
         const activity = this.ledger.tx(() => reviseConfiguration(core, { kind: "ghost", ghostId: ghost.id }, { type: "activity.create", config }, () => this.create(config, idFor(effect.id, "activity")), "Owner-approved standing trigger"));
         return `Activity ${activity.name} (${activity.id}) activated with owner approval.`;
       } catch (error) { throw new NoEffect(message(error)); }
-    });
+    }, checkProposal);
     core.effects.onApproved("activity_action", async (effect) => {
       const decision = [...core.ledger.decisionsAwaitingFollowUp(), ...core.ledger.pendingDecisions({ effectId: effect.id })].find((entry) => entry.effectId === effect.id);
       const proposal = decision?.proposal;

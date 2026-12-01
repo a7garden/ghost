@@ -152,6 +152,13 @@ export function createMainTools(core: Core): Extension {
     if (!input || input.tool !== name || digestOf(identity(input)) !== effect.inputDigest) throw new NoEffect("The approved Ghost configuration identity is invalid");
     try { return apply(effect.conversationId, input); }
     catch (error) { throw new NoEffect(error instanceof Error ? error.message : String(error)); }
+  }, (effect, decision) => {
+    const input = decision.proposal?.input as ManagedChange | undefined;
+    const conversation = core.ledger.conversation(effect.conversationId);
+    const ghost = core.ledger.ghost(conversation.ghostId);
+    if (!input || input.tool !== name || digestOf(identity(input)) !== effect.inputDigest || ghost.id !== input.ghostId
+      || !ghost.isDefault || ghost.state !== "active" || ghost.deletedAt !== null || !["direct", "wake"].includes(conversation.kind)
+      || plan(input, conversation).fingerprint !== input.fingerprint) throw conflict("Ghost configuration changed; propose again.");
   });
   const change = (scope: Scope, api: ToolExecutionApi, input: ManagedChange) => {
     const stable = identity(input);

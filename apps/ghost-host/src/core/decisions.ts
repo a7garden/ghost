@@ -174,6 +174,9 @@ export class Decisions {
     const decision = this.ledger.decision(decisionId);
     if (decision.proposal?.secureForm && (resolution.outcome !== "deny" || resolution.answer !== undefined)) throw conflict("use the secure form to answer this request; ordinary answers are not accepted");
     if (decision.state !== "pending") throw conflict(`decision is already ${decision.state}`);
+    if (decision.kind === "approve_effect" && resolution.outcome === "approve" && this.core.effects.approvalIsStale(decision)) {
+      throw conflict("이 요청은 현재 권한으로 확인할 수 없습니다. 거절한 뒤 Ghost에게 다시 제안해 달라고 하세요.");
+    }
     const live = this.evaluateDecision(decision);
     const authorized = decision.proposal?.policy as PolicyReceipt | undefined;
     if (resolution.outcome !== "deny" && live && (live.evaluation.decision === "deny" || (authorized && live.rulesDigest !== authorized.rulesDigest))) throw conflict("Policy changed while this decision waited; open a fresh proposal. " + live.evaluation.reason);
@@ -195,6 +198,7 @@ export class Decisions {
 
   /** Startup: finish committed answers, restore pending reviews and retry their deterministic admissions. */
   async recover() {
+    this.core.effects.flagStaleApprovals();
     for (const decision of this.ledger.decisionsAwaitingFollowUp()) await this.followUp(decision);
     await this.settleExpired();
   }

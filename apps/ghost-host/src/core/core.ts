@@ -357,9 +357,11 @@ export class Core implements EngineEvents {
     const conversation = this.ledger.conversation(conversationId);
     if (conversation.kind !== "direct") throw invalid("owner messages go to direct conversations; edit a Work to steer it");
     const scopeId = boundScope(conversation, requestedScope);
+    if (conversation.scopeId != null && this.ledger.scope(conversation.scopeId).state === "paused") throw conflict("프로젝트를 재개한 뒤 메시지를 보내 주세요.");
     if (conversation.scopeId != null && attachments.some(ref => "kind" in ref && ref.kind === "page" && ref.scopeId !== scopeId)) throw invalid("the attachment belongs to another project");
     const ghost = this.ledger.ghost(conversation.ghostId);
     if (ghost.deletedAt !== null) throw conflict(`${ghost.name} was deleted`);
+    if (conversation.scopeId != null && ghost.state !== "active") throw conflict("Ghost를 재개한 뒤 메시지를 보내 주세요.");
     if (callId !== null) this.calls.requireLive(callId, conversationId);
     this.ledger.tx(() => this.ledger.putSetting(ownerMessageKey(ghost.id), Date.now()));
     return this.run(`conversation:${conversationId}`, () =>

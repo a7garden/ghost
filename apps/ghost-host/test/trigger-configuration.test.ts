@@ -172,8 +172,13 @@ test("an installed Ghost can propose changes only in its project, and even tight
   expect(f.ledger.limits("own").rootNodes).toBe(1);
   await call(extension, "limits_set", { ...args, limits: { rootNodes: 6 } }, "revoked-before-approval");
   const stale = f.ledger.pendingDecisions().find((decision) => decision.effectId)!;
-  f.ledger.tx(() => f.ledger.putGhost({ ...f.ledger.ghost(receiver.id), tools: [] }));
-  await f.core.decisions.resolve(stale.id, { outcome: "approve" }); await f.core.idle();
+  f.ledger.tx(() => f.ledger.putDecision({ ...stale, proposal: { ...stale.proposal,
+    input: { ...(stale.proposal?.input as Record<string, unknown>), fingerprint: "pre-project-migration" } } }));
+  await f.core.decisions.recover();
+  expect(f.ledger.decision(stale.id).detail).toContain("다시 제안");
+  await expect(f.core.decisions.resolve(stale.id, { outcome: "approve" })).rejects.toThrow("다시 제안");
+  expect(f.ledger.decision(stale.id).state).toBe("pending");
+  await f.core.decisions.resolve(stale.id, { outcome: "deny" }); await f.core.idle();
   expect(f.ledger.limits("own").rootNodes).toBe(1);
 });
 

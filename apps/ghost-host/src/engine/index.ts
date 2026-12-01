@@ -517,7 +517,7 @@ class HostEngine implements Engine, MemoryEngine {
     const decision = options.decisionId ? this.core.ledger.findDecision(options.decisionId) : null;
     const requestedScope = submission.scopeId !== undefined ? submission.scopeId : decision?.workId ? this.core.ledger.work(decision.workId).scopeId : undefined;
     const scopeId = boundScope(owner, requestedScope);
-    if (scopeId !== null) this.core.ledger.scope(scopeId);
+    if (scopeId !== null && this.core.ledger.scope(scopeId).state === "paused" && submission.origin === "schedule") throw new CommandError("conflict", "프로젝트가 일시 중지되어 예약을 건너뜁니다.");
     const sources = new Set([options.sourceConversationId, submission.sourceConversationId, ...(submission.sourceConversationIds ?? []), decision?.conversationId].filter((id): id is string => !!id));
     const slotConfig = options.slot ? this.core.ledger.settings().slots?.[options.slot] : null;
     if (options.slot && !slotConfig) throw new CommandError("unavailable", `review slot ${options.slot} is not configured`);
@@ -646,6 +646,7 @@ class HostEngine implements Engine, MemoryEngine {
     const work = conversation.workId ? this.core.ledger.work(conversation.workId) : null;
     const scopeId = boundScope(conversation, submission.scopeId === undefined ? work?.scopeId : submission.scopeId);
     const project = scopeId === null ? null : this.core.ledger.scope(scopeId);
+    if (project?.state === "paused" && (submission.origin === "owner" || submission.origin === "schedule")) throw new CommandError("conflict", "프로젝트가 일시 중지되었습니다.");
     if (conversation.kind === "direct" && submission.origin === "owner") {
       const key = ownerEpochKey(conversation);
       this.core.ledger.tx(() => this.core.ledger.putSetting(key, this.core.ledger.setting(key, 0) + 1));

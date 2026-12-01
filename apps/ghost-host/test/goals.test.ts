@@ -105,6 +105,14 @@ describe("goal proposals", () => {
     expect(textOf(await t.use(t.mateDirect, "goal_list")({ scope_id: "mate-project" }, "legacy"))).toContain("conversation's project");
     expect((await t.use(thread, "goal_propose")(proposal, "own-proposal")).isError).toBeFalsy();
     expect(t.ledger.pendingDecisions().find(item => item.proposal?.goal)).toMatchObject({ conversationId: thread.id, proposal: { goal: { scopeId: "mate-project" } } });
+    const goal = t.core.goals.create({ scopeId: "mate-project", title: "Project goal" });
+    const input = { goal_id: goal.id, title: "Checkpoint", hypothesis: "Measure", exit: "Evidence" };
+    t.ledger.tx(() => t.ledger.putGhost({ ...t.mate, tools: [...t.mate.tools, "milestone_plan", "milestone_update"] }));
+    expect((await t.use(thread, "milestone_plan")(input, "blocked-plan")).isError).toBe(true);
+    expect((await t.use(t.mainDirect, "milestone_plan")(input, "main-plan")).isError).toBeFalsy();
+    const milestone = t.core.goals.milestones()[0]!;
+    expect((await t.use(thread, "milestone_update")({ milestone_id: milestone.id, state: "active" }, "blocked-update")).isError).toBe(true);
+    expect(t.core.goals.milestone(milestone.id).state).toBe("planned");
   });
 
   test("three open goals is the limit for the owner and for proposals", async () => {
