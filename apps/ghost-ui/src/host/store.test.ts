@@ -123,7 +123,7 @@ describe('applyEvent', () => {
   });
 
   it('removes schedules, scopes, avatars and devices', () => {
-    let state = applyEvent(baseState(), event({ type: 'scope', scope: { id: 'sp1', name: '메모', paths: ['/v'], vaultPath: '/v', createdAt: 1 , ghostId: null, state: "active", attachments: [], limits: {}, updatedAt: 1 } }));
+    let state = applyEvent(baseState(), event({ type: 'scope', scope: { id: 'sp1', name: '메모', paths: ['/v'], vaultPath: '/v', createdAt: 1, state: "active", attachments: [], limits: {}, updatedAt: 1 } }));
     state = applyEvent(state, event({ type: 'scope.removed', id: 'sp1' }));
     expect(state.scopes).toEqual([]);
     state = applyEvent(state, event({ type: 'device', device: { id: 'dev1', name: 'iPhone', pushEnabled: true, alerts: { mutedKinds: [], mutedGhostIds: [] }, createdAt: 1, lastSeenAt: null } }));

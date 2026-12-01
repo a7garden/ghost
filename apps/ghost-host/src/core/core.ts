@@ -24,6 +24,7 @@ import { Goals, ownerMessageKey } from "./goals.ts";
 import { Calls } from "./calls.ts";
 import { GhostPackages } from "../packages/index.ts";
 import type { SourceStore } from "../stores/sources.ts";
+import { boundScope } from "./conversation-scope.ts";
 
 
 export interface CoreDeps {
@@ -298,9 +299,12 @@ export class Core implements EngineEvents {
     return ghost;
   }
 
-  createDirectConversation(ghostId: string, title: string | undefined): Conversation {
+  createDirectConversation(ghostId: string, title: string | undefined, scopeId: string | null = null): Conversation {
     const ghost = this.ledger.ghost(ghostId);
-    const conversation = this.newConversation(ghost.id, "direct", null, title ?? ghost.name, newId(), Date.now());
+    if (ghost.state !== "active" || ghost.deletedAt !== null) throw conflict(`${ghost.name} is not active`);
+    const project = scopeId === null ? null : this.ledger.scope(scopeId);
+    if (project?.state === "paused") throw conflict("the project is paused");
+    const conversation = { ...this.newConversation(ghost.id, "direct", null, title ?? ghost.name), scopeId };
     this.ledger.tx(() => this.ledger.putConversation(conversation));
     void this.lane(`conversation:${conversation.id}`, () => this.openConversation(conversation.id));
     return conversation;
@@ -349,9 +353,11 @@ export class Core implements EngineEvents {
   }
 
   /** Submit an owner message; rejects when the engine refuses it (no model, no credential). */
-  sendMessage(conversationId: string, text: string, requestId: string, attachments: (ArtifactRef | DocRef)[] = [], scopeId: string | null = null, callId: string | null = null): Promise<void> {
+  sendMessage(conversationId: string, text: string, requestId: string, attachments: (ArtifactRef | DocRef)[] = [], requestedScope?: string | null, callId: string | null = null): Promise<void> {
     const conversation = this.ledger.conversation(conversationId);
     if (conversation.kind !== "direct") throw invalid("owner messages go to direct conversations; edit a Work to steer it");
+    const scopeId = boundScope(conversation, requestedScope);
+    if (conversation.scopeId != null && attachments.some(ref => "kind" in ref && ref.kind === "page" && ref.scopeId !== scopeId)) throw invalid("the attachment belongs to another project");
     const ghost = this.ledger.ghost(conversation.ghostId);
     if (ghost.deletedAt !== null) throw conflict(`${ghost.name} was deleted`);
     if (callId !== null) this.calls.requireLive(callId, conversationId);

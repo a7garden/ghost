@@ -52,7 +52,7 @@ export class Activities {
       if (typeof authority !== "string" || digestOf({ config, authority }) !== effect.inputDigest) throw new NoEffect("The approved configuration identity changed.");
       try {
         if (this.proposalAuthority(config) !== authority) throw forbidden("The approved source account or Ghost authority changed");
-        if (!ghost.isDefault && (!config.scopeId || (this.ledger.scope(config.scopeId).ghostId ?? this.ledger.defaultGhost()?.id) !== ghost.id)) throw forbidden("This Ghost no longer receives the approved scope");
+        if ((conversation.scopeId != null || !ghost.isDefault) && (!config.scopeId || conversation.scopeId !== config.scopeId)) throw forbidden("This conversation is no longer bound to the approved project");
         const activity = this.ledger.tx(() => reviseConfiguration(core, { kind: "ghost", ghostId: ghost.id }, { type: "activity.create", config }, () => this.create(config, idFor(effect.id, "activity")), "Owner-approved standing trigger"));
         return `Activity ${activity.name} (${activity.id}) activated with owner approval.`;
       } catch (error) { throw new NoEffect(message(error)); }
@@ -110,7 +110,7 @@ export class Activities {
     if (config.source.kind === "commit") this.ledger.scope(config.source.scopeId);
     if (config.scopeId) {
       const scope = this.ledger.scope(config.scopeId);
-      if (scope.state !== "active" || (scope.ghostId ?? this.ledger.defaultGhost()?.id) !== ghost.id) throw forbidden("activity must run in its receiving Ghost's active scope");
+      if (scope.state !== "active") throw forbidden("activity must run in an active scope");
     }
     if (config.source.kind === "commit") {
       if (config.scopeId !== config.source.scopeId) throw forbidden("commit trigger must watch its own scope");

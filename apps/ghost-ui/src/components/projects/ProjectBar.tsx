@@ -1,17 +1,14 @@
 import { useEffect, useRef, useState, type MouseEventHandler, type Ref } from 'react';
 import { BriefcaseBusiness, CodeXml, Folder, Settings2 } from 'lucide-react';
 import { Button } from '../../ui';
-import { PresenceAvatar } from '../agent';
-import type { DotState } from '../../features/ghostState';
 import type { Scope } from '@ghost/contract';
 import { workbenchPath } from '../../features/workbenchRoute';
 
 export interface ProjectTab { id: string; label: string; /** Items waiting on the owner. */ count?: number }
 
-/** Keep project identity, destinations, and actions on the same edge. */
-export function ProjectBar({ scope, receiver, folder, tabs, active, detached, onTab, onHandoff, canHandoff, onManage, onOpenGhost, onOpenCoding, toolsRef, workspaceTabsRef, onRename }: {
+/** Keep project identity, destinations, and actions on the same edge. The Ghost answering the open conversation portals into `toolsRef`. */
+export function ProjectBar({ scope, folder, tabs, active, detached, onTab, onHandoff, canHandoff, onManage, onOpenCoding, toolsRef, workspaceTabsRef, onRename }: {
   scope: Scope;
-  receiver: { id: string; name: string; presence: DotState } | null;
   folder?: string;
   tabs: ProjectTab[];
   active: string;
@@ -20,7 +17,6 @@ export function ProjectBar({ scope, receiver, folder, tabs, active, detached, on
   onHandoff: MouseEventHandler<HTMLButtonElement>;
   canHandoff: boolean;
   onManage(): void;
-  onOpenGhost(id: string): void;
   onOpenCoding(path: string): void;
   toolsRef?: Ref<HTMLDivElement>;
   workspaceTabsRef: Ref<HTMLDivElement>;
@@ -58,11 +54,6 @@ export function ProjectBar({ scope, receiver, folder, tabs, active, detached, on
             : <button type="button" title="이름 바꾸기" onClick={start}>{scope.name}</button>}
         </h1>
         {scope.state === 'paused' && <span className="project-bar__paused">멈춤</span>}
-        {receiver
-          ? <button type="button" className="project-bar__receiver" title={receiver.name} onClick={() => onOpenGhost(receiver.id)}>
-            <PresenceAvatar ghostId={receiver.id} state={receiver.presence} size={20}/><span>{receiver.name}</span>
-          </button>
-          : !detached && <button type="button" className="link-quiet project-bar__receiver" onClick={onManage}>받을 Ghost 정하기</button>}
         {folder && <span className="project-bar__folder" title={folder}><Folder size={13} aria-hidden="true"/><span>{folderName}</span></span>}
         <div ref={toolsRef} className="project-bar__tools"/>
       </div>

@@ -14,23 +14,22 @@ const text = (summary: string): ToolExecutionResult => ({ output: [{ type: "text
 export function activityTools(core: Core): Extension {
   const propose = defineTool({
     name: "activity_propose",
-    description: "Configure an ongoing trigger in your received scope. Read-only triggers activate immediately. Standing external effects or PC execution always require owner approval.",
+    description: "Propose an ongoing activity in this conversation's project. Only the main can activate a read-only rule without owner approval. Standing external effects or PC execution always require owner approval.",
     parameters: Type.Object({ ...Type.Omit(ActivityConfig, ["ghostId"]).properties, ghost_id: Type.Optional(ActivityConfig.properties.ghostId) }),
     replay: "unsafe",
     async execute(args, api) {
       try {
         const scope = requireAllowed(core, api, "activity_propose");
         if (scope.conversation.kind !== "direct") throw forbidden("activity proposals run only in direct conversations");
-        const received = args.scopeId ? core.ledger.scope(args.scopeId) : null;
-        if (!scope.ghost.isDefault && (!received || (received.ghostId ?? core.ledger.defaultGhost()?.id) !== scope.ghost.id)) throw forbidden("Only the receiving Ghost can configure this scope");
+        if ((scope.conversation.scopeId != null || !scope.ghost.isDefault) && (!args.scopeId || scope.conversation.scopeId !== args.scopeId)) throw forbidden("The activity must stay in this conversation's project");
         const { ghost_id, ...input } = args;
-        if (!scope.ghost.isDefault && ghost_id !== undefined && ghost_id !== scope.ghost.id) throw forbidden("A scope receiver cannot configure another Ghost's trigger");
+        if (!scope.ghost.isDefault && ghost_id !== undefined && ghost_id !== scope.ghost.id) throw forbidden("A project participant cannot configure another Ghost's trigger");
         const config = { ...input, ghostId: ghost_id ?? scope.ghost.id };
         if (JSON.stringify(config).length > 32768) throw invalid("Activity proposal exceeds the owner review size limit; shorten its prompt or criteria. Nothing was activated.");
         const authority = core.activities.proposalAuthority(config);
         const readOnly = config.policy.externalActions === "deny" && config.execution.kind !== "host" && config.tools.every((tool) => ["read", "web_search", "web_read", "skill_read", "host_status", "host_services", "host_disk_scan", "host_disk_usage", "host_list", "host_read", "host_nodes", "toss_read", "activity_read"].includes(tool));
-        if (readOnly) {
-          const activity = core.ledger.tx(() => reviseConfiguration(core, { kind: "ghost", ghostId: scope.ghost.id }, { type: "activity.create", config }, () => core.activities.create(config, idFor(scope.conversation.id, `${api.callId}:activity`)), "Read-only trigger configured in received scope"));
+        if (readOnly && scope.ghost.isDefault) {
+          const activity = core.ledger.tx(() => reviseConfiguration(core, { kind: "ghost", ghostId: scope.ghost.id }, { type: "activity.create", config }, () => core.activities.create(config, idFor(scope.conversation.id, `${api.callId}:activity`)), "Read-only trigger configured in its project"));
           return text(`Read-only activity ${activity.name} (${activity.id}) activated.`);
         }
         // 2026-11-10: the card draws the config itself (source · limits · tools); the detail is the plain-words version for notifications.

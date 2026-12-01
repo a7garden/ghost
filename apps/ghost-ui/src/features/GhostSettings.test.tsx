@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GHOST_TOOLS, type Adaptation, type Ghost } from '@ghost/contract';
-import { adaptationLine, canRemoveGhost, editFallbacks, packageDrift, removalCommands, settingsRoster, toggleSkill, toolGroups } from './GhostSettings';
+import { adaptationLine, canRemoveGhost, editFallbacks, packageDrift, settingsRoster, toggleSkill, toolGroups } from './GhostSettings';
 import { toolLabels } from './toolLabels';
 
 const ghost = (patch: Partial<Ghost> = {}): Ghost => ({
@@ -67,15 +67,6 @@ describe('Ghost lifecycle', () => {
     expect(canRemoveGhost(ghost({ state: 'paused' }))).toBe(true);
     expect(canRemoveGhost(ghost({ isDefault: true, state: 'active' }))).toBe(false);
     expect(canRemoveGhost(ghost({ deletedAt: 9 }))).toBe(false);
-  });
-
-  it('hands the removed Ghost\'s projects back to the main Ghost before removing it', () => {
-    const scopes = [{ id: 's1', ghostId: 'g1' }, { id: 's2', ghostId: null }, { id: 's3', ghostId: 'other' }, { id: 's4', ghostId: 'g1' }];
-    expect(removalCommands('g1', scopes)).toEqual([
-      { type: 'scope.update', scopeId: 's1', ghostId: null },
-      { type: 'scope.update', scopeId: 's4', ghostId: null },
-      { type: 'ghost.delete', ghostId: 'g1' },
-    ]);
   });
 });
 

@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { ChevronDown, Folder } from 'lucide-react';
-import type { DocRef, ExecutionTarget, Ghost } from '@ghost/contract';
+import type { Command, DocRef, ExecutionTarget, Ghost } from '@ghost/contract';
 import { DotAvatar } from '../components/DotAvatar';
 import { useProjectMentions } from '../components/composer/ProjectMentions';
 import { useHost } from '../host/context';
@@ -35,8 +35,8 @@ export function workWriteError(reason: unknown, fallback: string): string {
 }
 
 /** A dispatch at the head of its own list: address, instruction, then what counts as done. */
-export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScopeId, onClose, onCreated }: {
-  ghosts: Ghost[]; defaultGhostId: string; hasProjects: boolean; initialScopeId?: string; onClose(): void; onCreated(workId: string): void;
+export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScopeId, originId, onClose, onCreated }: {
+  ghosts: Ghost[]; defaultGhostId: string; hasProjects: boolean; initialScopeId?: string; originId?: string; onClose(): void; onCreated(workId: string): void;
 }) {
   const { client } = useHost();
   const [ghostId, setGhostId] = useState(defaultGhostId);
@@ -48,8 +48,11 @@ export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScope
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const briefRef = useRef<HTMLTextAreaElement>(null);
+  const originAttempt = useRef<{ scopeId: string; ghostId: string; title: string; requestId: string; conversationId?: string } | null>(null);
+  const workAttempt = useRef<{ body: string; requestId: string } | null>(null);
+  const inFlight = useRef(false);
   const hostWarningId = useId();
-  const projects = useProjectMentions(brief, setBrief, briefRef, initialScopeId ? [initialScopeId] : [], busy);
+  const projects = useProjectMentions(brief, setBrief, briefRef, [], busy || Boolean(initialScopeId));
   const selected = ghosts.find(ghost => ghost.id === ghostId);
   const hostAllowed = selected?.hostExecution === true;
   const pickGhost = (id: string) => {
@@ -70,7 +73,7 @@ export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScope
   };
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || !selected) return;
+    if (inFlight.current || !selected) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const text = (name: string) => String(data.get(name) ?? '').trim();
@@ -90,19 +93,35 @@ export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScope
       if (path.length > 4096) { setError('작업 폴더 경로는 4,096자 이하여야 합니다.'); return; }
       target = { kind: 'host', cwd: path };
     }
+    inFlight.current = true;
     setBusy(true); setError('');
     try {
-      const created = await client.send<{ workId: string }>({
-        type: 'work.create', ghostId: selected.id, title, brief: instruction, scopeId: projects.scopeIds[0] ?? null,
+      const scopeId = initialScopeId ?? projects.scopeIds[0] ?? null;
+      let originConversationId = originId;
+      if (scopeId && !originConversationId) {
+        const previous = originAttempt.current;
+        const attempt = previous?.scopeId === scopeId && previous.ghostId === selected.id && (previous.conversationId || previous.title === title) ? previous : { scopeId, ghostId: selected.id, title, requestId: crypto.randomUUID() };
+        originAttempt.current = attempt;
+        attempt.conversationId ??= (await client.send<{ conversationId: string }>({ type: 'conversation.create', ghostId: selected.id, scopeId, title: attempt.title }, attempt.requestId)).conversationId;
+        originConversationId = attempt.conversationId;
+      }
+      const command: Command = {
+        type: 'work.create', ghostId: selected.id, title, brief: instruction, scopeId, ...(originConversationId ? { originConversationId } : {}),
         slot: slot || null, retry: retrySlot ? { slot: retrySlot } : null, attachments,
         ...(criteria ? { acceptance: { criteria, checks: [], reviewer: null } } : {}),
         ...(deadlineAt !== null ? { deadlineAt } : {}),
         execution: target,
-      });
+      };
+      const body = JSON.stringify(command);
+      const attempt = workAttempt.current?.body === body ? workAttempt.current : { body, requestId: crypto.randomUUID() };
+      workAttempt.current = attempt;
+      const created = await client.send<{ workId: string }>(command, attempt.requestId);
       if (form.isConnected) onCreated(created.workId);
     } catch (reason) {
       setError(workWriteError(reason, '맡긴 일을 만들지 못했습니다.'));
       setBusy(false);
+    } finally {
+      inFlight.current = false;
     }
   };
   return <form className="work-dispatch" aria-label="일 맡기기" aria-busy={busy || undefined} onSubmit={submit}
@@ -138,12 +157,12 @@ export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScope
       <WorkCriteriaField busy={busy}/>
       <div className="work-dispatch__routing">
         <WorkDeadlineField busy={busy}/>
-        {projects.scopeIds.length > 0 ? projects.chips : hasProjects && <Button type="button" variant="ghost" size="sm" onClick={linkProject}><Folder/>프로젝트 연결</Button>}
+        {!initialScopeId && (projects.scopeIds.length > 0 ? projects.chips : hasProjects && <Button type="button" variant="ghost" size="sm" onClick={linkProject}><Folder/>프로젝트 연결</Button>)}
       </div>
       <div className="work-dispatch__extras">
         <details>
           <summary>문서 붙임{attachments.length > 0 && <span className="tabular">{attachments.length}</span>}</summary>
-          <DocAttachments value={attachments} onChange={setAttachments} scopeId={projects.scopeIds[0]}/>
+          <DocAttachments value={attachments} onChange={setAttachments} scopeId={initialScopeId ?? projects.scopeIds[0]}/>
         </details>
         <details>
           <summary>실행 옵션{execution !== 'workspace' && <span>{executionLabel[execution]}</span>}</summary>

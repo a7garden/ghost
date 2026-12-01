@@ -18,31 +18,30 @@ export type AgendaItem =
  * What this Ghost will do on its own next: the owner's schedules, its automatic activities and its own
  * planned look, soonest first; paused ones last. Finished schedules and deleted activities leave.
  */
-export function ghostAgenda(state: State, ghostId: string, projectId?: string): AgendaItem[] {
+export function ghostAgenda(state: State, ghostId: string, conversationId?: string): AgendaItem[] {
   const items: AgendaItem[] = [];
   for (const schedule of state.schedules) {
-    // Schedules and the Ghost's own plan belong to the Ghost, not to a project.
-    if (projectId !== undefined || schedule.ghostId !== ghostId || schedule.state === 'done') continue;
+    if (schedule.ghostId !== ghostId || schedule.state === 'done' || (conversationId !== undefined && schedule.conversationId !== conversationId)) continue;
     items.push({ kind: 'schedule', id: schedule.id, at: schedule.nextAt, title: schedule.prompt, detail: specLabel(schedule.spec), paused: schedule.state === 'paused' });
   }
-  for (const activity of state.activities ?? []) {
-    if (activity.ghostId !== ghostId || activity.deletedAt !== null || (projectId !== undefined && activity.scopeId !== projectId)) continue;
+  for (const activity of conversationId === undefined ? state.activities ?? [] : []) {
+    if (activity.ghostId !== ghostId || activity.deletedAt !== null) continue;
     items.push({ kind: 'activity', id: activity.id, at: activity.paused ? null : activity.nextAt, title: activity.name, detail: uiTerms.activities, paused: activity.paused });
   }
-  const plan = projectId === undefined ? state.autonomy?.find(item => item.ghostId === ghostId) : undefined;
+  const plan = conversationId === undefined ? state.autonomy?.find(item => item.ghostId === ghostId) : undefined;
   if (plan?.enabled && plan.nextAt !== null) items.push({ kind: 'plan', id: `plan:${ghostId}`, at: plan.nextAt, title: plan.intent || '스스로 다음 할 일을 살핍니다', detail: '스스로 확인', paused: false });
   return items.sort((a, b) => Number(a.paused) - Number(b.paused) || (a.at ?? Infinity) - (b.at ?? Infinity));
 }
 
 /** Upcoming work and schedules, beside the conversation's thread control. */
-export function GhostAgenda({ ghost, state, navigate, projectId }: { ghost: Ghost; state: State; navigate(path: string): void; projectId?: string }) {
+export function GhostAgenda({ ghost, state, navigate, conversationId }: { ghost: Ghost; state: State; navigate(path: string): void; conversationId?: string }) {
   const { client } = useHost();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');
-  const items = ghostAgenda(state, ghost.id, projectId);
+  const items = ghostAgenda(state, ghost.id, conversationId);
   const waiting = items.filter(item => !item.paused && item.kind !== 'plan').length;
-  const plan = projectId === undefined ? state.autonomy?.find(item => item.ghostId === ghost.id) : undefined;
+  const plan = conversationId === undefined ? state.autonomy?.find(item => item.ghostId === ghost.id) : undefined;
   const offDuty = state.duty ? !state.duty.onDuty : false;
   const go = (path: string) => () => { setOpen(false); navigate(path); };
   const toggle = async (scheduleId: string, paused: boolean) => {
@@ -78,7 +77,7 @@ export function GhostAgenda({ ghost, state, navigate, projectId }: { ghost: Ghos
       </div>
       <div className="mt-1 grid border-t border-line pt-1">
         <Row size="menu" onClick={go('/settings?tab=schedules')}>{uiTerms.schedules}<ArrowRight size={13} className="ml-auto" aria-hidden="true"/></Row>
-        <Row size="menu" onClick={go('/settings?tab=activities')}>{uiTerms.activities}<ArrowRight size={13} className="ml-auto" aria-hidden="true"/></Row>
+        {conversationId === undefined && <Row size="menu" onClick={go('/settings?tab=activities')}>{uiTerms.activities}<ArrowRight size={13} className="ml-auto" aria-hidden="true"/></Row>}
       </div>
     </PopoverContent>
   </Popover>;

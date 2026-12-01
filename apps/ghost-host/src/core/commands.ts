@@ -102,7 +102,7 @@ async function runAsync(core: Core, request: CommandRequest, context: CommandCon
   switch (command.type) {
     case "message.send":
       // Pi admission identity is distinct from the API mutation/receipt transaction.
-      await core.sendMessage(command.conversationId, command.text, requestId, command.attachments ?? [], command.scopeId ?? null, command.callId ?? null);
+      await core.sendMessage(command.conversationId, command.text, requestId, command.attachments ?? [], command.scopeId, command.callId ?? null);
       return {};
     case "message.cancel":
       await core.effects.cancelMessage(command.conversationId, requestId);
@@ -333,7 +333,7 @@ function runSync(core: Core, access: Access, { command }: CommandRequest, contex
       return {};
 
     case "conversation.create":
-      return { conversationId: core.createDirectConversation(command.ghostId, command.title).id };
+      return { conversationId: core.createDirectConversation(command.ghostId, command.title, command.scopeId).id };
 
     case "conversation.update": {
       const conversation = ledger.conversation(command.conversationId);
@@ -349,18 +349,19 @@ function runSync(core: Core, access: Access, { command }: CommandRequest, contex
 
     case "work.create": {
       const ghost = ledger.ghost(command.ghostId);
+      const origin = ledger.conversation(command.originConversationId ?? ghost.directConversationId);
       const work = core.works.createRoot({
         ghostId: ghost.id,
         title: command.title,
         brief: command.brief,
-        scopeId: command.scopeId ?? null,
+        scopeId: command.scopeId === undefined && origin.scopeId == null ? null : command.scopeId,
         attachments: command.attachments ?? [],
         slot: command.slot ?? null,
         retry: command.retry ?? null,
         acceptance: command.acceptance,
         deadlineAt: command.deadlineAt ?? null,
         budgetMinutes: command.budgetMinutes,
-        originConversationId: command.originConversationId ?? ghost.directConversationId,
+        originConversationId: origin.id,
         execution: command.execution,
       });
       return { workId: work.id };
@@ -646,7 +647,7 @@ export function deleteGhost(core: Core, ghostId: string): void {
     throw conflict(`${ghost.name} still reviews live Work`);
   }
   if (ledger.pendingDecisions().some((decision) => decision.ghostId === ghost.id)) throw conflict(`${ghost.name} still has pending decisions`);
-  if (ledger.scopes().some(scope => scope.ghostId === ghostId) || ledger.policyRules().some(rule => rule.ghostId === ghostId || (rule.reviewer?.kind === "ghost" && rule.reviewer.ghostId === ghostId))) throw conflict("Ghost is still referenced by configuration");
+  if (ledger.activities().some(activity => activity.ghostId === ghostId && activity.deletedAt === null) || ledger.policyRules().some(rule => rule.ghostId === ghostId || (rule.reviewer?.kind === "ghost" && rule.reviewer.ghostId === ghostId))) throw conflict("Ghost is still referenced by configuration");
   const now = Date.now();
   ledger.tx(() => {
     for (const schedule of ledger.schedules()) if (schedule.ghostId === ghost.id) ledger.deleteSchedule(schedule.id);

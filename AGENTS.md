@@ -8,11 +8,11 @@ The iPhone app must support direct conversation, delegation, approval, results a
 
 ## Product scope
 
-[The product concept](docs/concept.md) defines what Ghost is: the main Ghost is the entry point, and every other Ghost is one way of working installed like an app from a **package** (persona, look, tools, skills, PC-execution request, model hint, the kind of project it takes), or made by hand when no package fits; a project is what a Ghost works on. A Ghost is added only when its model, tools and permissions, or persona must differ for all of its work; roles inside one way of working are playbooks (skills). See [current goals and scope](docs/current-priorities.md) for the product entry point and remaining acceptance boundaries. Dated migration plans are historical evidence, not an independent backlog.
+[The product concept](docs/concept.md) defines Ghost: one app with the fixed main as its default entry, plus installed Ghost extensions the owner can open directly or the main can delegate to. A **package** defines persona, look, tools, skills and model and PC-execution hints; installing one grants no new project or PC authority on its own. Use a skill for a different procedure within the same way of working. See [current goals and scope](docs/current-priorities.md) for acceptance boundaries; dated migration plans are historical evidence.
 
 Use **맡긴 일** for work assigned to Ghost. Keep execution time limits, durable scheduling, work resumption, and completion notifications. There is no personal planner or calendar.
 
-Work, goals, decisions and standing activities may belong to a **프로젝트** (`Scope` in code and API; the retired `Space` name survives only in legacy data and migrations). A project groups paths, a PDC vault, context, an optional receiving Ghost and its own limits; it grants no authority, and unscoped work and goals stay valid. One Ghost receives every project that shares its way of working; the sidebar lists projects under their receiving Ghost. The code does not enforce an organisation. See [the foundation design](docs/ghost-infrastructure.md).
+Conversations, work, goals, decisions and standing activities may belong to a **프로젝트** (`Scope` in code and API; `Space` survives only in legacy data and migrations). A project groups paths, a PDC vault, context and limits and grants no authority. It does not belong to a Ghost: each conversation or work item has its own Ghost, and the sidebar lists projects and Ghosts separately. Unscoped conversations, work and goals stay valid.
 
 ## Local operations
 

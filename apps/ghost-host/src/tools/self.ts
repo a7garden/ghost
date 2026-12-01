@@ -6,6 +6,7 @@ import type { Core } from "../core/core.ts";
 import { forbidden, invalid } from "../core/errors.ts";
 import { idFor } from "../core/ids.ts";
 import { errorResult, scopeOf, type Scope } from "./shared.ts";
+import { projectOf } from "../core/conversation-scope.ts";
 
 const text = (message: string): ToolExecutionResult => ({ output: [{ type: "text", text: message }] });
 
@@ -37,8 +38,11 @@ export function createSelfTools(core: Core): Extension {
       try {
         const scope = scopeOf(core, api);
         requireActive(scope, "self_adapt");
+        if (projectOf(core.ledger, scope.conversation, scope.work) !== null) throw forbidden("project conversations do not change unscoped adaptation notes");
         return text(await core.effects.run({ conversationId: scope.conversation.id, callId: api.callId, tool: "self_adapt", input: args, summary: "Update adaptation notes" }, async () => {
-          requireActive(scopeOf(core, api), "self_adapt");
+          const current = scopeOf(core, api);
+          requireActive(current, "self_adapt");
+          if (projectOf(core.ledger, current.conversation, current.work) !== null) throw forbidden("project conversations do not change unscoped adaptation notes");
           const saved = core.adaptations.set(scope.ghost.id, args.notes, "self", args.reason, scope.conversation.id);
           return saved.notes ? `Saved (revision ${saved.revision}); your next conversations start from these notes.` : "Cleared your notes.";
         }));

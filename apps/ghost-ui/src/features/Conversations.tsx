@@ -7,6 +7,7 @@ import { blurTouchSearchOnEnter } from '../ui/adaptive';
 import { routeLabels, uiTerms } from '../uiText';
 import { ghostPresence, liveWork, pendingDecisions, visibleGhosts } from './ghostState';
 import { absoluteTime, relativeTime, useNow } from './time';
+import { scopeDigests } from './scopeState';
 import { ghostAddPath } from './ghostRoutes';
 import './Roster.css';
 
@@ -55,12 +56,10 @@ export function Conversations({ state, navigate, openGhost }: { state: State; na
     if (conversation.busy) workingSince.set(conversation.ghostId, Math.max(workingSince.get(conversation.ghostId) ?? 0, conversation.lastActivityAt));
   }
   const liveByGhost = new Map<string, number>();
-  const liveByScope = new Map<string, number>();
   const runningByGhost = new Map<string, Work>();
   for (const work of state.works) {
     if (!liveWork(work)) continue;
     liveByGhost.set(work.ghostId, (liveByGhost.get(work.ghostId) ?? 0) + 1);
-    if (work.scopeId) liveByScope.set(work.scopeId, (liveByScope.get(work.scopeId) ?? 0) + 1);
     if (work.state !== 'running' && work.state !== 'verifying') continue;
     const previous = runningByGhost.get(work.ghostId);
     if (!previous || previous.updatedAt < work.updatedAt) runningByGhost.set(work.ghostId, work);
@@ -79,8 +78,7 @@ export function Conversations({ state, navigate, openGhost }: { state: State; na
     return { ghost, presence, at, line };
   }).sort((a, b) => a.presence.rank - b.presence.rank || Number(b.ghost.isDefault) - Number(a.ghost.isDefault));
 
-  const main = roster.find(ghost => ghost.isDefault);
-  const names = new Map(roster.map(ghost => [ghost.id, ghost.name]));
+  const digests = scopeDigests(state);
   return <section className="conversations" aria-labelledby="conversations-heading">
     <h1 id="conversations-heading" className="sr-only">{routeLabels.conversations}</h1>
     {searchable && <input type="search" className="mobile-list-search roster-search" aria-label="Ghost 찾기" placeholder="Ghost 찾기"
@@ -125,14 +123,16 @@ export function Conversations({ state, navigate, openGhost }: { state: State; na
       {state.scopes.length > 0 && <ul className="roster-list">
         {state.scopes.map(scope => {
           const path = `/scopes/${encodeURIComponent(scope.id)}`;
-          const receiver = (scope.ghostId === null ? main?.name : names.get(scope.ghostId)) ?? '받을 Ghost 없음';
+          const digest = digests.get(scope.id);
+          // A project belongs to no Ghost: its row says what is in flight and what waits on the owner.
+          const meta = [digest?.waiting ? `확인 필요 ${digest.waiting}건` : null, scope.state === 'paused' ? '일시 중지' : null].filter(Boolean).join(' · ');
           return <li key={scope.id}><a id={`roster-project-${scope.id}`} className="roster-row" href={`#${path}`} onClick={event => follow(event, path)}>
             <span className="roster-row__glyph"><Folder size={18} aria-hidden="true"/></span>
             <span className="roster-row__copy">
               <span className="roster-row__name"><span className="truncate">{scope.name}</span></span>
-              <span className="roster-row__meta">{receiver}{scope.state === 'paused' ? ' · 일시 중지' : ''}</span>
+              {meta && <span className="roster-row__meta">{meta}</span>}
             </span>
-            {liveByScope.has(scope.id) && <span className="roster-row__value"><span className="sr-only">맡긴 일 진행 중 </span>{liveByScope.get(scope.id)}건</span>}
+            {digest?.live ? <span className="roster-row__value"><span className="sr-only">맡긴 일 진행 중 </span>{digest.live}건</span> : null}
           </a></li>;
         })}
       </ul>}

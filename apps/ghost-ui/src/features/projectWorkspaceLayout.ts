@@ -3,8 +3,8 @@
 /** Where a new pane lands relative to the one it splits. */
 export type Direction = 'left' | 'right' | 'up' | 'down';
 
-/** One chat pane; `scopeId` names the Scope its conversation belongs to. */
-export type Pane = { kind: 'pane'; id: string; scopeId: string };
+/** One chat pane in the owning project. A null conversation is an empty pane, not a Host record. */
+export type Pane = { kind: 'pane'; id: string; conversationId: string | null };
 
 /** A split nests two layouts: `horizontal` puts them side by side, `vertical` stacked, and `ratio` is `first`'s share. */
 export type Layout = Pane | { kind: 'split'; id: string; axis: 'horizontal' | 'vertical'; ratio: number; first: Layout; second: Layout };
@@ -43,7 +43,7 @@ export function placeWorkspaceTab(value: Workspace, tabId: string, detached: boo
   return { tabs, activeId };
 }
 
-const VERSION = 1;
+const VERSION = 2;
 /** The limits every path agrees on: decode rejects beyond them, splitPane stops at them, writeWorkspace refuses them. */
 export const MAX_WORKSPACE_TABS = 12;
 export const MAX_WORKSPACE_DEPTH = 6;
@@ -52,9 +52,9 @@ export const MAX_WORKSPACE_PANES = 12;
 export const MIN_WORKSPACE_SPLIT_SHARE = 0.1;
 const DEFAULT_TAB_NAME = '대화';
 
-/** A fresh tab holding one pane scoped to the project, already focused on it. */
-export function createTab(scopeId: string, name: string): WorkspaceTab {
-  const root: Pane = { kind: 'pane', id: crypto.randomUUID(), scopeId };
+/** A fresh tab holding one focused pane. */
+export function createTab(conversationId: string | null, name: string): WorkspaceTab {
+  const root: Pane = { kind: 'pane', id: crypto.randomUUID(), conversationId };
   return { id: crypto.randomUUID(), name, root, focusedPaneId: root.id };
 }
 
@@ -121,33 +121,34 @@ const isText = (value: unknown): value is string => typeof value === 'string' &&
 
 /** A missing or damaged save is distinct from a new in-memory workspace when several windows are open. */
 export function readSavedWorkspace(scopeId: string): Workspace | null {
-  try { return decodeWorkspace(JSON.parse(localStorage.getItem(workspaceStorageKey(scopeId)) ?? 'null')); }
+  // V1 stored project IDs, not conversation IDs. Its panes must not bind to any ledger record.
+  try { return decodeWorkspace(scopeId, JSON.parse(localStorage.getItem(workspaceStorageKey(scopeId)) ?? 'null')); }
   catch { return null; }
 }
 
-/** Reads the project's saved workspace, or starts it with one fresh conversation tab. */
-export function readWorkspace(scopeId: string): Workspace {
+/** Without a saved layout, resume the latest validated conversation or show the empty state. */
+export function readWorkspace(scopeId: string, latestConversationId: string | null = null): Workspace {
   const saved = readSavedWorkspace(scopeId);
   if (saved) return saved;
-  const tab = createTab(scopeId, DEFAULT_TAB_NAME);
+  const tab = createTab(latestConversationId, DEFAULT_TAB_NAME);
   return { tabs: [tab], activeId: tab.id };
 }
 
 /** A transfer must succeed here before either window lets go of a tab. */
 export function writeWorkspace(scopeId: string, workspace: Workspace): boolean {
   try {
-    const saved = JSON.stringify({ version: VERSION, tabs: workspace.tabs, activeId: workspace.activeId });
-    if (!decodeWorkspace(JSON.parse(saved))) return false;
+    const saved = JSON.stringify({ version: VERSION, scopeId, tabs: workspace.tabs, activeId: workspace.activeId });
+    if (!decodeWorkspace(scopeId, JSON.parse(saved))) return false;
     localStorage.setItem(workspaceStorageKey(scopeId), saved);
     return true;
   } catch { return false; }
 }
 
 /** Strict decode: one wrong edge and the whole saved workspace reads as corrupt. */
-function decodeWorkspace(value: unknown): Workspace | null {
+function decodeWorkspace(scopeId: string, value: unknown): Workspace | null {
   if (typeof value !== 'object' || value === null) return null;
   const saved = value as Record<string, unknown>;
-  if (saved.version !== VERSION || !Array.isArray(saved.tabs) || !isText(saved.activeId)) return null;
+  if (saved.version !== VERSION || saved.scopeId !== scopeId || !Array.isArray(saved.tabs) || !isText(saved.activeId)) return null;
   if (saved.tabs.length < 1 || saved.tabs.length > MAX_WORKSPACE_TABS) return null;
   const tabs: WorkspaceTab[] = [];
   const tabIds = new Set<string>();
@@ -178,10 +179,10 @@ function decodeLayout(value: unknown, ids: Set<string>, paneIds: Set<string>, de
   const node = value as Record<string, unknown>;
   if (!isText(node.id) || ids.has(node.id)) return null;
   if (node.kind === 'pane') {
-    if (!isText(node.scopeId) || paneIds.size >= MAX_WORKSPACE_PANES) return null;
+    if ((node.conversationId !== null && !isText(node.conversationId)) || paneIds.size >= MAX_WORKSPACE_PANES) return null;
     ids.add(node.id);
     paneIds.add(node.id);
-    return { kind: 'pane', id: node.id, scopeId: node.scopeId };
+    return { kind: 'pane', id: node.id, conversationId: node.conversationId };
   }
   if (node.kind !== 'split' || depth >= MAX_WORKSPACE_DEPTH) return null;
   if (node.axis !== 'horizontal' && node.axis !== 'vertical') return null;

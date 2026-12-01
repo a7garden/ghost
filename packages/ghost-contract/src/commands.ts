@@ -51,7 +51,7 @@ export const Command = Type.Union([
     callId: Type.Optional(Id),
   }),
   command("message.cancel", { conversationId: Id }),
-  command("conversation.create", { ghostId: Id, title: Type.Optional(Text(256)) }),
+  command("conversation.create", { ghostId: Id, scopeId: Type.Optional(nullable(Id)), title: Type.Optional(Text(256)) }),
   command("conversation.update", {
     conversationId: Id,
     title: Type.Optional(Text(256)),
@@ -129,7 +129,7 @@ export const Command = Type.Union([
   }),
   /** Re-apply the Ghost's package as it is now: persona, look, tools and skills. Model, PC execution, notes and memory stay. */
   command("ghost.apply_package", { ghostId: Id }),
-  /** Remove a Ghost other than the main one. Its projects must have moved; past Works keep it as their assignee. */
+  /** Remove a Ghost other than the main one. Past conversations and Works retain its identity. */
   command("ghost.delete", { ghostId: Id }),
   /** Edit or clear (empty notes) what a Ghost learned about this environment. */
   command("ghost.adapt", { ghostId: Id, notes: Type.String({ maxLength: ADAPTATION_MAX_CHARS }) }),
@@ -190,8 +190,8 @@ export const Command = Type.Union([
   command("activity.stop_all", { ghostId: Type.Optional(Id) }),
 
   // Documents
-  command("scope.create", { ...Type.Omit(Scope, ["id", "createdAt", "updatedAt", "ghostId", "vaultPath", "state", "attachments", "limits"]).properties,
-    ghostId: Type.Optional(nullable(Id)), vaultPath: Type.Optional(nullable(Text(4096))), state: Type.Optional(Scope.properties.state), attachments: Type.Optional(DocRefs), limits: Type.Optional(Type.Partial(Limits)) }),
+  command("scope.create", { ...Type.Omit(Scope, ["id", "createdAt", "updatedAt", "vaultPath", "state", "attachments", "limits"]).properties,
+    vaultPath: Type.Optional(nullable(Text(4096))), state: Type.Optional(Scope.properties.state), attachments: Type.Optional(DocRefs), limits: Type.Optional(Type.Partial(Limits)) }),
   command("scope.update", { scopeId: Id, ...Type.Partial(Type.Omit(Scope, ["id", "createdAt", "updatedAt"])).properties }),
   command("scope.attach", { scopeId: Id, attachments: DocRefs }),
   command("scope.delete", { scopeId: Id }),

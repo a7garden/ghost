@@ -3,9 +3,10 @@ import { RotateCcw } from 'lucide-react';
 import { useHost } from '../host/context';
 import { useHostState } from '../host/store';
 import { desktopInvoke, initializeDesktopCompanion, isDesktopShell } from '../host/desktop';
-import { Button, InlineError, SegmentedControl, SelectField, Skeleton, Switch } from '../ui';
-import { CompanionAvatar, companionGhost } from '../companion/Avatar';
+import { Button, Checkbox, InlineError, SegmentedControl, Skeleton, Switch } from '../ui';
+import { CompanionAvatar, companionPins } from '../companion/Avatar';
 import { saveCompanionPreferences, useCompanionPreferences, type CompanionPreferences, type CompanionSize } from '../companion/preferences';
+import { companionShellState } from '../companion/transport';
 import '../companion/companion.css';
 
 export default function DesktopAvatarSettings() {
@@ -14,10 +15,14 @@ export default function DesktopAvatarSettings() {
   const { preferences, error: storageError } = useCompanionPreferences();
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const ghost = companionGhost(state, preferences.ghostId);
-  const ghosts = state?.ghosts.filter(item => item.state !== 'retired') ?? [];
+  const [multiPin, setMultiPin] = useState<boolean | null>(null);
+  const { available, selected, visible } = companionPins(state?.ghosts ?? [], preferences.ghostIds);
+  const shown = multiPin ? visible : visible.slice(0, 1);
   useEffect(() => {
-    void initializeDesktopCompanion().catch(reason => setError(reason instanceof Error ? reason.message : String(reason)));
+    if (!isDesktopShell()) return;
+    const report = (reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason));
+    void initializeDesktopCompanion().catch(report);
+    void companionShellState().then(result => setMultiPin(result.multiPin)).catch(report);
   }, []);
   if (!isDesktopShell()) return null;
 
@@ -40,15 +45,28 @@ export default function DesktopAvatarSettings() {
       <Switch id="desktop-avatar-enabled" checked={preferences.enabled} disabled={saving} onCheckedChange={enabled => void update({ enabled })}/>
     </header>
     <div className="desktop-avatar-workbench">
-      <div className="desktop-avatar-preview" role="img" aria-label={ghost ? `${ghost.name} 데스크톱 아바타 미리보기` : '아바타 미리보기'}>
-        {ghost && state ? <CompanionAvatar ghost={ghost} state={state} preferences={preferences}/> : <Skeleton className="size-20 rounded-full" aria-hidden="true"/>}
+      <div className="desktop-avatar-preview" role="img" aria-label="데스크톱 아바타 미리보기">
+        {state ? <div className="desktop-avatar-preview-row">
+          {shown.map(ghost => <CompanionAvatar key={ghost.id} ghost={ghost} state={state} preferences={preferences}/>)}
+        </div> : <Skeleton className="size-20 rounded-full" aria-hidden="true"/>}
       </div>
       <div className="desktop-avatar-controls">
-        <label className="desktop-avatar-field" htmlFor="desktop-avatar-ghost"><span>Ghost</span>
-          <SelectField id="desktop-avatar-ghost" label="Ghost" value={ghosts.some(item => item.id === preferences.ghostId) ? preferences.ghostId : '__main__'} disabled={saving}
-            options={[{ value: '__main__', label: '메인 Ghost' }, ...ghosts.map(item => ({ value: item.id, label: item.name }))]}
-            onValueChange={ghostId => void update({ ghostId: ghostId === '__main__' ? '' : ghostId })}/>
-        </label>
+        <fieldset className="desktop-avatar-field" aria-describedby="desktop-avatar-pin-hint">
+          <legend>고정할 Ghost</legend>
+          {available.map(ghost => {
+            const checked = multiPin ? selected.includes(ghost) : shown[0] === ghost && selected.includes(ghost);
+            return <label className="desktop-avatar-pin" key={ghost.id}>
+              <Checkbox checked={checked} disabled={saving || multiPin === null} onCheckedChange={pin => {
+                const ghostIds = selected.map(item => item.id);
+                void update({ ghostIds: !multiPin ? (pin === true ? [ghost.id] : []) :
+                  pin === true ? [...ghostIds, ghost.id] : ghostIds.filter(id => id !== ghost.id) });
+              }}/>
+              {ghost.name}
+            </label>;
+          })}
+          <p id="desktop-avatar-pin-hint">{multiPin === false ? 'Ghost 앱을 업데이트하면 여러 Ghost를 고정할 수 있습니다. ' : ''}
+            고정한 Ghost가 없으면 메인 Ghost가 표시됩니다.</p>
+        </fieldset>
         <div className="desktop-avatar-field"><span id="desktop-avatar-size-label">크기</span>
           <SegmentedControl<CompanionSize> aria-label="크기" value={preferences.size} onValueChange={size => void update({ size })}
             options={[{ value: 's', label: '작게', disabled: saving }, { value: 'm', label: '보통', disabled: saving }, { value: 'l', label: '크게', disabled: saving }]}/>

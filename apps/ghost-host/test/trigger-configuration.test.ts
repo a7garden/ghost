@@ -19,8 +19,8 @@ afterEach(async () => { for (const close of cleanups.splice(0).reverse()) await 
 const ctx = { abortSignal: undefined } as Context;
 const api = (callId: string, conversationId = 501) => ({ conversationId, callId }) as unknown as ToolExecutionApi;
 const call = (extension: Extension, name: string, args: unknown, callId: string, conversationId = 501) => extension.tools!.find((tool) => tool.name === name)!.execute(args as never, api(callId, conversationId), ctx);
-function scope(id: string, ghostId: string | null, paths: string[] = []): Scope {
-  return { id, name: id, ghostId, paths, vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 };
+function scope(id: string, paths: string[] = []): Scope {
+  return { id, name: id, paths, vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 };
 }
 function stop(core: Core, ledger: Ledger) { core.stop(); return core.idle().then(() => ledger.close()); }
 
@@ -115,7 +115,7 @@ test("commit triggers watch every scope repository directly from Git metadata", 
     writeFileSync(join(path, ".git", "refs", "heads", "main"), `${old}\n`);
     writeFileSync(join(path, ".git", "logs", "HEAD"), `${"0".repeat(40)} ${old} Owner <owner@example.com> 1 +0000\tcommit: initial\n`);
   }
-  f.ledger.tx(() => f.ledger.putScope(scope("repos", f.ghost.id, paths)));
+  f.ledger.tx(() => f.ledger.putScope(scope("repos", paths)));
   const activity = f.core.activities.create({ ...f.config, scopeId: "repos", source: { kind: "commit", scopeId: "repos" }, policy: { ...f.config.policy, maxConcurrent: 2 } });
   const now = Date.now();
   await f.core.activities.tickSources(now);
@@ -136,19 +136,28 @@ test("commit triggers watch every scope repository directly from Git metadata", 
   expect(new Set(runs.map((run) => run.sourceItem!.target.path))).toEqual(new Set(paths));
   expect(runs.every((run) => f.ledger.work(run.workId!).scopeId === "repos")).toBe(true);
 });
-test("scope receiver tightens locally, cannot alter globals or other scopes, widening asks once", async () => {
+test("an installed Ghost can propose changes only in its project, and even tightening requires owner approval", async () => {
   const f = harness(); cleanups.push(() => stop(f.core, f.ledger));
   f.core.createGhost({ name: "Main", persona: "" });
   const receiver = f.core.createGhost({ name: "Receiver", persona: "", tools: ["scope_update", "limits_set", "config_revert"] });
-  f.ledger.setPiConversationId(receiver.directConversationId, "501");
-  f.ledger.tx(() => { f.ledger.putScope(scope("own", receiver.id)); f.ledger.putScope(scope("other", null)); });
-
+  f.ledger.tx(() => { f.ledger.putScope(scope("own")); f.ledger.putScope(scope("other")); });
   const extension = createConfigurationTools(f.core);
+  const thread = f.core.createDirectConversation(receiver.id, "Own project", "own");
+  f.ledger.setPiConversationId(thread.id, "501");
+  f.ledger.setPiConversationId(receiver.directConversationId, "502");
+  // A legacy conversation names no project: its Ghost configures nothing, not even a project it works in elsewhere.
+  expect((await call(extension, "limits_set", { scopeId: "own", limits: { rootNodes: 2 }, reason: "Legacy" }, "legacy", 502)).isError).toBe(true);
+  const prior = f.ledger.limits("own").rootNodes;
   const tightened = await call(extension, "limits_set", { scopeId: "own", limits: { rootNodes: 2 }, reason: "Keep the tree bounded" }, "tighten");
-  expect(tightened.isError).toBeFalsy(); expect(f.ledger.limits("own").rootNodes).toBe(2);
+  expect(tightened.isError).toBeFalsy();
+  expect(f.ledger.limits("own").rootNodes).toBe(prior);
+  const tighteningApproval = f.ledger.pendingDecisions().find(decision => decision.effectId)!;
+  expect(tighteningApproval.proposal?.forceOwner).toBe(true);
+  await f.core.decisions.resolve(tighteningApproval.id, { outcome: "approve" }); await f.core.idle();
+  expect(f.ledger.limits("own").rootNodes).toBe(2);
   expect(f.ledger.configRevisions("limits", "own").at(-1)?.actor).toEqual({ kind: "ghost", id: receiver.id });
   const tightening = f.ledger.configRevisions("limits", "own").at(-1)!;
-  expect(planGhostConfiguration(f.core, receiver.id, { type: "config.revert", revisionId: tightening.id }).widening).toBe(true);
+  expect(planGhostConfiguration(f.core, thread, { type: "config.revert", revisionId: tightening.id }).widening).toBe(true);
   expect((await call(extension, "limits_set", { limits: { rootNodes: 1 }, reason: "Global" }, "global")).isError).toBe(true);
   expect((await call(extension, "scope_update", { scopeId: "other", name: "No", reason: "Other scope" }, "other")).isError).toBe(true);
   const args = { scopeId: "own", limits: { rootNodes: 5 }, reason: "The observed task needs five nodes" };
@@ -170,7 +179,7 @@ test("scope receiver tightens locally, cannot alter globals or other scopes, wid
 
 test("configuration history restores deletion and rejects newer revisions", async () => {
   const f = harness(); cleanups.push(() => stop(f.core, f.ledger));
-  f.ledger.tx(() => f.ledger.putScope(scope("own", null)));
+  f.ledger.tx(() => f.ledger.putScope(scope("own")));
   const apply = (command: Parameters<typeof configurationCommand>[1]) => f.ledger.tx(() => reviseConfiguration(f.core, { kind: "owner" }, command, () => configurationCommand(f.core, command)));
   apply({ type: "scope.update", scopeId: "own", name: "New" });
   const old = f.ledger.configRevisions("scope", "own").at(-1)!;
@@ -244,7 +253,7 @@ test("connection audit snapshots exclude authentication and safe restore never r
     f.ledger.putConfigRevision({ id: "deleted", entity: "connection", entityId: base.id, before: connectionMetadata(base), after: null, actor: { kind: "owner", id: null }, reason: "Delete metadata", at: 3 });
     f.ledger.deleteConnection(base.id);
   });
-  expect(planGhostConfiguration(f.core, main.id, { type: "config.revert", revisionId: "deleted" }).widening).toBe(true);
+  expect(planGhostConfiguration(f.core, f.ledger.conversation(main.directConversationId), { type: "config.revert", revisionId: "deleted" }).widening).toBe(true);
   apply("deleted");
   expect(f.ledger.connection(base.id)).toMatchObject({ hasCredential: false, credentialVersion: null, config: base.config });
   const metadata = connectionMetadata(f.ledger.connection(base.id));
@@ -262,7 +271,7 @@ test("connection audit snapshots exclude authentication and safe restore never r
 test("rule metrics include policy denials without owner cards and deduplicate allowed receipts", async () => {
   const f = harness(); cleanups.push(() => stop(f.core, f.ledger));
   const ghost = f.core.createGhost({ name: "Policy caller", persona: "" });
-  f.ledger.tx(() => f.ledger.putScope(scope("own", ghost.id)));
+  f.ledger.tx(() => f.ledger.putScope(scope("own")));
   for (const [id, state, decision] of [["denied-effect", "denied", "deny"], ["allowed-effect", "done", "allow"]] as const) {
     const policy = { scopeId: "own", ghostId: ghost.id, evaluation: { decision, ruleIds: ["rule"], decidedBy: ["rule"], reviewers: [], autoResolve: null, reason: "Stored policy" } };
     f.ledger.tx(() => {

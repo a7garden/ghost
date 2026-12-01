@@ -22,6 +22,8 @@
   .chat-layout :is(.ghost-conversation__transcript-frame, .ghost-conversation__dock)::before { display: none; }
   .chat-layout .ghost-conversation__transcript-content { padding-block: 16px 12px; }
   .chat-layout .ghost-conversation__dock { padding-block-start: 8px; }
+  .chat-readonly { margin: 0; padding: 8px 0; color: var(--ghost-ink2); font-size: var(--text-ui); }
+  .chat-tools__receiver { max-width: min(9rem, 26vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ghost-ink2); font-size: var(--text-ui); }
   .chat-layout .ghost-conversation__messages > [data-role='assistant'] + [data-role='assistant'] { margin-block-start: 16px; }
   .chat-layout .ghost-conversation__messages > :is([data-kind='note'], [data-kind='activity']) + [data-role='assistant'] { margin-block-start: 16px; }
   .chat-layout .ghost-conversation__messages > * + [data-kind='activity'] { margin-block-start: 10px; }

@@ -510,7 +510,7 @@ describe("ghost.delete", () => {
         state: "active",
         createdAt: Date.now(),
       });
-      s.ledger.putScope({ id: "space-1", name: "Vault", paths: ["/tmp/vault"], vaultPath: "/tmp/vault", createdAt: Date.now() , ghostId: null, state: "active", attachments: [], limits: {}, updatedAt: 1 });
+      s.ledger.putScope({ id: "space-1", name: "Vault", paths: ["/tmp/vault"], vaultPath: "/tmp/vault", createdAt: Date.now(), state: "active", attachments: [], limits: {}, updatedAt: 1 });
     });
     retireAndDelete(s, s.helper.id);
     // A repeat delete is a no-op, not an update of a deleted row.

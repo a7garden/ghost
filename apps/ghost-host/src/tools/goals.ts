@@ -1,17 +1,18 @@
 import { defineTool } from "./define.ts";
 import { Type } from "typebox";
-import { GOAL_SIGNAL_MAX, GOAL_TEXT_MAX, GOAL_TITLE_MAX, type Goal, type Milestone, type Ghost } from "@ghost/contract";
+import { GOAL_SIGNAL_MAX, GOAL_TEXT_MAX, GOAL_TITLE_MAX, type Goal, type Milestone } from "@ghost/contract";
 import { defineExtension, type Extension, type ToolExecutionResult } from "@earendil-works/pi-durable";
 import type { Core } from "../core/core.ts";
 import { idFor } from "../core/ids.ts";
-import { errorResult, requireAllowed } from "./shared.ts";
+import { errorResult, requireAllowed, type Scope } from "./shared.ts";
 import { forbidden } from "../core/errors.ts";
 
 const text = (message: string): ToolExecutionResult => ({ output: [{ type: "text", text: message }] });
 
-function requireGoalScope(core: Core, ghost: Ghost, scopeId: string | null | undefined) {
-  if (ghost.isDefault) return;
-  if (!scopeId || (core.ledger.scope(scopeId).ghostId ?? core.ledger.defaultGhost()?.id) !== ghost.id) throw forbidden("Goals must stay in a scope received by this Ghost");
+/** Projects have no assigned Ghost: an installed Ghost works on goals only in the project its conversation is bound to. */
+function requireGoalScope(scope: Scope, scopeId: string | null | undefined) {
+  if (scope.ghost.isDefault && scope.conversation.scopeId == null) return;
+  if (!scopeId || scope.conversation.scopeId !== scopeId) throw forbidden("Goals must stay in this conversation's project");
 }
 
 export const GOALS_INSTRUCTIONS = `Team goals are the owner's long-term directions, shown in every self-directed wake. They guide what the team chooses; they are not quotas, have no deadline and grant no tool, environment or approval. Their boundaries bind every means.
@@ -42,18 +43,19 @@ function renderGoal(goal: Goal, milestones: Milestone[], core: Core): string {
   ].filter(Boolean).join("\n");
 }
 
-/** Goal configuration follows the same receiving-scope boundary as other configuration. */
+/** Goal configuration follows the same project boundary as other configuration. */
 export function createGoalTools(core: Core): Extension {
   const goalList = defineTool({
     name: "goal_list",
-    description: "List goals and milestone evidence in a received scope. The default Ghost can list across scopes.",
+    description: "List goals and milestone evidence in this conversation's project. The default Ghost can list across projects.",
     parameters: Type.Object({ scope_id: Type.Optional(Type.Union([Type.String({ minLength: 1 }), Type.Null()])) }),
     replay: "safe",
     async execute(args, api) {
       try {
         const scope = requireAllowed(core, api, "goal_list");
-        requireGoalScope(core, scope.ghost, args.scope_id);
-        const goals = core.goals.goals(args.scope_id);
+        const project = args.scope_id === undefined && scope.conversation.scopeId != null ? scope.conversation.scopeId : args.scope_id;
+        requireGoalScope(scope, project);
+        const goals = core.goals.goals(project);
         if (goals.length === 0) return text("No goals yet. The owner writes them, or adopts one you propose.");
         const order = [...goals].sort((a, b) => Number(a.state === "closed") - Number(b.state === "closed") || a.createdAt - b.createdAt);
         const milestones = core.goals.milestones();
@@ -80,8 +82,9 @@ export function createGoalTools(core: Core): Extension {
     async execute(args, api) {
       try {
         const scope = requireAllowed(core, api, "goal_propose");
-        requireGoalScope(core, scope.ghost, args.scope_id);
-        const decision = core.goals.propose(scope.ghost, { ...args, scopeId: args.scope_id }, idFor(scope.conversation.id, api.callId));
+        const project = args.scope_id === undefined && scope.conversation.scopeId != null ? scope.conversation.scopeId : args.scope_id;
+        requireGoalScope(scope, project);
+        const decision = core.goals.propose(scope.ghost, { ...args, scopeId: project }, idFor(scope.conversation.id, api.callId), scope.conversation.id);
         return text(`Proposed to the owner (${decision.id}). Wait for the answer; it arrives here.`);
       } catch (error) {
         return errorResult(error);
@@ -91,7 +94,7 @@ export function createGoalTools(core: Core): Extension {
 
   const milestonePlan = defineTool({
     name: "milestone_plan",
-    description: "Plan the next milestone under an active goal in a received scope: a concrete step, why it should move the goal, and the evidence that would finish it.",
+    description: "Plan the next milestone under an active goal in this conversation's project: a concrete step, why it should move the goal, and the evidence that would finish it.",
     parameters: Type.Object({
       goal_id: Type.String({ minLength: 1, maxLength: 128 }),
       title: Type.String({ minLength: 1, maxLength: GOAL_TITLE_MAX }),
@@ -102,7 +105,7 @@ export function createGoalTools(core: Core): Extension {
     async execute(args, api) {
       try {
         const scope = requireAllowed(core, api, "milestone_plan");
-        requireGoalScope(core, scope.ghost, core.goals.goal(args.goal_id).scopeId);
+        requireGoalScope(scope, core.goals.goal(args.goal_id).scopeId);
         const milestone = core.goals.plan(scope.ghost, args.goal_id, args, idFor(scope.conversation.id, api.callId));
         return text(`Milestone "${milestone.title}" planned (${milestone.id}).`);
       } catch (error) {
@@ -115,7 +118,7 @@ export function createGoalTools(core: Core): Extension {
     name: "milestone_update",
     description:
       "Move a milestone: active starts a planned one (at most two at once); done finishes an active one, only after a linked Work was accepted, with the evidence in outcome; " +
-      "dropped ends a planned or active one with the reason in outcome. The goal must be in a received scope.",
+      "dropped ends a planned or active one with the reason in outcome. The goal must be in this conversation's project.",
     parameters: Type.Object({
       milestone_id: Type.String({ minLength: 1, maxLength: 128 }),
       state: Type.Union([Type.Literal("active"), Type.Literal("done"), Type.Literal("dropped")]),
@@ -125,7 +128,7 @@ export function createGoalTools(core: Core): Extension {
     async execute(args, api) {
       try {
         const scope = requireAllowed(core, api, "milestone_update");
-        requireGoalScope(core, scope.ghost, core.goals.milestone(args.milestone_id).scopeId);
+        requireGoalScope(scope, core.goals.milestone(args.milestone_id).scopeId);
         const milestone = core.goals.advance(scope.ghost, args.milestone_id, args.state, args.outcome);
         return text(`Milestone "${milestone.title}" is ${milestone.state}.`);
       } catch (error) {

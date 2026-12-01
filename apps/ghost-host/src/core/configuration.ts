@@ -42,6 +42,16 @@ export function checkAttachments(core: Core, refs: DocRef[]) {
   }
 }
 
+/**
+ * A project value without the retired assignee. `Scope.ghostId` has named no authority since projects stopped being
+ * assigned to Ghosts; revisions recorded before that still carry it, and it is never compared or written back.
+ */
+export function effectiveScope<T>(value: T): T {
+  if (value === null || typeof value !== "object" || Array.isArray(value) || !("ghostId" in value)) return value;
+  const { ghostId: _retired, ...rest } = value as Record<string, unknown>;
+  return rest as T;
+}
+
 function configuration(core: Core): Entry[] {
   const ledger = core.ledger;
   return [
@@ -95,7 +105,7 @@ export function checkConfiguration(core: Core) {
   const requireScope = (id: string | null | undefined) => { if (id != null && !scopes.has(id)) throw conflict(`scope ${id} is still referenced or missing`); };
   const requireGhost = (id: string | null | undefined) => { if (id != null && !ghosts.has(id)) throw conflict(`Ghost ${id} is still referenced or missing`); };
   const requireSlot = (name: string | null | undefined) => { if (name != null && !slots[name]) throw conflict(`slot ${name} is still referenced or missing`); };
-  for (const scope of ledger.scopes()) { requireGhost(scope.ghostId); checkAttachments(core, scope.attachments); }
+  for (const scope of ledger.scopes()) checkAttachments(core, scope.attachments);
   for (const ghost of ledger.ghosts()) if (ghost.deletedAt === null) checkAttachments(core, ghost.attachments);
   for (const work of ledger.worksInState(...liveStates)) {
     requireScope(work.scopeId); checkAttachments(core, work.attachments); requireSlot(work.slot); requireSlot(work.retry?.slot);
@@ -126,13 +136,13 @@ export function configurationCommand(core: Core, command: Command): Record<strin
   switch (command.type) {
     case "scope.create": {
       const { type: _, ...input } = command;
-      const scope = { id: newId(), name: input.name, paths: input.paths.map(absoluteDirectory), vaultPath: input.vaultPath == null ? null : absoluteDirectory(input.vaultPath), ghostId: input.ghostId ?? null, state: input.state ?? "active" as const, attachments: input.attachments ?? [], limits: input.limits ?? {}, createdAt: now, updatedAt: now };
+      const scope = { id: newId(), name: input.name, paths: input.paths.map(absoluteDirectory), vaultPath: input.vaultPath == null ? null : absoluteDirectory(input.vaultPath), state: input.state ?? "active" as const, attachments: input.attachments ?? [], limits: input.limits ?? {}, createdAt: now, updatedAt: now };
       ledger.putScope(scope); checkConfiguration(core); return { scopeId: scope.id };
     }
     case "scope.update":
     case "scope.attach": {
       const { type: _, scopeId, ...patch } = command;
-      const scope = { ...ledger.scope(scopeId), ...patch, updatedAt: now };
+      const scope = effectiveScope({ ...ledger.scope(scopeId), ...patch, updatedAt: now });
       if (command.type === "scope.update" && command.paths !== undefined) scope.paths = command.paths.map(absoluteDirectory);
       if (command.type === "scope.update" && command.vaultPath !== undefined) scope.vaultPath = command.vaultPath === null ? null : absoluteDirectory(command.vaultPath);
       ledger.putScope(scope); checkConfiguration(core); return {};
@@ -208,12 +218,13 @@ function revert(core: Core, revision: ConfigRevision) {
   if (latest?.id !== revision.id) throw conflict("Configuration has a newer revision; refresh before reverting.");
   const currentValue = configuration(core).find((entry) => entry.entity === revision.entity && entry.entityId === id)?.value ?? null;
   const current = revision.entity === "limits" && id !== null ? ledger.scope(id).limits : currentValue;
-  if (!isDeepStrictEqual(current, revision.after)) throw conflict("Configuration changed since this revision; refresh before reverting.");
+  // A legacy scope revision still names the retired assignee; only the effective project is compared.
+  if (!isDeepStrictEqual(current, revision.entity === "scope" ? effectiveScope(revision.after) : revision.after)) throw conflict("Configuration changed since this revision; refresh before reverting.");
   const shape = (schema: Parameters<typeof validate>[0]) => { if (!validate(schema, value)) throw conflict("revision has invalid configuration"); };
   switch (revision.entity) {
     case "scope":
       if (value === null) ledger.deleteScope(id!);
-      else { shape(Scope); const scope = value as ScopeValue; scope.paths.forEach(absoluteDirectory); if (scope.vaultPath) absoluteDirectory(scope.vaultPath); ledger.putScope(scope); }
+      else { shape(Scope); const scope = effectiveScope(value) as ScopeValue; scope.paths.forEach(absoluteDirectory); if (scope.vaultPath) absoluteDirectory(scope.vaultPath); ledger.putScope(scope); }
       break;
     case "rule": if (value === null) ledger.deletePolicyRule(id!); else { shape(PolicyRule); ledger.putPolicyRule(value as RuleValue); } break;
     case "mcp": if (value === null) ledger.deleteMcpServer(id!); else { shape(McpServer); checkServer(value as ServerValue); ledger.putMcpServer(value as ServerValue); } break;

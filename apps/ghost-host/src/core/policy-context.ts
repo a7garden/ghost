@@ -133,7 +133,7 @@ export function evaluateStoredPolicy(core: Core, conversationId: string, classif
   }
   const helperScope = conversation.kind === "subagent" ? ledger.setting<string | null | undefined>(`subagent:scope:${conversation.id}`, undefined) : undefined;
   if (work && helperScope !== undefined && helperScope !== work.scopeId) throw forbidden("Helper scope binding no longer matches its Work");
-  const scopeId = prior ? prior.scopeId : work ? work.scopeId : helperScope !== undefined ? helperScope : ledger.setting<{ scopeId: string | null }>(`context:${conversation.id}`, { scopeId: null }).scopeId;
+  const scopeId = prior ? prior.scopeId : work ? work.scopeId : helperScope !== undefined ? helperScope : conversation.scopeId ?? ledger.setting<{ scopeId: string | null }>(`context:${conversation.id}`, { scopeId: null }).scopeId;
   const day = new Date(Date.now()).toISOString().slice(0, 10);
   const rules = ledger.policyRules();
   const counts = ledger.setting<Record<string, number>>(`policy:counts:${day}`, {});

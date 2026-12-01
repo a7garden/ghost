@@ -3,7 +3,6 @@ import { BriefcaseBusiness, ChartColumn, CircleAlert, Clock3, Gauge, History, Im
 import { DutySwitch } from './components/DutySwitch';
 import { DutySettings } from './features/DutySettings';
 import { Banner, Button, EmptyState, ScrollRails, Skeleton, type CommandItem } from './ui';
-import type { Ghost, State } from '@ghost/contract';
 import { AppFrame } from './components/AppFrame';
 import { TitleNav } from './components/TitleNav';
 import { crumbsFor } from './features/crumbs';
@@ -218,6 +217,10 @@ function Shell() {
   const ghostCatalog = ghostSegment === 'add', ghostMaking = ghostSegment === 'new';
   const openGhost = ghostSegment && !ghostCatalog && !ghostMaking ? ghosts.find(ghost => encodeURIComponent(ghost.id) === ghostSegment) ?? null : null;
   const routeConversationId = params.get('conversation');
+  const directConversationId = routeConversationId ?? openGhost?.directConversationId ?? null;
+  const directConversation = state?.conversations.find(conversation => conversation.id === directConversationId
+    && conversation.kind === 'direct' && conversation.ghostId === openGhost?.id
+    && (routeConversationId !== null || conversation.scopeId == null));
   const switchGhost = (id: string) => navigate(`/ghosts/${encodeURIComponent(id)}`);
 
   const selectedScope = section === 'scopes' && path.split('/')[2] ? decodeURIComponent(path.split('/')[2]!) : undefined;
@@ -365,13 +368,23 @@ function Shell() {
             {section === 'ghosts' && (ghostCatalog
               ? (path.split('/')[3] ? <GhostInstall key={path} state={state} name={decodeURIComponent(path.split('/')[3]!)} navigate={navigate}/> : <GhostCatalog state={state} navigate={navigate}/>)
               : ghostMaking ? <GhostMake navigate={navigate}/>
-              : openGhost
-              ? <GhostChat key={`${openGhost.id}:${routeConversationId ?? openGhost.directConversationId ?? 'new'}:${params.get('scope') ?? ''}`} ghost={openGhost} state={state} conversationId={routeConversationId ?? openGhost.directConversationId} threadId={params.get('thread')} navigate={navigate} initialScopeIds={params.getAll('scope').slice(0, 8)}/>
+              : openGhost && (directConversation || (routeConversationId === null && openGhost.state !== 'retired' && openGhost.deletedAt === null))
+              ? <GhostChat key={`${openGhost.id}:${directConversation?.id ?? 'empty'}`} ghost={openGhost} state={state}
+                conversationId={directConversation?.id ?? null} threadId={params.get('thread')} navigate={navigate} initialScopeIds={params.getAll('scope').slice(0, 8)}/>
+              : openGhost && routeConversationId !== null
+              ? <EmptyState icon={<CircleAlert/>} title="이 Ghost의 대화를 찾을 수 없습니다"
+                action={<Button variant="outline" onClick={() => switchGhost(openGhost.id)}>기본 대화</Button>}/>
               : ghostNotFound)}
-            {section === 'scopes' && <ScopesView key={`${selectedScope ?? 'empty'}:${params.get('new') ?? ''}:${params.get('ghost') ?? ''}`} selectedScope={selectedScope} navigate={navigate}
+            {section === 'scopes' && <ScopesView key={`${selectedScope ?? 'empty'}:${params.get('new') ?? ''}`} selectedScope={selectedScope} navigate={navigate}
               detached={Boolean(workspaceWindow)} windowTabId={workspaceWindow?.scopeId === selectedScope ? workspaceWindow?.tabId : undefined}
               section={workspaceWindow ? undefined : params.get('view') ?? undefined} onSectionChange={view => navigate(`/scopes/${encodeURIComponent(selectedScope!)}?view=${view}`)}
-              onSelectScope={id => navigate(id ? `/scopes/${encodeURIComponent(id)}` : '/scopes')} createRequested={params.get('new') === '1'} createGhostId={params.get('ghost') ?? undefined}
+              conversationId={routeConversationId} requestedGhostId={params.get('ghost')} newChatRequested={params.get('newChat') === '1'}
+              onConversationChange={id => {
+                const base = `/scopes/${encodeURIComponent(selectedScope!)}`;
+                if (currentRoute().split('?')[0] !== base) return;
+                navigate(id === null ? base : `${base}?conversation=${encodeURIComponent(id)}`, { replace: params.get('view') === null });
+              }}
+              onSelectScope={id => navigate(id ? `/scopes/${encodeURIComponent(id)}` : '/scopes')} createRequested={params.get('new') === '1'}
               onCreateClosed={() => {
                 const next = path.startsWith('/scopes/') ? path : '/scopes';
                 history.replaceState(history.state, '', `#${next}`);

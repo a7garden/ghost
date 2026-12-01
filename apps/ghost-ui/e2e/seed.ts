@@ -15,6 +15,7 @@ export interface SeedResult {
   workLiveId: string;
   questionDecisionId: string;
   scopeId: string;
+  projectConversationId: string;
 }
 
 export interface HostHandle { baseUrl: string; token: string; mockBaseUrl: string; scopePath: string; }
@@ -201,6 +202,11 @@ export async function seed(host: HostHandle): Promise<SeedResult> {
     title: '회의 정리',
     body: '# 회의 정리\n\n- 발사 창구는 오전 바람이 약한 시간대로 잡는다.\n- 기록가는 매 비행 후 30분 안에 초안을 올린다.\n- 연구원은 두 주차 데이터를 비교해 추세를 요약한다.',
   });
+  const projectConversationId = String((await command(host, {
+    type: 'conversation.create', ghostId: defaultGhost.id, scopeId, title: '비행 기록 대화',
+  })).conversationId);
+  await command(host, { type: 'message.send', conversationId: projectConversationId, text: '비행 기록을 살펴보고 이번 주에 필요한 일을 정리해 줘.' });
+  await untilReply(host, projectConversationId, '이번 주에는 세 가지 요청이 들어왔어요.');
 
   await untilQuiescent(host);
   const finalRows = await stateRows(host);
@@ -216,5 +222,6 @@ export async function seed(host: HostHandle): Promise<SeedResult> {
     workLiveId,
     questionDecisionId: question.id,
     scopeId,
+    projectConversationId,
   };
 }

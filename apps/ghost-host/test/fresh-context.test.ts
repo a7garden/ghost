@@ -21,6 +21,7 @@ import type { McpPort } from "../src/integrations/mcp.ts";
 import { defaultOrchestration, orchestrationStore } from "../src/orchestration/config.ts";
 import { createToolSet } from "../src/tools/index.ts";
 import { Ledger } from "../src/ledger/ledger.ts";
+import { MemoryStore } from "../src/stores/memory.ts";
 import { createSubagentTools } from "../src/tools/subagent.ts";
 import { createDirectTools } from "../src/tools/direct.ts";
 import { errorResult, requireAllowed } from "../src/tools/shared.ts";
@@ -42,13 +43,14 @@ function message(engine: Engine, conversationId: string, wanted: (message: Messa
   return promise;
 }
 
-function scope(id: string, ghostId: string | null): Scope {
-  return { id, ghostId, name: `Scope ${id}`, paths: [], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 };
+function scope(id: string): Scope {
+  return { id, name: `Scope ${id}`, paths: [], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 };
 }
 
-async function fixture(extra?: (core: Core) => Extension[], factory?: (core: Core) => ToolSet) {
+async function fixture(extra?: (core: Core) => Extension[], factory?: (core: Core) => ToolSet, withMemory = false) {
   const root = mkdtempSync(join(tmpdir(), "ghost-fresh-context-"));
   const ledger = new Ledger(join(root, "ledger.db"));
+  const memory = withMemory ? new MemoryStore(root) : undefined;
   const secrets = new MemorySecrets();
   const core = new Core({ ledger, secrets, artifacts: new MemoryArtifacts(), sandbox: noSandbox, log() {} });
   ledger.tx(() => {
@@ -73,7 +75,7 @@ async function fixture(extra?: (core: Core) => Extension[], factory?: (core: Cor
     instructionsFor: createToolSet({ core, sandbox, memory: null, documents: null, skills: null }).instructionsFor,
   };
   const open = async () => {
-    const engine = await createEngine({ core, storagePath: join(root, "pi.db"), sandbox, models, tools, log() {} });
+    const engine = await createEngine({ core, storagePath: join(root, "pi.db"), sandbox, models, tools, memory, log() {} });
     core.attach(engine);
     return engine;
   };
@@ -81,9 +83,9 @@ async function fixture(extra?: (core: Core) => Extension[], factory?: (core: Cor
   const ghost = core.createGhost({ name: "Researcher", persona: "Be exact.", tools: ["host_read", "subagent_run"] });
   await core.idle();
   return {
-    root, ledger, core, ghost, faux, models, reads: () => reads, get engine() { return engine; },
+    root, ledger, core, ghost, faux, models, memory, reads: () => reads, get engine() { return engine; },
     async reopen() { await engine.close(); engine = await open(); return engine; },
-    async close() { core.stop(); await core.idle(); await engine.close(); ledger.close(); rmSync(root, { recursive: true, force: true }); },
+    async close() { core.stop(); await core.idle(); await engine.close(); memory?.close(); ledger.close(); rmSync(root, { recursive: true, force: true }); },
   };
 }
 
@@ -122,7 +124,7 @@ test("fresh wake admission survives reopening and promotes only final text", asy
 test("selected scope reaches actual model input without changing owner text", async () => {
   const f = await fixture();
   try {
-    f.ledger.tx(() => { f.ledger.putScope(scope("selected", f.ghost.id)); f.ledger.putScope(scope("unrelated", f.ghost.id)); });
+    f.ledger.tx(() => { f.ledger.putScope(scope("selected")); f.ledger.putScope(scope("unrelated")); });
     let actual = "";
     f.faux.setResponses([context => { actual = JSON.stringify(context.messages); return fauxAssistantMessage("Scoped answer"); }]);
     const done = message(f.engine, f.ghost.directConversationId, m => m.text === "Scoped answer");
@@ -444,7 +446,7 @@ test("same-Ghost child Work inherits scope and still obeys tree limits", async (
   const h = harness();
   try {
     const ghost = h.core.createGhost({ name: "Same identity", persona: "" });
-    h.ledger.tx(() => { h.ledger.putScope(scope("work-scope", ghost.id)); h.ledger.putSetting("limits", { liveChildren: 1 }); });
+    h.ledger.tx(() => { h.ledger.putScope(scope("work-scope")); h.ledger.putSetting("limits", { liveChildren: 1 }); });
     const parent = h.core.works.createRoot({ ghostId: ghost.id, scopeId: "work-scope", originConversationId: ghost.directConversationId, title: "Parent", brief: "Split" });
     await h.core.idle();
     const child = h.core.works.delegate(parent.id, { ghostId: ghost.id, title: "Independent context", brief: "Read" });
@@ -503,7 +505,7 @@ test("page and skill attachment bodies are bounded reference data with overflow 
 test("direct context compacts with Pi and records a scoped operating state note", async () => {
   const f = await fixture();
   try {
-    f.ledger.tx(() => { f.ledger.putSetting("context:directTokenLimit", 2000); f.ledger.putScope(scope("compact-scope", f.ghost.id)); });
+    f.ledger.tx(() => { f.ledger.putSetting("context:directTokenLimit", 2000); f.ledger.putScope(scope("compact-scope")); });
     await f.engine.appendHistory(f.ghost.directConversationId, Array.from({ length: 16 }, (_, index) => ({
       role: index % 2 ? "assistant" as const : "user" as const, text: `History ${index}: ${"reference ".repeat(160)}`, at: index + 1,
     })));
@@ -672,7 +674,7 @@ test("wake Work management requires a trusted origin and the exact current scope
   const h = harness();
   try {
     const ghost = h.core.createGhost({ name: "Receiver", persona: "", tools: ["work_create", "work_list"] });
-    h.ledger.tx(() => { h.ledger.putScope(scope("one", ghost.id)); h.ledger.putScope(scope("two", ghost.id)); });
+    h.ledger.tx(() => { h.ledger.putScope(scope("one")); h.ledger.putScope(scope("two")); });
     const wake = h.core.newConversation(ghost.id, "wake", null, "Scoped wake");
     h.ledger.tx(() => { h.ledger.putConversation(wake); h.ledger.setPiConversationId(wake.id, "303"); });
     const list = createDirectTools(h.core).tools!.find(tool => tool.name === "work_list")!;
@@ -760,7 +762,7 @@ test("work_create without a milestone inherits the active selected scope", async
   try {
     const ghost = h.core.createGhost({ name: "Receiver", persona: "", tools: ["work_create"] });
     h.ledger.tx(() => {
-      h.ledger.putScope(scope("selected", ghost.id));
+      h.ledger.putScope(scope("selected"));
       h.ledger.setPiConversationId(ghost.directConversationId, "505");
       h.ledger.putSetting(`context:${ghost.directConversationId}`, { scopeId: "selected", docAttachments: [] });
     });
@@ -802,7 +804,7 @@ test("queued scope metadata cannot replace active tool context, including after 
     };
   });
   try {
-    f.ledger.tx(() => { f.ledger.putScope(scope("A", f.ghost.id)); f.ledger.putScope(scope("B", f.ghost.id)); });
+    f.ledger.tx(() => { f.ledger.putScope(scope("A")); f.ledger.putScope(scope("B")); });
     f.faux.setResponses([
       fauxAssistantMessage(fauxToolCall("host_read", {}), { stopReason: "toolUse" }),
       context => { systemScopes.push(getCurrentSystemPrompt(context.messages)); return fauxAssistantMessage("A finished"); },
@@ -825,6 +827,88 @@ test("queued scope metadata cannot replace active tool context, including after 
     expect(f.ledger.setting<{ scopeId: string }>(`context:${f.ghost.directConversationId}`, { scopeId: "" }).scopeId).toBe("B");
   } finally { release.resolve(); await f.close(); }
 }, 10000);
+
+test("owner input in project B does not cancel project A's scheduled result", async () => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const f = await fixture(() => [defineExtension({
+    name: "fixture.held-project",
+    tools: [defineTool({
+      name: "hold_project", description: "Wait for the scheduled result", parameters: Type.Object({}), replay: "safe",
+      async execute() {
+        started.resolve();
+        await release.promise;
+        return { output: [{ type: "text", text: "A observation" }] };
+      },
+    })],
+  })]);
+  try {
+    f.ledger.tx(() => {
+      f.ledger.putScope(scope("A"));
+      f.ledger.putScope(scope("B"));
+      f.ledger.putGhost({ ...f.ghost, tools: [...f.ghost.tools, "schedule_list", "schedule_cancel"] });
+    });
+    const a = f.core.createDirectConversation(f.ghost.id, "Scheduled", "A");
+    const b = f.core.createDirectConversation(f.ghost.id, "Direct", "B");
+    await f.core.idle();
+    f.faux.setResponses([
+      fauxAssistantMessage(fauxToolCall("hold_project", {}), { stopReason: "toolUse" }),
+      fauxAssistantMessage("B reply"),
+      fauxAssistantMessage("A report"),
+    ]);
+    const aDone = message(f.engine, a.id, entry => entry.text === "A report");
+    const bDone = message(f.engine, b.id, entry => entry.text === "B reply");
+    const due = Date.now() + 60_000;
+    const aSchedule = f.core.schedules.create({ ghostId: f.ghost.id, conversationId: a.id, prompt: "Inspect A", spec: { kind: "at", at: due } });
+    const bSchedule = f.core.schedules.create({ ghostId: f.ghost.id, conversationId: b.id, prompt: "Inspect B", spec: { kind: "at", at: due + 60_000 } });
+    const tools = createDirectTools(f.core).tools!;
+    const caller = { conversationId: Number(f.ledger.piConversationId(a.id)), callId: "schedule-isolation", taskId: 5005 } as unknown as ToolExecutionApi;
+    const list = await tools.find(tool => tool.name === "schedule_list")!.execute({}, caller, BACKGROUND_CONTEXT);
+    expect(list.output).toEqual([{ type: "text", text: expect.stringContaining(aSchedule.id) }]);
+    expect(JSON.stringify(list.output)).not.toContain(bSchedule.id);
+    expect((await tools.find(tool => tool.name === "schedule_cancel")!.execute({ schedule_id: bSchedule.id }, caller, BACKGROUND_CONTEXT)).isError).toBe(true);
+    await f.core.schedules.tick(due);
+    await started.promise;
+    await f.core.sendMessage(b.id, "Discuss B", "user-B");
+    await bDone;
+    release.resolve();
+    await aDone;
+    await f.reopen();
+    expect((await f.engine.page(a.id, null, 100)).messages.map(entry => entry.text)).toEqual(["A report"]);
+    expect((await f.engine.page(b.id, null, 100)).messages.map(entry => entry.text)).toEqual(["Discuss B", "B reply"]);
+  } finally { release.resolve(); await f.close(); }
+});
+
+test("project transcripts stay out of unscoped Ghost memory after restart", async () => {
+  const f = await fixture(undefined, undefined, true);
+  try {
+    const memory = f.memory!;
+    memory.write({ ghostId: f.ghost.id, actor: "host", path: "/me/MEMORY.md", content: "privateindexmarker", expectedHash: null, operationId: "seed-index", reason: "fixture" });
+    memory.write({ ghostId: f.ghost.id, actor: "owner", path: "/owner.md", content: "ownerprofilemarker", expectedHash: null, operationId: "seed-profile", reason: "fixture" });
+    f.ledger.tx(() => f.ledger.putScope(scope("A")));
+    const project = f.core.createDirectConversation(f.ghost.id, "Project chat", "A");
+    await f.core.idle();
+    const observed: string[] = [];
+    f.faux.setResponses([
+      context => { observed.push(getCurrentSystemPrompt(context.messages)); return fauxAssistantMessage("projectreply"); },
+      context => { observed.push(getCurrentSystemPrompt(context.messages)); return fauxAssistantMessage("globalreply"); },
+    ]);
+    const projectReply = message(f.engine, project.id, m => m.text === "projectreply");
+    await f.core.sendMessage(project.id, "projecttranscriptmarker", "project-input");
+    await projectReply;
+    const defaultReply = message(f.engine, f.ghost.directConversationId, m => m.text === "globalreply");
+    await f.core.sendMessage(f.ghost.directConversationId, "globaltranscriptmarker", "global-input");
+    await defaultReply;
+    expect(observed[0]).toContain("ownerprofilemarker");
+    expect(observed[0]).not.toContain("privateindexmarker");
+    expect(observed[1]).toContain("privateindexmarker");
+    await f.reopen();
+    await f.engine.catchUpMemory(f.ghost.id);
+    expect(memory.search(f.ghost.id, "projecttranscriptmarker", 10, "history")).toEqual([]);
+    expect(memory.search(f.ghost.id, "globaltranscriptmarker", 10, "history")).toHaveLength(1);
+    expect((await f.engine.page(project.id, null, 100)).messages.map(m => m.text)).toEqual(["projecttranscriptmarker", "projectreply"]);
+  } finally { await f.close(); }
+});
 
 test("quota restart discards an epoch-superseded wake and only its provider probe", async () => {
   const h = harness();
@@ -912,6 +996,28 @@ test("a Work that touched nothing the owner owns is accepted by the Host; one th
         expect(h.ledger.work(work.id)).toMatchObject({ state: "done", verdict: { outcome: "pass", source: "host" } });
         expect(cards).toHaveLength(0);
       }
+    } finally { h.core.stop(); await h.core.idle(); h.ledger.close(); }
+  }
+});
+
+test("only recorded non-egressing workspace shell effects qualify for Host acceptance", async () => {
+  for (const kind of ["container", "workspace", "missing receipt", "uncertain"] as const) {
+    const h = harness();
+    try {
+      const ghost = h.core.createGhost({ name: "Only Ghost", persona: "" });
+      const work = h.core.works.createRoot({ ghostId: ghost.id, title: "Check", brief: "Inspect the project", originConversationId: ghost.directConversationId,
+        execution: { kind: kind === "workspace" ? "workspace" : "container" } });
+      await h.core.idle();
+      const conversationId = h.ledger.work(work.id).conversationId!;
+      const { effect } = h.core.effects.begin({ conversationId, callId: "shell", tool: "bash", input: { line: "true" }, summary: "true" });
+      if (kind === "uncertain") h.core.effects.unknown(effect.id, "stopped before receiving the exit status");
+      else h.core.effects.finish(effect.id, JSON.stringify({ exitCode: 0, stdout: "", stderr: "" }));
+      if (kind === "missing receipt") h.ledger.tx(() => h.ledger.db.query("DELETE FROM settings WHERE key=?").run(`policy:effect:${effect.id}`));
+      h.core.works.complete(work.id, { summary: "Observed", artifacts: [] });
+      await h.core.idle();
+      const accepted = kind === "container";
+      expect(h.ledger.work(work.id).state).toBe(accepted ? "done" : "verifying");
+      expect(h.ledger.pendingDecisions({ workId: work.id }).some(d => d.kind === "accept_result")).toBe(!accepted);
     } finally { h.core.stop(); await h.core.idle(); h.ledger.close(); }
   }
 });

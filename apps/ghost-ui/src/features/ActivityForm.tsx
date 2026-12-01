@@ -99,8 +99,8 @@ export function ActivityRuleEditor({ state, connections, activity, initialScopeI
   const ghosts = formGhosts(state, activity);
   const [draft, setDraft] = useState(() => {
     if (activity) return draftFromConfig(activity);
-    const scope = state.scopes.find(item => item.id === initialScopeId);
-    const receiver = ghosts.find(ghost => ghost.id === scope?.ghostId) ?? ghosts.find(ghost => ghost.isDefault) ?? ghosts[0] ?? null;
+    // A project has no default Ghost: the main Ghost executes until the owner picks another.
+    const receiver = ghosts.find(ghost => ghost.isDefault) ?? ghosts[0] ?? null;
     return { ...emptyDraft(receiver), scopeId: initialScopeId ?? '', commitScopeId: initialScopeId ?? '' };
   });
   const [error, setError] = useState('');

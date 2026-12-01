@@ -1,17 +1,20 @@
 import { isDeepStrictEqual } from "node:util";
-import type { Command, ConfigRevision, PolicyRule, DocRef } from "@ghost/contract";
+import type { Command, ConfigRevision, Conversation, PolicyRule, DocRef } from "@ghost/contract";
 import type { Core } from "./core.ts";
 import { forbidden, invalid } from "./errors.ts";
-import { absoluteDirectory, connectionMetadata } from "./configuration.ts";
+import { absoluteDirectory, connectionMetadata, effectiveScope } from "./configuration.ts";
 import { digestOf } from "./ids.ts";
 import { isPolicyTightening } from "./policy-context.ts";
 
 export interface ConfigurationPlan { widening: boolean; fingerprint: string; scopeId: string | null }
 
-/** Execution-time scope checks, never prompt-only authorization. Incomparable edits require the owner. */
-export function planGhostConfiguration(core: Core, ghostId: string, command: Command): ConfigurationPlan {
+/**
+ * Configuration checks use the live conversation. Installed extensions can propose changes only inside their
+ * bound project, and even a tightening change waits for the owner. Opening a project grants no configuration authority.
+ */
+export function planGhostConfiguration(core: Core, conversation: Conversation, command: Command): ConfigurationPlan {
   const ledger = core.ledger;
-  const ghost = ledger.ghost(ghostId);
+  const ghost = ledger.ghost(conversation.ghostId);
   if (ghost.deletedAt !== null || ghost.state !== "active") throw forbidden("The configuring Ghost is unavailable");
   let scopeId: string | null = null;
   let widening = true;
@@ -27,7 +30,6 @@ export function planGhostConfiguration(core: Core, ghostId: string, command: Com
     const oldPaths = old.paths as string[];
     if ((next.paths as string[]).some((path) => !oldPaths.includes(absoluteDirectory(path)))) return false;
     if (next.vaultPath !== old.vaultPath && next.vaultPath !== null) return false;
-    if (next.ghostId !== old.ghostId) return false;
     const priorAttachments = (old.attachments ?? []) as DocRef[];
     if (((next.attachments ?? []) as DocRef[]).some((ref) => ref.kind === "page" && ref.scopeId !== next.id && !priorAttachments.some((oldRef) => isDeepStrictEqual(ref, oldRef)))) return false;
     return limitsTighten({ ...ledger.limits(), ...old.limits as object }, { ...ledger.limits(), ...next.limits as object });
@@ -103,7 +105,14 @@ export function planGhostConfiguration(core: Core, ghostId: string, command: Com
       const revision = ledger.configRevision(command.revisionId);
       const before = revision.before as Record<string, unknown> | null;
       const after = revision.after as Record<string, unknown> | null;
-      if (revision.entity === "scope") { scopeId = revision.entityId; widening = !scopeChange(after, before); if (before) attachments(before.attachments as DocRef[], scopeId); }
+      if (revision.entity === "scope") {
+        scopeId = revision.entityId;
+        // A legacy revision still names the retired project assignee; only the effective configuration is compared or restored.
+        const from = effectiveScope(after);
+        const to = effectiveScope(before);
+        widening = !scopeChange(from, to);
+        if (to) attachments(to.attachments as DocRef[], scopeId);
+      }
       else if (revision.entity === "limits") { scopeId = revision.entityId; widening = !before || !limitsTighten(ledger.limits(scopeId), { ...(scopeId ? ledger.limits() : ledger.limits(scopeId)), ...before }); }
       else if (revision.entity === "rule") {
         scopeId = (after?.scopeId ?? before?.scopeId ?? null) as string | null;
@@ -120,9 +129,11 @@ export function planGhostConfiguration(core: Core, ghostId: string, command: Com
   }
   if (!ghost.isDefault) {
     if (!scopeId) throw forbidden("Only the default Ghost configures global settings");
-    const scope = ledger.scope(scopeId);
-    if ((scope.ghostId ?? ledger.defaultGhost()?.id) !== ghost.id) throw forbidden("This Ghost does not receive the requested scope");
+    widening = true;
+    ledger.scope(scopeId);
+    if (conversation.scopeId !== scopeId) throw forbidden("This conversation is not bound to the requested project");
   }
+  if (conversation.scopeId != null && scopeId !== conversation.scopeId) throw forbidden("Configuration must stay in this conversation's project");
   const fingerprint = digestOf({ ghost, ghosts: ledger.ghosts(), settings: ledger.settings(), scopes: ledger.scopes(), rules: ledger.policyRules(), servers: ledger.mcpServers(), connections: ledger.connections().map((connection) => ({ metadata: connectionMetadata(connection), credentialVersion: connection.credentialVersion, hasCredential: connection.hasCredential })), revisions: ledger.configRevisions().map((revision: ConfigRevision) => revision.id) });
   return { scopeId, widening, fingerprint };
 }

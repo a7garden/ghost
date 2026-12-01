@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 function makeScope(ledger: Ledger, id: string, paths: string[]): Scope {
-  const scope: Scope = { id, name: id, ghostId: null, paths, vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 };
+  const scope: Scope = { id, name: id, paths, vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 };
   ledger.tx(() => ledger.putScope(scope));
   return scope;
 }
@@ -162,7 +162,7 @@ test("the one-time migration maps spaces to projects, creating a Scope for an un
   const workbench = new Workbench(ledger, sessions, { createScope: ownerScopeCreator(core) });
   const state = workbench.read();
   const created = ledger.scopes().find(scope => scope.id !== linked.id && scope.id !== docs.id)!;
-  expect(created).toMatchObject({ name: "Twillroom", ghostId: null, paths: [join(dir, "twillroom")], vaultPath: null, state: "active", attachments: [], limits: {} });
+  expect(created).toMatchObject({ name: "Twillroom", paths: [join(dir, "twillroom")], vaultPath: null, state: "active", attachments: [], limits: {} });
   expect(state.agents).toEqual([
     { sessionId: "one", scopeId: linked.id },
     { sessionId: "two", scopeId: created.id },

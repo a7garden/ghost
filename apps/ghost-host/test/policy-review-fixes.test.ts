@@ -530,7 +530,7 @@ test("a resumed attempt never revives approvals or receipts from an earlier atte
 });
 
 /** A Host Work whose cwd is the Work's Scope path, with the real Host filesystem environment. */
-async function scopedHostWork(options: { stagingAlias?: boolean } = {}) {
+async function scopedHostWork(options: { stagingAlias?: boolean; withoutGrant?: boolean } = {}) {
   const h = setup();
   const scopeDir = realpathSync(tempDir());
   const outside = realpathSync(tempDir());
@@ -543,9 +543,11 @@ async function scopedHostWork(options: { stagingAlias?: boolean } = {}) {
   }
   h.ledger.tx(() => {
     h.ledger.putGhost({ ...h.ledger.ghost(h.ghost.id), hostExecution: true, tools: [...h.ghost.tools, "write", "edit"] });
-    h.ledger.putScope({ id: "scope-1", name: "Project", paths: [scopeDir], vaultPath: null, createdAt: 1, ghostId: null, state: "active", attachments: [], limits: {}, updatedAt: 1 });
+    h.ledger.putScope({ id: "scope-1", name: "Project", paths: [scopeDir], vaultPath: null, createdAt: 1, state: "active", attachments: [], limits: {}, updatedAt: 1 });
+    if (!options.withoutGrant) h.ledger.putSetting("policy:scope-path-ghost:scope-1", h.ghost.id);
   });
-  const work = h.core.works.createRoot({ ghostId: h.ghost.id, title: "Edit", brief: "Edit project files", originConversationId: h.conversationId, scopeId: "scope-1", execution: { kind: "host", cwd: scopeDir } });
+  const thread = h.core.createDirectConversation(h.ghost.id, "Project", "scope-1");
+  const work = h.core.works.createRoot({ ghostId: h.ghost.id, title: "Edit", brief: "Edit project files", originConversationId: thread.id, scopeId: "scope-1", execution: { kind: "host", cwd: scopeDir } });
   await h.core.idle();
   const conversationId = h.ledger.work(work.id).conversationId!;
   h.ledger.setPiConversationId(conversationId, "scoped-host-pi");
@@ -578,6 +580,13 @@ test("a Host write outside the Scope stays a Mac write for the owner and writes 
   expect(s.receipt("outside")?.classification.target.kind).toBe("mac");
   expect((await s.write("~/x.txt", "home", "home")).isError).toBe(true);
   expect(s.receipt("home")?.classification.target.kind).toBe("mac");
+});
+
+test("opening a project does not grant an installed Ghost direct writes to its registered paths", async () => {
+  const s = await scopedHostWork({ withoutGrant: true });
+  expect((await s.write("owner.txt", "without approval", "ungranted")).isError).toBe(true);
+  expect(s.receipt("ungranted")?.classification.target.kind).toBe("mac");
+  expect(existsSync(join(s.scopeDir, "owner.txt"))).toBe(false);
 });
 
 test("a symlink inside the Scope never makes an outside target a Scope-path write", async () => {

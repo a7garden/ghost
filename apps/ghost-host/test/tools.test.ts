@@ -135,7 +135,7 @@ describe("tools", () => {
       s.tools = createToolSet({ core: s.core, sandbox: s.sandbox, memory: null, documents, skills: null });
       const path = join(s.root, "project");
       mkdirSync(path);
-      s.ledger.tx(() => s.ledger.putScope({ id: "project", name: "비행 기록", paths: [path], vaultPath: path, createdAt: Date.now() , ghostId: null, state: "active", attachments: [], limits: {}, updatedAt: 1 }));
+      s.ledger.tx(() => s.ledger.putScope({ id: "project", name: "비행 기록", paths: [path], vaultPath: path, createdAt: Date.now(), state: "active", attachments: [], limits: {}, updatedAt: 1 }));
       const page = await documents.save({ scopeId: "project", title: "비행 계획", body: "이륙 전에 바람을 확인한다.", profile: "pdc-markdown/1", pageId: null, expectedHash: null });
       const { work, conversation, pi } = await runningWork(s);
       const scopes = await call(toolOf(s, conversation, s.ghost, "document_scopes"), {}, apiOf(pi, "scopes"));

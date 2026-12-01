@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ArrowRight, Plus } from 'lucide-react';
-import type { GhostPackageCatalog, GhostPackageEntry, ModelRef, Scope, State } from '@ghost/contract';
-import { Button, Checkbox, InlineError, Page, PageHeader, SettingsGroup, SkeletonRows, Switch } from '../ui';
+import type { GhostPackageCatalog, GhostPackageEntry, ModelRef, State } from '@ghost/contract';
+import { Button, InlineError, Page, PageHeader, SettingsGroup, SkeletonRows, Switch } from '../ui';
 import { useHost } from '../host/context';
 import { GhostCharacter } from '../pets/GhostCharacter';
 import { DotAvatar } from '../components/DotAvatar';
@@ -12,20 +12,19 @@ import './GhostSettings.css';
 import './GhostStore.css';
 import { ghostAddPath, ghostMakePath, packagePath } from './ghostRoutes';
 
-/** The catalog, reloaded whenever the set of Ghosts changes so 설치됨 and the suggested projects stay true. */
+/** The catalog, reloaded whenever the set of Ghosts changes so 설치됨 stays true. */
 function usePackages(state: State) {
   const { client } = useHost();
   const [catalog, setCatalog] = useState<GhostPackageCatalog | null>(null);
   const [error, setError] = useState('');
   const ghostKey = state.ghosts.map(ghost => `${ghost.id}:${ghost.deletedAt ?? ''}:${ghost.source?.version ?? ''}`).join(',');
-  const scopeKey = state.scopes.map(scope => `${scope.id}:${scope.ghostId ?? ''}`).join(',');
   useEffect(() => {
     let alive = true;
     client.ghostPackages()
       .then(found => { if (alive) { setCatalog(found); setError(''); } })
       .catch(reason => { if (alive) setError(reason instanceof Error ? reason.message : 'Ghost 목록을 불러오지 못했습니다.'); });
     return () => { alive = false; };
-  }, [client, ghostKey, scopeKey]);
+  }, [client, ghostKey]);
   return { catalog, error };
 }
 
@@ -33,12 +32,11 @@ function PackagePortrait({ entry, size }: { entry: Pick<GhostPackageEntry, 'name
   return <GhostCharacter size={size} animate={false} color={entry.look.body} fallback="#5d6675" shape={entry.look.shape} face={entry.look.face} mark={entry.look.mark}/>;
 }
 
-/** What sets a package apart from the main Ghost: the grants it asks for, then the projects it would take. Pure; tests pin it. */
-export function packageTraits(entry: Pick<GhostPackageEntry, 'tools' | 'hostExecution' | 'suggestedScopeIds' | 'installedGhostId'>): string[] {
+/** What sets a package apart from the main Ghost: the grants it asks for. Pure; tests pin it. */
+export function packageTraits(entry: Pick<GhostPackageEntry, 'tools' | 'hostExecution'>): string[] {
   const traits: string[] = [];
   if (entry.hostExecution) traits.push('PC 직접 실행');
   for (const group of toolGroups) if (group.privileged && group.tools.some(tool => entry.tools.includes(tool))) traits.push(group.title);
-  if (!entry.installedGhostId && entry.suggestedScopeIds.length > 0) traits.push(`프로젝트 ${entry.suggestedScopeIds.length}개를 받음`);
   return traits;
 }
 
@@ -94,13 +92,7 @@ export function GhostCatalog({ state, navigate }: { state: State; navigate(path:
   </Page>;
 }
 
-/** Projects the main Ghost receives: unassigned ones and those addressed to it. */
-function mainProjects(state: State): Scope[] {
-  const main = state.ghosts.find(ghost => ghost.isDefault)?.id;
-  return state.scopes.filter(scope => scope.ghostId === null || scope.ghostId === main);
-}
-
-/** One package before installing: the projects it takes, the model, what it may do and how it works. */
+/** One package before installing: the model, what it may do and how it works. Installing assigns no project. */
 export function GhostInstall({ state, name, navigate }: { state: State; name: string; navigate(path: string): void }) {
   const { catalog, error: loadError } = usePackages(state);
   const entry = catalog?.packages.find(item => item.name === name);
@@ -115,14 +107,12 @@ function InstallSheet({ entry, state, navigate }: { entry: GhostPackageEntry; st
   const { client } = useHost();
   const send = client.send.bind(client);
   const installed = entry.installedGhostId ? state.ghosts.find(ghost => ghost.id === entry.installedGhostId) : undefined;
-  const projects = mainProjects(state);
   const [name, setName] = useState(entry.title);
   const [model, setModel] = useState<ModelRef | null>(null);
   const [hostExecution, setHostExecution] = useState(entry.hostExecution);
-  const [picked, setPicked] = useState(() => new Set(entry.suggestedScopeIds));
-  const [choosing, setChoosing] = useState(entry.suggestedScopeIds.length > 0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  /** The Ghost this press installed; a second press opens it instead of installing the package twice. */
   const [created, setCreated] = useState<string | null>(null);
   const skills = entry.skills.filter(skill => !entry.missingSkills.includes(skill));
   const groups = toolGroups.filter(group => group.tools.some(tool => entry.tools.includes(tool)));
@@ -132,32 +122,17 @@ function InstallSheet({ entry, state, navigate }: { entry: GhostPackageEntry; st
   const install = async () => {
     if (pending || !name.trim()) return;
     setPending(true); setError('');
-    let ghostId = created;
     try {
-      if (!ghostId) {
+      if (!created) {
         const result = await send<{ ghostId?: string }>({ type: 'ghost.create', package: entry.name, name: name.trim(), skills, hostExecution, ...(model ? { model } : {}) });
         if (!result.ghostId) throw new Error('설치한 Ghost를 찾지 못했습니다.');
-        ghostId = result.ghostId;
-        setCreated(ghostId);
+        setCreated(result.ghostId);
+        navigate(`/ghosts/${encodeURIComponent(result.ghostId)}`);
       }
-      const failed: string[] = [];
-      for (const scope of projects) {
-        if (!picked.has(scope.id)) continue;
-        try { await send({ type: 'scope.update', scopeId: scope.id, ghostId }); }
-        catch { failed.push(scope.name); }
-      }
-      if (failed.length) { setError(`설치했지만 옮기지 못한 프로젝트가 있습니다: ${failed.join(', ')}`); return; }
-      navigate(`/ghosts/${encodeURIComponent(ghostId)}`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '설치하지 못했습니다.');
     } finally { setPending(false); }
   };
-
-  const toggle = (id: string, on: boolean) => setPicked(current => {
-    const next = new Set(current);
-    if (on) next.add(id); else next.delete(id);
-    return next;
-  });
 
   const head = <header className="ghost-install__head">
     <span className="ghost-install__portrait">{installed ? <DotAvatar profileId={installed.id} size={72}/> : <PackagePortrait entry={entry} size={72}/>}</span>
@@ -194,25 +169,13 @@ function InstallSheet({ entry, state, navigate }: { entry: GhostPackageEntry; st
     <form onSubmit={event => { event.preventDefault(); void install(); }}>
       {head}
       <dl className="ghost-install__facts">
-        {projects.length > 0 && <Fact label="맡을 프로젝트">
-          {choosing ? <fieldset className="ghost-install__projects" disabled={pending || Boolean(created)}>
-            <legend className="sr-only">메인에서 옮겨 올 프로젝트</legend>
-            {projects.map(scope => <label key={scope.id} className="ghost-install__project">
-              <Checkbox checked={picked.has(scope.id)} onCheckedChange={value => toggle(scope.id, value === true)}/>
-              <span className="truncate">{scope.name}</span>
-              {entry.suggestedScopeIds.includes(scope.id) && <span className="ghost-install__suggested">{entry.projects === 'code' ? '저장소' : '문서'}</span>}
-            </label>)}
-            <small className="ghost-install__note">고른 프로젝트는 메인에서 이 Ghost로 옮겨 옵니다. 프로젝트 설정에서 언제든 되돌릴 수 있습니다.</small>
-          </fieldset>
-            : <button type="button" className="ghost-install__expand" onClick={() => setChoosing(true)}><Plus aria-hidden="true"/>메인의 프로젝트 가져오기</button>}
-        </Fact>}
         <Fact label="모델">
-          <ModelChoice label="모델" value={model} disabled={pending || Boolean(created)} onChange={setModel}/>
+          <ModelChoice label="모델" value={model} disabled={pending} onChange={setModel}/>
           {entry.modelHint && <small className="ghost-install__note">권장: {entry.modelHint}</small>}
         </Fact>
         {entry.hostExecution && <Fact label="PC 직접 실행">
           <span className="ghost-install__grant">
-            <Switch checked={hostExecution} disabled={pending || Boolean(created)} aria-label="PC 직접 실행 허용" onCheckedChange={setHostExecution}/>
+            <Switch checked={hostExecution} disabled={pending} aria-label="PC 직접 실행 허용" onCheckedChange={setHostExecution}/>
             <small className="ghost-install__note" data-tone={hostExecution ? 'warning' : undefined}>{hostExecution
               ? '이 Ghost의 일이 보호 장치 없이 이 Mac의 파일과 명령을 직접 실행합니다.'
               : '끄면 PC가 필요한 일은 이 Ghost가 허용을 요청합니다.'}</small>
@@ -225,7 +188,6 @@ function InstallSheet({ entry, state, navigate }: { entry: GhostPackageEntry; st
         {created
           ? <Button type="button" onClick={() => navigate(`/ghosts/${encodeURIComponent(created)}`)}>대화 열기</Button>
           : <Button type="submit" disabled={pending || !name.trim()}>{pending ? '설치하는 중…' : '설치'}</Button>}
-        {created && <Button type="submit" variant="outline" disabled={pending}>다시 옮기기</Button>}
       </div>
     </form>
   </Page>;

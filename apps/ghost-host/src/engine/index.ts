@@ -34,6 +34,7 @@ import { GHOST_TOOLS, matchesToolPatterns, type Conversation as HostConversation
 import type { DocRef, EffectTaint, OrchestrationConfig } from "@ghost/contract";
 import type { Core } from "../core/core.ts";
 import { CommandError } from "../core/errors.ts";
+import { boundScope, ownerEpochKey, projectOf, wakeIsCurrent } from "../core/conversation-scope.ts";
 import type { ConversationSetup, Engine, Submission, SubmissionRecovery, TranscriptPage } from "../core/ports.ts";
 import type { SandboxEnvFactory } from "../integrations/ports.ts";
 import type { ToolSet } from "../tools/types.ts";
@@ -323,12 +324,7 @@ class HostEngine implements Engine, MemoryEngine {
   }
 
   private currentWake(conversation: HostConversation): boolean {
-    const ownerId = this.core.ledger.setting<string | null>(`wake:owner:${conversation.id}`, null);
-    const owner = ownerId ? this.core.ledger.findConversation(ownerId) : null;
-    const ghost = this.core.ledger.ghost(conversation.ghostId);
-    return ghost.state === "active" && ghost.deletedAt === null && !!owner && owner.kind === "direct" && owner.ghostId === conversation.ghostId
-      && !this.core.ledger.setting(`wake:cancelled:${conversation.id}`, false)
-      && this.core.ledger.setting<number | null>(`wake:epoch:${conversation.id}`, null) === this.core.ledger.setting(`owner:epoch:${conversation.ghostId}`, 0);
+    return wakeIsCurrent(this.core.ledger, conversation);
   }
 
   private async activateInputContext(state: ConversationState): Promise<void> {
@@ -343,7 +339,7 @@ class HostEngine implements Engine, MemoryEngine {
     if (!meta) return; // Pi-native continuation receipts do not select a new Host scope.
     const conversation = this.core.ledger.conversation(state.hostId);
     const work = conversation.workId ? this.core.ledger.work(conversation.workId) : null;
-    const scopeId = meta.scopeId === undefined ? work?.scopeId ?? null : meta.scopeId;
+    const scopeId = boundScope(conversation, meta.scopeId === undefined ? work?.scopeId : meta.scopeId);
     if (scopeId !== null) this.core.ledger.scope(scopeId);
     const active = this.core.ledger.setting<{ requestId?: string } | null>(`context:${state.hostId}`, null);
     if (active?.requestId === record.requestId) return;
@@ -375,16 +371,18 @@ class HostEngine implements Engine, MemoryEngine {
     return [role?.instructions ?? ghost.persona, kind].filter(Boolean).join("\n\n").trim() || undefined;
   }
 
-  private memoryFor({ conversation, ghost }: ConversationSetup): string | undefined {
-    const data = conversation.kind === "review" || conversation.kind === "subagent" ? "" : this.memory?.injected(ghost.id) ?? "";
+  private memoryFor({ conversation, ghost, work }: ConversationSetup): string | undefined {
+    const data = conversation.kind === "review" || conversation.kind === "subagent" ? ""
+      : this.memory?.injected(ghost.id, projectOf(this.core.ledger, conversation, work) === null) ?? "";
     if (!data) return;
     markPolicyRead(this.core, conversation.id, { untrustedInput: true, privateData: true });
     return data;
   }
 
   private async contextFor({ conversation, ghost, work }: ConversationSetup): Promise<string | undefined> {
-    const context = this.core.ledger.setting<{ scopeId: string | null; docAttachments: DocRef[] }>(`context:${conversation.id}`, { scopeId: work?.scopeId ?? null, docAttachments: [] });
-    return (await this.tools.contextFor?.(conversation, ghost, work, context.scopeId, context.docAttachments))?.trim() || undefined;
+    const project = projectOf(this.core.ledger, conversation, work);
+    const context = this.core.ledger.setting<{ scopeId: string | null; docAttachments: DocRef[] }>(`context:${conversation.id}`, { scopeId: project, docAttachments: [] });
+    return (await this.tools.contextFor?.(conversation, ghost, work, project ?? context.scopeId, context.docAttachments))?.trim() || undefined;
   }
 
   /** `scopeId` names the receiving scope of the turn the compaction precedes; mid-run compactions keep the active one. */
@@ -414,10 +412,12 @@ class HostEngine implements Engine, MemoryEngine {
     const activity = work?.activityId ? this.core.ledger.findActivity(work.activityId) : null;
     const activityRun = work?.activityRunId ? this.core.ledger.findActivityRun(work.activityRunId) : null;
     const toolScopes: string[][] = [];
+    const project = projectOf(this.core.ledger, conversation, work);
     for (let current = work; current; current = current.parentId ? this.core.ledger.work(current.parentId) : null) if (current.toolScope) toolScopes.push(current.toolScope);
     for (const extension of extensions) {
       for (const tool of extension.tools ?? []) {
         if (decisionWake && tool.name !== "decision_settle" && !DECISION_READ_TOOLS[tool.name] && !this.helperRead(tool.name)) continue;
+        if (project !== null && tool.name === "self_adapt") continue;
         if (conversation.kind === "subagent") {
           const allowed = this.core.ledger.setting<string[]>(`subagent:tools:${conversation.id}`, []);
           if (!this.helperRead(tool.name) || !allowed.includes(tool.name)) continue;
@@ -429,7 +429,7 @@ class HostEngine implements Engine, MemoryEngine {
           if (work?.activityId && (!activity || !matchesToolPatterns(activity.tools, tool.name))) continue;
         }
         // 2026.11.11 : 자율 구동이 꺼진 Ghost 에 plan_next 를 주면 부르는 족족 거절된다. 메인은 동료 몫으로 남긴다.
-        if (tool.name === "plan_next" && !this.core.autonomy.offersPlanning(ghost)) continue;
+        if (tool.name === "plan_next" && (project !== null || !this.core.autonomy.offersPlanning(ghost))) continue;
         if (tool.name.startsWith("activity_") && tool.name !== "activity_propose" && (conversation.kind !== "work" || !work?.activityId)) continue;
         if (tool.name.startsWith("source_") && conversation.kind !== "review" && (!matchesToolPatterns(ghost.tools, "web_read") || toolScopes.some((patterns) => !matchesToolPatterns(patterns, "web_read")))) continue;
         if ((tool.name === "activity_propose" || tool.name === "document_propose") && conversation.kind !== "direct" && conversation.kind !== "wake") continue;
@@ -515,13 +515,16 @@ class HostEngine implements Engine, MemoryEngine {
     }
     if (ghost.state !== "active" || ghost.deletedAt !== null) throw new CommandError("unavailable", "the receiving Ghost is not active");
     const decision = options.decisionId ? this.core.ledger.findDecision(options.decisionId) : null;
+    const requestedScope = submission.scopeId !== undefined ? submission.scopeId : decision?.workId ? this.core.ledger.work(decision.workId).scopeId : undefined;
+    const scopeId = boundScope(owner, requestedScope);
+    if (scopeId !== null) this.core.ledger.scope(scopeId);
     const sources = new Set([options.sourceConversationId, submission.sourceConversationId, ...(submission.sourceConversationIds ?? []), decision?.conversationId].filter((id): id is string => !!id));
     const slotConfig = options.slot ? this.core.ledger.settings().slots?.[options.slot] : null;
     if (options.slot && !slotConfig) throw new CommandError("unavailable", `review slot ${options.slot} is not configured`);
     this.core.ledger.tx(() => {
       if (!this.core.ledger.findConversation(id)) {
-        this.core.ledger.putConversation(this.core.newConversation(ghost.id, "wake", null, "Background wake", id));
-        this.core.ledger.putSetting(`wake:epoch:${id}`, this.core.ledger.setting(`owner:epoch:${ghost.id}`, 0));
+        this.core.ledger.putConversation({ ...this.core.newConversation(ghost.id, "wake", null, "Background wake", id), scopeId: owner.scopeId ?? (decision ? scopeId : null) });
+        this.core.ledger.putSetting(`wake:epoch:${id}`, this.core.ledger.setting(ownerEpochKey(owner), 0));
         this.core.ledger.putSetting(`wake:owner:${id}`, ownerId);
         if (options.slot && slotConfig) {
           this.core.ledger.putSetting(`wake:slot:${id}`, options.slot);
@@ -534,7 +537,6 @@ class HostEngine implements Engine, MemoryEngine {
     if (!this.currentWake(this.core.ledger.conversation(id))) { this.core.quota.cancel(id); return; }
     if (options.slot && !this.core.ledger.settings().slots?.[options.slot]) throw new CommandError("unavailable", `review slot ${options.slot} is not configured`);
     for (const source of this.core.ledger.setting<string[]>(`wake:sources:${id}`, [])) markPolicyRead(this.core, id, policyTaint(this.core, source));
-    const scopeId = submission.scopeId ?? (decision?.workId ? this.core.ledger.work(decision.workId).scopeId : null);
     await this.submit(id, { ...submission, scopeId });
   }
 
@@ -588,7 +590,7 @@ class HostEngine implements Engine, MemoryEngine {
       }, context);
       this.core.ledger.tx(() => {
         if (!this.core.ledger.findConversation(id)) {
-          const child = this.core.newConversation(parent.ghostId, "subagent", null, "Read-only helper", id);
+          const child = { ...this.core.newConversation(parent.ghostId, "subagent", null, "Read-only helper", id), scopeId: inherited.scopeId };
           child.model = role?.models[0] ?? (parentModel ? { ...parentModel, thinking } : null);
           this.core.ledger.putConversation(child);
           this.core.ledger.putSetting(`subagent:parent:${id}`, parentId);
@@ -641,16 +643,22 @@ class HostEngine implements Engine, MemoryEngine {
     const existing = await state.pi.commit((tx) => tx.submissionByRequest(state.piId, submission.requestId), ctx);
     if (existing) return;
     authorize?.();
+    const work = conversation.workId ? this.core.ledger.work(conversation.workId) : null;
+    const scopeId = boundScope(conversation, submission.scopeId === undefined ? work?.scopeId : submission.scopeId);
+    const project = scopeId === null ? null : this.core.ledger.scope(scopeId);
     if (conversation.kind === "direct" && submission.origin === "owner") {
-      this.core.ledger.tx(() => this.core.ledger.putSetting(`owner:epoch:${conversation.ghostId}`, this.core.ledger.setting(`owner:epoch:${conversation.ghostId}`, 0) + 1));
-      const wakes = this.core.ledger.conversations({ ghostId: conversation.ghostId }).filter((item) => item.kind === "wake");
+      const key = ownerEpochKey(conversation);
+      this.core.ledger.tx(() => this.core.ledger.putSetting(key, this.core.ledger.setting(key, 0) + 1));
+      const wakes = this.core.ledger.conversations({ ghostId: conversation.ghostId, kind: "wake" });
       for (const wake of wakes) {
+        const ownerId = this.core.ledger.setting<string | null>(`wake:owner:${wake.id}`, null);
+        const owner = ownerId ? this.core.ledger.findConversation(ownerId) : null;
+        if (!owner || ownerEpochKey(owner) !== key) continue;
         this.core.quota.cancel(wake.id);
         await this.abort(wake.id);
       }
     }
     const ghost = this.core.ledger.ghost(conversation.ghostId);
-    const work = conversation.workId ? this.core.ledger.work(conversation.workId) : null;
     const settings = this.core.ledger.settings();
     const model = this.resolveModel(settings, conversation, ghost, work);
     if (!model) throw new CommandError("unavailable", "no model is configured for this conversation");
@@ -667,8 +675,7 @@ class HostEngine implements Engine, MemoryEngine {
       this.core.quota.hold(conversationId, submission, chain, conversation.kind);
       return;
     }
-    const scopeId = submission.scopeId ?? work?.scopeId ?? null;
-    const scopes = work?.scopeReferences?.length ? work.scopeReferences : scopeId === null ? [] : [{ id: scopeId, name: this.core.ledger.scope(scopeId).name }];
+    const scopes = work?.scopeReferences?.length ? work.scopeReferences : project === null ? [] : [{ id: project.id, name: project.name }];
     const docAttachments = submission.docAttachments ?? work?.attachments ?? [];
     for (const ref of docAttachments) if (ref.kind === "page") this.core.ledger.scope(ref.scopeId);
     if (conversation.kind === "direct" && !state.busy) await this.compactDirect(state, scopeId);
@@ -1320,9 +1327,9 @@ class HostEngine implements Engine, MemoryEngine {
   private async publishEntry(state: ConversationState, entry: EntryRecord): Promise<void> {
     const message = await this.toMessage(state, entry);
     if (entry.kind === "pi.assistant") for (const message of entry.model ?? []) if (message.role === "assistant") recordMetricUsage(this.core.ledger, state.hostId, String(entry.id), message.provider === "imported" || message.model === "imported" ? null : message.usage);
-    if (entry.kind === "pi.compaction" && this.core.ledger.conversation(state.hostId).kind === "direct") {
+    const host = this.core.ledger.findConversation(state.hostId);
+    if (entry.kind === "pi.compaction" && host?.kind === "direct" && host.scopeId == null) {
       const summary = entry.model?.filter((message) => message.role === "user").map((message) => typeof message.content === "string" ? message.content : JSON.stringify(message.content)).join("\n").slice(0, 8000) ?? "";
-      const host = this.core.ledger.conversation(state.hostId);
       const receiving = this.core.ledger.setting<{ scopeId: string | null } | null>(`compaction:scope:${host.id}`, null);
       const scopeId = receiving ? receiving.scopeId : this.core.ledger.setting<{ scopeId: string | null }>(`context:${host.id}`, { scopeId: null }).scopeId;
       this.core.ledger.tx(() => this.core.ledger.putSetting(`scope:state:${scopeId ?? "global"}:${host.ghostId}`, { conversationId: host.id, entryId: String(entry.id), summary, at: Date.now() }));
@@ -1335,14 +1342,11 @@ class HostEngine implements Engine, MemoryEngine {
     this.emit(state, { type: "message", message });
     this.noteInitiative(state, message);
     this.noteRunEnd(state, entry);
-    if (this.memory && !this.closing) {
+    if (this.memory && !this.closing && host && projectOf(this.core.ledger, host) === null) {
       this.memoryReady.delete(state.hostId);
-      const conversation = this.core.ledger.findConversation(state.hostId);
-      if (conversation) {
-        try { this.memory.indexMessage(conversation.ghostId, message); }
-        catch (error) { this.log("memory: committed message could not be indexed", error); }
-        void this.catchUpMemory(conversation.ghostId).catch((error) => this.log("memory: incremental catch-up failed", error));
-      }
+      try { this.memory.indexMessage(host.ghostId, message); }
+      catch (error) { this.log("memory: committed message could not be indexed", error); }
+      void this.catchUpMemory(host.ghostId).catch((error) => this.log("memory: incremental catch-up failed", error));
     }
   }
 
@@ -1355,7 +1359,7 @@ class HostEngine implements Engine, MemoryEngine {
   private async speakFirst(state: ConversationState, wake: string): Promise<void> {
     const conversation = this.core.ledger.findConversation(state.hostId);
     if (!conversation || (conversation.kind !== "direct" && conversation.kind !== "wake")) return;
-    if (conversation.kind === "wake" && this.core.ledger.setting(`wake:epoch:${state.hostId}`, 0) !== this.core.ledger.setting(`owner:epoch:${conversation.ghostId}`, 0)) return;
+    if (conversation.kind === "wake" && !this.currentWake(conversation)) return;
     if (state.aborted || this.core.ledger.setting(`wake:cancelled:${state.hostId}`, false)) return;
     const entries = await state.pi.entries({}, 20, undefined, ctx);
     const entry = entries.items.find((entry) => entry.kind === "pi.assistant");
@@ -1372,7 +1376,7 @@ class HostEngine implements Engine, MemoryEngine {
       markPolicyRead(this.core, origin.id, policyTaint(this.core, state.hostId));
       await owner.pi.commit(async (tx) => {
         const replies = await tx.doc(WakeRepliesDoc, owner.piId);
-        if (replies.byWake[state.hostId] || this.core.ledger.setting(`wake:cancelled:${state.hostId}`, false) || this.core.ledger.setting(`wake:epoch:${state.hostId}`, 0) !== this.core.ledger.setting(`owner:epoch:${ghost.id}`, 0)) return;
+        if (replies.byWake[state.hostId] || !this.currentWake(conversation)) return;
         await tx.appendEntry(owner.piId, {
           kind: "ghost.wake-reply", data: { wakeId: state.hostId },
           model: [{ ...answer, content: [{ type: "text", text }] }],
@@ -1381,7 +1385,7 @@ class HostEngine implements Engine, MemoryEngine {
       }, ctx);
       wake = state.hostId;
     }
-    if (this.core.ledger.setting(`wake:cancelled:${state.hostId}`, false) || (conversation.kind === "wake" && this.core.ledger.setting(`wake:epoch:${state.hostId}`, 0) !== this.core.ledger.setting(`owner:epoch:${ghost.id}`, 0))) return;
+    if (this.core.ledger.setting(`wake:cancelled:${state.hostId}`, false) || (conversation.kind === "wake" && !this.currentWake(conversation))) return;
     const line = text.split("\n").find((part) => part.trim() !== "")?.replace(/[#*_`>]/g, "").trim() ?? "";
     this.core.ledger.tx(() => this.core.notify({
       id: `message:${wake}`, kind: "message", ghostId: ghost.id, conversationId: ownerId,
@@ -1502,6 +1506,7 @@ class HostEngine implements Engine, MemoryEngine {
   private async repairIndexedOrigins(): Promise<void> {
     const memory = this.memory!;
     for (const conversation of this.core.ledger.conversations()) {
+      if (projectOf(this.core.ledger, conversation) !== null) continue;
       const ids = memory.unresolvedOrigins(conversation.ghostId, conversation.id).filter((id) => /^[1-9]\d*$/.test(id));
       if (!ids.length) continue;
       if (this.closing) return;
@@ -1522,6 +1527,7 @@ class HostEngine implements Engine, MemoryEngine {
     const memory = this.memory!;
     for (const conversation of this.core.ledger.conversations({ ghostId })) {
       if (this.closing) return;
+      if (projectOf(this.core.ledger, conversation) !== null) continue;
       const state = await this.stateFor(conversation.id);
       if (!state) { this.memoryReady.add(conversation.id); continue; }
       for (;;) {
@@ -1542,7 +1548,7 @@ class HostEngine implements Engine, MemoryEngine {
   }
 
   memoryStatus(ghostId: string): { ready: boolean; pending: number } {
-    const pending = this.memory ? this.core.ledger.conversations({ ghostId }).filter((conversation) => !this.memoryReady.has(conversation.id)).length : 0;
+    const pending = this.memory ? this.core.ledger.conversations({ ghostId }).filter((conversation) => projectOf(this.core.ledger, conversation) === null && !this.memoryReady.has(conversation.id)).length : 0;
     return { ready: pending === 0, pending };
   }
 

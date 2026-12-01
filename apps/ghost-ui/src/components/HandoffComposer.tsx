@@ -1,10 +1,10 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronDown, Paperclip } from 'lucide-react';
 import { Button, Composer, InlineError, Popover, PopoverContent, PopoverTrigger, Row } from '../ui';
-import type { Ghost } from '@ghost/contract';
+import type { Command, Ghost } from '@ghost/contract';
 import { DotAvatar } from './DotAvatar';
 import { toneFor, visibleGhosts } from '../features/ghostState';
-import { ModelPicker } from '../pets/ModelPicker';
+import { ModelPicker, type ModelChoice } from '../pets/ModelPicker';
 import { useHost } from '../host/context';
 import { AttachmentTray, useAttachments } from './composer/attachments';
 import { blurTouchSearchOnEnter } from '../ui/adaptive';
@@ -19,6 +19,8 @@ type Mode = 'talk' | 'work';
  * Addressed hand-off: a recipient token and a talk/assign switch sit inside the composer.
  * Assigning unfolds the brief's completion criteria and deadline in place, so a request
  * becomes a 맡긴 일 without a separate form. Nothing is assigned unless the owner chose it.
+ * A linked project opens a conversation bound to it and lands there; a 맡긴 일 reports back to that conversation.
+ * Without a project the request goes to the Ghost's own conversation.
  */
 export function HandoffComposer({ ghosts, navigate, showStarters = false }: {
   ghosts: Ghost[]; navigate(path: string): void; showStarters?: boolean;
@@ -41,34 +43,55 @@ export function HandoffComposer({ ghosts, navigate, showStarters = false }: {
   const fileInput = useRef<HTMLInputElement>(null);
   const attachments = useAttachments();
   const projects = useProjectMentions(text, setText, inputRef, [], sending);
-  const scope = state?.scopes.find(item => item.id === projects.scopeIds[0]);
-  const target = roster.find(ghost => ghost.id === ghostId)
-    ?? roster.find(ghost => ghost.id === scope?.ghostId)
-    ?? roster.find(ghost => ghost.isDefault) ?? roster[0];
+  const target = roster.find(ghost => ghost.id === ghostId) ?? roster.find(ghost => ghost.isDefault) ?? roster[0];
+  /** The project conversation this draft opened; a failed send reuses it instead of opening another. */
+  const started = useRef<{ ghostId: string; scopeId: string; title: string; requestId: string; conversationId?: string } | null>(null);
+  const pending = useRef<{ body: string; requestId: string } | null>(null);
+  const inFlight = useRef(false);
+  /** Model chosen for a project conversation, which does not exist until the request is sent. */
+  const [picked, setPicked] = useState<ModelChoice | null>(null);
 
   const send = async (value: string) => {
-    if (!target || sending) return;
+    if (!target || inFlight.current) return;
     if (mode === 'talk' && attachments.uploading) { setError('첨부를 올리는 중입니다. 끝나면 보내 주세요.'); return; }
+    if (mode === 'talk' && attachments.items.some(item => item.status === 'failed')) { setError('올리지 못한 첨부가 있습니다. 빼거나 다시 붙여 주세요.'); return; }
+    inFlight.current = true;
     setSending(true); setError('');
     try {
-      if (mode === 'work') {
-        const title = value.split(/\n/, 1)[0].slice(0, 256);
-        const created = await client.send<{ workId: string }>({
-          type: 'work.create', ghostId: target.id, title, brief: value, scopeId: projects.scopeIds[0] ?? null,
-          slot: slot || null, retry: retrySlot ? { slot: retrySlot } : null,
-          ...(criteria.trim() ? { acceptance: { criteria: criteria.trim(), checks: [], reviewer: null } } : {}),
-          ...(deadline ? { deadlineAt: new Date(deadline).getTime() } : {}),
-        });
-        navigate(`/work/${encodeURIComponent(created.workId)}`);
-      } else {
-        await client.send({ type: 'message.send', conversationId: target.directConversationId, text: value, scopeId: projects.scopeIds[0] ?? null, ...(attachments.refs.length ? { attachments: attachments.refs } : {}) });
-        attachments.clear();
-        navigate(`/ghosts/${encodeURIComponent(target.id)}`);
+      const scopeId = projects.scopeIds[0] ?? null;
+      // A project has no Ghost-wide chat: the request opens a conversation bound to that project and lands there.
+      let conversationId = target.directConversationId;
+      if (scopeId) {
+        const previous = started.current;
+        const title = value.split(/\n/, 1)[0]!.trim().slice(0, 80);
+        const attempt = previous?.ghostId === target.id && previous.scopeId === scopeId && (previous.conversationId || previous.title === title) ? previous : { ghostId: target.id, scopeId, title, requestId: crypto.randomUUID() };
+        started.current = attempt;
+        attempt.conversationId ??= (await client.send<{ conversationId: string }>({ type: 'conversation.create', ghostId: target.id, scopeId, ...(attempt.title ? { title: attempt.title } : {}) }, attempt.requestId)).conversationId;
+        conversationId = attempt.conversationId;
       }
+      const command: Command = mode === 'work' ? {
+        type: 'work.create', ghostId: target.id, title: value.split(/\n/, 1)[0]!.slice(0, 256), brief: value, scopeId,
+        ...(scopeId ? { originConversationId: conversationId } : {}), slot: slot || null, retry: retrySlot ? { slot: retrySlot } : null,
+        ...(criteria.trim() ? { acceptance: { criteria: criteria.trim(), checks: [], reviewer: null } } : {}),
+        ...(deadline ? { deadlineAt: new Date(deadline).getTime() } : {}),
+      } : {
+        type: 'message.send', conversationId, text: value, scopeId, ...(attachments.refs.length ? { attachments: attachments.refs } : {}),
+      };
+      const body = JSON.stringify(command);
+      const attempt = pending.current?.body === body ? pending.current : { body, requestId: crypto.randomUUID() };
+      pending.current = attempt;
+      if (command.type === 'message.send' && scopeId && picked) await client.send({ type: 'conversation.update', conversationId, model: picked });
+      const result = await client.send<{ workId: string }>(command, attempt.requestId);
+      if (command.type === 'work.create') navigate(`/work/${encodeURIComponent(result.workId)}`);
+      else {
+        attachments.clear();
+        navigate(scopeId ? `/scopes/${encodeURIComponent(scopeId)}?conversation=${encodeURIComponent(conversationId)}` : `/ghosts/${encodeURIComponent(target.id)}`);
+      }
+      started.current = null; pending.current = null; setPicked(null);
       setText(''); setCriteria(''); setDeadline('');
       projects.clear();
     } catch (e) { setError(e instanceof Error ? e.message : '보내지 못했습니다.'); }
-    finally { setSending(false); }
+    finally { inFlight.current = false; setSending(false); }
   };
 
   if (!target) return null;
@@ -109,7 +132,7 @@ export function HandoffComposer({ ghosts, navigate, showStarters = false }: {
             aria-disabled={reason ? true : undefined} title={reason ?? undefined}
             onClick={() => choose(value, true)}>{value === 'talk' ? '대화' : '맡기기'}</button>; })}
         </div>
-        <RecipientToken ghosts={roster} value={target} disabled={sending} onChange={id => { setGhostId(id); inputRef.current?.focus(); }}/>
+        <RecipientToken ghosts={roster} value={target} disabled={sending} onChange={id => { setGhostId(id); setPicked(null); inputRef.current?.focus(); }}/>
       </div>}
       extension={assigning && <div className="handoff__brief">
         <label className="handoff__field">
@@ -125,7 +148,8 @@ export function HandoffComposer({ ghosts, navigate, showStarters = false }: {
       leading={!assigning && <Button type="button" variant="ghost" size="icon" aria-label="사진·파일 첨부" title="사진·파일 첨부"
         disabled={sending} onClick={() => fileInput.current?.click()}><Paperclip aria-hidden="true"/></Button>}
       footer={hint && <span className="composer-hint" role="status">{hint}</span>}
-      trailing={!assigning && <ModelPicker conversationId={target.directConversationId} disabled={sending}/>}/>
+      trailing={!assigning && <ModelPicker conversationId={projects.scopeIds[0] ? undefined : target.directConversationId}
+        value={picked ?? target.model} onChange={setPicked} disabled={sending}/>}/>
     {showStarters && !assigning && !text && <div className="handoff__starters" role="group" aria-label="대화 시작 제안">
       {conversationStarters(target.persona).map(({ label, prompt }) => <button type="button" key={label} className="link-quiet" disabled={sending}
         onClick={() => { projects.onChange(prompt); inputRef.current?.focus(); }}>{label}</button>)}

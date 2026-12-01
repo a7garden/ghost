@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { FolderTree, GitBranch, GitCompare, PanelLeftOpen, Plus, SquareTerminal, X } from 'lucide-react';
 import type { CodingSession as Session, CodingSessionCreate, Ghost, Scope, Work, WorkbenchState } from '@ghost/contract';
-import { projectsByReceiver, SidebarProjectGroup, SidebarProjectList } from '../components/WorkspaceSidebar';
+import { SidebarProjectGroup, SidebarProjectList } from '../components/WorkspaceSidebar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { StateGlyph } from '../components/agent';
 import { HostError } from '../host/client';
 import { useHost } from '../host/context';
-import { Button, Dialog, DialogContent, DialogTitle, InlineError, Navigation, NavigationGroup, Popover, PopoverContent, PopoverTrigger } from '../ui';
+import { Button, Dialog, DialogContent, DialogTitle, InlineError, Navigation, Popover, PopoverContent, PopoverTrigger } from '../ui';
 import { shortcut } from '../ui/keys';
 import { uiTerms } from '../uiText';
 import { AgentLaunch, type Launch } from './AgentLaunch';
@@ -14,7 +14,6 @@ import { CodingSession } from './CodingSession';
 import { CodingSessionChanges } from './CodingSessionChanges';
 import { codingError } from './CodingSessionModel';
 import { useWorkbenchAttention, type Attention } from './WorkbenchAttention';
-import { visibleGhosts } from './ghostState';
 import { WorkbenchChanges } from './WorkbenchChanges';
 import { AgentState, PaneHead, StateWord, agentStateLabel, type PaneActions } from './WorkbenchPane';
 import { AGENT_DRAG, WorkbenchRail } from './WorkbenchRail';
@@ -433,8 +432,6 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
       <GitBranch size={16} aria-hidden="true"/>git 변경
     </button>}/>;
 
-  const projectRoster = compact && projectSheetOpen ? visibleGhosts(ghosts) : [];
-  const byGhost = projectsByReceiver(projectSheetOpen ? scopes : [], projectRoster);
   const sheetProjectList = {
     coding: true, selectedScope: selected, signals,
     navigate: (path: string) => { setProjectSheetOpen(false); navigate(path); },
@@ -556,13 +553,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
         <DialogTitle className="sr-only">프로젝트</DialogTitle>
         <Navigation label="프로젝트">
           <SidebarProjectGroup navigate={sheetProjectList.navigate}>
-            {projectRoster.map(ghost => {
-              const owned = byGhost.get(ghost.id);
-              return owned && <NavigationGroup key={ghost.id} label={ghost.name}>
-                <SidebarProjectList {...sheetProjectList} scopes={owned} receiver={ghost.name}/>
-              </NavigationGroup>;
-            })}
-            <SidebarProjectList {...sheetProjectList} scopes={[]} showUnscoped/>
+            <SidebarProjectList {...sheetProjectList} scopes={scopes} showUnscoped/>
           </SidebarProjectGroup>
         </Navigation>
       </DialogContent>

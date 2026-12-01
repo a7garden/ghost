@@ -2,6 +2,7 @@ import { TERMINAL_WORK_STATES, type Conversation, type MessageOrigin, type Work 
 import type { Core } from "./core.ts";
 import type { Submission } from "./ports.ts";
 import { CommandError, conflict } from "./errors.ts";
+import { wakeIsCurrent } from "./conversation-scope.ts";
 
 /** Quota probe cadence when the provider's message carries no resume time: 1, 2, 4, … minutes, capped. */
 const PROBE_BASE_MS = 60_000;
@@ -70,8 +71,7 @@ export class Quota {
     const superseded = new Set<string>();
     this.records = (stored?.records ?? []).filter((record) => {
       const conversation = this.core.ledger.findConversation(record.conversationId);
-      if (conversation?.kind === "wake" && (this.core.ledger.setting(`wake:cancelled:${conversation.id}`, false)
-        || this.core.ledger.setting<number | null>(`wake:epoch:${conversation.id}`, null) !== this.core.ledger.setting(`owner:epoch:${conversation.ghostId}`, 0))) {
+      if (conversation?.kind === "wake" && !wakeIsCurrent(this.core.ledger, conversation)) {
         superseded.add(conversation.id);
         return false;
       }

@@ -174,7 +174,7 @@ describe("durable activity admission", () => {
     const f = fixture();
     f.ledger.tx(() => {
       for (const id of ["activity-scope", "other-scope"]) f.ledger.putScope({
-        id, name: id, ghostId: null, paths: [], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1,
+        id, name: id, paths: [], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1,
       });
     });
     f.core.goals.create({ title: "Global boundary", boundaries: "Never spend money" });
@@ -523,6 +523,31 @@ describe("activity authority and delivery", () => {
     const workApi = { conversationId: 102, taskId: "task:propose-2", callId: "propose-2" } as unknown as ToolExecutionApi;
     const refused = await propose.execute(args as never, workApi, { abortSignal: undefined } as Context);
     expect(refused.isError).toBe(true);
+  });
+
+  test("an installed Ghost proposes triggers only in the project its conversation is bound to", async () => {
+    const f = fixture();
+    f.ledger.tx(() => {
+      for (const id of ["own-project", "other-project"]) f.ledger.putScope({ id, name: id, paths: [], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 });
+    });
+    const mate = f.core.createGhost({ name: "Mate", persona: "", tools: f.config.tools, model: f.ghost.model });
+    const propose = activityTools(f.core).tools!.find((tool) => tool.name === "activity_propose")!;
+    const readOnly = { ...f.config, ghostId: mate.id, tools: ["read" as GhostTool], execution: { kind: "container" as const }, source: { kind: "schedule" as const, spec: { kind: "every" as const, seconds: 3600, startAt: Date.now() } }, policy: { ...f.config.policy, externalActions: "deny" as const } };
+    const call = (conversationId: string, callId: string, config: unknown) => {
+      f.ledger.setPiConversationId(conversationId, callId);
+      return propose.execute(config as never, { conversationId: callId, taskId: `task:${callId}`, callId } as unknown as ToolExecutionApi, { abortSignal: undefined } as Context);
+    };
+    // A legacy conversation names no project: nothing is widened.
+    expect((await call(mate.directConversationId, "legacy", { ...readOnly, scopeId: "own-project" })).isError).toBe(true);
+    const thread = f.core.createDirectConversation(mate.id, "Own project", "own-project");
+    expect((await call(thread.id, "foreign", { ...readOnly, scopeId: "other-project" })).isError).toBe(true);
+    expect((await call(thread.id, "global", readOnly)).isError).toBe(true);
+    expect((await call(thread.id, "own", { ...readOnly, scopeId: "own-project" })).isError).toBeFalsy();
+    expect(f.ledger.activities()).toHaveLength(0);
+    const decision = f.ledger.pendingDecisions().find(item => item.conversationId === thread.id)!;
+    expect(decision.proposal?.forceOwner).toBe(true);
+    await f.core.decisions.resolve(decision.id, { outcome: "approve" });
+    expect(f.ledger.activities().map((activity) => [activity.ghostId, activity.scopeId])).toEqual([[mate.id, "own-project"]]);
   });
 
   test("next-check accepts the minimum relative delay as Host time advances, and requires exactly one time selector", async () => {

@@ -393,7 +393,7 @@ export const Ghost = Type.Object({
 });
 export type Ghost = Static<typeof Ghost>;
 
-/** Which of the main Ghost's projects a package offers to take at install. */
+/** The project kind this package is suited for; installation never assigns a project. */
 export const GhostPackageProjects = Type.Union([Type.Literal("code"), Type.Literal("documents")]);
 export type GhostPackageProjects = Static<typeof GhostPackageProjects>;
 
@@ -425,6 +425,8 @@ export type ConversationKind = Static<typeof ConversationKind>;
 export const Conversation = Type.Object({
   id: Id,
   ghostId: Id,
+  /** Project affinity fixed at creation; omitted legacy rows are unbound. */
+  scopeId: Type.Optional(nullable(Id)),
   kind: ConversationKind,
   workId: nullable(Id),
   title: Type.String({ maxLength: 256 }),
@@ -947,7 +949,6 @@ export const DEFAULT_LIMITS: Limits = {
 export const Scope = Type.Object({
   id: Id,
   name: Type.String({ minLength: 1, maxLength: 128 }),
-  ghostId: nullable(Id),
   paths: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { maxItems: 32, uniqueItems: true }),
   vaultPath: nullable(Type.String({ minLength: 1, maxLength: 4096 })),
   state: Type.Union([Type.Literal("active"), Type.Literal("paused")]),

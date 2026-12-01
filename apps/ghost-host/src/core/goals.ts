@@ -162,7 +162,7 @@ export class Goals {
    * The main Ghost proposes a goal; only the owner settles it (the card carries no recommended answer, so
    * neither the main nor a timeout can take it). One proposal waits at a time, and a decline pauses proposals.
    */
-  propose(main: Ghost, input: GoalText, id: string): Decision {
+  propose(main: Ghost, input: GoalText, id: string, conversationId: string): Decision {
     const existing = this.ledger.findDecision(id);
     if (existing) return existing;
     const stored = this.load();
@@ -185,7 +185,7 @@ export class Goals {
       proposal.boundaries ? `지키는 선: ${proposal.boundaries}` : "",
       proposal.signal ? `참고 신호: ${proposal.signal}` : "",
     ].filter(Boolean).join("\n\n");
-    return this.core.decisions.ask(main.directConversationId, `목표 제안: ${title}`.slice(0, 200), detail, [GOAL_ADOPT, "거절"], id, { goal: proposal });
+    return this.core.decisions.ask(conversationId, `목표 제안: ${title}`.slice(0, 200), detail, [GOAL_ADOPT, "거절"], id, { goal: proposal });
   }
 
   /**

@@ -49,7 +49,7 @@ function setup() {
   const { ledger, core, engine } = harness();
   const ghost = core.createGhost({ name: "Tester", persona: "A tester." });
   ledger.tx(() =>
-    ledger.putScope({ id: "space-1", name: "Garden", paths: [path], vaultPath: path, createdAt: Date.now() , ghostId: null, state: "active", attachments: [], limits: {}, updatedAt: 1 }),
+    ledger.putScope({ id: "space-1", name: "Garden", paths: [path], vaultPath: path, createdAt: Date.now(), state: "active", attachments: [], limits: {}, updatedAt: 1 }),
   );
   const documents = createDocuments(core);
   return { path, ledger, core, engine, documents, ghost };
@@ -211,7 +211,7 @@ ${htmlBody}`;
       writeFileSync(join(docs, name), PLAIN_MARKDOWN);
     }
     writeFileSync(join(docs, "docs", "ROADMAP.md"), PLAIN_MARKDOWN);
-    ledger.tx(() => ledger.putScope({ id: "space-2", name: "Talking Stage", paths: [docs], vaultPath: docs, createdAt: Date.now() , ghostId: null, state: "active", attachments: [], limits: {}, updatedAt: 1 }));
+    ledger.tx(() => ledger.putScope({ id: "space-2", name: "Talking Stage", paths: [docs], vaultPath: docs, createdAt: Date.now(), state: "active", attachments: [], limits: {}, updatedAt: 1 }));
 
     // A Scope name (case-insensitive) is accepted for scope_id.
     expect((await documents.readPage("talking stage", { locator: "docs/wms-ux.md" })).locator).toBe("wms-ux.md");
@@ -261,7 +261,7 @@ Body text.
     writeFileSync(join(dupDocs, "copy.md"), envelope(uuid));
     writeFileSync(join(dupDocs, "DESIGN.md"), PLAIN_MARKDOWN);
     writeFileSync(join(dupDocs, "huge.md"), Buffer.alloc(4 * 1024 * 1024 + 1, 120));
-    ledger.tx(() => ledger.putScope({ id: "space-3", name: "Dup", paths: [dupDocs], vaultPath: dupDocs, createdAt: Date.now() , ghostId: null, state: "active", attachments: [], limits: {}, updatedAt: 1 }));
+    ledger.tx(() => ledger.putScope({ id: "space-3", name: "Dup", paths: [dupDocs], vaultPath: dupDocs, createdAt: Date.now(), state: "active", attachments: [], limits: {}, updatedAt: 1 }));
 
     // The duplicated id is still refused although the oversized file aborts a whole-vault projection.
     await expect(documents.readPage("space-3", { pageId: uuid })).rejects.toThrow(new RegExp(`is used by several files \\(${uuid}\\.md, copy\\.md\\)`));

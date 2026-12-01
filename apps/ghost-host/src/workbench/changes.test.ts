@@ -45,7 +45,7 @@ function fixture(withGit: boolean) {
 }
 
 function makeScope(ledger: Ledger, id: string, paths: string[]): Scope {
-  const scope: Scope = { id, name: id, ghostId: null, paths, vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 };
+  const scope: Scope = { id, name: id, paths, vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 };
   ledger.tx(() => ledger.putScope(scope));
   return scope;
 }

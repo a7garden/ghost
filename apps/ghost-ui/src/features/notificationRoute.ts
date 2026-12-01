@@ -8,5 +8,11 @@ export function notificationRoute(item: Notification, state: State): string | nu
   if (item.decisionId && state.decisions.some(decision => decision.id === item.decisionId && decision.state === 'pending')) return `/inbox?decision=${encodeURIComponent(item.decisionId)}`;
   if (item.workId) return `/work/${encodeURIComponent(item.workId)}`;
   const conversation = state.conversations.find(entry => entry.id === item.conversationId);
-  return conversation ? `/ghosts/${encodeURIComponent(conversation.ghostId)}?conversation=${encodeURIComponent(conversation.id)}` : null;
+  if (!conversation) return null;
+  if (conversation.kind !== 'direct') return conversation.workId ? `/work/${encodeURIComponent(conversation.workId)}` : null;
+  const query = `?conversation=${encodeURIComponent(conversation.id)}`;
+  if (conversation.scopeId != null && state.scopes.some(scope => scope.id === conversation.scopeId)) {
+    return `/scopes/${encodeURIComponent(conversation.scopeId)}${query}`;
+  }
+  return `/ghosts/${encodeURIComponent(conversation.ghostId)}${query}`;
 }

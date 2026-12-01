@@ -545,7 +545,7 @@ test("project context reaches the model while original text and chips survive re
   const { core, engine, ledger, root, conversationId, faux } = await fixture();
   let active = engine;
   try {
-    ledger.tx(() => ledger.putScope({ id: "project", name: "비행 기록", paths: [root], vaultPath: root, createdAt: 1 , ghostId: null, state: "active", attachments: [], limits: {}, updatedAt: 1 }));
+    ledger.tx(() => ledger.putScope({ id: "project", name: "비행 기록", paths: [root], vaultPath: root, createdAt: 1, state: "active", attachments: [], limits: {}, updatedAt: 1 }));
     let modelInput = "";
     faux.setResponses([(context) => {
       modelInput = String(context.messages.find(message => message.role === "user")?.content);
@@ -580,7 +580,7 @@ test("a Ghost can propose in any project but still opens owner review without wr
     core => createToolSet({ core, sandbox, memory: null, documents: createDocuments(core), skills: null }),
   );
   try {
-    ledger.tx(() => ledger.putScope({ id: "project", name: "Docs", paths: [root], vaultPath: root, createdAt: 1 , ghostId: null, state: "active", attachments: [], limits: {}, updatedAt: 1 }));
+    ledger.tx(() => ledger.putScope({ id: "project", name: "Docs", paths: [root], vaultPath: root, createdAt: 1, state: "active", attachments: [], limits: {}, updatedAt: 1 }));
     faux.setResponses([
       fauxAssistantMessage(fauxToolCall("document_propose", { scope_id: "project", title: "Plan", body: "Proposed body" }), { stopReason: "toolUse" }),
       fauxAssistantMessage(fauxText("검토를 기다려요")),

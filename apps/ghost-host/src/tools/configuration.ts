@@ -1,6 +1,6 @@
 import { defineTool } from "./define.ts";
 import { Type } from "typebox";
-import { Command, matchesToolPatterns, parse, type GhostTool } from "@ghost/contract";
+import { Command, matchesToolPatterns, parse, type Conversation, type GhostTool } from "@ghost/contract";
 import { defineExtension, type Extension, type ToolExecutionResult } from "@earendil-works/pi-durable";
 import type { Core } from "../core/core.ts";
 import { configurationCommand, reviseConfiguration } from "../core/configuration.ts";
@@ -16,8 +16,8 @@ const CONFIG_COMMANDS = ["scope.create", "scope.update", "scope.attach", "scope.
 interface Proposal { command: Command; reason: string; fingerprint: string; ghostId: string; tool: string }
 
 export function createConfigurationTools(core: Core): Extension {
-  const apply = (input: Proposal) => core.ledger.tx(() => {
-    const plan = planGhostConfiguration(core, input.ghostId, input.command);
+  const apply = (input: Proposal, conversation: Conversation) => core.ledger.tx(() => {
+    const plan = planGhostConfiguration(core, conversation, input.command);
     if (plan.fingerprint !== input.fingerprint) throw conflict("Configuration or grants changed while this request waited. Read the latest configuration and propose again.");
     return reviseConfiguration(core, { kind: "ghost", ghostId: input.ghostId }, input.command, () => {
       const result = configurationCommand(core, input.command);
@@ -40,11 +40,11 @@ export function createConfigurationTools(core: Core): Extension {
       const conversation = core.ledger.conversation(effect.conversationId);
       const ghost = core.ledger.ghost(conversation.ghostId);
       if (ghost.id !== input.ghostId || ghost.state !== "active" || ghost.deletedAt !== null || !matchesToolPatterns(ghost.tools, name) || !["direct", "wake"].includes(conversation.kind)) throw new NoEffect("The configuring Ghost or tool grant was revoked.");
-      try { return apply(input); } catch (error) { throw new NoEffect(error instanceof Error ? error.message : String(error)); }
+      try { return apply(input, conversation); } catch (error) { throw new NoEffect(error instanceof Error ? error.message : String(error)); }
     });
     return defineTool({
       name,
-      description: `Apply ${commandType} in your received scope. Tightening takes effect immediately with a revision; widening requires an owner decision with no timeout. Refresh after a conflict.`,
+      description: `Propose ${commandType}. Installed Ghosts are limited to their current project and require owner approval; the unscoped main can apply tightening changes immediately.`,
       parameters: Type.Object({ ...Type.Omit(schema, ["type"]).properties, ...(requested === "rule.propose" ? { ruleId: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })) } : {}), reason: Type.String({ minLength: 1, maxLength: 2048 }) }),
       replay: "unsafe",
       async execute(args, api) {
@@ -67,10 +67,10 @@ export function createConfigurationTools(core: Core): Extension {
             if (prior.state === "done" || prior.state === "denied") return text(prior.result ?? prior.state);
             return text(`Configuration decision remains ${prior.state} (${prior.id}); no change was replayed.`);
           }
-          const plan = planGhostConfiguration(core, scope.ghost.id, command);
+          const plan = planGhostConfiguration(core, scope.conversation, command);
           const input: Proposal = { ...identity, fingerprint: plan.fingerprint };
           if (!plan.widening) return text(core.ledger.tx(() => {
-            const result = apply(input);
+            const result = apply(input, scope.conversation);
             core.ledger.putRequest(requestId, `ghost:${scope.ghost.id}`, digestOf(identity), { text: result });
             return result;
           }));
@@ -89,20 +89,18 @@ export function createConfigurationTools(core: Core): Extension {
     async execute(args, api) {
       try {
         const scope = requireAllowed(core, api, "metrics_read" as GhostTool);
-        if (!scope.ghost.isDefault) {
-          if (!args.scopeId || (core.ledger.scope(args.scopeId).ghostId ?? core.ledger.defaultGhost()?.id) !== scope.ghost.id) throw forbidden("Metrics must select a scope received by this Ghost");
-        }
+        if ((scope.conversation.scopeId != null || !scope.ghost.isDefault) && (!args.scopeId || scope.conversation.scopeId !== args.scopeId)) throw forbidden("Metrics must select this conversation's project");
         return text(JSON.stringify(readMetrics(core.ledger, args)));
       } catch (error) { return errorResult(error); }
     },
   });
   const history = defineTool({
-    name: "config_history", description: "Read configuration revisions and current scope configuration. Select a received scope unless you are the default Ghost.",
+    name: "config_history", description: "Read configuration revisions and current scope configuration. Select this conversation's project unless you are the default Ghost.",
     parameters: Type.Object({ scopeId: Type.Optional(Type.Union([Type.String(), Type.Null()])) }), replay: "safe",
     async execute(args, api) {
       try {
         const scope = requireAllowed(core, api, "config_history" as GhostTool);
-        if (!scope.ghost.isDefault && (!args.scopeId || (core.ledger.scope(args.scopeId).ghostId ?? core.ledger.defaultGhost()?.id) !== scope.ghost.id)) throw forbidden("Configuration history must stay in the received scope");
+        if ((scope.conversation.scopeId != null || !scope.ghost.isDefault) && (!args.scopeId || scope.conversation.scopeId !== args.scopeId)) throw forbidden("Configuration history must stay in this conversation's project");
         const revisions = core.ledger.configRevisions().filter((revision) => args.scopeId === undefined || (revision.entity === "scope" || revision.entity === "limits") && revision.entityId === args.scopeId || revision.entity === "rule" && [revision.before, revision.after].some((value) => value && typeof value === "object" && "scopeId" in value && value.scopeId === args.scopeId));
         return text(JSON.stringify({ scopes: core.ledger.scopes().filter((entry) => args.scopeId === undefined || entry.id === args.scopeId), rules: core.ledger.policyRules().filter((entry) => args.scopeId === undefined || entry.scopeId === args.scopeId), revisions }));
       } catch (error) { return errorResult(error); }

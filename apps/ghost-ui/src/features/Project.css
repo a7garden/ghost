@@ -46,36 +46,22 @@
 .project-bar__name button:hover, .project-bar__input { background: var(--ghost-hover); }
 .project-bar__input { width: 100%; }
 .project-bar__paused { color: var(--ghost-ink3); font-size: 12px; flex: none; }
-.project-bar__receiver, .project-bar__folder {
+.project-bar__folder {
   display: inline-flex;
+  flex: 0 2 auto;
   min-width: 24px;
+  max-width: 9rem;
   align-items: center;
   gap: 6px;
+  padding: 4px 7px;
+  border: 1px solid var(--ghost-line);
+  border-radius: var(--radius-chip);
   color: var(--ghost-ink3);
   font-size: 12px;
   white-space: nowrap;
 }
-.project-bar__receiver > :first-child, .project-bar__folder > svg { flex: none; }
-.project-bar__receiver > span:last-child, .project-bar__folder > span { overflow: hidden; text-overflow: ellipsis; }
-.project-bar__receiver {
-  flex: 0 1 auto;
-  min-height: 36px;
-  max-width: 9rem;
-  padding-inline: 4px;
-  border: 0;
-  border-radius: var(--radius-chip);
-  text-align: start;
-  background: none;
-  cursor: pointer;
-}
-.project-bar__receiver:hover { color: var(--ghost-ink); background: var(--ghost-hover); }
-.project-bar__folder {
-  flex: 0 2 auto;
-  max-width: 9rem;
-  padding: 4px 7px;
-  border: 1px solid var(--ghost-line);
-  border-radius: var(--radius-chip);
-}
+.project-bar__folder > svg { flex: none; }
+.project-bar__folder > span { overflow: hidden; text-overflow: ellipsis; }
 .project-bar__error { max-width: 1080px; margin: 0 auto 6px; color: var(--ghost-danger-ink); font-size: 12px; }
 .project-nav { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; }
 .project-tabs, .project-bar__actions, .project-bar__tools { display: flex; align-items: center; }
@@ -115,13 +101,13 @@
   .project-tab { min-height: 60px; }
 }
 @container project-bar (max-width: 30rem) {
-  .project-bar__id:has(.project-bar__tools:not(:empty)) :is(.project-bar__folder, .project-bar__receiver > .presence) { display: none; }
+  .project-bar__id:has(.project-bar__tools:not(:empty)) .project-bar__folder { display: none; }
   .project-bar__id { gap: 6px; }
   .project-bar__tools .chat-tool { width: 44px; min-width: 44px; }
   .project-tab { padding-inline: 6px; }
   .project-nav .project-bar__handoff, .project-nav .project-bar__settings { width: 44px; min-height: 44px; padding: 0; }
   .project-nav .project-bar__handoff span { display: none; }
-  .project-bar__name button, .project-bar__receiver { min-height: 44px; }
+  .project-bar__name button { min-height: 44px; }
 }
 @container project-bar (max-width: 20rem) {
   .project-tab--coding svg { display: none; }

@@ -375,4 +375,13 @@ export const MIGRATIONS: readonly string[] = [
   /* 14: the package an installed Ghost came from; hand-made and main Ghosts stay NULL */ `
   ALTER TABLE ghosts ADD COLUMN source TEXT;
   `,
+  /* 15: independent project conversations; retiring a Scope does not erase its threads. */ `
+  ALTER TABLE conversations ADD COLUMN scope_id TEXT;
+  /* Preserve old guarded PC path rights as policy, not as project routing. */
+  INSERT INTO settings (key,value)
+    SELECT 'policy:scope-path-ghost:' || id, json_quote(json_extract(data, '$.ghostId'))
+    FROM scopes WHERE json_type(data, '$.ghostId') = 'text';
+  UPDATE scopes SET data=json_remove(data, '$.ghostId') WHERE json_type(data, '$.ghostId') IS NOT NULL;
+  UPDATE events SET data=json_remove(data, '$.scope.ghostId') WHERE json_extract(data, '$.type')='scope';
+  `,
 ];

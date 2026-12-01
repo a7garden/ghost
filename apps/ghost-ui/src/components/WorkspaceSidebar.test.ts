@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { Decision, Ghost, State, Work } from '@ghost/contract';
-import { WorkspaceSidebar, projectsByReceiver } from './WorkspaceSidebar';
+import { WorkspaceSidebar } from './WorkspaceSidebar';
 
 const ghost = (id: string, isDefault = false, overrides: Partial<Ghost> = {}): Ghost => ({
   id, name: id, persona: '', look: { avatarId: null }, model: null, isDefault, state: 'active',
@@ -28,7 +28,7 @@ const state = (overrides: Partial<State> = {}): State => ({
   decisions: [],
   notifications: [],
   schedules: [],
-  scopes: [{ id: 'sp1', name: '메모', paths: ['/v'], vaultPath: '/v', createdAt: 1 , ghostId: null, state: "active", attachments: [], limits: {}, updatedAt: 1 }],
+  scopes: [{ id: 'sp1', name: '메모', paths: ['/v'], vaultPath: '/v', createdAt: 1, state: 'active', attachments: [], limits: {}, updatedAt: 1 }],
   policyRules: [], mcpServers: [], configRevisions: [], avatars: [],
   settings: { defaultModel: null, reviewModel: null, providers: [] },
   devices: [],
@@ -52,6 +52,19 @@ function render(overrides: Partial<Parameters<typeof WorkspaceSidebar>[0]> = {})
 
 /** The installed Ghosts' group, after the main Ghost's own block. */
 const installedGroup = (html: string) => html.slice(html.indexOf('class="ghost-navigation-group sidebar-ghosts"'));
+
+const project = (id: string, patch: Partial<State['scopes'][number]> = {}): State['scopes'][number] =>
+  ({ id, name: `프로젝트-${id}`, paths: [], vaultPath: null, createdAt: 1, state: 'active', attachments: [], limits: {}, updatedAt: 1, ...patch });
+
+const work = (id: string, scopeId: string | null, workState: Work['state']): Work => ({
+  id, parentId: null, rootId: id, ghostId: 'writer', originConversationId: 'conv-writer', conversationId: null, title: id, brief: '',
+  acceptance: { criteria: '', checks: [], reviewer: null }, state: workState, revision: 1, revisionsUsed: 0,
+  deadlineAt: null, scopeId, attachments: [], slot: null, retry: null, budgetMinutes: 90, budgetUsedMs: 0, budgetSince: null, budgetExtended: false,
+  hold: null, result: null, verdict: null, reason: null, createdAt: 1, startedAt: 1, endedAt: null, updatedAt: 1,
+});
+
+/** One project row: from its name to the end of its button. */
+const projectRow = (html: string, name: string) => html.slice(html.indexOf(name), html.indexOf('</button>', html.indexOf(name)));
 
 it('leads with the main Ghost, badged, ahead of the installed Ghosts and only workspace destinations as pages', () => {
   const html = render();
@@ -77,42 +90,54 @@ it('marks the open Ghost while any of its conversations is on screen', () => {
   const html = render({ section: 'ghosts', openGhostId: 'sage' });
   const current = html.slice(html.indexOf('aria-current="page"'));
   expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-  expect(current.slice(0, current.indexOf('</button>'))).toContain('sage');
 });
 
-it('shows the sole main Ghost without a role badge and offers Ghost 추가 in the empty group', () => {
+it('shows the sole main Ghost without a role badge, offers Ghost 추가 in the empty group and still lists projects', () => {
   const html = render({ state: team(['도우미']) });
   expect(html).toContain('도우미');
   expect(html).not.toContain('presence-row__main-mark');
   expect(installedGroup(html)).toContain('Ghost 추가');
-  expect(html).not.toContain('>프로젝트<');
+  expect(html.match(/메모/g)).toHaveLength(1);
 });
 
-const project = (id: string, ghostId: string | null): State['scopes'][number] =>
-  ({ id, name: `프로젝트-${id}`, paths: [], vaultPath: null, createdAt: 1, ghostId, state: 'active', attachments: [], limits: {}, updatedAt: 1 });
-
-it('files each project under its receiving Ghost, and unassigned or gone receivers\' projects under the main', () => {
-  const roster = [ghost('main', true), ghost('writer')];
-  const byGhost = projectsByReceiver([project('a', null), project('b', 'writer'), project('c', 'retired'), project('d', 'writer')], roster);
-  expect(byGhost.get('main')?.map(scope => scope.id)).toEqual(['a', 'c']);
-  expect(byGhost.get('writer')?.map(scope => scope.id)).toEqual(['b', 'd']);
+it('lists every project once under 「프로젝트」, after the Ghosts, whoever works in it', () => {
+  const html = render({ state: team(['main', 'writer', 'zeta'], { scopes: [project('novel'), project('dev')] }) });
+  expect(html.indexOf('>프로젝트</p>')).toBeGreaterThan(html.indexOf('>zeta<'));
+  expect(html.indexOf('프로젝트-novel')).toBeGreaterThan(html.indexOf('>zeta<'));
+  expect(html.indexOf('프로젝트-novel')).toBeGreaterThan(html.indexOf('>프로젝트</p>'));
+  expect(html.match(/프로젝트-novel/g)).toHaveLength(1);
+  expect(html.match(/프로젝트-dev/g)).toHaveLength(1);
+  // No Ghost owns a project any more: its row offers no project of its own, and one + makes projects.
+  expect(html).not.toContain('의 새 프로젝트');
+  expect(html.match(/aria-label="새 프로젝트"/g)).toHaveLength(1);
 });
 
-it('nests a project right under its Ghost, before the next Ghost', () => {
-  const html = render({ state: team(['main', 'writer', 'zeta'], { scopes: [project('novel', 'writer')] }) });
-  const writer = html.indexOf('>writer<');
-  expect(writer).toBeGreaterThan(-1);
-  expect(html.indexOf('프로젝트-novel')).toBeGreaterThan(writer);
-  expect(html.indexOf('프로젝트-novel')).toBeLessThan(html.indexOf('>zeta<'));
-});
+it('marks the project on screen, and offers the unscoped workbench only when coding has unscoped agents', () => {
+  const scoped = render({ selectedScope: 'sp1' });
+  expect(scoped.match(/aria-current="page"/g)).toHaveLength(2);
+  expect(scoped).toMatch(/aria-current="page" class="ghost-navigation-item sidebar-project">[\s\S]*?메모/);
 
-it('offers the unscoped workbench only when coding has unscoped agents', () => {
   expect(render({ section: 'coding' })).not.toContain('프로젝트 없음');
   expect(render({ projectSignals: new Map([[null, 'waiting']]) })).not.toContain('프로젝트 없음');
   const html = render({ section: 'coding', selectedScope: null, projectSignals: new Map([[null, undefined]]) });
   expect(html.match(/프로젝트 없음/g)).toHaveLength(1);
   expect(html).toMatch(/sidebar-project--unscoped"[^>]*>[\s\S]*?프로젝트 없음/);
   expect(html.match(/aria-current="page"/g)).toHaveLength(2);
+});
+
+it('shows what each project has in flight and waiting on the owner, the owner\'s turn in amber', () => {
+  const html = render({ state: team(['main', 'writer'], {
+    scopes: [project('novel'), project('dev'), project('quiet'), project('rest', { state: 'paused' })],
+    works: [work('run-a', 'novel', 'running'), work('run-b', 'novel', 'verifying'), work('run-c', 'dev', 'running'), work('old', 'quiet', 'done')],
+    decisions: [{ ...decision('d1', 'writer'), workId: 'run-c' }, { ...decision('d2', 'writer'), workId: 'run-a', state: 'answered', resolvedAt: 2 }],
+  }) });
+  expect(projectRow(html, '프로젝트-novel')).toContain('<span class="sr-only">맡긴 일 진행 중 </span>2');
+  expect(projectRow(html, '프로젝트-novel')).not.toContain('data-tone="amber"');
+  expect(projectRow(html, '프로젝트-dev')).toContain('<span class="sr-only">맡긴 일 진행 중 </span>1');
+  expect(projectRow(html, '프로젝트-dev')).toMatch(/data-tone="amber"><span class="sr-only">확인 필요 <\/span>1/);
+  expect(projectRow(html, '프로젝트-quiet')).not.toContain('sidebar-count');
+  expect(projectRow(html, '프로젝트-rest')).toContain('일시 중지');
+  expect(projectRow(html, '프로젝트-rest')).not.toContain('sidebar-count');
 });
 
 it('shows host trouble on the settings entry only once it is announced, toned by severity', () => {

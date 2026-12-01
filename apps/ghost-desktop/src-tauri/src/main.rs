@@ -291,6 +291,15 @@ fn apply_placement(
     ))
 }
 
+fn show_overlay(app: &tauri::AppHandle, overlay: &WebviewWindow) -> Result<(), String> {
+    let (placement, scale) =
+        overlay_placement(app, overlay).ok_or("오버레이를 표시할 위치를 계산하지 못했습니다.")?;
+    apply_placement(overlay, &placement, scale)
+        .and_then(|()| overlay.show())
+        .and_then(|()| overlay.set_focus())
+        .map_err(|error| error.to_string())
+}
+
 /// Surface the overlay above the visible pet when there is one, else over
 /// the current work; a visible overlay toggles away instead. Mirrors the
 /// oximemo capture overlay's warm-window toggle.
@@ -305,19 +314,11 @@ fn toggle_overlay(app: &tauri::AppHandle) {
         Ok(true) => {
             let _ = overlay.hide();
         }
-        Ok(false) => match overlay_placement(app, &overlay) {
-            Some((placement, scale)) => {
-                if let Err(error) = apply_placement(&overlay, &placement, scale)
-                    .and_then(|()| overlay.show())
-                    .and_then(|()| overlay.set_focus())
-                {
-                    eprintln!("[ghost] 오버레이를 열지 못했습니다: {error}");
-                }
+        Ok(false) => {
+            if let Err(error) = show_overlay(app, &overlay) {
+                eprintln!("[ghost] 오버레이를 열지 못했습니다: {error}");
             }
-            // Nothing sane to compute: showing the parked overlay would put
-            // it off-screen, invisible yet consuming the toggle.
-            None => eprintln!("[ghost] 오버레이를 표시할 위치를 계산하지 못했습니다."),
-        },
+        }
         Err(_) => {}
     }
 }

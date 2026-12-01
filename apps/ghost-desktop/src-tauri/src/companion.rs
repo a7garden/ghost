@@ -3,6 +3,9 @@ use std::{io::Write, path::PathBuf, sync::Mutex};
 use tauri::{Manager, WebviewWindow, WindowEvent};
 
 const SIZE: (f64, f64) = (140.0, 170.0);
+const MAX_ROW_WIDTH: f64 = 640.0;
+const SHELF_WIDTH: f64 = 320.0;
+const SHELF_HEIGHT: f64 = 240.0;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 struct Position {
@@ -139,10 +142,162 @@ impl VisibleAnchor {
     }
 }
 
+/// Individually painted portraits, status buttons and the open WorkShelf.
+/// A union rectangle would catch clicks in the desktop gaps between them.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HitRegion {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+impl HitRegion {
+    fn valid(&self, (width, height): (f64, f64)) -> bool {
+        self.x >= 0.0
+            && self.y >= 0.0
+            && self.width > 0.0
+            && self.height > 0.0
+            && self.x + self.width <= width
+            && self.y + self.height <= height
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    fn contains(&self, x: f64, y: f64) -> bool {
+        x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
+    }
+}
+
+struct PointerGeometry {
+    viewport: (f64, f64),
+    regions: Vec<HitRegion>,
+}
+
+impl PointerGeometry {
+    fn new(bounds: VisibleAnchor, regions: Vec<HitRegion>) -> Result<Self, String> {
+        let viewport = (bounds.window_width, bounds.window_height);
+        // At most nine visible or partially visible small portraits in 640px,
+        // with a few extra regions for the shelf and horizontal scrollbar.
+        if regions.len() > 32 || regions.iter().any(|region| !region.valid(viewport)) {
+            return Err("올바르지 않은 아바타 입력 영역입니다.".into());
+        }
+        Ok(Self { viewport, regions })
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    fn hit(&self, position: (f64, f64), size: (f64, f64)) -> Option<bool> {
+        if (self.viewport.0 - size.0).abs() > 1.0 || (self.viewport.1 - size.1).abs() > 1.0 {
+            return None;
+        }
+        Some(
+            self.regions
+                .iter()
+                .any(|region| region.contains(position.0, position.1)),
+        )
+    }
+}
+
+#[cfg(target_os = "macos")]
+thread_local! {
+    static REMOVE_POINTER_MONITORS: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(target_os = "macos")]
+fn update_click_through(window: &WebviewWindow) {
+    use objc2_app_kit::{NSEvent, NSWindow};
+    if !REMOVE_POINTER_MONITORS.with(|remove| remove.borrow().is_some())
+        || NSEvent::pressedMouseButtons() != 0
+    {
+        return;
+    }
+    let Ok(pointer) = window.ns_window() else {
+        return;
+    };
+    // SAFETY: AppKit monitors and window events run on the main thread; Tauri owns the window.
+    let native = unsafe { &*pointer.cast::<NSWindow>() };
+    if !native.isVisible() {
+        return;
+    }
+    let frame = native.frame();
+    let mouse = NSEvent::mouseLocation();
+    let state = window.state::<CompanionState>();
+    let ignore = {
+        let Ok(geometry) = state.pointer_geometry.lock() else {
+            return;
+        };
+        match geometry.as_ref() {
+            Some(geometry) => {
+                let Some(hit) = geometry.hit(
+                    (
+                        mouse.x - frame.origin.x,
+                        frame.origin.y + frame.size.height - mouse.y,
+                    ),
+                    (frame.size.width, frame.size.height),
+                ) else {
+                    // A resize is in flight; use the current input policy until paint is reported.
+                    return;
+                };
+                !hit
+            }
+            None => false,
+        }
+    };
+    if native.ignoresMouseEvents() != ignore {
+        native.setIgnoresMouseEvents(ignore);
+        if ignore {
+            // WebKit may not get a mouseout after AppKit begins passing events through.
+            let _ =
+                window.eval("window.dispatchEvent(new Event('ghost-companion-pointer-outside'))");
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn install_pointer_monitors(window: &WebviewWindow) {
+    use block2::RcBlock;
+    use objc2_app_kit::{NSEvent, NSEventMask};
+
+    let mask = NSEventMask::MouseMoved
+        | NSEventMask::LeftMouseUp
+        | NSEventMask::RightMouseUp
+        | NSEventMask::OtherMouseUp;
+    let global_window = window.clone();
+    let global = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(
+        mask,
+        &RcBlock::new(move |_: std::ptr::NonNull<NSEvent>| update_click_through(&global_window)),
+    );
+    let local_window = window.clone();
+    // SAFETY: pass each event through unchanged while updating the policy for the next event.
+    let local = unsafe {
+        NSEvent::addLocalMonitorForEventsMatchingMask_handler(
+            mask,
+            &RcBlock::new(move |event: std::ptr::NonNull<NSEvent>| {
+                update_click_through(&local_window);
+                event.as_ptr()
+            }),
+        )
+    };
+    let installed = global.is_some() && local.is_some();
+    let remove = move || {
+        for monitor in [global, local].into_iter().flatten() {
+            // SAFETY: both tokens were returned from AppKit's add monitor calls above.
+            unsafe { NSEvent::removeMonitor(&monitor) };
+        }
+    };
+    if installed {
+        REMOVE_POINTER_MONITORS.with(|slot| *slot.borrow_mut() = Some(Box::new(remove)));
+    } else {
+        remove();
+        eprintln!("[ghost] 아바타 입력 위치를 추적하지 못했습니다.");
+    }
+}
+
 pub struct CompanionState {
     path: PathBuf,
     config: Mutex<Config>,
     visible_anchor: Mutex<Option<VisibleAnchor>>,
+    pointer_geometry: Mutex<Option<PointerGeometry>>,
     layout: Mutex<Layout>,
 }
 
@@ -228,6 +383,23 @@ fn physical_size(size: (f64, f64), scale: f64) -> (u32, u32) {
     )
 }
 
+fn companion_dimensions(size: &str, count: u32) -> Result<(f64, f64), String> {
+    let (width, height) = match size {
+        "s" => (112.0, 142.0),
+        "m" => SIZE,
+        "l" => (168.0, 198.0),
+        _ => return Err("올바르지 않은 아바타 크기입니다.".into()),
+    };
+    // One portrait uses the existing frame. Each added cell uses the portrait's
+    // SVG width (frame minus 28px of side padding) and the 4px row gap.
+    let extra = f64::from(count.saturating_sub(1)) * (width - 24.0);
+    Ok(((width + extra).min(MAX_ROW_WIDTH), height))
+}
+
+fn shelf_dimensions((width, height): (f64, f64)) -> (f64, f64) {
+    (width.max(SHELF_WIDTH), height + SHELF_HEIGHT)
+}
+
 /// Change the transparent frame while retaining its physical bottom-center.
 fn reframe(frame: Frame, size: (u32, u32)) -> Frame {
     let coordinate = |value: i64| value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
@@ -250,13 +422,14 @@ fn place_frames(
     expanded_size: Option<(u32, u32)>,
     area: Frame,
 ) -> (Frame, Frame) {
-    let fit = |frame: Frame| Frame {
-        position: clamp(frame.position, area.position, area.size, frame.size),
-        ..frame
+    let fit = |frame: Frame, size: (u32, u32)| {
+        let mut frame = reframe(frame, (size.0.min(area.size.0), size.1.min(area.size.1)));
+        frame.position = clamp(frame.position, area.position, area.size, frame.size);
+        frame
     };
-    let collapsed = fit(reframe(collapsed, collapsed_size));
+    let collapsed = fit(collapsed, collapsed_size);
     let visible = expanded_size
-        .map(|size| fit(reframe(collapsed, size)))
+        .map(|size| fit(collapsed, size))
         .unwrap_or(collapsed);
     (collapsed, visible)
 }
@@ -417,7 +590,11 @@ fn position_layout(
         .ok_or("아바타를 표시할 화면을 찾지 못했습니다.")?;
     let area = monitor.work_area();
     let scale = monitor.scale_factor();
-    let size = physical_size(collapsed_size, scale);
+    let requested = physical_size(collapsed_size, scale);
+    let size = (
+        requested.0.min(area.size.width),
+        requested.1.min(area.size.height),
+    );
     let gap = (20.0 * monitor.scale_factor()).round() as i32;
     let default = Position {
         x: area
@@ -439,7 +616,7 @@ fn position_layout(
             size,
         },
         size,
-        expanded.then(|| physical_size((320.0, collapsed_size.1 + 240.0), scale)),
+        expanded.then(|| physical_size(shelf_dimensions(collapsed_size), scale)),
         Frame {
             position: Position {
                 x: area.position.x,
@@ -458,6 +635,7 @@ pub fn create(app: &tauri::AppHandle, origin: &super::OriginCell) -> Result<Webv
         path,
         config: Mutex::new(config),
         visible_anchor: Mutex::new(None),
+        pointer_geometry: Mutex::new(None),
         layout: Mutex::new(Layout::default()),
     });
     let allowed = origin.clone();
@@ -494,6 +672,7 @@ pub fn create(app: &tauri::AppHandle, origin: &super::OriginCell) -> Result<Webv
                 | NSWindowCollectionBehavior::IgnoresCycle,
         );
         native.setHidesOnDeactivate(false);
+        install_pointer_monitors(&window);
     }
     let tracked = window.clone();
     window.on_window_event(move |event| match event {
@@ -501,6 +680,8 @@ pub fn create(app: &tauri::AppHandle, origin: &super::OriginCell) -> Result<Webv
             if let Err(error) = record_position(&tracked) {
                 eprintln!("[ghost] {error}");
             }
+            #[cfg(target_os = "macos")]
+            update_click_through(&tracked);
         }
         WindowEvent::Resized(_) => {
             let state = tracked.app_handle().state::<CompanionState>();
@@ -508,15 +689,20 @@ pub fn create(app: &tauri::AppHandle, origin: &super::OriginCell) -> Result<Webv
                 *anchor = None;
             };
         }
+        #[cfg(target_os = "macos")]
+        WindowEvent::Destroyed => {
+            REMOVE_POINTER_MONITORS.with(|slot| {
+                if let Some(remove) = slot.borrow_mut().take() {
+                    remove();
+                }
+            });
+        }
         _ => {}
     });
     let menu_window = window.clone();
     window.on_menu_event(move |_, event| {
         let result = match event.id().as_ref() {
-            "companion-chat" => {
-                super::toggle_overlay(menu_window.app_handle());
-                Ok(())
-            }
+            "companion-chat" => open_overlay(menu_window.app_handle()),
             "companion-main" => focus_main(menu_window.app_handle().clone(), None),
             "companion-hide" => companion_set(menu_window.clone(), false).and_then(|()| {
                 menu_window
@@ -540,14 +726,35 @@ pub fn navigate(window: &WebviewWindow, endpoint: &super::Endpoint) {
     }
 }
 
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum CompanionEnabled {
+    Enabled(bool),
+    #[serde(rename_all = "camelCase")]
+    Capabilities {
+        enabled: bool,
+        multi_pin: bool,
+    },
+}
+
 #[tauri::command]
-pub fn companion_enabled(app: tauri::AppHandle) -> Result<bool, String> {
+pub fn companion_enabled(
+    app: tauri::AppHandle,
+    capabilities: Option<bool>,
+) -> Result<CompanionEnabled, String> {
     let state = app.state::<CompanionState>();
     let config = state
         .config
         .lock()
         .map_err(|_| "아바타 설정을 읽지 못했습니다.")?;
-    Ok(config.enabled)
+    Ok(if capabilities.unwrap_or(false) {
+        CompanionEnabled::Capabilities {
+            enabled: config.enabled,
+            multi_pin: true,
+        }
+    } else {
+        CompanionEnabled::Enabled(config.enabled)
+    })
 }
 
 #[tauri::command]
@@ -565,15 +772,19 @@ pub fn companion_set(window: WebviewWindow, visible: bool) -> Result<(), String>
             .config
             .lock()
             .map_err(|_| "아바타 설정을 읽지 못했습니다.")?;
-        let next = Config {
-            enabled: visible,
-            ..config.clone()
-        };
-        state.save(&next)?;
-        *config = next;
+        if config.enabled != visible {
+            let next = Config {
+                enabled: visible,
+                ..config.clone()
+            };
+            state.save(&next)?;
+            *config = next;
+        }
     }
     if visible {
-        position(&companion, false)?;
+        if !companion.is_visible().map_err(|error| error.to_string())? {
+            position(&companion, false)?;
+        }
         companion.show().map_err(|error| error.to_string())
     } else {
         companion.hide().map_err(|error| error.to_string())
@@ -592,17 +803,13 @@ pub fn companion_reset_position(app: tauri::AppHandle) -> Result<(), String> {
 pub fn companion_resize(
     window: WebviewWindow,
     size: String,
+    count: Option<u32>,
     expanded: Option<bool>,
 ) -> Result<(), String> {
     if window.label() != "companion" {
         return Err("허용되지 않은 창입니다.".into());
     }
-    let dimensions = match size.as_str() {
-        "s" => (112.0, 142.0),
-        "m" => SIZE,
-        "l" => (168.0, 198.0),
-        _ => return Err("올바르지 않은 아바타 크기입니다.".into()),
-    };
+    let dimensions = companion_dimensions(&size, count.unwrap_or(1))?;
     let expanded = expanded.unwrap_or(false);
     let state = window.state::<CompanionState>();
     let positioned = state
@@ -643,7 +850,7 @@ pub fn companion_resize(
     let (collapsed, visible) = place_frames(
         previous,
         physical_size(dimensions, scale),
-        expanded.then(|| physical_size((320.0, dimensions.1 + 240.0), scale)),
+        expanded.then(|| physical_size(shelf_dimensions(dimensions), scale)),
         Frame {
             position: Position {
                 x: area.position.x,
@@ -656,7 +863,11 @@ pub fn companion_resize(
 }
 
 #[tauri::command]
-pub fn companion_anchor(window: WebviewWindow, bounds: VisibleAnchor) -> Result<(), String> {
+pub fn companion_anchor(
+    window: WebviewWindow,
+    bounds: VisibleAnchor,
+    hit_regions: Option<Vec<HitRegion>>,
+) -> Result<(), String> {
     if window.label() != "companion" {
         return Err("허용되지 않은 창입니다.".into());
     }
@@ -670,11 +881,25 @@ pub fn companion_anchor(window: WebviewWindow, bounds: VisibleAnchor) -> Result<
         f64::from(size.width) / scale,
         f64::from(size.height) / scale,
     ))?;
-    *window
-        .state::<CompanionState>()
+    let pointer_geometry = hit_regions
+        .map(|regions| PointerGeometry::new(bounds, regions))
+        .transpose()?;
+    let state = window.state::<CompanionState>();
+    *state
         .visible_anchor
         .lock()
         .map_err(|_| "아바타 표시 영역을 저장하지 못했습니다.")? = Some(bounds);
+    *state
+        .pointer_geometry
+        .lock()
+        .map_err(|_| "아바타 입력 영역을 저장하지 못했습니다.")? = pointer_geometry;
+    #[cfg(target_os = "macos")]
+    {
+        let tracked = window.clone();
+        window
+            .run_on_main_thread(move || update_click_through(&tracked))
+            .map_err(|error| error.to_string())?;
+    }
     Ok(())
 }
 
@@ -767,9 +992,19 @@ pub async fn companion_drag(window: WebviewWindow) -> Result<bool, String> {
     }
 }
 
+fn open_overlay(app: &tauri::AppHandle) -> Result<(), String> {
+    let overlay = super::overlay_window(app).ok_or("대화창을 찾지 못했습니다.")?;
+    super::show_overlay(app, &overlay)
+}
+
 #[tauri::command]
-pub fn toggle_overlay(app: tauri::AppHandle) {
-    super::toggle_overlay(&app);
+pub fn toggle_overlay(app: tauri::AppHandle, open: Option<bool>) -> Result<(), String> {
+    if open.unwrap_or(false) {
+        open_overlay(&app)
+    } else {
+        super::toggle_overlay(&app);
+        Ok(())
+    }
 }
 
 fn main_route_script(route: &str) -> Result<String, String> {
@@ -816,8 +1051,9 @@ pub fn companion_menu(window: WebviewWindow) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        clamp, load_config, main_route_script, physical_size, place_frames, reframe,
-        CompanionState, Config, Expansion, Frame, Layout, Position, VisibleAnchor,
+        clamp, companion_dimensions, load_config, main_route_script, physical_size, place_frames,
+        reframe, shelf_dimensions, CompanionEnabled, CompanionState, Config, Expansion, Frame,
+        HitRegion, Layout, PointerGeometry, Position, VisibleAnchor,
     };
     use std::sync::Mutex;
 
@@ -826,6 +1062,88 @@ mod tests {
             position: Position { x, y },
             size: (width, height),
         }
+    }
+
+    #[test]
+    fn groups_keep_existing_single_sizes_and_fit_the_work_area_with_a_shelf() {
+        assert_eq!(companion_dimensions("s", 1).unwrap(), (112.0, 142.0));
+        assert_eq!(companion_dimensions("m", 3).unwrap(), (372.0, 170.0));
+        let group = companion_dimensions("l", 200).unwrap();
+        assert_eq!(group, (640.0, 198.0));
+        let area = frame(-920, 48, 920, 560);
+        let collapsed_size = physical_size(group, 1.5);
+        let expanded_size = physical_size(shelf_dimensions(group), 1.5);
+        let (group, shelf) = place_frames(
+            frame(-900, 270, 252, 297),
+            collapsed_size,
+            Some(expanded_size),
+            area,
+        );
+        assert_eq!(group, frame(-920, 270, 920, 297));
+        assert_eq!(shelf, area);
+        assert_eq!(place_frames(group, collapsed_size, None, area).1, group);
+    }
+
+    #[test]
+    fn multi_pin_capability_does_not_change_the_legacy_enabled_wire_format() {
+        assert_eq!(
+            serde_json::to_value(CompanionEnabled::Enabled(true)).unwrap(),
+            serde_json::json!(true)
+        );
+        assert_eq!(
+            serde_json::to_value(CompanionEnabled::Capabilities {
+                enabled: false,
+                multi_pin: true,
+            })
+            .unwrap(),
+            serde_json::json!({"enabled": false, "multiPin": true})
+        );
+    }
+
+    #[test]
+    fn selected_portrait_anchors_chat_but_only_painted_regions_and_shelf_receive_clicks() {
+        let right: VisibleAnchor = serde_json::from_value(serde_json::json!({
+            "x": 158, "y": 296, "width": 72, "height": 87, "centerX": 195,
+            "windowWidth": 320, "windowHeight": 410
+        }))
+        .unwrap();
+        let hits: Vec<HitRegion> = serde_json::from_value(serde_json::json!([
+            {"x": 48, "y": 296, "width": 72, "height": 87},
+            {"x": 158, "y": 296, "width": 72, "height": 87},
+            {"x": 4, "y": 49, "width": 312, "height": 220}
+        ]))
+        .unwrap();
+        let geometry = PointerGeometry::new(right, hits).unwrap();
+        for point in [(75.0, 325.0), (195.0, 325.0), (140.0, 150.0)] {
+            assert_eq!(geometry.hit(point, (320.0, 410.0)), Some(true));
+        }
+        for point in [(140.0, 325.0), (195.0, 280.0), (5.0, 10.0)] {
+            assert_eq!(geometry.hit(point, (320.0, 410.0)), Some(false));
+        }
+        assert_eq!(geometry.hit((195.0, 325.0), (256.0, 170.0)), None);
+        assert!(PointerGeometry::new(
+            right,
+            vec![HitRegion {
+                x: 319.0,
+                y: 1.0,
+                width: 2.0,
+                height: 2.0,
+            }]
+        )
+        .is_err());
+
+        let (bounds, center) = right
+            .physical_geometry(
+                super::super::PxRect {
+                    x: -820,
+                    y: 48,
+                    width: 640,
+                    height: 820,
+                },
+                2.0,
+            )
+            .unwrap();
+        assert_eq!((bounds.x, bounds.y, center), (-504, 640, -430));
     }
 
     #[test]
@@ -1120,6 +1438,7 @@ mod tests {
             path: std::path::PathBuf::new(),
             config: Mutex::new(Config::default()),
             visible_anchor: Mutex::new(Some(anchor())),
+            pointer_geometry: Mutex::new(None),
             layout: Mutex::new(super::Layout::default()),
         };
         let resized = super::super::PxRect {
@@ -1172,6 +1491,7 @@ mod tests {
             config: Mutex::new(config.clone()),
             visible_anchor: Mutex::new(None),
             layout: Mutex::new(super::Layout::default()),
+            pointer_geometry: Mutex::new(None),
         };
         state.save(&config).unwrap();
         assert_eq!(load_config(&path), config);

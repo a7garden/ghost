@@ -10,7 +10,6 @@ import { deleteGhost, updateGhost } from "../src/core/commands.ts";
 import { Access } from "../src/core/access.ts";
 import type { Core } from "../src/core/core.ts";
 import type { Ledger } from "../src/ledger/ledger.ts";
-import { suggestedScopeIds } from "../src/packages/index.ts";
 import { BUILTIN_PACKAGES } from "../src/packages/builtin.ts";
 import { createToolSet } from "../src/tools/index.ts";
 import type { ToolSet } from "../src/tools/types.ts";
@@ -177,7 +176,7 @@ describe("ghost.apply_package", () => {
 });
 
 describe("ghost.delete in 3.0", () => {
-  test("deletes an active Ghost, and refuses one a scope still references", async () => {
+  test("deletes an active Ghost; a project alone never blocks it, an active activity does", async () => {
     const h = packagesFixture();
     const main = h.core.createGhost({ name: "Main", persona: "You manage." });
     const ghostId = (await run(h.core, "install-dev", { type: "ghost.create", package: "dev" })).ghostId as string;
@@ -185,10 +184,12 @@ describe("ghost.delete in 3.0", () => {
     expect(h.ledger.ghost(ghostId).state).toBe("active");
     expect(() => deleteGhost(h.core, main.id)).toThrow("main Ghost");
 
-    h.ledger.tx(() => h.ledger.putScope({ id: "scope-dev", name: "Repo", ghostId, paths: ["/tmp/repo"], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: Date.now(), updatedAt: Date.now() } satisfies Scope));
+    // Projects are no longer assigned to Ghosts, so a project reference keeps nobody installed.
+    h.ledger.tx(() => h.ledger.putScope({ id: "scope-dev", name: "Repo", paths: ["/tmp/repo"], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: Date.now(), updatedAt: Date.now() } satisfies Scope));
+    const activity = h.core.activities.create({ ghostId, scopeId: "scope-dev", name: "Watch repo", prompt: "Look at new commits", acceptanceCriteria: "Report changes", execution: { kind: "container" }, tools: ["read"], source: { kind: "commit", scopeId: "scope-dev" }, policy: { maxRunsPerDay: 1, maxConcurrent: 1, runTimeoutSeconds: 60, allowSelfCheck: false, minCheckSeconds: 60, externalActions: "deny", delivery: "changes" } });
     expect(() => deleteGhost(h.core, ghostId)).toThrow("referenced by configuration");
 
-    h.ledger.tx(() => h.ledger.putScope({ id: "scope-dev", name: "Repo", ghostId: null, paths: ["/tmp/repo"], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: Date.now(), updatedAt: Date.now() } satisfies Scope));
+    h.core.activities.delete(activity.id);
     await run(h.core, "delete-dev", { type: "ghost.delete", ghostId });
     const deleted = h.ledger.ghost(ghostId);
     expect(deleted.deletedAt).not.toBeNull();
@@ -267,35 +268,16 @@ describe("the installed hierarchy", () => {
     await t.core.idle();
     expect(t.ledger.worksForState().filter((work) => work.title === "To writer")).toHaveLength(0);
   });
-});
-
-describe("suggestedScopeIds", () => {
-  test("code takes git work trees, documents takes vault scopes outside them, and only the main's scopes count", async () => {
-    const h = packagesFixture();
-    const main = h.core.createGhost({ name: "Main", persona: "You manage." });
-    const root = tempDir();
-    const repo = join(root, "repo");
-    mkdirSync(join(repo, ".git"), { recursive: true });
-    const nested = join(repo, "packages", "app");
-    mkdirSync(nested, { recursive: true });
-    const plain = join(root, "plain");
-    mkdirSync(plain, { recursive: true });
-    const scope = (id: string, ghostId: string | null, paths: string[], vaultPath: string | null): Scope =>
-      ({ id, name: id, ghostId, paths, vaultPath, state: "active", attachments: [], limits: {}, createdAt: Date.now(), updatedAt: Date.now() });
-    const scopes = [
-      scope("code-main", null, [nested], null),
-      scope("code-explicit", main.id, [repo], null),
-      scope("code-peer", "someone-else", [repo], null),
-      scope("docs-main", null, [plain], plain),
-      scope("docs-in-git", null, [repo], repo),
-      scope("plain-main", null, [plain], null),
-    ];
-    const find = (name: string) => ({ ...BUILTIN_PACKAGES.find((pkg) => pkg.name === name)!, origin: "builtin" as const });
-    expect(suggestedScopeIds(find("dev"), scopes, main.id)).toEqual(["code-main", "code-explicit", "docs-in-git"]);
-    expect(suggestedScopeIds(find("writer"), scopes, main.id)).toEqual(["docs-main"]);
-    expect(suggestedScopeIds(find("research"), scopes, main.id)).toEqual([]);
-    expect(suggestedScopeIds(find("mac"), scopes, main.id)).toEqual([]);
-    rmSync(root, { recursive: true, force: true });
-    await h.core.idle();
+  test("names the suited project kind and never offers to take projects over", async () => {
+    const t = team();
+    t.ledger.setPiConversationId(t.main.directConversationId, "pi-Main");
+    t.ledger.tx(() => t.ledger.putScope({ id: "repo", name: "Repo", paths: ["/tmp/repo"], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 } satisfies Scope));
+    const result = await t.use(t.main.directConversationId, "ghost_packages")({}, "packages-1");
+    const shown = (result.output ?? []).map((part) => ("text" in part ? part.text : "")).join("");
+    expect(shown).toContain("suited for: code projects; installing assigns no project");
+    expect(shown).toContain("suited for: document projects; installing assigns no project");
+    expect(shown).toContain("suited for: any project; installing assigns no project");
+    expect(shown).not.toContain("would take");
+    expect(shown).not.toContain("Repo");
   });
 });

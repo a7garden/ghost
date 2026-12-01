@@ -5,11 +5,12 @@ import { checkAttachments } from "./configuration.ts";
 import { budgetSpent } from "./budget.ts";
 import { CommandError, conflict, forbidden, invalid } from "./errors.ts";
 import { digestOf, newId } from "./ids.ts";
-import { verifyChecks } from "./verify.ts";
+import { parseShellResult, verifyChecks } from "./verify.ts";
 import { policyTaint } from "./policy-context.ts";
 import { validateExecutionTarget } from "../sandbox/index.ts";
 import { INSTALLED_DELEGATION_RULE } from "../packages/index.ts";
 import { classifyEffect, evaluateStoredPolicy, workEpochKey, workExecutionIdentity, type PolicyReceipt } from "./policy-context.ts";
+import { boundScope } from "./conversation-scope.ts";
 
 /** Reminders sent when a work conversation stops without completing; a quota-ended turn never counts. */
 const MAX_IDLE_NUDGES = 2;
@@ -23,8 +24,6 @@ interface WorkContinuation {
 }
 
 const EMPTY_ACCEPTANCE: Acceptance = { criteria: "", checks: [], reviewer: null };
-/** Journaled tools a Work may use and still be accepted without the owner: shell lines in its own staging workspace. */
-const STAGING_EFFECTS: Record<string, boolean> = { bash: true };
 
 export const isTerminal = (work: Work) => TERMINAL_WORK_STATES.includes(work.state);
 
@@ -70,8 +69,6 @@ export class Works {
   createRoot(input: CreateWork): Work {
     const existing = input.id ? this.ledger.findWork(input.id) : null;
     if (existing) return existing;
-    if (input.scopeId != null) this.ledger.scope(input.scopeId);
-    checkAttachments(this.core, input.attachments ?? []);
     const slots = this.ledger.settings().slots ?? {};
     if ((input.slot && !slots[input.slot]) || (input.retry && !slots[input.retry.slot])) throw invalid("Work refers to a missing slot");
     const ghost = this.ledger.ghost(input.ghostId);
@@ -88,7 +85,10 @@ export class Works {
     const owner = originConversationId ? this.ledger.findConversation(originConversationId) : null;
     if (!owner || owner.kind !== "direct" || owner.ghostId !== origin.ghostId || (origin.kind === "wake" && !context)) throw invalid("this wake has no trusted owner origin");
     if (origin.kind === "wake" && input.scopeId !== undefined && input.scopeId !== context!.scopeId) throw invalid("a wake cannot create Work outside its current scope");
-    const scopeId = input.scopeId === undefined ? context?.scopeId ?? null : input.scopeId;
+    const scopeId = boundScope(owner, input.scopeId === undefined ? owner.scopeId ?? context?.scopeId : input.scopeId);
+    if (scopeId !== null) this.ledger.scope(scopeId);
+    if (owner.scopeId != null && input.attachments?.some(ref => ref.kind === "page" && ref.scopeId !== scopeId)) throw invalid("the attachment belongs to another project");
+    checkAttachments(this.core, input.attachments ?? []);
     const work = this.newWork({ ...input, scopeId, originConversationId: owner.id, execution, id, parentId: null, rootId: id });
     this.ledger.tx(() => {
       this.ledger.putWork(work);
@@ -104,6 +104,7 @@ export class Works {
     const existing = input.id ? this.ledger.findWork(input.id) : null;
     if (existing) return existing;
     const parent = this.ledger.work(parentId);
+    if (parent.scopeId !== null && input.attachments?.some(ref => ref.kind === "page" && ref.scopeId !== parent.scopeId)) throw invalid("the attachment belongs to another project");
     checkAttachments(this.core, input.attachments ?? []);
     const configuredSlots = this.ledger.settings().slots ?? {};
     if ((input.slot && !configuredSlots[input.slot]) || (input.retry && !configuredSlots[input.retry.slot])) throw invalid("Work refers to a missing slot");
@@ -1207,10 +1208,12 @@ export class Works {
       await this.startReview(work, this.reviewerGhost(work));
       return;
     }
-    // A result that touched nothing the owner owns is not worth a card: no PC and no journaled effect beyond shell lines in the Work's own workspace.
-    // The owner still sees the finished Work and its summary; a change to their repositories or Mac keeps the owner's acceptance.
-    if (work.execution?.kind !== "host" && this.ledger.effectsForWork(work.id).every((effect) => STAGING_EFFECTS[effect.tool])) {
-      this.applyVerdict(work.id, { outcome: "pass", source: "host", reasons: "No PC access and no effect beyond the Work's own shell lines; the owner's repositories and Mac were not touched.", at: Date.now() });
+    if (this.ledger.worksInRoot(work.id).every(node => node.execution?.kind !== "host" && this.ledger.effectsForWork(node.id).every(effect => {
+      const classification = this.ledger.setting<PolicyReceipt | null>(`policy:effect:${effect.id}`, null)?.classification;
+      return effect.tool === "bash" && effect.state === "done" && parseShellResult(effect.result) !== null && classification?.target.kind === "workspace"
+        && classification.target.id === node.id && !classification.external;
+    }))) {
+      this.applyVerdict(work.id, { outcome: "pass", source: "host", reasons: "No PC access or effects beyond confirmed network-isolated workspace shell calls.", at: Date.now() });
       return;
     }
     this.ledger.tx(() => this.core.decisions.openAcceptance(work, null));

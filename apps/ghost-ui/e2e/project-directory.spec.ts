@@ -4,8 +4,7 @@ import { readRunState, type VisualRunState } from './run-state';
 
 /**
  * The project directory names each project's own next step — oldest owner decision first, then newest live
- * Work, then the latest result — and both destinations route. Two projects share one receiving Ghost here,
- * so a row may only ever speak from its own scope.
+ * Work, then the latest result — and both destinations route. A row may only ever speak from its own scope.
  */
 
 let run: VisualRunState;
@@ -21,7 +20,7 @@ const newerDecisionId = 'dir-newer';
 const delegatedDecisionId = 'dir-delegated';
 
 const scope = (over: Partial<Scope> & Pick<Scope, 'id' | 'name'>): Scope => ({
-  ghostId: null, paths: [], vaultPath: null, state: 'active', attachments: [], limits: {},
+  paths: [], vaultPath: null, state: 'active', attachments: [], limits: {},
   createdAt: run.fixedNow - 7_200_000, updatedAt: run.fixedNow - 3_600_000, ...over,
 });
 
@@ -46,10 +45,8 @@ function withDirectoryRows(state: State): State {
   return {
     ...state,
     scopes: [...state.scopes,
-      // Shares the seeded default Ghost with 비행 기록: same receiver, different scope.
-      scope({ id: equipmentScopeId, name: '관측 장비', ghostId: run.defaultGhostId, updatedAt: run.fixedNow - 2_000_000 }),
-      // No works, no decisions, and a receiver id no Ghost has: it must not borrow a state or fall back to the main.
-      scope({ id: emptyScopeId, name: '기록 보관소', ghostId: 'ghost-missing', updatedAt: run.fixedNow - 1_900_000 }),
+      scope({ id: equipmentScopeId, name: '관측 장비', updatedAt: run.fixedNow - 2_000_000 }),
+      scope({ id: emptyScopeId, name: '기록 보관소', updatedAt: run.fixedNow - 1_900_000 }),
       scope({ id: pausedScopeId, name: '오래된 구상', state: 'paused', updatedAt: run.fixedNow - 2_100_000 }),
     ],
     works: [...state.works,
@@ -96,11 +93,11 @@ test('directory offers each project its own next step and routes both destinatio
   await expect(equipment.locator('.project-directory__link')).toHaveAttribute('href', `#/work/${liveWorkId}`);
   await expect(page.locator('.project-directory')).not.toContainText('기록 공유 범위 정하기');
 
-  // An empty project invents no state; a missing explicit receiver is said, not swapped for the main.
+  // An empty project invents no state and has no assigned Ghost.
   const empty = rowOf(page, '기록 보관소');
   await expect(empty.locator('.project-directory__next')).toHaveCount(0);
   await expect(empty.locator('.project-item__mark')).toHaveAttribute('data-idle', 'true');
-  await expect(empty).toContainText('받을 Ghost 없음');
+  await expect(empty.getByRole('button', { name: '기록 보관소', exact: true })).toBeVisible();
   await expect(rowOf(page, '오래된 구상')).toContainText('멈춤');
 
   // The subject is a link of its own, beside the project navigation, never inside it.

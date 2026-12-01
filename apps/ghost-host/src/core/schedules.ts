@@ -1,6 +1,7 @@
 import type { Schedule, ScheduleSpec } from "@ghost/contract";
 import type { Core } from "./core.ts";
 import { CommandError, conflict, invalid } from "./errors.ts";
+import { NotFound } from "../ledger/ledger.ts";
 import { newId } from "./ids.ts";
 
 /** Upper bound between ticks, so deadlines are enforced even without schedules. */
@@ -33,6 +34,7 @@ export class Schedules {
     const conversationId = input.conversationId ?? ghost.directConversationId;
     const conversation = this.ledger.conversation(conversationId);
     if (conversation.ghostId !== ghost.id || conversation.kind !== "direct") throw invalid("a schedule targets one of the Ghost's direct conversations");
+    if (conversation.scopeId != null) this.ledger.scope(conversation.scopeId);
     const now = Date.now();
     if (input.spec.kind === "at" && input.spec.at <= now) throw invalid("the time is in the past");
     const schedule: Schedule = {
@@ -146,7 +148,7 @@ export class Schedules {
         });
       } catch (error) {
         // A refusal (no model, no credential) is an outcome, not a crash: skip this occurrence.
-        if (!(error instanceof CommandError)) throw error;
+        if (!(error instanceof CommandError) && !(error instanceof NotFound)) throw error;
         this.core.log(`schedule ${schedule.id} skipped`, error.message);
       }
     }

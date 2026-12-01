@@ -515,8 +515,8 @@ export class Ledger {
   putConversation(conversation: Conversation) {
     this.db
       .query(
-        `INSERT INTO conversations (id, ghost_id, kind, work_id, title, model, busy, created_at, last_activity_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO conversations (id, ghost_id, kind, work_id, title, model, busy, created_at, last_activity_at, scope_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET title = excluded.title, model = excluded.model,
            busy = excluded.busy, last_activity_at = excluded.last_activity_at`,
       )
@@ -530,6 +530,7 @@ export class Ledger {
         conversation.busy ? 1 : 0,
         conversation.createdAt,
         conversation.lastActivityAt,
+        conversation.scopeId ?? null,
       );
     this.emit({ type: "conversation", conversation });
   }
@@ -1383,6 +1384,7 @@ function toConversation(row: Row): Conversation {
   return {
     id: String(row.id),
     ghostId: String(row.ghost_id),
+    scopeId: row.scope_id == null ? null : String(row.scope_id),
     kind: String(row.kind) as Conversation["kind"],
     workId: row.work_id === null ? null : String(row.work_id),
     title: String(row.title),

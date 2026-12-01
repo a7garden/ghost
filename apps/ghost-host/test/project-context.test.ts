@@ -109,9 +109,11 @@ test("migration preserves old scope ids, every conversation, foreign keys, index
   const path = join(root, "ledger.db"); oldLedger(path);
   let ledger = new Ledger(path);
   expect(ledger.scopes().map(scope => scope.id)).toEqual(["old-one", "old-two"]);
-  expect(ledger.scope("old-one")).toMatchObject({ paths: ["/tmp"], vaultPath: "/tmp", ghostId: null, state: "active", attachments: [], limits: {} });
+  expect(ledger.scope("old-one")).toMatchObject({ paths: ["/tmp"], vaultPath: "/tmp", state: "active", attachments: [], limits: {} });
+  expect(ledger.scope("old-one")).not.toHaveProperty("ghostId");
   expect(ledger.db.query("SELECT name FROM sqlite_master WHERE name='spaces'").get()).toBeNull();
   expect(ledger.conversations()).toHaveLength(3);
+  expect(ledger.conversation("direct").scopeId).toBeNull();
   expect(ledger.piConversationId("work")).toBe("pi-work");
   expect(ledger.eventsAfter(0)?.[0]?.data).toEqual({ type: "scope", scope: ledger.scope("old-one") });
   expect(ledger.work("w")).toMatchObject({ brief: "Visible owner text\nKeep this line", scopeId: "old-one", attachments: [], slot: null, retry: null, scopeReferences: [{ id: "old-one", name: "First" }, { id: "old-two", name: "Second" }] });
@@ -177,12 +179,12 @@ test("commands accept one scope and structured documents, never the retired mult
   expect(validate(Command, { type: "space.create", name: "Old", path: "/tmp" })).toBe(false);
 });
 
-test("scope paths require real absolute directories and default to the receiving default Ghost", async () => {
+test("project paths require real absolute directories", async () => {
   const { send, ledger } = fixture();
   const root = tempDir(); cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   const link = join(root, "link"); symlinkSync(root, link);
   const created = await send({ type: "scope.create", name: "Project", paths: [link] });
-  expect(ledger.scope(String(created.scopeId))).toMatchObject({ paths: [realpathSync(root)], vaultPath: null, ghostId: null });
+  expect(ledger.scope(String(created.scopeId))).toMatchObject({ paths: [realpathSync(root)], vaultPath: null });
   await expect(send({ type: "scope.create", name: "Bad", paths: ["relative"] })).rejects.toThrow("absolute directories");
   await expect(send({ type: "scope.create", name: "Bad", paths: [join(root, "missing")] })).rejects.toThrow("absolute directories");
 });
@@ -272,6 +274,48 @@ test("owner text remains unchanged with structured scope and documents through W
   await core.idle();
 });
 
+test("independent project threads keep the selected Ghost and route only their own Work results", async () => {
+  const root = tempDir(); cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, "ledger.db");
+  const { send, engine, ghost, core } = fixture(path);
+  const specialist = core.createGhost({ name: "Developer", persona: "" });
+  const project = String((await send({ type: "scope.create", name: "Game", paths: [] })).scopeId);
+  const other = String((await send({ type: "scope.create", name: "Writing", paths: [] })).scopeId);
+  const create = { type: "conversation.create" as const, ghostId: specialist.id, scopeId: project, title: "Input latency" };
+  const requestId = crypto.randomUUID();
+  const first = String((await send(create, requestId)).conversationId);
+  expect((await send(create, requestId)).conversationId).toBe(first);
+  const second = String((await send(create)).conversationId);
+  const main = String((await send({ ...create, ghostId: ghost.id })).conversationId);
+  expect(new Set([first, second, main]).size).toBe(3);
+  await send({ type: "message.send", conversationId: first, text: "Check latency" });
+  expect(engine.to(first).at(-1)).toMatchObject({ text: "Check latency", scopeId: project });
+  for (const scopeId of [other, null]) {
+    await expect(send({ type: "message.send", conversationId: first, text: "Move chat", scopeId })).rejects.toThrow("another project");
+    await expect(send({ type: "work.create", originConversationId: first, ghostId: specialist.id, title: "Move Work", brief: "Wrong scope", scopeId })).rejects.toThrow("another project");
+  }
+  await expect(send({ type: "message.send", conversationId: first, text: "Wrong attachment", attachments: [{ kind: "page", scopeId: other, locator: "notes.md" }] })).rejects.toThrow("attachment belongs");
+  const direct = String((await send({ type: "work.create", originConversationId: first, ghostId: specialist.id, title: "Check", brief: "Check latency" })).workId);
+  const delegated = String((await send({ type: "work.create", originConversationId: main, ghostId: specialist.id, title: "Fix", brief: "Fix frame pacing" })).workId);
+  await core.idle();
+  core.works.complete(direct, { summary: "Direct result", artifacts: [] });
+  core.works.complete(delegated, { summary: "Delegated result", artifacts: [] });
+  await core.idle();
+  expect(engine.to(first).filter(item => item.origin === "report").map(item => item.text)).toEqual([expect.stringContaining("Direct result")]);
+  expect(engine.to(main).filter(item => item.origin === "report").map(item => item.text)).toEqual([expect.stringContaining("Delegated result")]);
+  expect(engine.to(second)).toEqual([]);
+  expect(engine.to(specialist.directConversationId)).toEqual([]);
+  const reopened = new Ledger(path);
+  try {
+    expect(reopened.conversation(first)).toMatchObject({ ghostId: specialist.id, scopeId: project, title: "Input latency" });
+    expect(reopened.work(direct)).toMatchObject({ originConversationId: first, scopeId: project });
+    expect(reopened.work(delegated)).toMatchObject({ originConversationId: main, scopeId: project, ghostId: specialist.id });
+    expect(reopened.request(requestId)?.outcome.conversationId).toBe(first);
+    await send({ type: "scope.update", scopeId: project, state: "paused" });
+    await expect(send(create)).rejects.toThrow("project is paused");
+  } finally { reopened.close(); }
+});
+
 test("configuration is owner-authorized and repeated deletes return the durable receipt", async () => {
   const { send, ledger } = fixture();
   const scopeId = String((await send({ type: "scope.create", name: "Project", paths: [] })).scopeId);
@@ -286,7 +330,7 @@ test("configuration is owner-authorized and repeated deletes return the durable 
 
 test("scoped goals and milestones persist attribution and never leak another scope's context", () => {
   const { ledger, core, ghost } = fixture();
-  ledger.tx(() => ledger.putScope({ id: "s", name: "S", ghostId: null, paths: [], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 }));
+  ledger.tx(() => ledger.putScope({ id: "s", name: "S", paths: [], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 }));
   core.goals.create({ title: "Global", boundaries: "No spending" });
   const goal = core.goals.create({ scopeId: "s", title: "Scope only", boundaries: "No publishing" });
   const milestone = core.goals.plan(ghost, goal.id, { title: "Next", hypothesis: "A scoped step should advance the project", exit: "Evidence" }, "ms");

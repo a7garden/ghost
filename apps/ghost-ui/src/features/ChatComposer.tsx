@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { BriefcaseBusiness, Clock3, Paperclip, Square, X } from 'lucide-react';
+import { BriefcaseBusiness, Clock3, Folder, Paperclip, Square, X } from 'lucide-react';
 import type { DocRef, Ghost } from '@ghost/contract';
 import { Composer } from '../ui';
 import { ComposerPlus, type PlusAction } from '../components/composer/ComposerPlus';
@@ -41,7 +41,7 @@ const whenLabel = (at: number) => new Date(at).toLocaleString('ko-KR', { month: 
  * Typing `/` at the start offers the same actions by keyboard; `@` hands the message to a Ghost as a 맡긴 일
  * that reports back here.
  */
-export function ChatComposer({ ghost, conversationId, running, busy, draft, setDraft, recoveredMessage, setRecoveredMessage, inputRef, onPost, onStop, onError, nextMessages = [], initialScopeIds = [], initialMode = 'talk', inputId = 'message-input', keyboardHelpId }: {
+export function ChatComposer({ ghost, conversationId, running, busy, draft, setDraft, recoveredMessage, setRecoveredMessage, inputRef, onPost, onStop, onError, nextMessages = [], initialScopeIds = [], project, initialMode = 'talk', inputId = 'message-input', keyboardHelpId }: {
   ghost: Ghost;
   conversationId: string | null;
   running: boolean;
@@ -60,6 +60,7 @@ export function ChatComposer({ ghost, conversationId, running, busy, draft, setD
   /** The messages the owner is likely to send next, while the field is empty and the Ghost is idle. */
   nextMessages?: readonly string[];
   initialScopeIds?: string[];
+  project?: { id: string; name: string };
   initialMode?: 'talk' | 'work';
   inputId?: string;
   keyboardHelpId?: string;
@@ -82,8 +83,9 @@ export function ChatComposer({ ghost, conversationId, running, busy, draft, setD
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const suggestId = useId();
-  const recoveryScopeIds = recoveredMessage ? recoveredMessage.scopeId === null ? [] : [recoveredMessage.scopeId] : initialScopeIds;
-  const projects = useProjectMentions(draft, setDraft, inputRef, recoveryScopeIds, sending || mode === 'later', recoveredMessage?.requestId);
+  const recoveryScopeIds = project ? [] : recoveredMessage ? recoveredMessage.scopeId === null ? [] : [recoveredMessage.scopeId] : initialScopeIds;
+  const projects = useProjectMentions(draft, setDraft, inputRef, recoveryScopeIds, Boolean(project) || sending || mode === 'later', recoveredMessage?.requestId);
+  const scope = project ? {} : { scopeId: projects.scopeIds[0] ?? null };
   const returnedRefs = recoveredMessage?.attachments ?? [];
   const returnedDocs = returnedRefs.filter((ref): ref is DocRef => !('digest' in ref));
   useEffect(() => {
@@ -107,7 +109,7 @@ export function ChatComposer({ ghost, conversationId, running, busy, draft, setD
     onError(''); setConfirmation('');
     if (mode === 'talk') {
       const refs = [...returnedRefs, ...attachments.refs];
-      onPost({ type: 'message.send', conversationId, text, scopeId: projects.scopeIds[0] ?? null, ...(refs.length ? { attachments: refs } : {}) });
+      onPost({ type: 'message.send', conversationId, text, ...scope, ...(refs.length ? { attachments: refs } : {}) });
       attachments.clear(); setRecoveredMessage(null);
       setDraft('');
       projects.clear();
@@ -116,7 +118,7 @@ export function ChatComposer({ ghost, conversationId, running, busy, draft, setD
     setSending(true);
     try {
       if (mode === 'work') {
-        await client.send({ type: 'work.create', ghostId: assignee?.id ?? ghost.id, title: text.split(/\n/, 1)[0].slice(0, 256), brief: text, scopeId: projects.scopeIds[0] ?? null, originConversationId: conversationId,
+        await client.send({ type: 'work.create', ghostId: assignee?.id ?? ghost.id, title: text.split(/\n/, 1)[0].slice(0, 256), brief: text, ...scope, originConversationId: conversationId,
           slot: slot || null, retry: retrySlot ? { slot: retrySlot } : null,
           ...(criteria.trim() ? { acceptance: { criteria: criteria.trim(), checks: [], reviewer: null } } : {}),
           ...(deadline ? { deadlineAt: new Date(deadline).getTime() } : {}) });
@@ -205,7 +207,9 @@ export function ChatComposer({ ghost, conversationId, running, busy, draft, setD
         </span>
       </div> : undefined}
       ghost={offered.length > 0 ? <NextSuggestions items={offered} active={next.active} onCycle={() => next.cycle(1)} onPick={takeNext}/> : undefined}
-      tray={<>{projects.chips}<DocAttachmentTray refs={returnedDocs} scopes={state?.scopes} onRemove={ref => { if (recoveredMessage) setRecoveredMessage({ ...recoveredMessage, attachments: returnedRefs.filter(item => messageAttachmentKey(item) !== messageAttachmentKey(ref)) }); }}/><AttachmentTray items={[...returnedItems, ...attachments.items]} onRemove={removeFile}/></>}
+      tray={<>{project && conversationId ? <div className="project-chips" aria-label="이 대화의 프로젝트">
+        <a className="project-chip" href={`#/scopes/${encodeURIComponent(project.id)}?conversation=${encodeURIComponent(conversationId)}`}><Folder size={14} aria-hidden="true"/><span>{project.name}</span></a>
+      </div> : projects.chips}<DocAttachmentTray refs={returnedDocs} scopes={state?.scopes} onRemove={ref => { if (recoveredMessage) setRecoveredMessage({ ...recoveredMessage, attachments: returnedRefs.filter(item => messageAttachmentKey(item) !== messageAttachmentKey(ref)) }); }}/><AttachmentTray items={[...returnedItems, ...attachments.items]} onRemove={removeFile}/></>}
       extension={mode === 'work' ? <div className="composer-fields">
         <label className="composer-field"><span>완료 기준</span>
           <input value={criteria} onChange={event => setCriteria(event.target.value)} maxLength={8192} disabled={sending} placeholder="무엇이 되면 끝난 것인지"/></label>

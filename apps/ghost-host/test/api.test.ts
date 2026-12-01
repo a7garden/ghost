@@ -380,7 +380,7 @@ describe("API server", () => {
     }).result.ghostId;
     await pairDevice("Other Phone");
     ledger.tx(() => {
-      ledger.putScope({ id: "owner-vault", name: "Vault", paths: [root], vaultPath: root, createdAt: Date.now() , ghostId: null, state: "active", attachments: [], limits: {}, updatedAt: 1 });
+      ledger.putScope({ id: "owner-vault", name: "Vault", paths: [root], vaultPath: root, createdAt: Date.now(), state: "active", attachments: [], limits: {}, updatedAt: 1 });
       ledger.putSchedule({
         id: "owner-schedule", ghostId: betaId, conversationId: ledger.ghost(betaId).directConversationId,
         prompt: "Later", spec: { kind: "at", at: Date.now() + 60_000 }, nextAt: Date.now() + 60_000,

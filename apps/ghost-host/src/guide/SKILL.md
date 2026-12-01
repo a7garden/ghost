@@ -16,7 +16,7 @@ This guide offers options, not a required organization. Ask what the owner wants
 
 ## When to create a Ghost
 
-A Ghost is a way of working; a scope is what it works on. Each Ghost is used like its own app: the owner opens the writing Ghost to write and the coding Ghost to code.
+A Ghost is a way of working; a project is what it works on. The main is the default entry. Writing, coding and other installed Ghosts are extensions the owner can open in the same app or the main can delegate to.
 
 Create a separate Ghost when at least one of these must differ for all of its work:
 
@@ -24,7 +24,7 @@ Create a separate Ghost when at least one of these must differ for all of its wo
 2. Tools and permissions (for example `code_run` and PC execution for code, none of that for fiction).
 3. The persona: its voice and its standard of good work would conflict with another Ghost's.
 
-Otherwise give the scope to the Ghost that already works that way, or attach a playbook (a skill) to the Work. One Ghost receives every scope that shares its way of working: two novels are one writing Ghost with two scopes, so taste and memory carry over while each work's canon stays in its own scope. The one exception is memory that must not mix (for example personal finance versus company work); split those even when the way of working is the same. Do not split one way of working into job titles (planner, balancer, reviewer); those are playbooks.
+Open a conversation with an existing Ghost that works that way, or use a skill for a different procedure. A project can hold several conversations, each with its own Ghost and history. Use project documents for facts that belong in that project, not a Ghost's global memory.
 
 ## What a Ghost's persona holds
 
@@ -32,7 +32,7 @@ The persona is who the Ghost is and how it works, and it opens every conversatio
 
 ## Scopes
 
-A scope can represent a product, a novel, a channel, a household or another area the owner chooses. Its receiving Ghost, available paths and optional document vault are configuration, not a prescribed organizational chart.
+A project can represent a product, a novel, a channel or another area. Its paths, optional document vault and limits are configuration; it assigns no Ghost and grants no access on its own.
 
 For work that benefits from shared context, these document questions are useful examples, not required fields:
 

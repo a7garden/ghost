@@ -4,6 +4,7 @@ import { AUTONOMOUS_WAKE, QUIET_REPLY } from "@ghost/contract";
 import { defineExtension, type Extension } from "@earendil-works/pi-durable";
 import type { Core } from "../core/core.ts";
 import { PLAN_MAX_MINUTES, PLAN_MIN_MINUTES } from "../core/autonomy.ts";
+import { wakeIsCurrent } from "../core/conversation-scope.ts";
 import { forbidden, invalid } from "../core/errors.ts";
 import { errorResult, scopeOf } from "./shared.ts";
 
@@ -49,15 +50,13 @@ export function createAutonomyTools(core: Core): Extension {
         try {
           const scope = scopeOf(core, api);
           if (scope.conversation.kind === "wake") {
-            const ownerId = core.ledger.setting<string | null>(`wake:owner:${scope.conversation.id}`, null);
-            const owner = ownerId ? core.ledger.findConversation(ownerId) : null;
             const current = core.ledger.setting<{ scopeId: string | null } | null>(`context:${scope.conversation.id}`, null);
-            if (!owner || owner.kind !== "direct" || owner.ghostId !== scope.ghost.id || !current
-              || core.ledger.setting(`wake:cancelled:${scope.conversation.id}`, false)
-              || core.ledger.setting<number | null>(`wake:epoch:${scope.conversation.id}`, null) !== core.ledger.setting(`owner:epoch:${scope.ghost.id}`, 0)
-              || core.ledger.setting<string | null>(`wake:decision:${scope.conversation.id}`, null)) throw forbidden("plan_next requires a current self-directed wake");
+            if (!current || !wakeIsCurrent(core.ledger, scope.conversation) || core.ledger.setting<string | null>(`wake:decision:${scope.conversation.id}`, null)) throw forbidden("plan_next requires a current self-directed wake");
             if (current.scopeId !== null && ((args.ghost_id && args.ghost_id !== scope.ghost.id) || args.watch_scope_ids?.some(id => id !== current.scopeId))) throw forbidden("a scoped wake may only plan itself in its current scope");
-          } else if (scope.conversation.kind !== "direct") throw forbidden("plan_next runs only in a direct conversation or a current self-directed wake");
+          } else if (scope.conversation.kind !== "direct" || scope.conversation.scopeId != null) {
+            // The plan is the Ghost's own, kept in its own conversation; a project thread never re-plans the Ghost as a whole.
+            throw forbidden("plan_next runs only in a direct conversation or a current self-directed wake");
+          }
           if ((args.after_minutes === undefined) === (args.at === undefined)) throw invalid("give exactly one of after_minutes or at");
           const now = Date.now();
           const at = args.at === undefined ? now + args.after_minutes! * 60_000 : Date.parse(args.at);

@@ -1,12 +1,14 @@
 import '../ui/styles.css';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HostProvider, useHost } from '../host/context';
 import { useHostState } from '../host/store';
 import { desktopInvoke } from '../host/desktop';
-import { ghostPresence } from '../features/ghostState';
-import { CompanionAvatar, companionGhost } from './Avatar';
+import { stateLabel } from '../features/ghostState';
+import { CompanionAvatar, companionPins, companionPortraitSize } from './Avatar';
+import { measureCompanion } from './geometry';
 import { readCompanionPreferences, saveCompanionPreferences, useCompanionPreferences } from './preferences';
+import { companionShellState, selectCompanionChat } from './transport';
 import { companionActivity, WorkShelf } from './WorkShelf';
 import './companion.css';
 
@@ -15,54 +17,10 @@ const applyTheme = () => document.documentElement.classList.toggle('dark', syste
 applyTheme();
 systemDark.addEventListener('change', applyTheme);
 
-type PaintBounds = { left: number; top: number; right: number; bottom: number };
-
-function svgPaintBounds(element: SVGGraphicsElement, stroke = 0): PaintBounds {
-  const box = element.getBBox();
-  const matrix = element.getScreenCTM();
-  if (!matrix) throw new Error('아바타 표시 영역을 읽지 못했습니다.');
-  const points = [
-    [box.x - stroke, box.y - stroke],
-    [box.x + box.width + stroke, box.y - stroke],
-    [box.x - stroke, box.y + box.height + stroke],
-    [box.x + box.width + stroke, box.y + box.height + stroke],
-  ].map(([x, y]) => new DOMPoint(x, y).matrixTransform(matrix));
-  return {
-    left: Math.min(...points.map(point => point.x)),
-    top: Math.min(...points.map(point => point.y)),
-    right: Math.max(...points.map(point => point.x)),
-    bottom: Math.max(...points.map(point => point.y)),
-  };
-}
-
-function measureAnchor(root: HTMLElement) {
-  const svg = root.querySelector<SVGSVGElement>('.companion-body .ghost-character');
-  const body = svg?.querySelector<SVGGElement>(':scope > g');
-  const matrix = body?.getScreenCTM();
-  if (!svg || !matrix) throw new Error('아바타 표시 영역을 읽지 못했습니다.');
-  // SVG client bounds include transparent viewBox space. Transform paint bounds instead.
-  const bounds = [svgPaintBounds(svg)];
-  // WebKit's default getBBox omits strokes, including halo/ring/ear outlines.
-  for (const element of svg.querySelectorAll<SVGGraphicsElement>('path, circle, ellipse, rect, line, polyline, polygon')) {
-    const style = getComputedStyle(element);
-    if (style.stroke !== 'none' && style.strokeOpacity !== '0') {
-      bounds.push(svgPaintBounds(element, Number.parseFloat(style.strokeWidth) / 2));
-    }
-  }
-  for (const element of root.querySelectorAll('.companion-summary, .companion-attention')) {
-    if (element.getClientRects().length) bounds.push(element.getBoundingClientRect());
-  }
-  const left = Math.max(0, Math.min(...bounds.map(bound => bound.left)));
-  const top = Math.max(0, Math.min(...bounds.map(bound => bound.top)));
-  const right = Math.min(window.innerWidth, Math.max(...bounds.map(bound => bound.right)));
-  const bottom = Math.min(window.innerHeight, Math.max(...bounds.map(bound => bound.bottom)));
-  // Every body is centered in the viewBox; asymmetric marks must not move the tail.
-  const view = svg.viewBox.baseVal;
-  const center = new DOMPoint(view.x + view.width / 2, view.y + view.height / 2).matrixTransform(matrix);
-  return {
-    x: left, y: top, width: right - left, height: bottom - top, centerX: center.x,
-    windowWidth: window.innerWidth, windowHeight: window.innerHeight,
-  };
+function nextFrame() {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  requestAnimationFrame(() => resolve());
+  return promise;
 }
 
 function Companion() {
@@ -70,88 +28,140 @@ function Companion() {
   const { state, error: hostError } = useHostState(store);
   const { preferences, error: storageError } = useCompanionPreferences();
   const [error, setError] = useState('');
-  const [ready, setReady] = useState(false);
-  const [sized, setSized] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const [dragActive, setDragActive] = useState(false);
-  const dragging = useRef(false);
-  const resizeQueue = useRef<Promise<unknown>>(Promise.resolve());
-  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const cluster = useRef<HTMLDivElement>(null);
+  const [multiPin, setMultiPin] = useState<boolean | null>(null);
+  const [appliedLayout, setAppliedLayout] = useState('');
+  const [shelfId, setShelfId] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
-  const latestReport = useRef<Promise<void>>(Promise.resolve());
-  const ghost = companionGhost(state, preferences.ghostId);
-  const presence = ghost && state ? ghostPresence(ghost, state) : null;
-  const activity = ghost && state ? companionActivity(ghost, state) : null;
-  const canExpand = preferences.bubble && Boolean(activity?.summary);
-  const open = expanded && canExpand;
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const nativeLayout = useRef('');
+  const nativeVisible = useRef<boolean | undefined>(undefined);
+  const dragging = useRef(false);
+  const keyboardShelf = useRef<string | null>(null);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const { visible } = companionPins(state?.ghosts ?? [], preferences.ghostIds);
+  const ghosts = multiPin ? visible : visible.slice(0, 1);
+  const pinTargets = ghosts.map(ghost => `${ghost.id}:${ghost.directConversationId}`).join(',');
+  const portraits = state ? ghosts.map(ghost => ({ ghost, activity: companionActivity(ghost, state) })) : [];
+  const shelf = preferences.bubble ? portraits.find(({ ghost }) => ghost.id === shelfId) : undefined;
+  const expanded = shelf !== undefined;
+  const layout = `${preferences.size}:${ghosts.length}:${expanded}`;
+  const shelfReady = expanded && appliedLayout === layout;
+  const paint = JSON.stringify(portraits.map(({ ghost, activity }) =>
+    [ghost.id, ghost.look.shape, ghost.look.face, ghost.look.mark, activity.summary, activity.presence.state]));
+  const current = useRef({ ghosts, preferences });
+  useLayoutEffect(() => { current.current = { ghosts, preferences }; });
+
+  const report = useCallback((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)), []);
+  const enqueue = useCallback(<T,>(operation: () => Promise<T>) => {
+    const next = queue.current.catch(() => {}).then(operation);
+    queue.current = next;
+    return next;
+  }, []);
+
+  const resize = useCallback(async (expanded: boolean) => {
+    const { ghosts, preferences } = current.current;
+    const layout = `${preferences.size}:${ghosts.length}:${expanded}`;
+    if (nativeLayout.current === layout) return;
+    await desktopInvoke('companion_resize', { size: preferences.size, count: ghosts.length, expanded });
+    nativeLayout.current = layout;
+    setAppliedLayout(layout);
+    await nextFrame();
+  }, []);
+
+  const reportAnchor = useCallback(async (clickedId?: string) => {
+    const { ghosts } = current.current;
+    const target = selectCompanionChat(ghosts, clickedId);
+    if (!root.current || !target) return false;
+    if (clickedId) {
+      const portrait = root.current.querySelector(`[data-ghost-id="${CSS.escape(clickedId)}"] .companion-hit`);
+      portrait?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    const measured = measureCompanion(root.current, target);
+    if (!measured || (clickedId && !measured.selected)) {
+      if (clickedId) throw new Error('아바타 표시 영역을 읽지 못했습니다.');
+      return false;
+    }
+    await desktopInvoke('companion_anchor', { bounds: measured.bounds, hitRegions: measured.hitRegions });
+    return true;
+  }, []);
+
   const clearHover = () => clearTimeout(hoverTimer.current);
   const closeShelf = () => {
     clearHover();
-    setExpanded(false);
+    keyboardShelf.current = null;
+    setShelfId(null);
   };
-  useEffect(() => () => clearTimeout(hoverTimer.current), []);
-  const report = useCallback((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)), []);
-  const reportAnchor = useCallback(() => {
-    if (!root.current?.querySelector('.ghost-character')) return Promise.resolve();
-    const bounds = measureAnchor(root.current);
-    const next = latestReport.current.catch(() => {}).then(() => desktopInvoke<void>('companion_anchor', { bounds }));
-    latestReport.current = next;
-    return next;
+  const leaveShelf = useCallback(() => {
+    clearTimeout(hoverTimer.current);
+    if (dragging.current) return;
+    hoverTimer.current = setTimeout(() => {
+      if (!root.current?.contains(document.activeElement)) setShelfId(null);
+    }, 220);
   }, []);
 
   useEffect(() => {
     let disposed = false;
-    void desktopInvoke<boolean>('companion_enabled').then(enabled => {
-      saveCompanionPreferences({ ...readCompanionPreferences(), enabled });
-      if (!disposed) setReady(true);
+    void companionShellState().then(({ enabled, multiPin }) => {
+      if (disposed) return;
+      const saved = readCompanionPreferences();
+      saveCompanionPreferences({ ...saved, enabled });
+      setMultiPin(multiPin);
     }).catch(report);
     const hide = () => {
+      closeShelf();
       try { saveCompanionPreferences({ ...readCompanionPreferences(), enabled: false }); }
       catch (reason) { report(reason); }
     };
     window.addEventListener('ghost-companion-hide', hide);
-    return () => { disposed = true; window.removeEventListener('ghost-companion-hide', hide); };
-  }, []);
+    window.addEventListener('ghost-companion-pointer-outside', leaveShelf);
+    return () => {
+      disposed = true;
+      clearTimeout(hoverTimer.current);
+      window.removeEventListener('ghost-companion-hide', hide);
+      window.removeEventListener('ghost-companion-pointer-outside', leaveShelf);
+    };
+  }, [leaveShelf, report]);
 
   useLayoutEffect(() => {
-    if (!ready || !state || dragActive) return;
+    if (multiPin === null || !state) return;
     let disposed = false;
-    setSized(false);
-    resizeQueue.current = resizeQueue.current.catch(() => {}).then(() => desktopInvoke('companion_resize', { size: preferences.size, expanded: open }));
-    void resizeQueue.current
-      .then(() => {
-        const { promise, resolve } = Promise.withResolvers<void>();
-        requestAnimationFrame(() => resolve());
-        return promise;
-      })
-      .then(async () => {
-        if (disposed) return;
-        try { await reportAnchor(); } catch (reason) { report(reason); }
-        if (disposed) return;
-        await desktopInvoke('companion_set', { visible: preferences.enabled });
-        if (!disposed) setSized(true);
-      })
-      .catch(report);
+    void enqueue(async () => {
+      const { ghosts, preferences } = current.current;
+      if (disposed || (preferences.enabled && ghosts.length === 0)) return;
+      const visible = preferences.enabled;
+      if (visible) await resize(expanded);
+      if (disposed) return;
+      if (nativeVisible.current !== visible) {
+        await desktopInvoke('companion_set', { visible });
+        nativeVisible.current = visible;
+      }
+      if (!disposed) {
+        if (visible) await reportAnchor();
+        else selectCompanionChat(current.current.ghosts);
+      }
+    }).catch(report);
     return () => { disposed = true; };
-  }, [ready, Boolean(state), preferences.size, preferences.enabled, open, dragActive, reportAnchor, report]);
+  }, [multiPin, Boolean(state), layout, pinTargets, expanded, preferences.enabled, enqueue, resize, reportAnchor, report]);
 
   useLayoutEffect(() => {
-    if (!ready || !sized || !ghost || !root.current) return;
+    if (multiPin === null || !root.current || !preferences.enabled) return;
+    const element = root.current;
+    const row = element.querySelector('.companion-row');
     let frame = 0;
     let disposed = false;
     const schedule = () => {
       if (disposed) return;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        void Promise.resolve().then(reportAnchor).catch(report);
+        void enqueue(async () => { if (!disposed) await reportAnchor(); }).catch(report);
       });
     };
     const observer = new ResizeObserver(schedule);
-    for (const element of root.current.querySelectorAll('.companion-avatar, .ghost-character, .companion-summary')) {
-      observer.observe(element);
+    for (const child of element.querySelectorAll('.companion-row, .companion-summary, .companion-work')) {
+      observer.observe(child);
     }
-    observer.observe(root.current);
+    observer.observe(element);
+    row?.addEventListener('scroll', schedule);
     window.addEventListener('resize', schedule);
     void document.fonts.ready.then(schedule);
     schedule();
@@ -159,77 +169,89 @@ function Companion() {
       disposed = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
+      row?.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
     };
-  }, [ready, sized, ghost?.id, ghost?.look.shape, ghost?.look.face, ghost?.look.mark,
-    preferences.size, preferences.bubble, presence?.state, presence?.line, activity?.summary, open, reportAnchor, report]);
+  }, [multiPin, preferences.enabled, preferences.bubble, paint, shelfReady, enqueue, reportAnchor, report]);
 
-  const selectOverlayGhost = () => {
-    if (!ghost) return true;
-    try {
-      localStorage.setItem('ghost-overlay:target', JSON.stringify({ ghostId: ghost.id, conversationId: ghost.directConversationId }));
-      return true;
-    } catch (reason) { report(reason); return false; }
-  };
-  const openChat = () => {
+  useLayoutEffect(() => {
+    if (shelfReady && keyboardShelf.current === shelf?.ghost.id) {
+      keyboardShelf.current = null;
+      root.current?.querySelector<HTMLElement>('.companion-work-scroll')?.focus();
+    }
+    if (shelfId && !shelf) setShelfId(null);
+  }, [shelfReady, shelf?.ghost.id, shelfId]);
+
+  const openChat = (id: string, menu = false) => {
     closeShelf();
-    resizeQueue.current = resizeQueue.current.catch(() => {}).then(() => desktopInvoke('companion_resize', { size: preferences.size, expanded: false }));
-    if (selectOverlayGhost()) void resizeQueue.current
-      .then(() => {
-        const { promise, resolve } = Promise.withResolvers<void>();
-        requestAnimationFrame(() => resolve());
-        return promise;
-      }).then(reportAnchor).then(() => desktopInvoke('toggle_overlay')).catch(report);
+    void enqueue(async () => {
+      if (!current.current.preferences.enabled || !current.current.ghosts.some(ghost => ghost.id === id)) return;
+      await resize(false);
+      if (!(await reportAnchor(id))) return;
+      if (menu) await desktopInvoke('companion_menu');
+      else await desktopInvoke('toggle_overlay', { open: true });
+    }).catch(report);
   };
   const status = error || storageError || hostError;
-  return <main ref={root} className="companion-window" aria-label="데스크톱 Ghost">
-    {ghost && state && <div ref={cluster} className="companion-cluster" data-expanded={open && sized}
-      onPointerEnter={event => {
-        if (event.pointerType === 'touch' || !canExpand || dragging.current) return;
-        clearHover();
-        hoverTimer.current = setTimeout(() => setExpanded(true), 180);
-      }}
-      onPointerLeave={() => {
-        clearHover();
-        if (dragging.current) return;
-        hoverTimer.current = setTimeout(() => {
-          if (!cluster.current?.contains(document.activeElement)) setExpanded(false);
-        }, 220);
-      }}
-      onFocus={clearHover}
-      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) closeShelf(); }}
-      onKeyDown={event => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          closeShelf();
-          cluster.current?.querySelector<HTMLButtonElement>('.companion-summary')?.focus();
-        }
-      }}>
-      {canExpand && <button type="button" className="companion-summary" data-attention={presence?.state === 'attention'}
-        aria-expanded={open && sized} aria-controls="companion-work" aria-label={`${activity?.summary} 펼치기`}
-        onClick={() => { clearHover(); setExpanded(value => !value); }}>{activity?.summary}</button>}
-      {open && sized && <WorkShelf ghost={ghost} state={state} onOpen={route => {
+  return <main ref={root} className="companion-window" aria-label="데스크톱 Ghost"
+    style={{ '--companion-portrait-size': `${companionPortraitSize[preferences.size]}px` } as CSSProperties}
+    onPointerLeave={leaveShelf} onFocus={clearHover}
+    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) closeShelf(); }}
+    onKeyDown={event => {
+      if (event.key !== 'Escape' || !shelf) return;
+      event.preventDefault();
+      closeShelf();
+      const selector = `[data-ghost-id="${CSS.escape(shelf.ghost.id)}"] .companion-summary`;
+      root.current?.querySelector<HTMLButtonElement>(selector)?.focus();
+    }}>
+    {state && portraits.length > 0 && <div className="companion-row">
+      {portraits.map(({ ghost, activity }) => {
+        const { presence } = activity;
+        const summary = activity.summary ?? stateLabel[presence.state];
+        const showing = shelfReady && ghost.id === shelfId;
+        return <div key={ghost.id} className="companion-cluster" data-ghost-id={ghost.id}
+          onPointerEnter={event => {
+            clearHover();
+            if (event.pointerType === 'touch' || !preferences.bubble || dragging.current ||
+                document.activeElement?.closest('.companion-work')) return;
+            hoverTimer.current = setTimeout(() => setShelfId(ghost.id), 180);
+          }}
+          onPointerLeave={leaveShelf}>
+          {preferences.bubble && <button type="button" className="companion-summary" data-attention={presence.state === 'attention'}
+            aria-expanded={showing} aria-controls={showing ? 'companion-work' : undefined}
+            aria-label={`${ghost.name} · ${summary} · 맡긴 일 ${showing ? '닫기' : '보기'}`}
+            onClick={event => {
+              if (shelfId === ghost.id) closeShelf();
+              else {
+                clearHover();
+                keyboardShelf.current = event.detail === 0 ? ghost.id : null;
+                setShelfId(ghost.id);
+              }
+            }}>{summary}</button>}
+          <button type="button" className="companion-hit" aria-label={`${ghost.name} 대화 열기`}
+            title={status || `${ghost.name} · ${stateLabel[presence.state]} · 클릭하여 대화 · 끌어서 이동`}
+            onMouseDown={event => {
+              if (!preferences.enabled || event.button !== 0 || dragging.current) return;
+              event.preventDefault();
+              clearHover();
+              dragging.current = true;
+              void enqueue(() => desktopInvoke<boolean>('companion_drag')).then(moved => {
+                if (!moved) openChat(ghost.id);
+              }).catch(report).finally(() => { dragging.current = false; });
+            }}
+            onClick={event => { if (event.detail === 0) openChat(ghost.id); }}
+            onContextMenu={event => { event.preventDefault(); openChat(ghost.id, true); }}>
+            <CompanionAvatar ghost={ghost} state={state} preferences={preferences} presence={presence} showSummary={false}/>
+          </button>
+        </div>;
+      })}
+    </div>}
+    {state && shelf && shelfReady && <div className="companion-shelf" onPointerEnter={clearHover} onPointerLeave={leaveShelf}>
+      <WorkShelf ghost={shelf.ghost} state={state} activity={shelf.activity} onOpen={route => {
         closeShelf();
         void desktopInvoke('focus_main', { route }).catch(report);
-      }}/>}
-      <button type="button" className="companion-hit" aria-label={`${ghost.name} 대화 열기`} title={status || `${ghost.name} · 클릭하여 대화 · 끌어서 이동`}
-      onMouseDown={event => {
-        if (event.button !== 0) return;
-        event.preventDefault();
-        clearHover();
-        dragging.current = true;
-        setDragActive(true);
-        void resizeQueue.current.catch(() => {}).then(() => desktopInvoke<boolean>('companion_drag')).then(moved => {
-          if (!moved) openChat();
-        }).catch(report).finally(() => { dragging.current = false; setDragActive(false); });
-      }}
-      onClick={event => { if (event.detail === 0) openChat(); }}
-      onContextMenu={event => {
-        event.preventDefault();
-        if (selectOverlayGhost()) void Promise.resolve().then(reportAnchor).then(() => desktopInvoke('companion_menu')).catch(report);
-      }}>
-      <CompanionAvatar ghost={ghost} state={state} preferences={preferences} showSummary={false}/>
-    </button></div>}
+      }}/>
+    </div>}
     {status && <span className="companion-error" role="status" title={status}>연결 확인</span>}
   </main>;
 }

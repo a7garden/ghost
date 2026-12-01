@@ -6,20 +6,28 @@ function proposalScope(decision: Decision): string | null {
   return typeof id === 'string' ? id : null;
 }
 
-function decisionScope(decision: Decision, workScopes: ReadonlyMap<string, string | null>): string | null {
-  return decision.workId ? workScopes.get(decision.workId) ?? null : proposalScope(decision);
+function conversationScopes(conversations: State['conversations']): Map<string, string> {
+  const scopes = new Map<string, string>();
+  for (const row of conversations) if (row.kind === 'direct' && row.scopeId != null) scopes.set(row.id, row.scopeId);
+  return scopes;
 }
 
-/** A receiving Ghost may own several scopes, so its identity is never a scope fallback. */
-export function decisionScopeId(decision: Decision, state: Pick<State, 'works'>): string | null {
-  return decision.workId ? state.works.find(work => work.id === decision.workId)?.scopeId ?? null : proposalScope(decision);
+function decisionScope(decision: Decision, workScopes: ReadonlyMap<string, string | null>, directScopes: ReadonlyMap<string, string>): string | null {
+  return decision.workId ? workScopes.get(decision.workId) ?? null : directScopes.get(decision.conversationId) ?? proposalScope(decision);
 }
 
-export function groupDecisionsByScope(decisions: Decision[], state: Pick<State, 'works' | 'scopes'>): { id: string | null; name: string; decisions: Decision[] }[] {
+/** Work and bound direct conversations own scope; legacy unscoped proposals keep their explicit project. */
+export function decisionScopeId(decision: Decision, state: Pick<State, 'works' | 'conversations'>): string | null {
+  if (decision.workId) return state.works.find(work => work.id === decision.workId)?.scopeId ?? null;
+  return state.conversations.find(row => row.kind === 'direct' && row.id === decision.conversationId)?.scopeId ?? proposalScope(decision);
+}
+
+export function groupDecisionsByScope(decisions: Decision[], state: Pick<State, 'works' | 'scopes' | 'conversations'>): { id: string | null; name: string; decisions: Decision[] }[] {
   const groups = new Map<string | null, Decision[]>();
   const workScopes = new Map(state.works.map(work => [work.id, work.scopeId]));
+  const directScopes = conversationScopes(state.conversations);
   for (const decision of decisions) {
-    const id = decisionScope(decision, workScopes);
+    const id = decisionScope(decision, workScopes, directScopes);
     const items = groups.get(id);
     if (items) items.push(decision); else groups.set(id, [decision]);
   }
@@ -27,10 +35,13 @@ export function groupDecisionsByScope(decisions: Decision[], state: Pick<State, 
 }
 
 /** What one project has in flight: its Work newest first, split live and settled, and what waits on the owner. */
-export function projectWork(state: Pick<State, 'works' | 'decisions'>, scopeId: string) {
+export function projectWork(state: Pick<State, 'works' | 'decisions' | 'conversations'>, scopeId: string) {
   const works = state.works.filter(work => work.scopeId === scopeId).sort((a, b) => b.updatedAt - a.updatedAt);
   const workIds = new Set(works.map(work => work.id));
-  const pending = state.decisions.filter(decision => decision.state === 'pending' && (decision.workId ? workIds.has(decision.workId) : proposalScope(decision) === scopeId)).sort((a, b) => a.createdAt - b.createdAt);
+  const directScopes = conversationScopes(state.conversations);
+  const pending = state.decisions.filter(decision => decision.state === 'pending'
+    && (decision.workId ? workIds.has(decision.workId) : (directScopes.get(decision.conversationId) ?? proposalScope(decision)) === scopeId))
+    .sort((a, b) => a.createdAt - b.createdAt);
   return { works, live: works.filter(work => !TERMINAL_WORK_STATES.includes(work.state)), settled: works.filter(work => TERMINAL_WORK_STATES.includes(work.state)), pending };
 }
 
@@ -48,7 +59,7 @@ export interface ScopeDigest {
  * One pass over Works and decisions answers every project row — oldest owner decision, newest live Work,
  * newest settled result per scope — instead of filtering and sorting the whole ledger once per project.
  */
-export function scopeDigests(state: Pick<State, 'works' | 'decisions'>): Map<string, ScopeDigest> {
+export function scopeDigests(state: Pick<State, 'works' | 'decisions' | 'conversations'>): Map<string, ScopeDigest> {
   const workScope = new Map<string, string | null>();
   const digests = new Map<string, ScopeDigest>();
   const digestOf = (scopeId: string | null): ScopeDigest | null => {
@@ -69,9 +80,10 @@ export function scopeDigests(state: Pick<State, 'works' | 'decisions'>): Map<str
       if (!digest.liveWork || work.updatedAt > digest.liveWork.updatedAt) digest.liveWork = work;
     }
   }
+  const directScopes = conversationScopes(state.conversations);
   for (const decision of state.decisions) {
     if (decision.state !== 'pending' || handedOver(decision)) continue;
-    const digest = digestOf(decisionScope(decision, workScope));
+    const digest = digestOf(decisionScope(decision, workScope, directScopes));
     if (!digest) continue;
     digest.waiting += 1;
     if (!digest.decision || decision.createdAt < digest.decision.createdAt) digest.decision = decision;

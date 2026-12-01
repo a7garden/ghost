@@ -1,6 +1,6 @@
 import { defineTool } from "./define.ts";
 import { Type } from "typebox";
-import { ADAPTATION_MAX_CHARS, CODE_TOOLS, Command, DESKTOP_TOOLS, DocRefs, FallbackList, FINANCE_TOOLS, GhostState, GhostToolList, HOST_TOOLS, Look, ModelRef, SkillList, SkillName, nullable, parse, type Ghost, type GhostSource } from "@ghost/contract";
+import { ADAPTATION_MAX_CHARS, CODE_TOOLS, Command, DESKTOP_TOOLS, DocRefs, FallbackList, FINANCE_TOOLS, GhostState, GhostToolList, HOST_TOOLS, Look, ModelRef, SkillList, SkillName, nullable, parse, type Conversation, type Ghost, type GhostSource } from "@ghost/contract";
 import { AssistantEntry, defineExtension, type EntryId, type Extension, type ToolExecutionApi, type ToolExecutionResult } from "@earendil-works/pi-durable";
 import { updateGhost } from "../core/commands.ts";
 import { fallbackListFor } from "../engine/fallback.ts";
@@ -76,6 +76,7 @@ function requireMain(core: Core, api: ToolExecutionApi, targetId: string): Scope
 export function requireMainCaller(core: Core, api: ToolExecutionApi): Scope {
   const scope = scopeOf(core, api);
   if (!["direct", "wake"].includes(scope.conversation.kind)) throw forbidden("Ghost management runs only in a direct or wake conversation");
+  if (scope.conversation.scopeId != null) throw forbidden("Global Ghost management runs outside project conversations");
   if (scope.conversation.kind === "wake" && core.ledger.setting<string | null>(`wake:decision:${scope.conversation.id}`, null)) throw forbidden("A decision review wake cannot manage global Ghost configuration");
   if (!scope.ghost.isDefault) throw forbidden("only the current main Ghost may create, inspect or update other Ghosts");
   if (scope.ghost.state !== "active") throw forbidden(`${scope.ghost.name} is ${scope.ghost.state}`);
@@ -98,8 +99,8 @@ export function createMainTools(core: Core): Extension {
     source?: GhostSource | null;
   }
   const identity = ({ fingerprint: _, ...input }: ManagedChange) => input;
-  const plan = (input: ManagedChange) => {
-    const configured = planGhostConfiguration(core, input.ghostId, input.command);
+  const plan = (input: ManagedChange, conversation: Conversation) => {
+    const configured = planGhostConfiguration(core, conversation, input.command);
     const targetId = input.command.type === "ghost.update" ? input.command.ghostId : null;
     return {
       widening: configured.widening || input.selfDirected === true && targetId !== null && !core.autonomy.enabled(targetId),
@@ -113,7 +114,7 @@ export function createMainTools(core: Core): Extension {
     const conversation = core.ledger.conversation(conversationId);
     const caller = core.ledger.ghost(conversation.ghostId);
     if (caller.id !== input.ghostId || !caller.isDefault || caller.state !== "active" || caller.deletedAt !== null || !["direct", "wake"].includes(conversation.kind)) throw forbidden("The main Ghost's configuration authority was revoked");
-    if (plan(input).fingerprint !== input.fingerprint) throw conflict("Configuration changed while this request waited; inspect it and propose again");
+    if (plan(input, conversation).fingerprint !== input.fingerprint) throw conflict("Configuration changed while this request waited; inspect it and propose again");
     return reviseConfiguration(core, { kind: "ghost", ghostId: caller.id }, input.command, () => {
       let changed: Ghost;
       let granted: string[];
@@ -165,7 +166,7 @@ export function createMainTools(core: Core): Extension {
       if (prior.tool !== input.tool || prior.inputDigest !== digestOf(stable)) throw conflict("Call identity belongs to different Ghost configuration input");
       return core.effects.proposalStatus(prior);
     }
-    const planned = plan(input);
+    const planned = plan(input, scope.conversation);
     input.fingerprint = planned.fingerprint;
     if (!planned.widening) return core.ledger.tx(() => {
       const result = apply(scope.conversation.id, input);
@@ -395,7 +396,7 @@ export function createMainTools(core: Core): Extension {
   const ghostPackages = defineTool({
     name: "ghost_packages",
     description:
-      "List every installable Ghost package with what installing it means here: its title, version and one-line persona, the privileged access it asks for (직접 PC 실행, coding agents, PC control, Mac host tools, finance tools), whether it is already installed (and as which Ghost), and which of the current main projects it would take over. " +
+      "List every installable Ghost package with what installing it means here: its title, version and one-line persona, the privileged access it asks for (직접 PC 실행, coding agents, PC control, Mac host tools, finance tools), whether it is already installed (and as which Ghost), and the kind of project it suits (a hint only: installing never assigns a project). " +
       "Read this before making a Ghost by hand: installing a package with ghost_create (package) is the preferred way to add a way of working. Main Ghost only.",
     parameters: Type.Object({}),
     replay: "safe",
@@ -413,12 +414,12 @@ export function createMainTools(core: Core): Extension {
             ...(pkg.tools.some((tool) => HOST_TOOLS.includes(tool)) ? ["Mac host tools"] : []),
             ...(pkg.tools.some((tool) => FINANCE_TOOLS.includes(tool)) ? ["finance tools"] : []),
           ];
-          const projects = pkg.suggestedScopeIds.map((scopeId) => core.ledger.scope(scopeId).name);
+          const suited = pkg.projects === "code" ? "code projects" : pkg.projects === "documents" ? "document projects" : "any project";
           return [
             `- ${pkg.name} v${pkg.version} ${pkg.title} — ${pkg.persona.split("\n")[0]}`,
             `  asks: ${asks.length > 0 ? asks.join(", ") : "no privileged access"}`,
             `  installed: ${installed === null ? "no" : `yes, as ${installed.name} (${installed.id})`}`,
-            projects.length > 0 ? `  would take projects: ${projects.join(", ")}` : "  would take projects: none of the current ones",
+            `  suited for: ${suited}; installing assigns no project`,
           ].join("\n");
         });
         const broken = catalog.errors.map((error) => `- ${error.path}: ${error.message}`);

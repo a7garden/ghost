@@ -50,7 +50,7 @@ describe("ghost backup", () => {
     const ledger = new Ledger(join(root, "ledger.db"));
     const pi = new Database(join(root, "pi.db"));
     try {
-      ledger.tx(() => ledger.putScope({ id: "s1", name: "Notes", paths: ["/Users/someone/Notes"], vaultPath: "/Users/someone/Notes", createdAt: 1 , ghostId: null, state: "active", attachments: [], limits: {}, updatedAt: 1 }));
+      ledger.tx(() => ledger.putScope({ id: "s1", name: "Notes", paths: ["/Users/someone/Notes"], vaultPath: "/Users/someone/Notes", createdAt: 1, state: "active", attachments: [], limits: {}, updatedAt: 1 }));
       pi.exec("PRAGMA journal_mode = WAL; CREATE TABLE t (v TEXT); INSERT INTO t VALUES ('kept')");
       const dir = join(tempDir(), "snapshot");
       const manifest = backup(root, dir, 42);
@@ -115,7 +115,7 @@ describe("ghost backup", () => {
     const root = tempDir();
     const app = await openApp(loadConfig({}, root));
     try {
-      app.ledger.tx(() => app.ledger.putScope({ id: "s1", name: "Notes", paths: ["/Users/someone/Notes"], vaultPath: "/Users/someone/Notes", createdAt: 1 , ghostId: null, state: "active", attachments: [], limits: {}, updatedAt: 1 }));
+      app.ledger.tx(() => app.ledger.putScope({ id: "s1", name: "Notes", paths: ["/Users/someone/Notes"], vaultPath: "/Users/someone/Notes", createdAt: 1, state: "active", attachments: [], limits: {}, updatedAt: 1 }));
       const ghost = app.core.createGhost({ name: "Memory owner", persona: "" });
       const saved = app.memory.write({ ghostId: ghost.id, path: "/me/decision.md", content: "회차 목표 시간: 2~3시간", expectedHash: null, actor: "owner", operationId: "backup-note", reason: "Owner decision" })!;
       const dir = join(tempDir(), "snapshot");

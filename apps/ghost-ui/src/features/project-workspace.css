@@ -116,6 +116,23 @@
     background: var(--ghost-canvas);
   }
   .project-workspace[data-compact] > .project-workspace__pane { inset: 0; }
+  .project-workspace-start {
+    display: grid;
+    justify-items: start;
+    align-content: center;
+    gap: 12px;
+    flex: 1;
+    min-height: 0;
+    width: min(100%, 22rem);
+    margin-inline: auto;
+    padding: 40px 20px 20px;
+    overflow-y: auto;
+  }
+  .project-workspace-start h2 { margin: 0; font-size: var(--text-heading); }
+  .project-workspace-start p { margin: 0; color: var(--ghost-ink2); font-size: var(--text-ui); }
+  .project-workspace-start form { display: grid; justify-items: start; gap: 8px; min-width: 0; width: 100%; }
+  .project-workspace-start label { display: grid; gap: 4px; min-width: 0; max-width: 100%; font-size: var(--text-caption); color: var(--ghost-ink2); }
+  .project-workspace-start :is(input, select) { max-width: 100%; }
   .project-workspace__handle {
     position: absolute;
     z-index: 6;
@@ -188,6 +205,8 @@
   .project-workspace-menu { width: min(15rem, calc(100vw - 1rem)); padding: 6px; }
   .project-workspace-menu:has(> .ghost-sheet-handle) > [data-slot='dialog-close'] { top: 0; }
   .project-workspace-menu__list { display: grid; gap: 2px; }
+  .project-workspace-menu__history { max-height: min(45dvh, 20rem); overflow-y: auto; }
+  .project-workspace-menu__limit { margin: 4px 8px; color: var(--ghost-ink3); font-size: var(--text-caption); }
   .project-workspace-menu__list > p {
     margin: 4px 8px;
     color: var(--ghost-ink3);

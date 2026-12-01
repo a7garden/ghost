@@ -3,9 +3,9 @@ import { useEffect, useState } from 'react';
 export const COMPANION_KEY = 'ghost-desktop:companion';
 const CHANGED = 'ghost-companion-preferences';
 export type CompanionSize = 's' | 'm' | 'l';
-export interface CompanionPreferences { enabled: boolean; ghostId: string; size: CompanionSize; bubble: boolean; }
-const defaults: CompanionPreferences = { enabled: false, ghostId: '', size: 'm', bubble: true };
-
+export interface CompanionPreferences { enabled: boolean; ghostIds: string[] | null; size: CompanionSize; bubble: boolean; }
+// null follows the fixed main Ghost; [] is an explicit choice with no pins.
+const defaults: CompanionPreferences = { enabled: false, ghostIds: null, size: 'm', bubble: true };
 export function readCompanionPreferences(): CompanionPreferences {
   const text = localStorage.getItem(COMPANION_KEY);
   if (!text) return { ...defaults };
@@ -14,7 +14,11 @@ export function readCompanionPreferences(): CompanionPreferences {
   if (!value || typeof value !== 'object') return { ...defaults };
   return {
     enabled: 'enabled' in value && value.enabled === true,
-    ghostId: 'ghostId' in value && typeof value.ghostId === 'string' ? value.ghostId : '',
+    ghostIds: 'ghostIds' in value
+      ? Array.isArray(value.ghostIds)
+        ? [...new Set(value.ghostIds.filter((id): id is string => typeof id === 'string' && id.length > 0))]
+        : null
+      : 'ghostId' in value && typeof value.ghostId === 'string' && value.ghostId ? [value.ghostId] : null,
     size: 'size' in value && (value.size === 's' || value.size === 'l') ? value.size : 'm',
     bubble: !('bubble' in value) || value.bubble !== false,
   };

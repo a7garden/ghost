@@ -1,6 +1,6 @@
 import { defineTool } from "./define.ts";
 import { Type } from "typebox";
-import type { Acceptance, Ghost, Work, WorkDetail } from "@ghost/contract";
+import type { Acceptance, Ghost, Schedule, Work, WorkDetail } from "@ghost/contract";
 import { ExecutionTarget } from "@ghost/contract";
 import { defineExtension, type Extension, type ToolExecutionResult } from "@earendil-works/pi-durable";
 import type { Core } from "../core/core.ts";
@@ -17,6 +17,14 @@ function isCurrentMain(scope: Scope): boolean {
   return scope.ghost.isDefault && scope.ghost.state === "active";
 }
 
+function ownsSchedule(core: Core, scope: Scope, schedule: Schedule): boolean {
+  if (schedule.ghostId !== scope.ghost.id) return false;
+  const { conversation } = scope;
+  if (conversation.scopeId == null) return core.ledger.findConversation(schedule.conversationId)?.scopeId == null;
+  const ownerId = conversation.kind === "wake" ? core.ledger.setting<string | null>(`wake:owner:${conversation.id}`, null) : conversation.id;
+  return schedule.conversationId === ownerId;
+}
+
 /** Works created here (their whole tree) plus this Ghost's live Work, one compact line each. The current main Ghost sees the whole team's Work. */
 export function visibleWorks(core: Core, scope: Scope): Work[] {
   const { ledger } = core;
@@ -31,7 +39,8 @@ export function visibleWorks(core: Core, scope: Scope): Work[] {
       return root.originConversationId === owner.id;
     });
   }
-  if (scope.conversation.kind === "direct" && isCurrentMain(scope)) return ledger.worksForState();
+  if (scope.conversation.kind === "direct" && isCurrentMain(scope) && scope.conversation.scopeId == null) return ledger.worksForState();
+  if (scope.conversation.scopeId != null) return ledger.worksForState().filter(work => work.scopeId === scope.conversation.scopeId && (isCurrentMain(scope) || work.ghostId === scope.ghost.id || ledger.work(work.rootId).originConversationId === scope.conversation.id));
   const found = new Map<string, Work>();
   const walk = (work: Work) => {
     if (found.has(work.id)) return;
@@ -83,8 +92,9 @@ export function createDirectTools(core: Core): Extension {
         // Refused before the Work exists, so a stale milestone never leaves an unlinked Work behind; a replay finds its Work.
         if (args.milestone_id && !core.ledger.findWork(id)) core.goals.checkLink(args.milestone_id);
         const active = core.ledger.setting<{ scopeId: string | null } | null>(`context:${scope.conversation.id}`, null);
-        const scopeId = args.milestone_id ? core.goals.milestone(args.milestone_id).scopeId : active?.scopeId;
-        if (active && scopeId !== active.scopeId) throw forbidden("a Work cannot leave the current input's scope");
+        const project = scope.conversation.scopeId ?? active?.scopeId;
+        const scopeId = args.milestone_id ? core.goals.milestone(args.milestone_id).scopeId : project;
+        if (project !== undefined && scopeId !== project) throw forbidden("a Work cannot leave the current input's scope");
         // The Work and its milestone link commit together, so a crash never leaves a milestone Work without its goal's boundaries.
         const work = core.ledger.tx(() => {
           const created = core.works.createRoot({
@@ -111,7 +121,7 @@ export function createDirectTools(core: Core): Extension {
   });
   const workList = defineTool({
     name: "work_list",
-    description: "List the Work created in this conversation and this Ghost’s live Work, including each Work’s coding status. The current main Ghost instead sees the whole team’s Work, live and recently settled.",
+    description: "List Work in the current context, including coding status. In a project, only that project's Work is visible; the unscoped main can see the whole team’s Work.",
     parameters: Type.Object({}),
     replay: "safe",
     async execute(_args, api) {
@@ -131,13 +141,14 @@ export function createDirectTools(core: Core): Extension {
 
   const workInspect = defineTool({
     name: "work_inspect",
-    description: "Inspect one Work: its tree, effects, artifacts and decisions. A Work of this conversation or assignee; the current main Ghost may inspect any team Work.",
+    description: "Inspect Work this conversation may see: its tree, effects, artifacts and decisions. Project conversations cannot inspect other projects.",
     parameters: Type.Object({ work_id: Type.String({ minLength: 1, description: "The Work's id" }) }),
     replay: "safe",
     async execute(args, api) {
       try {
         const scope = requireAllowed(core, api, "work_inspect");
         const work = core.ledger.work(args.work_id);
+        if (scope.conversation.scopeId != null && scope.conversation.scopeId !== work.scopeId) throw forbidden("this Work belongs to another project");
         const root = work.rootId === work.id ? work : core.ledger.work(work.rootId);
         if (!isCurrentMain(scope)) {
           const assignedHere = work.ghostId === scope.ghost.id;
@@ -225,13 +236,13 @@ export function createDirectTools(core: Core): Extension {
 
   const scheduleList = defineTool({
     name: "schedule_list",
-    description: "List this Ghost's schedules.",
+    description: "List schedules in the current conversation context.",
     parameters: Type.Object({}),
     replay: "safe",
     async execute(_args, api) {
       try {
         const scope = requireAllowed(core, api, "schedule_list");
-        const schedules = core.ledger.schedules().filter((schedule) => schedule.ghostId === scope.ghost.id);
+        const schedules = core.ledger.schedules().filter(schedule => ownsSchedule(core, scope, schedule));
         return text(
           schedules.length === 0
             ? "No schedules."
@@ -253,14 +264,14 @@ export function createDirectTools(core: Core): Extension {
 
   const scheduleCancel = defineTool({
     name: "schedule_cancel",
-    description: "Cancel one of this Ghost's schedules.",
+    description: "Cancel a schedule in the current conversation context.",
     parameters: Type.Object({ schedule_id: Type.String({ minLength: 1 }) }),
     replay: "unsafe",
     async execute(args, api) {
       try {
         const scope = requireAllowed(core, api, "schedule_cancel");
         const schedule = core.ledger.schedule(args.schedule_id);
-        if (schedule.ghostId !== scope.ghost.id) throw invalid("that schedule belongs to another Ghost");
+        if (!ownsSchedule(core, scope, schedule)) throw invalid("that schedule belongs to another conversation");
         core.schedules.delete(schedule.id);
         return text(`Schedule ${schedule.id} cancelled.`);
       } catch (error) {
@@ -276,7 +287,7 @@ export function createDirectTools(core: Core): Extension {
     replay: "safe",
     async execute(_args, api) {
       try {
-        const scope = requireAllowed(core, api, "ghost_list");
+        requireAllowed(core, api, "ghost_list");
         const ghosts = core.ledger.ghosts().filter((ghost) => ghost.state === "active");
         return text(ghosts.map((ghost: Ghost) => `- ${ghost.name} (${ghost.id}), ${firstLine(ghost.persona)}`).join("\n"));
       } catch (error) {

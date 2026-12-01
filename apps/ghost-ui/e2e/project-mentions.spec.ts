@@ -67,8 +67,12 @@ for (const viewport of [
       await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?view=conversation`);
       const chat = page.getByRole('region', { name: '도우미와 대화', exact: true });
       await expect(chat.getByLabel('도우미에게 메시지', { exact: true })).toBeVisible();
-      await expect(chat.getByRole('button', { name: '비행 기록 프로젝트 빼기' })).toBeVisible();
+      await expect(chat.locator('[aria-label="이 대화의 프로젝트"]').getByRole('link', { name: '비행 기록', exact: true }))
+        .toHaveAttribute('href', `#/scopes/${state.scopeId}?conversation=${state.projectConversationId}`);
+      await expect(chat.getByRole('button', { name: '비행 기록 프로젝트 빼기' })).toHaveCount(0);
       const chatDraft = chat.getByLabel('도우미에게 메시지', { exact: true });
+      await chatDraft.fill('#비행');
+      await expect(chat.getByRole('option', { name: '비행 기록', exact: true })).toHaveCount(0);
       await chatDraft.fill('이 대화의 초안');
       const assign = page.getByRole('button', { name: '일 맡기기', exact: true });
       await assign.click();
@@ -76,7 +80,7 @@ for (const viewport of [
       await expect(page.getByRole('dialog', { name: '일 맡기기', exact: true })).toHaveCount(0);
       const recipient = dispatch.getByRole('combobox', { name: '맡길 Ghost', exact: true });
       await expect(recipient).toHaveValue(state.defaultGhostId);
-      await expect(dispatch.getByRole('button', { name: '비행 기록 프로젝트 빼기' })).toBeVisible();
+      await expect(dispatch.getByRole('button', { name: '비행 기록 프로젝트 빼기' })).toHaveCount(0);
       await dispatch.getByRole('button', { name: '취소', exact: true }).click();
       await expect(dispatch).toHaveCount(0);
       await expect(assign).toBeFocused();
@@ -96,7 +100,7 @@ for (const viewport of [
       });
       await dispatch.getByRole('button', { name: '일 맡기기', exact: true }).click();
       await expect(page).toHaveURL(`${state.baseUrl}/#/work/${state.workDoneId}`);
-      expect(sent).toMatchObject({ type: 'work.create', ghostId: researcher, scopeId: state.scopeId, title: '비행 기록 검토', brief: '누락된 기록을 찾아 줘' });
+      expect(sent).toMatchObject({ type: 'work.create', ghostId: researcher, scopeId: state.scopeId, originConversationId: state.projectConversationId, title: '비행 기록 검토', brief: '누락된 기록을 찾아 줘' });
     });
 
     test('hash suggestions insert chips mid-draft and send ids without changing visible text', async ({ page }, info) => {

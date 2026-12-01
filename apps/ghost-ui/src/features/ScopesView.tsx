@@ -1,13 +1,13 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { FolderPlus } from 'lucide-react';
-import { Button, Page, PageHeader, SkeletonText } from '../ui';
+import { Button, InlineError, Input, Page, PageHeader, SkeletonText } from '../ui';
 import { usePaneWidth } from '../ui/adaptive';
 import type { Ghost, PageSummary, Scope, State } from '@ghost/contract';
 import { useHost } from '../host/context';
 import { useHostState } from '../host/store';
 import { routeLabels } from '../uiText';
 import { absoluteTime, relativeTime, useNow } from './time';
-import { ghostPresence, visibleGhosts } from './ghostState';
+import { visibleGhosts } from './ghostState';
 import { decisionHeading } from './decisionText';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { WorkDispatch } from './WorkBrief';
@@ -17,7 +17,7 @@ import { ProjectPulse } from '../components/projects/ProjectPulse';
 import { ProjectWork } from '../components/projects/ProjectWork';
 import { StateGlyph, glyphLabel, type GlyphState } from '../components/agent';
 import { ScopeEditor } from './ScopeEditor';
-import { GhostChat } from './GhostChat';
+import { conversationName, GhostChat } from './GhostChat';
 import { ScopeGoals } from './goals/Goals';
 import { ProjectSettings, settingsParts } from './ProjectSettings';
 import { projectWork, scopeDigests, type ScopeDigest } from './scopeState';
@@ -32,15 +32,6 @@ function tabOf(view: string | undefined, fallback: string): string {
   if (view === 'decisions') return 'work';
   if (view === 'settings' || settingsParts.some(part => part.id === view)) return 'settings';
   return ['conversation', 'work', 'documents', 'goals'].includes(view ?? '') ? view! : fallback;
-}
-
-/** Who carries a project's conversation: the Ghost it names when one can still take it — never a quiet fallback to the main. */
-function carrierLine(scope: Scope, ghosts: readonly Ghost[]) {
-  const named = scope.ghostId ? ghosts.find(ghost => ghost.id === scope.ghostId) : ghosts.find(ghost => ghost.isDefault);
-  const carrier = named && named.state !== 'retired' && named.deletedAt === null
-    ? `${named.name}${named.state === 'paused' ? ' · 정지' : ''}`
-    : '받을 Ghost 없음';
-  return scope.state === 'paused' ? `멈춤 · ${carrier}` : carrier;
 }
 
 /** The row's state mark follows the subject it names; an empty project stays empty instead of borrowing "queued". */
@@ -59,9 +50,12 @@ function rowNext(state: State, digest: ScopeDigest | undefined): { term: string;
   return null;
 }
 
-export function ScopesView({ selectedScope, onSelectScope, createRequested, createGhostId, onCreateClosed, navigate, section, onSectionChange, detached, windowTabId }: {
-  selectedScope?: string; onSelectScope?(id: string): void; createRequested?: boolean; createGhostId?: string; onCreateClosed?(): void;
+export function ScopesView({ selectedScope, onSelectScope, createRequested, onCreateClosed, navigate, section, onSectionChange,
+  detached, windowTabId, conversationId, requestedGhostId, newChatRequested, onConversationChange }: {
+  selectedScope?: string; onSelectScope?(id: string): void; createRequested?: boolean; onCreateClosed?(): void;
   navigate(path: string): void; section?: string; onSectionChange?(section: string): void;
+  conversationId: string | null; requestedGhostId: string | null; newChatRequested: boolean;
+  onConversationChange(id: string | null): void;
   detached?: boolean;
   windowTabId?: string;
 }) {
@@ -70,7 +64,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
   const scopes = state?.scopes ?? [];
   const scope = scopes.find(item => item.id === selectedScope);
   const ghosts = visibleGhosts(state?.ghosts ?? []).filter(ghost => ghost.state === 'active');
-  const receiver = scope?.ghostId ? ghosts.find(ghost => ghost.id === scope.ghostId) : ghosts.find(ghost => ghost.isDefault);
+  const mainGhost = ghosts.find(ghost => ghost.isDefault);
   const [creating, setCreating] = useState(Boolean(createRequested));
   const [search, setSearch] = useState(''), [pages, setPages] = useState<PageSummary[]>([]);
   const [pagesLoading, setPagesLoading] = useState(true), [listError, setListError] = useState(''), [reload, setReload] = useState(0);
@@ -93,7 +87,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
   const [workspaceTabsHost, setWorkspaceTabsHost] = useState<HTMLDivElement | null>(null);
   const wide = usePaneWidth(body, Boolean(scope && state && !creating)) >= 848;
   const now = useNow();
-  const active = tabOf(section, receiver || windowTabId ? 'conversation' : 'work');
+  const active = tabOf(section, 'conversation');
   const opened = open && open.scopeId === scope?.id ? open : undefined;
   const automaticId = (wide && !indexOnly || autoDirty) && !opened && defaultPage?.vaultPath === scope?.vaultPath ? defaultPage?.id : undefined;
   const editorPageId = opened ? opened.pageId : automaticId;
@@ -184,10 +178,24 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
     return () => { alive = false; clearTimeout(timer); };
   }, [scope?.id, scope?.vaultPath, search, reload, client, creating, active]);
   const closeCreate = () => { setCreating(false); onCreateClosed?.(); };
-  if (creating) return <Page width="reading"><PageHeader title="새 프로젝트"/><ScopeEditor ghostId={createGhostId} onClose={closeCreate} onSaved={id => { setCreating(false); select(id); }}/></Page>;
+  if (creating) return <Page width="reading"><PageHeader title="새 프로젝트"/><ScopeEditor onClose={closeCreate} onSaved={id => { setCreating(false); select(id); }}/></Page>;
   if (selectedScope && !scope) return <Page width="reading"><PageHeader title="프로젝트를 찾을 수 없습니다"/><Button variant="outline" onClick={() => select('')}>프로젝트 목록</Button></Page>;
+  if (detached && !windowTabId) return <Page width="reading"><PageHeader title="이 창에서 프로젝트를 열 수 없습니다"/></Page>;
   if (scope && state) {
-    const canHandoff = Boolean(receiver) && scope.state !== 'paused';
+    const scopePath = `/scopes/${encodeURIComponent(scope.id)}`;
+    const conversations = state.conversations.filter(row => row.kind === 'direct' && row.scopeId === scope.id)
+      .sort((a, b) => b.lastActivityAt - a.lastActivityAt || b.createdAt - a.createdAt);
+    const requested = conversations.find(row => row.id === conversationId);
+    const knownConversation = conversationId === null || state.conversations.some(row => row.id === conversationId);
+    const starter = requestedGhostId === null ? mainGhost : ghosts.find(ghost => ghost.id === requestedGhostId);
+    const requestDraft = newChatRequested && conversationId === null;
+    // A command response can reach the UI before its ledger event. Hold the address and wait for the record.
+    const routeError = !knownConversation ? '이 대화를 아직 열 수 없습니다.'
+      : conversationId !== null && (!requested || (requestedGhostId !== null && requested.ghostId !== requestedGhostId))
+        ? '이 프로젝트에서 해당 대화를 찾을 수 없습니다.'
+        : requestedGhostId !== null && conversationId === null && (!requestDraft || !starter)
+          ? '선택한 Ghost로 새 대화를 시작할 수 없습니다.' : null;
+    const canHandoff = ghosts.length > 0 && scope.state !== 'paused';
     const openHandoff = (event: MouseEvent<HTMLButtonElement>) => {
       if (handoff) dispatch.current?.querySelector('select')?.focus();
       else setHandoff(event.currentTarget);
@@ -211,29 +219,38 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
         onDirtyChange={value => { dirty.current = value; if (!opened) setAutoDirty(value); }}/>
     </Suspense>;
     return <div className="project" data-view={active} data-handoff={Boolean(handoff) || undefined} data-doc-detail={documentDetail || undefined}>
-      <ProjectBar scope={scope} receiver={receiver ? { id: receiver.id, name: receiver.name, presence: ghostPresence(receiver, state).state } : null}
+      <ProjectBar scope={scope}
         folder={scope.paths[0] ?? scope.vaultPath ?? undefined} tabs={tabs} active={active} onTab={changeSection} toolsRef={setToolsHost} workspaceTabsRef={setWorkspaceTabsHost}
         detached={detached} canHandoff={canHandoff} onHandoff={openHandoff} onManage={() => changeSection('settings')}
-        onOpenGhost={id => leaveEditor(() => navigate(`/ghosts/${encodeURIComponent(id)}`))} onOpenCoding={path => leaveEditor(() => navigate(path))}
+        onOpenCoding={path => leaveEditor(() => navigate(path))}
         onRename={async name => { await client.send({ type: 'scope.update', scopeId: scope.id, name }); }}/>
       <div className="project__body" ref={body}>
         {handoff && <div ref={dispatch} className="project__page project__dispatch">
-          <WorkDispatch ghosts={ghosts} defaultGhostId={receiver?.id ?? ''} hasProjects initialScopeId={scope.id}
+          <WorkDispatch ghosts={ghosts} defaultGhostId={ghosts.find(ghost => ghost.id === requested?.ghostId)?.id ?? mainGhost?.id ?? ''} hasProjects initialScopeId={scope.id}
+            originId={requested?.id}
             onClose={closeHandoff} onCreated={id => { setHandoff(null); navigate(`/work/${encodeURIComponent(id)}`); }}/>
         </div>}
-        <ProjectWorkspace scopeId={scope.id} scopes={scopes} active={active === 'conversation'} tabsHost={workspaceTabsHost} windowTabId={windowTabId}
-          onActivate={action => changeSection('conversation', action)}
-          renderPane={(pane, focused) => {
-            const target = scopes.find(item => item.id === pane.scopeId);
-            if (!target) return <div className="project__page"><p className="project-empty">이 프로젝트를 찾을 수 없습니다.</p></div>;
-            const owner = target.ghostId ? ghosts.find(item => item.id === target.ghostId) : ghosts.find(item => item.isDefault);
-            if (!owner) return <div className="project__page"><p className="project-empty">{target.ghostId ? '이 프로젝트의 받을 Ghost와 지금 대화할 수 없습니다.' : '받을 Ghost가 정해지지 않았습니다.'}</p></div>;
-            return <>
-              <ProjectPulse key={`pulse:${target.id}`} state={state} scope={target} now={now} navigate={navigate}/>
-              <GhostChat key={`${target.id}:${owner.id}`} ghost={owner} state={state} conversationId={owner.directConversationId} threadId={null} navigate={navigate}
-                initialScopeIds={[target.id]} projectId={target.id} toolsHost={focused ? toolsHost : null}
-                workspacePane={{ id: pane.id, focused }}/>
-            </>;
+        {active === 'conversation' && !routeError && <ProjectPulse state={state} scope={scope} now={now} navigate={navigate}/>}
+        {active === 'conversation' && routeError && <div className="project__page project-empty project-empty--action">
+          <p role="status">{routeError}</p><Button variant="outline" onClick={() => navigate(scopePath)}>프로젝트 대화 열기</Button>
+        </div>}
+        <ProjectWorkspace scopeId={scope.id} active={active === 'conversation' && !routeError} tabsHost={workspaceTabsHost} windowTabId={windowTabId}
+          conversations={conversations.map(row => {
+            const ghost = state.ghosts.find(item => item.id === row.ghostId);
+            return { id: row.id, label: `${ghost?.name ?? 'Ghost'} · ${conversationName(row, ghost)}` };
+          })}
+          routeConversationId={routeError ? null : requested?.id ?? null} requestDraft={!routeError && requestDraft}
+          onActivate={action => leaveEditor(action)} onConversationChange={onConversationChange}
+          renderPane={(pane, focused, bindConversation) => {
+            const current = conversations.find(row => row.id === pane.conversationId);
+            const owner = state.ghosts.find(item => item.id === current?.ghostId);
+            if (current && owner) return <GhostChat key={current.id} ghost={owner} state={state} conversationId={current.id}
+              threadId={null} navigate={navigate} toolsHost={focused ? toolsHost : null} workspacePane={{ id: pane.id, focused }}/>;
+            const preselected = requestDraft && focused ? starter : mainGhost;
+            const lockedGhostId = requestDraft && focused ? requestedGhostId : null;
+            return <ProjectConversationStart key={`${pane.conversationId ?? 'draft'}:${lockedGhostId ?? ''}`}
+              scope={scope} ghosts={ghosts} initialGhostId={preselected?.id} lockGhost={lockedGhostId !== null} unavailable={pane.conversationId !== null}
+              conversations={conversations} onOpen={bindConversation}/>;
           }}/>
         {active === 'work' && <div className="project__page"><ProjectWork state={state} scope={scope} now={now} navigate={navigate}/></div>}
         {active === 'documents' && (scope.vaultPath
@@ -259,15 +276,15 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
   const ranked = scopes
     .map(item => {
       const digest = digests?.get(item.id);
-      return { item, carrier: carrierLine(item, state?.ghosts ?? []), mark: rowMark(item, digest), next: state ? rowNext(state, digest) : null,
+      return { item, mark: rowMark(item, digest), next: state ? rowNext(state, digest) : null,
         waiting: digest?.waiting ?? 0, live: digest?.live ?? 0 };
     })
     .sort((a, b) => b.waiting - a.waiting || b.live - a.live || b.item.updatedAt - a.item.updatedAt);
   return <Page width="reading"><PageHeader title={routeLabels.scopes} actions={<Button disabled={!state} onClick={() => setCreating(true)}><FolderPlus size={16}/>새 프로젝트</Button>}/>
-    {scopes.length ? <ul className="project-list project-directory">{ranked.map(({ item, carrier, mark, next }) => <li key={item.id}>
+    {scopes.length ? <ul className="project-list project-directory">{ranked.map(({ item, mark, next }) => <li key={item.id}>
       <button type="button" className="project-item" onClick={() => select(item.id)}>
         <span className="project-item__mark" data-idle={mark === 'idle' || undefined} aria-hidden="true">{mark !== 'idle' && <StateGlyph state={mark}/>}</span>
-        <span className="project-item__copy"><span className="project-item__title">{item.name}</span><span className="project-item__meta">{carrier}</span></span>
+        <span className="project-item__copy"><span className="project-item__title">{item.name}</span>{item.state === 'paused' && <span className="project-item__meta">멈춤</span>}</span>
       </button>
       {next && <div className="project-directory__next">
         <a className="project-directory__link" href={`#${next.path}`}>
@@ -277,4 +294,62 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, crea
       </div>}
     </li>)}</ul> : state && <p className="project-empty">등록된 프로젝트가 없습니다.</p>}
   </Page>;
+}
+
+function ProjectConversationStart({ scope, ghosts, initialGhostId, lockGhost, unavailable, conversations, onOpen }: {
+  scope: Scope; ghosts: readonly Ghost[]; initialGhostId?: string; lockGhost: boolean; unavailable: boolean;
+  conversations: State['conversations']; onOpen(id: string): void;
+}) {
+  const { client, store } = useHost();
+  const [ghostId, setGhostId] = useState(initialGhostId ?? '');
+  const [title, setTitle] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [created, setCreated] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const attempt = useRef<{ ghostId: string; title: string; requestId: string } | null>(null);
+  const inFlight = useRef(false);
+  const selected = ghosts.find(ghost => ghost.id === ghostId);
+  const createdRow = conversations.find(row => row.id === created && row.ghostId === attempt.current?.ghostId);
+  const finish = useEffectEvent((id: string) => onOpen(id));
+  useEffect(() => { if (createdRow) finish(createdRow.id); }, [createdRow?.id]);
+
+  async function start() {
+    if (!selected || inFlight.current || created || scope.state === 'paused') return;
+    const name = title.trim();
+    const previous = attempt.current;
+    const request = previous?.ghostId === selected.id && previous.title === name ? previous : { ghostId: selected.id, title: name, requestId: crypto.randomUUID() };
+    attempt.current = request;
+    inFlight.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const { conversationId: id } = await client.send<{ conversationId: string }>({
+        type: 'conversation.create', ghostId: selected.id, scopeId: scope.id, ...(name ? { title: name } : {}),
+      }, request.requestId);
+      setCreated(id);
+      if (!store.get().state?.conversations.some(row => row.id === id)) store.refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '대화를 시작하지 못했습니다.');
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <div className="project-workspace-start">
+    <h2>{unavailable ? '이 대화를 열 수 없습니다' : '새 대화'}</h2>
+    {scope.state === 'paused' ? <p>프로젝트를 재개하면 새 대화를 시작할 수 있습니다.</p>
+      : ghosts.length === 0 ? <p>지금 새 대화를 시작할 수 있는 Ghost가 없습니다.</p>
+      : <form onSubmit={event => { event.preventDefault(); void start(); }}>
+        <label>대화할 Ghost<select className="infra-select" value={selected?.id ?? ''} disabled={lockGhost || busy || created !== null} onChange={event => setGhostId(event.target.value)}>
+          {!selected && <option value="" disabled>Ghost 선택</option>}
+          {ghosts.map(ghost => <option key={ghost.id} value={ghost.id}>{ghost.name}</option>)}
+        </select></label>
+        <Input aria-label="대화 제목" placeholder="제목 (선택)" value={title} maxLength={256} disabled={busy || created !== null} onChange={event => setTitle(event.currentTarget.value)}/>
+        <Button type="submit" disabled={!selected || busy || created !== null}>{busy || created ? '대화 여는 중…' : '대화 시작'}</Button>
+      </form>}
+    {conversations[0] && <Button type="button" variant="ghost" disabled={busy || created !== null}
+      onClick={() => onOpen(conversations[0]!.id)}>최근 대화 열기</Button>}
+    {error && <InlineError>{error}</InlineError>}
+  </div>;
 }

@@ -17,7 +17,7 @@ function memoryStorage() {
 beforeEach(() => { vi.stubGlobal('localStorage', memoryStorage()); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-const pane = (id: string, scopeId = 's'): Pane => ({ kind: 'pane', id, scopeId });
+const pane = (id: string, conversationId: string | null = 'chat-1'): Pane => ({ kind: 'pane', id, conversationId });
 const split = (id: string, first: Layout, second: Layout, axis: 'horizontal' | 'vertical' = 'horizontal', ratio = 0.5): Layout =>
   ({ kind: 'split', id, axis, ratio, first, second });
 const splitOf = (root: Layout) => {
@@ -26,12 +26,12 @@ const splitOf = (root: Layout) => {
 };
 
 describe('project workspace layout', () => {
-  it('creates a tab focused on its single scoped pane', () => {
-    const tab = createTab('scope-a', '대화');
-    expect(tab.root).toMatchObject({ kind: 'pane', scopeId: 'scope-a' });
+  it('creates a tab focused on its bound conversation', () => {
+    const tab = createTab('chat-a', '대화');
+    expect(tab.root).toMatchObject({ kind: 'pane', conversationId: 'chat-a' });
     expect(tab.focusedPaneId).toBe((tab.root as Pane).id);
     expect(tab.id).not.toBe(tab.focusedPaneId);
-    expect(createTab('scope-a', '대화').id).not.toBe(tab.id);
+    expect(createTab('chat-a', '대화').id).not.toBe(tab.id);
   });
 
   it('splits in the asked direction: left and right nest horizontally, up and down vertically', () => {
@@ -101,13 +101,13 @@ describe('project workspace layout', () => {
   });
 
   it('roundtrips each project’s workspace independently, ids stable and ratios kept', () => {
-    const first = createTab('scope-a', '대화');
-    const side = splitPane(first.root, first.focusedPaneId, pane('p2', 'scope-a'), 'right');
+    const first = createTab('chat-a1', '대화');
+    const side = splitPane(first.root, first.focusedPaneId, pane('p2', 'chat-a2'), 'right');
     const workspaceA = { tabs: [{ ...first, root: resizeSplit(side, splitOf(side).id, 0.25), focusedPaneId: 'p2' }], activeId: first.id };
     writeWorkspace('scope-a', workspaceA);
 
-    const writing = createTab('scope-b', '작업');
-    const talking = createTab('scope-b', '대화');
+    const writing = createTab('chat-b1', '작업');
+    const talking = createTab(null, '대화');
     const workspaceB = { tabs: [writing, talking], activeId: talking.id };
     writeWorkspace('scope-b', workspaceB);
 
@@ -150,35 +150,50 @@ describe('project workspace layout', () => {
   });
 
   it('falls back to one fresh `대화` tab scoped to the project when the saved workspace is corrupt', () => {
-    const leaf = (id: string) => ({ kind: 'pane', id, scopeId: 's' });
+    const leaf = (id: string) => ({ kind: 'pane', id, conversationId: 'chat-1' });
     const tab = (root: unknown) => ({ id: 't1', name: '대화', root, focusedPaneId: 'p1' });
     const chain = (depth: number): unknown => depth <= 0 ? leaf('p1') : { kind: 'split', id: `d${depth}`, axis: 'horizontal', ratio: 0.5, first: leaf(`p${depth + 1}`), second: chain(depth - 1) };
     const spine = (count: number): unknown => count <= 1 ? leaf('p1') : { kind: 'split', id: `w${count}`, axis: 'vertical', ratio: 0.5, first: leaf(`p${count}`), second: spine(count - 1) };
     const valid = tab(leaf('p1'));
+    const stored = (tabs: unknown[], activeId = 't1') => JSON.stringify({ version: 2, scopeId: 's', tabs, activeId });
     const damaged = [
       '{not json',
-      JSON.stringify({ version: 2, tabs: [valid], activeId: 't1' }),
-      JSON.stringify({ version: 1, tabs: [], activeId: 't1' }),
-      JSON.stringify({ version: 1, tabs: [valid], activeId: 'zzz' }),
-      JSON.stringify({ version: 1, tabs: [tab({ kind: 'weird', id: 'p1' })], activeId: 't1' }),
-      JSON.stringify({ version: 1, tabs: [tab(leaf('zzz'))], activeId: 't1' }),
-      JSON.stringify({ version: 1, tabs: [{ ...valid, focusedPaneId: 'zzz' }], activeId: 't1' }),
-      JSON.stringify({ version: 1, tabs: [valid, valid], activeId: 't1' }),
-      JSON.stringify({ version: 1, tabs: [tab({ kind: 'split', id: 's0', axis: 'horizontal', ratio: 0, first: leaf('p1'), second: leaf('p2') })], activeId: 't1' }),
-      JSON.stringify({ version: 1, tabs: [tab({ kind: 'split', id: 's0', axis: 'diagonal', ratio: 0.5, first: leaf('p1'), second: leaf('p2') })], activeId: 't1' }),
-      JSON.stringify({ version: 1, tabs: [tab({ kind: 'split', id: 's0', axis: 'horizontal', ratio: 0.5, first: leaf('p1'), second: leaf('p1') })], activeId: 't1' }),
-      JSON.stringify({ version: 1, tabs: [tab(chain(12))], activeId: 't1' }),
-      JSON.stringify({ version: 1, tabs: [tab(spine(24))], activeId: 't1' }),
+      JSON.stringify({ version: 3, scopeId: 's', tabs: [valid], activeId: 't1' }),
+      JSON.stringify({ version: 2, scopeId: 'another-project', tabs: [valid], activeId: 't1' }),
+      stored([]),
+      stored([valid], 'zzz'),
+      stored([tab({ kind: 'weird', id: 'p1' })]),
+      stored([tab({ kind: 'pane', id: 'p1' })]),
+      stored([tab(leaf('zzz'))]),
+      stored([{ ...valid, focusedPaneId: 'zzz' }]),
+      stored([valid, valid]),
+      stored([tab({ kind: 'split', id: 's0', axis: 'horizontal', ratio: 0, first: leaf('p1'), second: leaf('p2') })]),
+      stored([tab({ kind: 'split', id: 's0', axis: 'diagonal', ratio: 0.5, first: leaf('p1'), second: leaf('p2') })]),
+      stored([tab({ kind: 'split', id: 's0', axis: 'horizontal', ratio: 0.5, first: leaf('p1'), second: leaf('p1') })]),
+      stored([tab(chain(12))]),
+      stored([tab(spine(24))]),
     ];
     for (const payload of damaged) {
       localStorage.setItem(key('s'), payload);
       const fallback = readWorkspace('s');
       expect(fallback.tabs, payload).toHaveLength(1);
       expect(fallback.tabs[0]!.name, payload).toBe('대화');
-      expect(fallback.tabs[0]!.root, payload).toMatchObject({ kind: 'pane', scopeId: 's' });
+      expect(fallback.tabs[0]!.root, payload).toMatchObject({ kind: 'pane', conversationId: null });
       expect(fallback.activeId, payload).toBe(fallback.tabs[0]!.id);
       expect(fallback.tabs[0]!.focusedPaneId, payload).toBe((fallback.tabs[0]!.root as Pane).id);
     }
+  });
+
+  it('discards v1 panes and detached windows rather than treating old project ids as conversation ids', () => {
+    localStorage.setItem(key('s'), JSON.stringify({
+      version: 1,
+      tabs: [{ id: 'old-window', name: '예전 탭', detached: true, root: { kind: 'pane', id: 'old', scopeId: 'other' }, focusedPaneId: 'old' }],
+      activeId: 'old-window',
+    }));
+    expect(readSavedWorkspace('s')).toBeNull();
+    const resumed = readWorkspace('s', 'ledger-chat');
+    expect(resumed.tabs[0]).toMatchObject({ root: { conversationId: 'ledger-chat' } });
+    expect(resumed.tabs[0]?.id).not.toBe('old-window');
   });
 
   it('starts from the default tab when storage is absent', () => {
@@ -186,6 +201,6 @@ describe('project workspace layout', () => {
     const fresh = readWorkspace('fresh');
     expect(fresh.tabs).toHaveLength(1);
     expect(fresh.tabs[0]!.name).toBe('대화');
-    expect(fresh.tabs[0]!.root).toMatchObject({ kind: 'pane', scopeId: 'fresh' });
+    expect(fresh.tabs[0]!.root).toMatchObject({ kind: 'pane', conversationId: null });
   });
 });

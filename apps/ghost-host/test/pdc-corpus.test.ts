@@ -121,7 +121,7 @@ async function expectLegacyWriteRefused(dir: string, caseId: string, input: stri
       id: scopeId,
       name: caseId,
       paths: [path], vaultPath: path,
-      createdAt: Date.now(), ghostId: null, state: "active", attachments: [], limits: {}, updatedAt: 1 }),
+      createdAt: Date.now(), state: "active", attachments: [], limits: {}, updatedAt: 1 }),
   );
   const classified = classifyDocument(locator, bytes);
   expect(classified.outcome).toBe("valid");

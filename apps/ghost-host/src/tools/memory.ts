@@ -6,6 +6,7 @@ import { forbidden, invalid, notFound } from "../core/errors.ts";
 import type { MemoryStore } from "../stores/memory.ts";
 import { errorResult, scopeOf } from "./shared.ts";
 import type { MemoryEngine } from "../memory/types.ts";
+import { projectOf } from "../core/conversation-scope.ts";
 
 const text = (value: unknown): ToolExecutionResult => ({ output: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) }] });
 const MAX_BYTES = 32_768;
@@ -14,6 +15,7 @@ const MAX_BYTES = 32_768;
 function authorize(core: Core, api: ToolExecutionApi, mutate: boolean) {
   const scope = scopeOf(core, api);
   if (scope.conversation.kind === "review") throw forbidden("review conversations do not write or search personal memory");
+  if (projectOf(core.ledger, scope.conversation, scope.work) !== null) throw forbidden("project conversations do not use unscoped memory");
   if (scope.work) {
     if (scope.ghost.state !== "active") throw forbidden("the executing Ghost is no longer active");
     if (!["running", "waiting"].includes(scope.work.state)) throw forbidden(`Work is ${scope.work.state}`);

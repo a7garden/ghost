@@ -344,8 +344,8 @@ export class Autonomy {
       if (busy(ghost)) continue;
       if (this.awake.size >= this.core.ledger.limits().concurrentWakes) break;
       const observedSeq = ledger.seq();
-      const assigned = ledger.scopes().filter((scope) => scope.state === "active" && (scope.ghostId === ghost.id || (scope.ghostId === null && ghost.isDefault)));
-      const scopeId = moved[0]?.space.id ?? (plan.watch.length === 1 ? plan.watch[0]! : assigned.length === 1 ? assigned[0]!.id : null);
+      // Projects have no assigned Ghost: a wake takes the project that moved, else the single one its plan watches.
+      const scopeId = moved[0]?.space.id ?? (plan.watch.length === 1 ? plan.watch[0]! : null);
       const sources = new Set<string>();
       const text = await this.prompt(ghost, plan, due, moved, now, scopeId, sources);
       const seen = { ...plan.heads };

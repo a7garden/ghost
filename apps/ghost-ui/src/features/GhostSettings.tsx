@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, CircleSlash2, Crown, Lock, MessageCircle, Pause, Pencil, Plus, Power, RotateCcw, Search, Square, Trash2, X } from 'lucide-react';
-import { ADAPTATION_MAX_CHARS, BROWSER_TOOLS, CODE_TOOLS, DESKTOP_TOOLS, FINANCE_TOOLS, GHOST_TOOLS, HOST_TOOLS, MAIL_TOOLS, VAULT_TOOLS, type Adaptation, type AutonomyPlan, type Command, type Ghost, type GhostPackageEntry, type GhostState, type GhostTool, type ModelRef, type Scope, type SkillCatalog } from '@ghost/contract';
+import { ADAPTATION_MAX_CHARS, BROWSER_TOOLS, CODE_TOOLS, DESKTOP_TOOLS, FINANCE_TOOLS, GHOST_TOOLS, HOST_TOOLS, MAIL_TOOLS, VAULT_TOOLS, type Adaptation, type AutonomyPlan, type Command, type Ghost, type GhostPackageEntry, type GhostState, type GhostTool, type ModelRef, type SkillCatalog } from '@ghost/contract';
 import { Button, InlineError, SettingsGroup, SettingsRow, Switch } from '../ui';
 import { useHost } from '../host/context';
 import { useHostState } from '../host/store';
@@ -195,17 +195,6 @@ export function canRemoveGhost(ghost: Ghost): boolean {
   return !ghost.isDefault && ghost.deletedAt === null;
 }
 
-/**
- * What 제거 sends, in order: each project the Ghost receives goes back to the main Ghost, then the Ghost goes.
- * The Host refuses removal while a project still points at it, so the order matters. Pure; tests pin it.
- */
-export function removalCommands(ghostId: string, scopes: readonly Pick<Scope, 'id' | 'ghostId'>[]): Command[] {
-  return [
-    ...scopes.filter(scope => scope.ghostId === ghostId).map(scope => ({ type: 'scope.update' as const, scopeId: scope.id, ghostId: null })),
-    { type: 'ghost.delete', ghostId },
-  ];
-}
-
 /** Whether the Ghost's persona, look, tools or skills have left its package, or the package moved on. Pure; tests pin it. */
 export function packageDrift(ghost: Pick<Ghost, 'persona' | 'tools' | 'skills' | 'look' | 'source'>, entry: Pick<GhostPackageEntry, 'persona' | 'tools' | 'skills' | 'look' | 'version' | 'missingSkills'>): 'update' | 'edited' | null {
   if (ghost.source && entry.version > ghost.source.version) return 'update';
@@ -299,7 +288,7 @@ export function GhostSheet({ ghost, onChat }: { ghost: Ghost; onChat(): void }) 
         <Switch checked={ghost.hostExecution === true} disabled={saving} aria-label="PC 직접 실행 허용"
           onCheckedChange={next => void update({ hostExecution: next })}/>
       </SettingsRow>
-      {canRemoveGhost(ghost) && <SettingsRow label="Ghost 제거" description="받던 프로젝트는 메인으로 돌아갑니다. 지난 일의 기록은 남습니다.">
+      {canRemoveGhost(ghost) && <SettingsRow label="Ghost 제거" description="프로젝트와 지난 대화·일의 기록은 그대로 남습니다.">
         <Button type="button" variant="destructive" size="sm" onClick={() => setDeleting(true)}><Trash2 aria-hidden="true"/>제거</Button>
       </SettingsRow>}
     </Panel>
@@ -414,22 +403,18 @@ function PackageRow({ ghost, entry, saving }: { ghost: Ghost; entry: GhostPackag
   </>;
 }
 
-/** 제거 confirm: names what happens to the Ghost's projects; a refusal shows the Host's reason in place. */
+/** 제거 confirm: projects and past records stay; a refusal shows the Host's reason in place. */
 function DeleteDialog({ ghost, onClose }: { ghost: Ghost; onClose(): void }) {
-  const { store, client } = useHost();
-  const { state } = useHostState(store);
+  const { client } = useHost();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const owned = state?.scopes.filter(scope => scope.ghostId === ghost.id) ?? [];
   const remove = async () => {
     setBusy(true); setError('');
-    try {
-      for (const command of removalCommands(ghost.id, state?.scopes ?? [])) await client.send(command);
-      onClose();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Ghost를 제거하지 못했습니다. 다시 시도해 주세요.'); setBusy(false); }
+    try { await client.send({ type: 'ghost.delete', ghostId: ghost.id }); onClose(); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Ghost를 제거하지 못했습니다. 다시 시도해 주세요.'); setBusy(false); }
   };
   return <Modal title={`${ghost.name} 제거`} onClose={onClose} className="sm:max-w-[420px]">
-    {owned.length > 0 && <p className="m-0">{owned.map(scope => scope.name).join(', ')} 프로젝트는 메인이 받습니다.</p>}
+    <p className="m-0">프로젝트와 지난 대화·일의 기록은 그대로 남습니다.</p>
     {error && <div className="mt-3"><InlineError>{error}</InlineError></div>}
     <div className="mt-4 flex justify-end gap-2">
       <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={onClose}>취소</Button>

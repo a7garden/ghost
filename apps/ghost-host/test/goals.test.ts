@@ -26,7 +26,7 @@ function team() {
     const tool = tools.extensionsFor(conversation, ghost, null).flatMap((extension) => extension.tools ?? []).find((candidate) => candidate.name === name);
     if (!tool) throw new Error(`${name} is not offered`);
     return (args: unknown, callId: string) =>
-      tool.execute(args as never, { conversationId: `pi-${ghost.name}`, taskId: `task:${callId}`, callId: callId, output: () => {}, diagnostic: () => {} } as unknown as ToolExecutionApi, context());
+      tool.execute(args as never, { conversationId: h.ledger.piConversationId(conversation.id), taskId: `task:${callId}`, callId: callId, output: () => {}, diagnostic: () => {} } as unknown as ToolExecutionApi, context());
   };
   const finish = (workId: string) => h.ledger.tx(() => h.ledger.putWork({ ...h.ledger.work(workId), state: "done" }));
   return { ...h, tools, main, mate, mainDirect: bind(main), mateDirect: bind(mate), use, finish };
@@ -87,18 +87,24 @@ describe("goal proposals", () => {
     expect(t.ledger.pendingDecisions().some((item) => item.proposal?.goal)).toBe(true);
   });
 
-  test("a non-main Ghost manages goals only inside a scope it receives", async () => {
+  test("a non-main Ghost manages goals only inside the project its conversation is bound to", async () => {
     const t = team();
     t.ledger.tx(() => {
-      t.ledger.putScope({ id: "mate-scope", name: "Mate", ghostId: t.mate.id, paths: [], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 });
-      t.ledger.putScope({ id: "other-scope", name: "Other", ghostId: null, paths: [], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 });
+      t.ledger.putScope({ id: "mate-project", name: "Mate", paths: [], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 });
+      t.ledger.putScope({ id: "other-project", name: "Other", paths: [], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 });
     });
-    const list = t.use(t.mateDirect, "goal_list");
-    expect(textOf(await list({}, "global"))).toContain("received by this Ghost");
-    expect(textOf(await list({ scope_id: "other-scope" }, "foreign"))).toContain("received by this Ghost");
-    expect((await list({ scope_id: "mate-scope" }, "own")).isError).toBeFalsy();
-    expect(textOf(await t.use(t.mateDirect, "goal_propose")({ ...proposal, scope_id: "other-scope" }, "foreign-proposal"))).toContain("received by this Ghost");
+    const thread = t.core.createDirectConversation(t.mate.id, "Mate project thread", "mate-project");
+    t.ledger.setPiConversationId(thread.id, "pi-Mate-thread");
+    const list = t.use(thread, "goal_list");
+    expect(textOf(await list({ scope_id: null }, "global"))).toContain("conversation's project");
+    expect(textOf(await list({ scope_id: "other-project" }, "foreign"))).toContain("conversation's project");
+    expect((await list({ scope_id: "mate-project" }, "own")).isError).toBeFalsy();
+    expect(textOf(await t.use(thread, "goal_propose")({ ...proposal, scope_id: "other-project" }, "foreign-proposal"))).toContain("conversation's project");
     expect(t.ledger.pendingDecisions().some((item) => item.proposal?.goal)).toBe(false);
+    // A legacy conversation names no project: nothing is widened.
+    expect(textOf(await t.use(t.mateDirect, "goal_list")({ scope_id: "mate-project" }, "legacy"))).toContain("conversation's project");
+    expect((await t.use(thread, "goal_propose")(proposal, "own-proposal")).isError).toBeFalsy();
+    expect(t.ledger.pendingDecisions().find(item => item.proposal?.goal)).toMatchObject({ conversationId: thread.id, proposal: { goal: { scopeId: "mate-project" } } });
   });
 
   test("three open goals is the limit for the owner and for proposals", async () => {

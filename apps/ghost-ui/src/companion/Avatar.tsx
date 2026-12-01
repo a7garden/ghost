@@ -1,20 +1,28 @@
 import type { Ghost, State } from '@ghost/contract';
-import { ghostPresence } from '../features/ghostState';
+import { ghostPresence, visibleGhosts, type Presence } from '../features/ghostState';
 import { GhostCharacter } from '../pets/GhostCharacter';
 import { defaultBodyColor } from '../pets/appearance';
 import type { CompanionPreferences } from './preferences';
 import { companionActivity } from './WorkShelf';
 import './companion.css';
 
-export function companionGhost(state: State | null, ghostId: string): Ghost | undefined {
-  const ghosts = state?.ghosts.filter(ghost => ghost.state !== 'retired') ?? [];
-  return ghosts.find(ghost => ghost.id === ghostId) ?? ghosts.find(ghost => ghost.isDefault) ?? ghosts[0];
+export function companionPins(ghosts: readonly Ghost[], ghostIds: CompanionPreferences['ghostIds']) {
+  const available = visibleGhosts(ghosts);
+  const main = available.find(ghost => ghost.isDefault);
+  const fallback = main ? [main] : [];
+  const selected = ghostIds === null ? fallback : available.filter(ghost => ghostIds.includes(ghost.id));
+  return { available, selected, visible: selected.length ? selected : fallback };
 }
 
-export function CompanionAvatar({ ghost, state, preferences, showSummary = true }: { ghost: Ghost; state: State; preferences: CompanionPreferences; showSummary?: boolean }) {
-  const presence = ghostPresence(ghost, state);
-  const size = { s: 84, m: 112, l: 140 }[preferences.size];
-  const summary = showSummary && preferences.bubble ? companionActivity(ghost, state).summary : null;
+export const companionPortraitSize = { s: 84, m: 112, l: 140 } as const;
+
+export function CompanionAvatar({ ghost, state, preferences, presence, showSummary = true }: {
+  ghost: Ghost; state: State; preferences: CompanionPreferences; presence?: Presence; showSummary?: boolean;
+}) {
+  const activity = showSummary && preferences.bubble ? companionActivity(ghost, state) : null;
+  presence ??= activity?.presence ?? ghostPresence(ghost, state);
+  const size = companionPortraitSize[preferences.size];
+  const summary = activity ? activity.summary ?? '대기 중' : null;
   return <span className="companion-avatar" data-presence={presence.state} data-size={preferences.size}>
     {summary && <span className="companion-summary">{summary}</span>}
     <span className="companion-body">

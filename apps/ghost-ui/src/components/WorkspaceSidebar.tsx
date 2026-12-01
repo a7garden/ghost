@@ -6,7 +6,8 @@ import { ghostPresence, idlePresence, liveWork, visibleGhosts } from '../feature
 import type { Attention } from '../features/WorkbenchAttention';
 import { AttentionMark } from '../features/WorkbenchPane';
 import { workbenchPath } from '../features/workbenchRoute';
-import { ghostAddPath, newProjectPath } from '../features/ghostRoutes';
+import { ghostAddPath } from '../features/ghostRoutes';
+import { scopeDigests, type ScopeDigest } from '../features/scopeState';
 import { PresenceAvatar } from './agent';
 import { RosterGhostMenu } from './RosterGhostMenu';
 import { routeLabels, uiTerms } from '../uiText';
@@ -15,7 +16,8 @@ import '../features/Roster.css';
 
 /**
  * Destinations stay put; Ghosts and projects scroll beneath the sticky labels. The main Ghost leads on its own,
- * then the installed Ghosts under one 「Ghost」 label whose + installs another. Each Ghost's projects sit beneath it.
+ * then the installed Ghosts under one 「Ghost」 label whose + installs another, then 「프로젝트」 whose + adds one.
+ * A project belongs to no Ghost: each is listed once, whatever Ghosts work in it.
  */
 export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, projectSignals, attentionCount, status, navigate, openGhost }: {
   state: State | null;
@@ -32,6 +34,7 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
 }) {
   const hostStatusId = useId();
   const scopes = state?.scopes ?? [];
+  const digests = state ? scopeDigests(state) : undefined;
   let live = 0;
   const counts = new Map<string, number>();
   for (const work of state?.works ?? []) {
@@ -50,7 +53,6 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
   }, [openGhostId]);
   // Removed Ghosts leave the roster.
   const roster = visibleGhosts(state?.ghosts ?? []);
-  const byGhost = projectsByReceiver(scopes, roster);
   const main = roster.find(ghost => ghost.isDefault);
   const installed = roster.filter(ghost => !ghost.isDefault);
   const presence = new Map(roster.map(ghost => [ghost.id, state ? ghostPresence(ghost, state) : idlePresence]));
@@ -59,36 +61,22 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
     const now = presence.get(ghost.id)!;
     const working = counts.get(ghost.id) ?? 0;
     const open = () => openGhost(ghost.id);
-    return <div className="sidebar-entry__head">
-      <RosterGhostMenu ghost={ghost} onOpen={open} navigate={navigate}>
-        <button type="button" className="presence-row__main" data-tone={now.state}
-          data-dimmed={ghost.state === 'paused' && now.state === 'idle' ? '' : undefined}
-          aria-current={ghost.id === openGhostId ? 'page' : undefined} onClick={open}
-          data-rail={now.state !== 'idle' || ghost.id === openGhostId ? 'ghost' : undefined}
-          data-rail-tone={now.state === 'attention' ? 'amber' : now.state === 'working' ? 'signal' : ghost.id === openGhostId ? 'muted' : undefined}
-          data-rail-label={now.line ? `${ghost.name} · ${now.line}` : ghost.name}>
-          <PresenceAvatar ghostId={ghost.id} state={now.state} size={26}/>
-          <span className="presence-row__copy">
-            <span className="presence-row__name"><span className="truncate">{ghost.name}</span>{ghost.isDefault && installed.length > 0 && <span className="presence-row__main-mark">메인</span>}</span>
-            {now.line ? <span className="presence-row__line" data-tone={now.state}>{now.line}</span>
-              : ghost.state === 'paused' && <span className="presence-row__line">일시 중지</span>}
-          </span>
-          {working > 0 && <span className="sidebar-count"><span className="sr-only">맡긴 일 진행 중 </span>{working}</span>}
-        </button>
-      </RosterGhostMenu>
-      <button type="button" className="sidebar-entry__add" aria-label={`${ghost.name}의 새 프로젝트`} title="새 프로젝트"
-        onClick={() => navigate(newProjectPath(ghost.id))}><Plus aria-hidden="true"/></button>
-    </div>;
-  };
-
-  const projectList = { selectedScope, signals: projectSignals, coding: section === 'coding', navigate };
-  /** A Ghost row followed by the projects it receives. */
-  const entry = (ghost: Ghost) => {
-    const owned = byGhost.get(ghost.id);
-    return <div key={ghost.id} className="sidebar-entry">
-      {row(ghost)}
-      {(owned || (ghost.isDefault && section === 'coding')) && <SidebarProjectList {...projectList} scopes={owned ?? []} receiver={ghost.name} showUnscoped={ghost.isDefault}/>}
-    </div>;
+    return <RosterGhostMenu ghost={ghost} onOpen={open} navigate={navigate}>
+      <button type="button" className="presence-row__main" data-tone={now.state}
+        data-dimmed={ghost.state === 'paused' && now.state === 'idle' ? '' : undefined}
+        aria-current={ghost.id === openGhostId ? 'page' : undefined} onClick={open}
+        data-rail={now.state !== 'idle' || ghost.id === openGhostId ? 'ghost' : undefined}
+        data-rail-tone={now.state === 'attention' ? 'amber' : now.state === 'working' ? 'signal' : ghost.id === openGhostId ? 'muted' : undefined}
+        data-rail-label={now.line ? `${ghost.name} · ${now.line}` : ghost.name}>
+        <PresenceAvatar ghostId={ghost.id} state={now.state} size={26}/>
+        <span className="presence-row__copy">
+          <span className="presence-row__name"><span className="truncate">{ghost.name}</span>{ghost.isDefault && installed.length > 0 && <span className="presence-row__main-mark">메인</span>}</span>
+          {now.line ? <span className="presence-row__line" data-tone={now.state}>{now.line}</span>
+            : ghost.state === 'paused' && <span className="presence-row__line">일시 중지</span>}
+        </span>
+        {working > 0 && <span className="sidebar-count"><span className="sr-only">맡긴 일 진행 중 </span>{working}</span>}
+      </button>
+    </RosterGhostMenu>;
   };
 
   return <>
@@ -109,15 +97,19 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
       <div className="sidebar-scroll-frame">
         <div ref={scrollRef} className="sidebar-scroll">
           <div ref={contentRef}>
-            {main && <div className="sidebar-main">{entry(main)}</div>}
+            {main && <div className="sidebar-main">{row(main)}</div>}
             {state && <NavigationGroup label={routeLabels.ghosts} className="sidebar-ghosts"
               action={installed.length > 0 && <button type="button" className="sidebar-group-action" aria-label="Ghost 추가" title="Ghost 추가"
                 onClick={() => navigate(ghostAddPath)}><Plus size={14} aria-hidden="true"/></button>}>
-              {installed.map(entry)}
+              {installed.map(ghost => <div key={ghost.id} className="sidebar-entry">{row(ghost)}</div>)}
               {installed.length === 0 && <NavigationItem className="sidebar-add-ghost" onClick={() => navigate(ghostAddPath)}>
                 <Plus/><span>Ghost 추가</span>
               </NavigationItem>}
             </NavigationGroup>}
+            {state && <SidebarProjectGroup navigate={navigate}>
+              <SidebarProjectList scopes={scopes} digests={digests} coding={section === 'coding'} selectedScope={selectedScope}
+                signals={projectSignals} showUnscoped navigate={navigate}/>
+            </SidebarProjectGroup>}
           </div>
         </div>
         <ScrollRail viewportRef={scrollRef} contentRef={contentRef}/>
@@ -152,46 +144,34 @@ export function SidebarProjectGroup({ navigate, children }: { navigate(path: str
 }
 
 /** The project's navigation rows are shared by the workspace sidebar and the phone's project sheet. */
-export function SidebarProjectList({ scopes, receiver, coding, selectedScope, signals, showUnscoped, navigate }: {
+export function SidebarProjectList({ scopes, digests, coding, selectedScope, signals, showUnscoped, navigate }: {
   scopes: readonly Scope[];
-  receiver?: string;
+  /** What each project has in flight and waiting on the owner (`scopeDigests`); omitted where only coding signals are known. */
+  digests?: ReadonlyMap<string, ScopeDigest>;
   coding: boolean;
   selectedScope?: string | null;
   signals?: ReadonlyMap<string | null, Attention | undefined>;
   showUnscoped?: boolean;
   navigate(path: string): void;
 }) {
-  return <div className="sidebar-projects" role={receiver ? 'group' : undefined} aria-label={receiver ? `${receiver}의 프로젝트` : undefined}>
-    {scopes.map(scope => <NavigationItem key={scope.id} className={receiver ? 'sidebar-project sidebar-project--nested' : 'sidebar-project'}
-      current={scope.id === selectedScope} onClick={() => navigate(coding ? workbenchPath(scope.id) : `/scopes/${encodeURIComponent(scope.id)}`)}>
-      {!receiver && <Folder/>}<span className="truncate">{scope.name}</span>
-      {scope.state === 'paused' && <span className="sidebar-project__paused">일시 중지</span>}
-      {scope.id !== selectedScope && <AttentionMark signal={signals?.get(scope.id)}/>}
-    </NavigationItem>)}
+  return <div className="sidebar-projects">
+    {scopes.map(scope => {
+      const digest = digests?.get(scope.id);
+      return <NavigationItem key={scope.id} className="sidebar-project" current={scope.id === selectedScope}
+        onClick={() => navigate(coding ? workbenchPath(scope.id) : `/scopes/${encodeURIComponent(scope.id)}`)}>
+        <Folder/><span className="truncate">{scope.name}</span>
+        {scope.state === 'paused' && <span className="sidebar-project__paused">일시 중지</span>}
+        {digest && digest.waiting > 0 && <span className="sidebar-count" data-tone="amber"><span className="sr-only">확인 필요 </span>{digest.waiting}</span>}
+        {digest && digest.live > 0 && <span className="sidebar-count"><span className="sr-only">맡긴 일 진행 중 </span>{digest.live}</span>}
+        {scope.id !== selectedScope && <AttentionMark signal={signals?.get(scope.id)}/>}
+      </NavigationItem>;
+    })}
     {showUnscoped && coding && signals?.has(null) && <NavigationItem className="sidebar-project sidebar-project--unscoped"
       current={selectedScope === null} onClick={() => navigate(workbenchPath(null))}>
       <Box/><span>{uiTerms.noProject}</span>
       {selectedScope !== null && <AttentionMark signal={signals.get(null)}/>}
     </NavigationItem>}
   </div>;
-}
-
-/**
- * Each roster Ghost's projects, in project order. A project without a receiver, or whose receiver left the roster,
- * belongs to the main Ghost, as the Host routes it. With no main Ghost on the roster those projects are not listed.
- * Pure; tests pin it.
- */
-export function projectsByReceiver(scopes: readonly Scope[], roster: readonly Ghost[]): Map<Ghost['id'], Scope[]> {
-  const main = roster.find(ghost => ghost.isDefault)?.id;
-  const onRoster = new Set(roster.map(ghost => ghost.id));
-  const byGhost = new Map<Ghost['id'], Scope[]>();
-  for (const scope of scopes) {
-    const receiver = scope.ghostId !== null && onRoster.has(scope.ghostId) ? scope.ghostId : main;
-    if (receiver === undefined) continue;
-    const list = byGhost.get(receiver);
-    if (list) list.push(scope); else byGhost.set(receiver, [scope]);
-  }
-  return byGhost;
 }
 
 /** Marks a scroller with `data-more-below` while content continues past its bottom edge. */

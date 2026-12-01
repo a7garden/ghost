@@ -252,10 +252,17 @@ async function executionRoot(work: Work, sandbox: SandboxEnvFactory, api: ToolEx
   return realpathSync(resolved.value);
 }
 
+/** Opening a project never changes who can use its legacy guarded PC path. */
+function scopeWriteAdmitted(core: Core, work: Work): boolean {
+  const { ledger } = core;
+  const authorized = ledger.setting<string | null>(`policy:scope-path-ghost:${work.scopeId}`, null);
+  return authorized === null ? ledger.ghost(work.ghostId).isDefault : authorized === work.ghostId;
+}
+
 /**
  * A Host Work file write the Host can prove lands inside the Work's own active Scope: the target resolves (against the
  * environment's real cwd) under one canonical Scope path, and no existing component below that path is a symlink or a
- * non-directory. Anything else — no Scope, a paused or another Ghost's Scope, `~`/`file://`, a path outside, a symlink —
+ * non-directory. Anything else — no active project, no existing path authority, `~`/`file://`, paths outside or symlinks —
  * is null and stays a Mac write for the owner. Shell commands never come here: an opaque command proves nothing.
  * A host-kind worktree Work writes its own checkout under Ghost state, outside every Scope path, so its writes stay Mac
  * writes for the owner (no widening); the default workspace kind already writes its own checkout as a `workspace` target.
@@ -264,7 +271,7 @@ export function scopeWriteTarget(core: Core, work: Work, cwd: string, path: stri
   if (work.execution?.kind !== "host" || work.scopeId === null) return null;
   let scope;
   try { scope = core.ledger.scope(work.scopeId); } catch { return null; }
-  if (scope.state !== "active" || scope.ghostId !== null && scope.ghostId !== work.ghostId) return null;
+  if (scope.state !== "active" || !scopeWriteAdmitted(core, work)) return null;
   if (path.startsWith("~") || path.startsWith("file://")) return null;
   const candidate = resolve(cwd, path);
   for (const configured of scope.paths) {

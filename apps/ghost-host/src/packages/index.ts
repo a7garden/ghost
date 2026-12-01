@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
-import { dirname, join } from "node:path";
+import { readdirSync, readFileSync, statSync, type Dirent } from "node:fs";
+import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
   APP_GHOST_TOOLS,
@@ -10,7 +10,6 @@ import {
   type Command,
   type GhostPackageCatalog,
   type GhostSource,
-  type Scope,
 } from "@ghost/contract";
 import { BUILTIN_PACKAGES } from "./builtin.ts";
 import type { Core } from "../core/core.ts";
@@ -34,32 +33,6 @@ interface PackageCache {
   at: number;
   packages: GhostPackage[];
   errors: { path: string; message: string }[];
-}
-
-/** True when `.git` exists at or above `path`; the walk stops at the filesystem root. */
-function inGitWorkTree(path: string): boolean {
-  let current = path;
-  for (;;) {
-    if (existsSync(join(current, ".git"))) return true;
-    const parent = dirname(current);
-    if (parent === current) return false;
-    current = parent;
-  }
-}
-
-/**
- * Which of the main Ghost's scopes a package offers to take at install: only scopes the main Ghost
- * receives (ghostId null or the main id). `code` takes scopes inside a git work tree; `documents`
- * takes vault scopes outside one; a package without projects takes none.
- */
-export function suggestedScopeIds(pkg: GhostPackage, scopes: readonly Scope[], mainGhostId: string): string[] {
-  if (pkg.projects === null) return [];
-  const received = scopes.filter((scope) => scope.ghostId === null || scope.ghostId === mainGhostId);
-  const matches =
-    pkg.projects === "code"
-      ? (scope: Scope) => scope.paths.some((path) => inGitWorkTree(path))
-      : (scope: Scope) => scope.vaultPath !== null && !scope.paths.some((path) => inGitWorkTree(path));
-  return received.filter(matches).map((scope) => scope.id);
 }
 
 /** The owner-written look: only body, shape, face and mark; the avatar stays null. */
@@ -248,14 +221,11 @@ export function resolveGhostCreate(core: Core, command: Extract<Command, { type:
 export function ghostPackageCatalog(core: Core, skills: SkillsPort | null): GhostPackageCatalog {
   const { packages, errors } = core.packages.list();
   const living = core.ledger.ghosts().filter((ghost) => ghost.deletedAt === null);
-  const main = core.ledger.defaultGhost();
-  const scopes = main === null ? [] : core.ledger.scopes().filter((scope) => scope.ghostId === null || scope.ghostId === main.id);
   const known = new Set((skills?.catalog() ?? []).map((skill) => skill.name));
   return {
     packages: packages.slice(0, 256).map((pkg) => ({
       ...pkg,
       installedGhostId: living.find((ghost) => (ghost.source ?? null)?.package === pkg.name)?.id ?? null,
-      suggestedScopeIds: suggestedScopeIds(pkg, scopes, main === null ? "" : main.id).slice(0, 256),
       missingSkills: skills === null ? [...pkg.skills] : pkg.skills.filter((name) => !known.has(name)),
     })),
     errors: errors.slice(0, 256),
