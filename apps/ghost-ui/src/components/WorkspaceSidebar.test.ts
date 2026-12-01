@@ -102,9 +102,9 @@ it('shows the sole main Ghost without a role badge, offers Ghost 추가 in the e
 
 it('lists every project once under 「프로젝트」, after the Ghosts, whoever works in it', () => {
   const html = render({ state: team(['main', 'writer', 'zeta'], { scopes: [project('novel'), project('dev')] }) });
-  expect(html.indexOf('>프로젝트</p>')).toBeGreaterThan(html.indexOf('>zeta<'));
-  expect(html.indexOf('프로젝트-novel')).toBeGreaterThan(html.indexOf('>zeta<'));
-  expect(html.indexOf('프로젝트-novel')).toBeGreaterThan(html.indexOf('>프로젝트</p>'));
+  const directory = html.search(/href="#\/scopes"[^>]*>프로젝트<\/a>/);
+  expect(directory).toBeGreaterThan(html.indexOf('>zeta<'));
+  expect(html.indexOf('프로젝트-novel')).toBeGreaterThan(directory);
   expect(html.match(/프로젝트-novel/g)).toHaveLength(1);
   expect(html.match(/프로젝트-dev/g)).toHaveLength(1);
   // No Ghost owns a project any more: its row offers no project of its own, and one + makes projects.
