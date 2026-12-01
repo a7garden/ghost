@@ -67,6 +67,12 @@ PC 통합 검증(2026-11-10): 전용 임시 창에서 Host 도구 → 효과 원
 
 Ghost별 모델·대체 모델·스킬·도구는 아래 "Ghost 팀 상시 작업 설정"을 따른다. 기본 모델은 MiniMax `MiniMax-M3.1-Flash`이다. 기억은 2.7.0부터 Host 내장이며, Oxibrain `pc-infra`의 Ghost 기록은 각 Ghost의 `/team/<ghostId>/oxibrain.md`로 옮겼다.
 
+### 작업 화면 재설계, 3.2.0 운영 반영 — 2026-12-01
+
+- [GitHub Release v3.2.0](https://github.com/a7garden/ghost/releases/tag/v3.2.0) (`e9fda63`). Host 1,608개·UI 452개·Mac 셸 35개, 타입 검사와 서명·아카이브 검증 통과. 격리 Host의 WebKit 상호작용 19개 통과.
+- Host 자체 업데이트 `3.1.3-024b4d4` → `3.2.0-e9fda63`. `lastResult.outcome=installed`, 단일 리스너 `127.0.0.1:62062`, health 정상·runtime ready. Ghost 31개·프로젝트 13개·대화 674개·조회된 맡긴 일 200개의 ID가 전후 일치. 백업 `~/.local/share/ghost/backups/pre-3.2.0-e9fda63-1796133022967`.
+- 설치된 Mac 앱(셸 0.2.6 유지)에서 프로젝트의 새 탭과 문서 검색을 확인했다. iPhone 실기기는 확인하지 않았다.
+
 ### 음성 통화(앱 안), 2.27.0 운영 반영 — 2026-11-23
 
 - 내용: Ghost에게 거는 앱 통화. 실시간(OpenAI GPT-Live)과 로컬(Whisper → Ghost → TTS) 엔진, 통화 화면, 설정 › 음성. 설계와 구조는 [전화](voice-calls.md). 전화망 발신은 보류.
