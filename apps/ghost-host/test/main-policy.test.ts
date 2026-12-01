@@ -54,7 +54,9 @@ test("authority changes while an owner decision waits invalidate the exact confi
   await h.invoke("ghost_update", { ghost_id: h.target.id, host_execution: true }, "stale-grant");
   const decision = h.ledger.pendingDecisions()[0]!;
   h.ledger.tx(() => h.ledger.putGhost({ ...h.ledger.ghost(h.target.id), persona: "Owner changed the role", updatedAt: Date.now() }));
-  await h.core.decisions.resolve(decision.id, { outcome: "approve" });
+  await expect(h.core.decisions.resolve(decision.id, { outcome: "approve" })).rejects.toThrow("다시 제안");
+  expect(h.ledger.decision(decision.id).state).toBe("pending");
+  await h.core.decisions.resolve(decision.id, { outcome: "deny" });
   expect(h.ledger.ghost(h.target.id).hostExecution).toBe(false);
   expect(h.ledger.effect(decision.effectId!).state).toBe("denied");
 });
