@@ -287,6 +287,45 @@ test('a Ghost’s agent shows with its face and can be opened without listing it
   expect(service.read().agents).toEqual([]);
 });
 
+test('split panes in the same folder keep independent shells and scrollback', async ({ page }) => {
+  const { scopeId, fixedNow } = readRunState();
+  const folder = join(process.env.GHOST_VISUAL_RUN_ROOT!, 'primary', 'projects');
+  const coding = await mockCodingSessions(page);
+  await coding.patch({ cwd: folder, state: 'idle', updatedAt: fixedNow });
+  const { service } = await mockWorkbench(page, coding.creates);
+  service.addAgent({ version: 0, sessionId: sampleSession.id, scopeId });
+  await openScreen(page, { name: 'parallel shells', route: () => `/coding/${scopeId}`, waits: () => [sampleSession.title] }, 'light');
+  const right = agentPane(page, sampleSession.title);
+  const left = page.getByRole('region', { name: '새 에이전트', exact: true });
+  await rail(page).getByRole('button', { name: '새 에이전트', exact: true }).click();
+  await rail(page).getByTitle(sampleSession.title, { exact: true }).click({ modifiers: ['ControlOrMeta'] });
+  const toggle = (pane: typeof left) => pane.getByRole('button', { name: '터미널', exact: true });
+  const leftShell = left.locator('section.workbench-terminal');
+  const rightShell = right.locator('section.workbench-terminal');
+  await toggle(left).click();
+  await toggle(right).click();
+  const send = async (shell: typeof leftShell, command: string, output: string) => {
+    await expect(async () => {
+      await shell.getByRole('textbox', { name: '터미널 입력' }).focus();
+      await page.keyboard.type(`${command}\n`);
+      await expect(shell).toContainText(output, { timeout: 2500 });
+    }).toPass({ timeout: 20_000 });
+  };
+  await send(leftShell, 'echo LEFT-$((10+1))', 'LEFT-11');
+  await send(rightShell, 'echo RIGHT-$((20+2))', 'RIGHT-22');
+  await expect(leftShell).not.toContainText('RIGHT-22');
+  await expect(rightShell).not.toContainText('LEFT-11');
+  await leftShell.getByRole('button', { name: '터미널 숨기기' }).click();
+  await expect(leftShell).toHaveCount(0);
+  await expect(rightShell).toContainText('RIGHT-22');
+  await toggle(left).click();
+  await expect(leftShell).toContainText('LEFT-11');
+  await rightShell.getByRole('button', { name: '터미널 종료' }).click();
+  await expect(rightShell).toHaveCount(0);
+  await send(leftShell, 'echo STILL-$((30+3))', 'STILL-33');
+  await leftShell.getByRole('button', { name: '터미널 종료' }).click();
+});
+
 for (const width of [1440, 390]) {
   test.describe(`${width}px 터미널`, () => {
     const phone = width === 390;

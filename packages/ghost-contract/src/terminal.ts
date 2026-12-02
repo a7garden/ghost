@@ -10,6 +10,8 @@ export const TerminalCreate = Type.Object({
   cwd: Type.String({ minLength: 1 }),
   command: Type.Optional(Type.String({ minLength: 1 })),
   args: Type.Optional(Type.Array(Type.String())),
+  /** An on-demand shell for this pane and directory; another open of the pair attaches to it. */
+  slot: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
   ...TerminalSize.properties,
 });
 export type TerminalCreate = Static<typeof TerminalCreate>;

@@ -8,6 +8,7 @@ import type { CodingDialogOption } from "@ghost/contract";
 import { invalid } from "../core/errors.ts";
 import { buildSeatbeltPolicy, explainSeatbeltRefusal, SEATBELT_EXEC, seatbeltProfile, type SeatbeltBoundary, type SeatbeltPolicy } from "../sandbox/seatbelt.ts";
 import { killTree } from "../sandbox/workspace-env.ts";
+import { shellPath } from "../sandbox/shell-path.ts";
 import type { Dialogs } from "./dialogs.ts";
 import { type CodingFiles, readRegular, safePath, writePatch, writeRegular } from "./workspace.ts";
 
@@ -99,7 +100,7 @@ export function codingFileTools(files: CodingFiles, root: string, skillPath?: (p
       policy.tempRoots = [];
       const argv = ["/bin/mkdir", "-p", "--", target];
       let error = "";
-      const exit = await shell(seatbeltCommand(policy, argv), cwd, { timeout: 10 }, chunk => { error = (error + chunk.toString()).slice(-1000); });
+      const exit = await shell(root, seatbeltCommand(policy, argv), cwd, { timeout: 10 }, chunk => { error = (error + chunk.toString()).slice(-1000); });
       if (exit !== 0) throw invalid(error || "could not create the coding directory");
     } } }), executionMode: "sequential" },
     createLsTool(cwd, { operations: {
@@ -163,7 +164,7 @@ function searchTools(cwd: string, root: string): ToolDefinition[] {
         policy.tempRoots = [];
         let text = "";
         const timeout = 12;
-        const exit = await shell(process.platform === "darwin" ? seatbeltCommand(policy, argv) : argv, cwd, { signal, timeout }, data => {
+        const exit = await shell(root, process.platform === "darwin" ? seatbeltCommand(policy, argv) : argv, cwd, { signal, timeout }, data => {
           if (text.length < 18_000) text += data.toString().slice(0, 18_000 - text.length);
         });
         if (exit !== 0 && exit !== 1) throw invalid(text || "grep failed");
@@ -176,9 +177,9 @@ function searchTools(cwd: string, root: string): ToolDefinition[] {
   ];
 }
 
-async function shell(argv: string[], cwd: string, options: ShellOptions, onData: (data: Buffer) => void): Promise<number | null> {
+async function shell(root: string, argv: string[], cwd: string, options: ShellOptions, onData: (data: Buffer) => void): Promise<number | null> {
   options.signal?.throwIfAborted();
-  const env = { HOME: homedir(), TMPDIR: tmpdir(), PATH: process.env.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin", LANG: "en_US.UTF-8", GIT_TERMINAL_PROMPT: "0" };
+  const env = { HOME: homedir(), TMPDIR: tmpdir(), PATH: shellPath(root), LANG: "en_US.UTF-8", GIT_TERMINAL_PROMPT: "0" };
   const child = spawn(argv[0]!, argv.slice(1), { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   const { promise, resolve, reject } = Promise.withResolvers<number | null>();
   const stop = () => { if (child.pid !== undefined) killTree(child.pid); };
@@ -216,7 +217,7 @@ export function codingBash(root: string, cwd: string, dialogs: Dialogs, git: { c
       const argv = ["/bin/bash", "--noprofile", "--norc", "-c", command];
       const confined = seatbeltCommand(policy, argv, hostPorts);
       let tail = "";
-      const exitCode = await shell(confined, cwd, options, data => {
+      const exitCode = await shell(root, confined, cwd, options, data => {
         options.onData(data);
         tail = (tail + data.toString()).slice(-8000);
       });
@@ -234,7 +235,7 @@ export function codingBash(root: string, cwd: string, dialogs: Dialogs, git: { c
       if (answer.value !== "yes") return { exitCode };
       options.signal?.throwIfAborted();
       options.onData(Buffer.from("\n[The owner approved re-running this call outside Seatbelt.]\n"));
-      return { exitCode: await shell(argv, cwd, options, options.onData) };
+      return { exitCode: await shell(root, argv, cwd, options, options.onData) };
     },
   } }), executionMode: "sequential" };
 }

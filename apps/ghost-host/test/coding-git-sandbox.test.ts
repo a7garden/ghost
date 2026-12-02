@@ -83,6 +83,30 @@ function fixture() {
 }
 
 describe.skipIf(!darwin)("coding session git sandbox", () => {
+  test("a coding session can run an installed tool with launchd's system-only PATH", async () => {
+    const f = fixture();
+    const home = join(f.root, "home");
+    mkdirSync(join(home, ".local", "bin"), { recursive: true });
+    writeFileSync(join(home, ".local", "bin", "ghost-test-toolchain"), "#!/bin/sh\nprintf '%s\\n' \"$((6 * 7))\"\n", { mode: 0o755 });
+    // Bun fixes homedir() at process startup, as it would for the LaunchAgent.
+    const script = `
+      import { codingBash } from ${JSON.stringify(import.meta.resolve("../src/coding/tools.ts"))};
+      const tool = codingBash(${JSON.stringify(f.state)}, ${JSON.stringify(f.session.cwd)}, {
+        ask() { throw new Error("the installed tool must not require approval"); }
+      }, null, new Set());
+      const result = await tool.execute("probe", { command: "ghost-test-toolchain" });
+      if (result.isError) throw new Error(JSON.stringify(result));
+      console.log(result.content.map(part => part.text).join("").trim());
+    `;
+    const child = Bun.spawn([process.execPath, "--eval", script], {
+      env: { HOME: home, PATH: "/usr/bin:/bin", TMPDIR: process.env.TMPDIR },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [exit, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+    expect({ exit, stdout, stderr }).toEqual({ exit: 0, stdout: "42\n", stderr: "" });
+  }, TEST_TIMEOUT);
+
   test("a session commits on its own branch without asking the owner", async () => {
     const f = fixture();
     expect(f.branch).toBe("ghost/coding-git");

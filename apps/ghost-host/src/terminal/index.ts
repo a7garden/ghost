@@ -3,6 +3,7 @@ import { homedir, userInfo } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { TerminalCreate, TerminalSize, parse, type TerminalAgent, type TerminalAgentEvent, type TerminalServerFrame, type TerminalView } from "@ghost/contract";
 import { CommandError, invalid } from "../core/errors.ts";
+import { shellPath } from "../sandbox/shell-path.ts";
 import { TerminalActivity } from "./activity.ts";
 import { agentName, TerminalProcesses } from "./processes.ts";
 import { TerminalReplay } from "./replay.ts";
@@ -47,6 +48,7 @@ function spawnPty(argv: string[], options: PtySpawnOptions): Bun.Subprocess & { 
 type Attacher = (frame: TerminalServerFrame | Uint8Array) => void;
 type Entry = {
   view: TerminalView;
+  slot: string | undefined;
   pid: number;
   tty?: string;
   foreground: AgentProcess | null;
@@ -65,24 +67,10 @@ type AgentProcess = { pid: number; agent: TerminalAgent };
 const POLL_MS = 500;
 const QUIET_MS = 5_000;
 const SAFE_ENV = /^(?:HOME|PATH|USER|LOGNAME|LANG|LC_[A-Z_]+|TMPDIR|SHELL|TZ|SSH_AUTH_SOCK)$/;
-const DEFAULT_PATH = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
 
 function inside(root: string, path: string): boolean {
   const fromRoot = relative(root, path);
   return fromRoot === "" || (!isAbsolute(fromRoot) && fromRoot !== ".." && !fromRoot.startsWith(`..${sep}`));
-}
-
-function terminalPath(root: string): string {
-  const home = homedir();
-  // launchd need not inherit the owner's interactive PATH.
-  const paths = new Set((process.env.PATH ?? "").split(":"));
-  for (const bin of [".bun/bin", ".local/bin", ".cargo/bin"]) paths.add(join(home, bin));
-  for (const bin of DEFAULT_PATH) paths.add(bin);
-  for (const path of paths) {
-    if (!isAbsolute(path) || inside(root, path)) paths.delete(path);
-    else try { if (inside(root, realpathSync(path))) paths.delete(path); } catch { /* an optional directory can be missing */ }
-  }
-  return [...paths].join(":");
 }
 
 function shellEnvironment(root: string, rootAlias: string): Record<string, string> {
@@ -97,7 +85,7 @@ function shellEnvironment(root: string, rootAlias: string): Record<string, strin
     }
     env[key] = value;
   }
-  env.PATH = terminalPath(root);
+  env.PATH = shellPath(root);
   if (env.SHELL && (!isAbsolute(env.SHELL) || !Bun.which(env.SHELL))) delete env.SHELL;
   if (!env.HOME || !env.SHELL) {
     const user = userInfo();
@@ -131,7 +119,7 @@ export class Terminals {
 
   create(spec: TerminalCreate): string {
     if (this.stopped) throw new CommandError("unavailable", "터미널 서비스가 종료되었습니다.");
-    const { cwd: requested, command, args, cols, rows } = parse(TerminalCreate, spec);
+    const { cwd: requested, command, args, cols, rows, slot } = parse(TerminalCreate, spec);
     if (!isAbsolute(requested)) throw invalid("작업 폴더의 절대 경로가 필요합니다.");
     let cwd: string;
     try {
@@ -143,6 +131,14 @@ export class Terminals {
     if (inside(this.root, cwd) && !worktree) throw new CommandError("forbidden", "Ghost 상태 폴더에서는 터미널을 열 수 없습니다.");
     if (args?.length && command === undefined) throw invalid("인수를 전달할 명령이 필요합니다.");
     if (command?.includes("\0") || args?.some(arg => arg.includes("\0"))) throw invalid("터미널 명령과 인수에는 널 문자를 넣을 수 없습니다.");
+    if (slot !== undefined) {
+      if (command !== undefined) throw invalid("작업대 터미널은 로그인 셸만 열 수 있습니다.");
+      for (const [id, entry] of this.entries) {
+        if (entry.slot !== slot || entry.view.cwd !== cwd) continue;
+        if (entry.view.state === "exited") this.entries.delete(id);
+        else if (!entry.stopRequested) return id;
+      }
+    }
 
     const id = crypto.randomUUID();
     const initialAgent = command ? agentName(command) : null;
@@ -173,7 +169,7 @@ export class Terminals {
     }
     const launchAgent = initialAgent ? { pid: proc.pid, agent: initialAgent } : null;
     const entry: Entry = {
-      view, pid: proc.pid, foreground: launchAgent, launchAgent,
+      view, slot, pid: proc.pid, foreground: launchAgent, launchAgent,
       pty: proc.terminal, closing: null, stopRequested: false, history, activity, attachers,
       exit: proc.exited.then(async code => {
         // The process can exit before Bun delivers the last PTY read. Reap jobs that

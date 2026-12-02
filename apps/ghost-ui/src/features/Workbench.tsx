@@ -55,7 +55,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [projectSheetOpen, setProjectSheetOpen] = useState(false);
   const projectSheetTrigger = useRef<HTMLButtonElement>(null);
-  const [terminalRequest, setTerminalRequest] = useState<{ paneId: string; scopeId: string | null; cwd: string; trigger: HTMLButtonElement } | null>(null);
+  const [terminalRequests, setTerminalRequests] = useState<ReadonlyMap<string, { cwd: string; trigger: HTMLButtonElement }>>(() => new Map());
   const [railHidden, setRailHidden] = useState(() => { try { return localStorage.getItem(RAIL_KEY) === 'hidden'; } catch { return false; } });
   const [layouts, setLayouts] = useState<Record<string, Layout>>({});
   const [changeRevisions, setChangeRevisions] = useState<Record<string, number>>({});
@@ -129,9 +129,8 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   const projectFolder = (folders?.scopeId === selected ? folders.paths[0] : undefined) ?? scope?.paths[0];
   // A shell belongs to the pane and folder explicitly requested, not the latest focus or session snapshot.
   const folderOf = (id: string) => (id !== LAUNCH && sessions.get(id)?.cwd) || projectFolder;
-  const terminalPane = terminalRequest?.scopeId === selected && (compact
-    ? terminalRequest.paneId === displayedId
-    : layout.panes.includes(terminalRequest.paneId)) ? terminalRequest : null;
+  const terminalSlot = (id: string) => id === LAUNCH ? `project:${selected ?? '-'}` : `session:${id}`;
+  const compactTerminal = compact && displayedId !== null && terminalRequests.has(terminalSlot(displayedId));
 
   function setLayout(update: (current: Layout) => Layout, scopeId = selected) {
     setLayouts(all => {
@@ -381,20 +380,33 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
     return { index: Number(pane.dataset.paneIndex), side };
   }
 
+  function toggleTerminal(slot: string, request?: { cwd: string; trigger: HTMLButtonElement }) {
+    setTerminalRequests(current => {
+      const next = new Map(current);
+      if (request) next.set(slot, request);
+      else next.delete(slot);
+      return next;
+    });
+  }
   const terminalToggle = (id: string) => {
     const cwd = folderOf(id);
-    const isOpen = terminalPane?.paneId === id;
+    const slot = terminalSlot(id);
+    const isOpen = terminalRequests.has(slot);
     return <Button variant="ghost" size="sm" type="button" aria-label="터미널" title="터미널"
       aria-pressed={isOpen} disabled={!cwd && !isOpen}
-      onClick={event => setTerminalRequest(isOpen || !cwd ? null : { paneId: id, scopeId: selected, cwd, trigger: event.currentTarget })}>
+      onClick={event => toggleTerminal(slot, !isOpen && cwd ? { cwd, trigger: event.currentTarget } : undefined)}>
       <SquareTerminal aria-hidden="true"/><span>터미널</span>
     </Button>;
   };
-  const terminal = terminalPane && <WorkbenchTerminal key={terminalPane.cwd} cwd={terminalPane.cwd}
-    onHide={() => {
-      if (terminalPane.trigger.isConnected && terminalPane.trigger.getAttribute('aria-pressed') === 'true') terminalPane.trigger.focus();
-      setTerminalRequest(current => current === terminalPane ? null : current);
+  const renderTerminal = (id: string) => {
+    const slot = terminalSlot(id);
+    const request = terminalRequests.get(slot);
+    if (!request) return null;
+    return <WorkbenchTerminal key={slot} cwd={request.cwd} slot={slot} onHide={() => {
+      if (request.trigger.isConnected && request.trigger.getAttribute('aria-pressed') === 'true') request.trigger.focus();
+      toggleTerminal(slot);
     }}/>;
+  };
 
   let sheet = null;
   if (dialog?.type === 'folderChanges') sheet = <WorkbenchChanges key={dialog.root} root={dialog.root} onClose={() => setDialog(null)}/>;
@@ -504,7 +516,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
       {roster && state && <aside ref={rosterRef} className="workbench-rail" aria-label="작업대 탐색"
         onScroll={event => { rosterScroll.current.set(selected, event.currentTarget.scrollTop); }}>{rail}</aside>}
       {state && <div ref={panesRef} className="workbench-panes" data-split={!compact && layout.panes.length > 1 || undefined}
-        data-covered={(roster || loadingLink || (compact && Boolean(terminal))) || undefined}
+        data-covered={(roster || loadingLink || compactTerminal) || undefined}
         onDragOver={event => {
           if (compact || !event.dataTransfer.types.includes(AGENT_DRAG)) return;
           event.preventDefault();
@@ -534,7 +546,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
             onFocusCapture={() => { if (index >= 0 && index !== layout.active) setLayout(current => ({ ...current, active: index })); }}>
             {!compact && paneHead(id, index)}
             {paneBody(id)}
-            {!compact && visible && terminalPane?.paneId === id && terminal}
+            {!compact && visible && renderTerminal(id)}
           </section>
           {!compact && index >= 0 && index < layout.panes.length - 1 && <div className="workbench-pane-border" role="separator" aria-orientation="vertical"
             aria-label="패널 너비" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((layout.sizes[index] ?? 0) * 100)} tabIndex={0}
@@ -548,7 +560,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
           </Fragment>;
         })}
       </div>}
-      {compact && !roster && terminal}
+      {compactTerminal && !roster && displayedId !== null && renderTerminal(displayedId)}
     </div>
     {sheet}
     {compact && <Dialog open={projectSheetOpen} onOpenChange={setProjectSheetOpen}>

@@ -75,6 +75,27 @@ test("owner-authenticated HTTP and WebSocket stream resize, relay input and repo
   }
 });
 
+test("opening a pane again reuses its shell but another pane in the same folder gets its own", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ghost-terminal-slots-"));
+  const terminals = new Terminals(cwd);
+  const folder = mkdtempSync(join(tmpdir(), "ghost-terminal-project-"));
+  try {
+    const spec = { cwd: folder, cols, rows };
+    const left = terminals.create({ ...spec, slot: "session:left" });
+    const right = terminals.create({ ...spec, slot: "session:right" });
+    expect(right).not.toBe(left);
+    expect(terminals.create({ ...spec, slot: "session:left" })).toBe(left);
+    await terminals.closeTerminal(left);
+    expect(terminals.create({ ...spec, slot: "session:right" })).toBe(right);
+    expect(terminals.create({ ...spec, slot: "session:left" })).not.toBe(left);
+    expect(() => terminals.create({ ...spec, slot: "session:right", command: "/bin/sh" })).toThrow();
+  } finally {
+    await terminals.shutdown();
+    rmSync(folder, { recursive: true, force: true });
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("terminal agent events respect coding notification preferences and use the shared inbox", async () => {
   const h = harness();
   try {
