@@ -67,6 +67,12 @@ PC 통합 검증(2026-11-10): 전용 임시 창에서 Host 도구 → 효과 원
 
 Ghost별 모델·대체 모델·스킬·도구는 아래 "Ghost 팀 상시 작업 설정"을 따른다. 기본 모델은 MiniMax `MiniMax-M3.1-Flash`이다. 기억은 2.7.0부터 Host 내장이며, Oxibrain `pc-infra`의 Ghost 기록은 각 Ghost의 `/team/<ghostId>/oxibrain.md`로 옮겼다.
 
+### iPhone 알림에서 이전 결정과 맡긴 일 열기, 3.2.1 운영 반영 — 2026-12-02
+
+- 알림이 최근 목록에서 빠졌어도 iPhone에서 탭하면 해당 결정이나 맡긴 일을 연다. [v3.2.1](https://github.com/a7garden/ghost/releases/tag/v3.2.1)(`ac300c3`). Host 1,609개·UI 452개·Mac 셸 35개와 타입 검사, 알림 탭 iPhone 뷰포트 검사 2개, 서명·아카이브 검증을 통과했다.
+- Host 자체 업데이트 `3.2.0-e9fda63` → `3.2.1-ac300c3`, `lastResult.outcome=installed`. 단일 리스너·운영 상태 루트·runtime ready, 기존 Ghost·프로젝트·대화·기기 ID와 시험에 쓴 맡긴 일을 확인했다. 설치된 Mac 앱의 업데이트 화면에서 Host 3.2.1을 확인했다.
+- 실제 Ghost 프로젝트의 운영 문서 링크 수정을 대화에서 맡겼다. `code_run`이 격리 worktree의 링크 한 곳을 고쳤고, 담당 Ghost가 제목과 `git diff --check` 종료 0을 별도 기록했다. 소유자 결과 확인 카드까지 도달한 1건 중 수용이 기록된 건은 아직 없다. 등록된 iPhone의 푸시 설정은 업데이트 뒤에도 유지됐으나, 실기기 수신·탭 이동·재연결은 확인하지 못했다.
+
 ### 작업 화면 재설계, 3.2.0 운영 반영 — 2026-12-01
 
 - [GitHub Release v3.2.0](https://github.com/a7garden/ghost/releases/tag/v3.2.0) (`e9fda63`). Host 1,608개·UI 452개·Mac 셸 35개, 타입 검사와 서명·아카이브 검증 통과. 격리 Host의 WebKit 상호작용 19개 통과.
