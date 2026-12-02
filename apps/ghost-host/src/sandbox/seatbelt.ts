@@ -1,6 +1,7 @@
 import { realpathSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { terminalRuntimeDir } from "../terminal/broker-wire.ts";
 
 /**
  * macOS Seatbelt (sandbox-exec) boundary for the workspace execution kind. The kernel, not this
@@ -98,6 +99,7 @@ export interface SeatbeltPolicy {
   git: { objects: string; refs: string[]; admin: string | null } | null;
   proxyPort: number | null;
   secrets: string[];
+  sealed: string[];
   privacy: string[];
   toolchain: string[];
 }
@@ -142,6 +144,7 @@ export function buildSeatbeltPolicy(home: string, stateRoot: string, boundary: S
     git: boundary.git && objects !== null ? { objects, refs: lexicalPaths(gitRefPlumbing(boundary.git.refs)), admin } : null,
     proxyPort: boundary.proxyPort,
     secrets: realPaths(secretPaths(home, stateRoot)),
+    sealed: [terminalRuntimeDir()],
     privacy: privacyPaths(home),
     toolchain: realPaths([...TOOLCHAIN_READ_PATHS, `${home}/.cargo`, `${home}/.rustup`, `${home}/.bun`, `${home}/.local`, `${home}/.gitconfig`]),
     tempRoots: realPaths(userTempRoots()),
@@ -189,6 +192,7 @@ export type SeatbeltDecision = { ok: true } | { ok: false; why: "unwritable" | "
 
 /** The one decision function for Host-side path checks; the generated profile agrees with it. */
 export function seatbeltDecision(policy: SeatbeltPolicy, realPath: string, mode: "read" | "write"): SeatbeltDecision {
+  if (policy.sealed.some(root => insidePath(realPath, root))) return { ok: false, why: "secret" };
   if (mode === "write")
     return policy.writeRoots.some((root) => insidePath(realPath, root)) ? { ok: true } : { ok: false, why: "unwritable" };
   if (policy.writeRoots.some((root) => insidePath(realPath, root)) || policy.viewRoots.some((root) => insidePath(realPath, root)))
@@ -303,6 +307,10 @@ export function seatbeltProfile(policy: SeatbeltPolicy): { profile: string; defi
       refRules,
       adminRules,
     ].join("\n"));
+  }
+  // A broad project grant may not replace the local terminal listener or read its key.
+  for (const param of paramPrefix("P", policy.sealed)) {
+    rules.push(`(deny file-read-data file-read-xattr file-write* (subpath (param "${param}")))`);
   }
   const outbound = policy.proxyPort === null ? "" : `(allow network* (remote ip "localhost:${policy.proxyPort}"))`;
   const profile = `(version 1)

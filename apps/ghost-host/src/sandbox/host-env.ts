@@ -133,7 +133,7 @@ export class HostExecutionEnv extends NodeExecutionEnv {
    */
   scopedTo(root: string, recheck: () => void): HostExecutionEnv {
     const real = realpathSync(root);
-    const boundary: SeatbeltPolicy = { home: homedir(), stateRoot: real, writeRoots: [real], readRoots: [], viewRoots: [], tempRoots: [], git: null, proxyPort: null, secrets: [], privacy: [], toolchain: [] };
+    const boundary: SeatbeltPolicy = { home: homedir(), stateRoot: real, writeRoots: [real], readRoots: [], viewRoots: [], tempRoots: [], git: null, proxyPort: null, secrets: [], sealed: [], privacy: [], toolchain: [] };
     const authorize = this.options.authorize;
     // The staging root is passed in its canonical spelling: a state root behind a symlink (/var on macOS) would
     // otherwise read as a redirected staging root under a boundary. Staging keeps its own confinement.

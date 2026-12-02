@@ -4,6 +4,8 @@ import { basename, join } from "node:path";
 import type { CodingSession } from "@ghost/contract";
 import type { Dialogs } from "../src/coding/dialogs.ts";
 import { codingBash } from "../src/coding/tools.ts";
+import { buildSeatbeltPolicy, seatbeltArgv } from "../src/sandbox/seatbelt.ts";
+import { brokerKey, socketPath } from "../src/terminal/broker-wire.ts";
 import { changesFor, prepareWorkspace, worktreeGit } from "../src/coding/workspace.ts";
 
 /** Real macOS Seatbelt tests: everything here proves the kernel boundary, not just our checks. */
@@ -83,6 +85,25 @@ function fixture() {
 }
 
 describe.skipIf(!darwin)("coding session git sandbox", () => {
+  test("a broad project grant cannot expose the terminal key or replace its socket", () => {
+    const project = mkdtempSync("/private/tmp/ghost-pty-confined-");
+    const state = join(project, "state");
+    mkdirSync(state);
+    const socket = socketPath(state);
+    cleanups.push(() => rmSync(project, { recursive: true, force: true }));
+    cleanups.push(() => rmSync(join(socket, ".."), { recursive: true, force: true }));
+    brokerKey(state);
+    const key = join(socket, "..", "auth.key");
+    const policy = buildSeatbeltPolicy(state, state, { writeRoots: ["/private/tmp"], readRoots: [], proxyPort: null });
+    const run = (...argv: string[]) => Bun.spawnSync(seatbeltArgv(policy, argv), { cwd: state, stdout: "pipe", stderr: "pipe" });
+    expect(run("/usr/bin/touch", join(project, "ordinary-project-file")).exitCode).toBe(0);
+    const secretRead = run("/bin/cat", key);
+    expect(secretRead.exitCode).not.toBe(0);
+    expect(secretRead.stdout.length).toBe(0);
+    expect(run("/usr/bin/touch", socket).exitCode).not.toBe(0);
+    expect(existsSync(socket)).toBe(false);
+  }, TEST_TIMEOUT);
+
   test("a coding session can run an installed tool with launchd's system-only PATH", async () => {
     const f = fixture();
     const home = join(f.root, "home");

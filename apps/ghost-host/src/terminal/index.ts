@@ -46,6 +46,18 @@ function spawnPty(argv: string[], options: PtySpawnOptions): Bun.Subprocess & { 
 }
 
 type Attacher = (frame: TerminalServerFrame | Uint8Array) => void;
+export interface TerminalService {
+  list(): TerminalView[] | Promise<TerminalView[]>;
+  create(spec: TerminalCreate): string | Promise<string>;
+  has(id: string): boolean | Promise<boolean>;
+  attach(id: string, after: number | undefined, send: Attacher, disconnected?: () => void): () => void;
+  input(id: string, data: string, binary?: boolean): void;
+  resize(id: string, size: TerminalSize): void | Promise<void>;
+  closeTerminal(id: string): Promise<void>;
+  busy(): boolean | Promise<boolean>;
+  shutdown(): Promise<void>;
+}
+
 type Entry = {
   view: TerminalView;
   slot: string | undefined;
@@ -73,7 +85,8 @@ function inside(root: string, path: string): boolean {
   return fromRoot === "" || (!isAbsolute(fromRoot) && fromRoot !== ".." && !fromRoot.startsWith(`..${sep}`));
 }
 
-function shellEnvironment(root: string, rootAlias: string): Record<string, string> {
+export function shellEnvironment(root: string, rootAlias: string): Record<string, string> {
+  root = realpathSync(root);
   // Build from an allowlist: model/provider credentials and all GHOST_* state/token
   // variables stay with the Host, even if configured under a novel environment key.
   const env: Record<string, string> = { TERM: "xterm-256color", COLORTERM: "truecolor" };
@@ -101,7 +114,7 @@ function shellEnvironment(root: string, rootAlias: string): Record<string, strin
  * so giving it to Ghost would bypass the conversation, Work and direct-PC execution boundaries. */
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export class Terminals {
+export class Terminals implements TerminalService {
   private readonly root: string;
   private readonly entries = new Map<string, Entry>();
   private timer: ReturnType<typeof setInterval> | undefined;

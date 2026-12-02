@@ -40,7 +40,8 @@ import { MailWatcher } from "./integrations/mail-watch.ts";
 import { createHostMcpClients, type McpClients } from "./integrations/mcp.ts";
 import { createLiveCallEngine } from "./integrations/calls-live.ts";
 import { createLocalCallEngine, type LocalCallEngine } from "./integrations/calls-local.ts";
-import { Terminals } from "./terminal/index.ts";
+import { TerminalBroker } from "./terminal/broker-client.ts";
+import { Terminals, type TerminalService } from "./terminal/index.ts";
 import { terminalNotifier } from "./terminal/notify.ts";
 import { ownerScopeCreator, Workbench } from "./workbench/service.ts";
 
@@ -50,7 +51,7 @@ export interface App {
   ledger: Ledger;
   documents: DocumentsPort;
   skills: SkillsPort | null;
-  terminals: Terminals | null;
+  terminals: TerminalService | null;
   codingSessions: CodingSessionsPort | null;
   workbench: Workbench | null;
   host: HostPort | null;
@@ -82,7 +83,7 @@ const log = (message: string, detail?: unknown) => console.error(`[ghost] ${mess
  * engine. Does not serve. Close/startup failure releases ownership after cleanup;
  * if a live engine cannot be proven stopped, ownership stays held until process exit.
  */
-export async function openApp(config: Config): Promise<App> {
+export async function openApp(config: Config, { persistentTerminals = false } = {}): Promise<App> {
   // A pre-Bun root (Rust host's workspace.db) is never opened in place: it may still be
   // served by the old host, and this host cannot read it. `ghost import` copies it instead.
   if (existsSync(join(config.root, "workspace.db")) && !existsSync(join(config.root, "ledger.db"))) {
@@ -101,7 +102,7 @@ export async function openApp(config: Config): Promise<App> {
   let openedMail: MailService | null = null;
   let openedMailWatcher: MailWatcher | null = null;
   let openedCodingSessions: CodingSessions | null = null;
-  let openedTerminals: Terminals | null = null;
+  let openedTerminals: TerminalService | null = null;
   let openedMcp: McpClients | null = null;
   let openedSourceStore: SourceStore | null = null;
   let openedMemory: MemoryStore | null = null;
@@ -199,7 +200,14 @@ export async function openApp(config: Config): Promise<App> {
     const localAccounts = new LocalAccounts();
     const desktop = (openedDesktop = createDesktop(config, { root: config.root }));
     const memory = (openedMemory = new MemoryStore(config.root));
-    const terminals = (openedTerminals = config.coding === false ? null : new Terminals(config.root, { log, onEvent: terminalNotifier(core) }));
+    const notifyTerminal = terminalNotifier(core);
+    const onEvent: typeof notifyTerminal = (view, event) => {
+      try { notifyTerminal(view, event); }
+      catch (error) { log("터미널 알림을 전송하지 못했습니다.", error); }
+    };
+    const terminals = (openedTerminals = config.coding === false ? null : persistentTerminals
+      ? new TerminalBroker(config.root, onEvent, log)
+      : new Terminals(config.root, { log, onEvent }));
     const codingSessions = (openedCodingSessions = config.coding === false ? null : new CodingSessions({
       root: config.root, ledger, settings: () => { core.codexCatalog.sync(); return ledger.settings(); }, secrets: core.secrets, catalog: core.catalog, log,
       authorizeGhost: (requester, id) => core.coding.authorizeEmbeddedCreate(requester, id),
@@ -255,7 +263,7 @@ function ownerToken(root: string): string {
 
 /** `ghost serve`: open, bootstrap a first Ghost, start rules, serve the API. */
 export async function serve(config: Config) {
-  const app = await openApp(config);
+  const app = await openApp(config, { persistentTerminals: true });
   let server: { port: number; stop(): Promise<void> } | null = null;
   let push: { stop(): void } | null = null;
   let hostWatch: HostWatch | null = null;
@@ -278,7 +286,7 @@ export async function serve(config: Config) {
     if (errors.length) throw new AggregateError(errors, "failed to stop serving Ghost state root");
   };
   try {
-    try { updater = new Updater({ root: config.root, publicOrigin: config.publicOrigin, idle: () => hostIsIdle(app.core, app.terminals) && !app.memoryDreams.isBusy(), log }); }
+    try { updater = new Updater({ root: config.root, publicOrigin: config.publicOrigin, idle: async () => hostIsIdle(app.core) && !app.memoryDreams.isBusy() && !await app.terminals?.busy(), log }); }
     catch (error) { log("업데이트를 시작하지 못했습니다.", error); }
     const layout = detectLayout();
     if (layout) registerHostBundle(layout).catch((error: unknown) => log("Ghost Host 번들을 시스템에 등록하지 못했습니다.", error));

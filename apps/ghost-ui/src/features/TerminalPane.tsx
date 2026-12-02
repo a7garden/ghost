@@ -171,7 +171,7 @@ export function TerminalPane({ terminalId, onExit }: { terminalId: string; onExi
         const current = new AbortController();
         probe = current;
         // Browsers do not expose upgrade status. The authenticated list distinguishes
-        // a vanished PTY (such as a Host restart) from a dropped transport.
+        // a closed or lost shell from a dropped Host connection.
         void client.terminals(current.signal).then(terminals => {
           if (!destroyed && !terminals.some(entry => entry.id === terminalId)) finish(null, 'gone');
         }).catch(error => {

@@ -117,7 +117,7 @@ test("terminal agent events respect coding notification preferences and use the 
     notify(terminal, waiting);
     expect(notices()).toMatchObject([{ title: "에이전트가 답을 기다려요", body: "claude · project", kind: "message" }]);
     prefs("all");
-    notify(terminal, finished);
+    terminalNotifier(h.core)(terminal, finished);
     expect(notices().map(item => item.title)).toContain("에이전트가 끝났어요");
     expect(notices()).toHaveLength(2);
   } finally { h.core.stop(); await h.core.idle(); h.ledger.close(); }

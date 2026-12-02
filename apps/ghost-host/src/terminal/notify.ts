@@ -4,7 +4,6 @@ import type { Core } from "../core/core.ts";
 
 /** Passive inbox and push for terminal activity; never wakes Ghost. */
 export function terminalNotifier(core: Core): (terminal: TerminalView, event: TerminalAgentEvent) => void {
-  let sequence = 0;
   return (terminal, event) => {
     const { ledger } = core;
     const notify = ledger.setting<{ notify?: unknown } | null>("coding", null)?.notify;
@@ -13,7 +12,7 @@ export function terminalNotifier(core: Core): (terminal: TerminalView, event: Te
       const ghost = ledger.defaultGhost();
       if (!ghost) return;
       core.notify({
-        id: `coding:terminal:${terminal.id}:${++sequence}`,
+        id: `coding:terminal:${terminal.id}:${crypto.randomUUID()}`,
         kind: "message",
         ghostId: ghost.id,
         conversationId: ghost.directConversationId,

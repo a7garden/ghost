@@ -8,6 +8,7 @@ import { runImport } from "./import/index.ts";
 import { buildIdentity } from "./update/identity.ts";
 import { execResponsible } from "./integrations/responsible.ts";
 import { installService } from "./update/service.ts";
+import { serveTerminalBroker } from "./terminal/broker-server.ts";
 
 const USAGE = `ghost — one process for every Ghost
 
@@ -31,6 +32,12 @@ async function main(argv: string[]) {
   // Internal: a launcher the Host writes for programs that must answer to macOS privacy themselves.
   // Runs before configuration, since it replaces this process with the program.
   if (command === "exec-responsible" && args[0]) execResponsible(args[0], args.slice(1));
+  if (command === "terminal-broker") {
+    const root = option(args, "--root");
+    if (!root) throw new Error("missing terminal broker root");
+    await serveTerminalBroker(resolve(root));
+    return;
+  }
   const config = loadConfig(process.env, option(args, "--root"));
 
   switch (command) {

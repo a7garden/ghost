@@ -60,7 +60,7 @@ import { CodingSessions } from "../coding/index.ts";
 import { CodingModels } from "../coding/models.ts";
 import { serveOrchestration } from "../orchestration/routes.ts";
 import { readRegular as readCodingFile } from "../coding/workspace.ts";
-import type { Terminals } from "../terminal/index.ts";
+import type { TerminalService } from "../terminal/index.ts";
 import { serveTerminals, terminalStreamBearer, terminalWebSocket, type TerminalSocket } from "../terminal/routes.ts";
 import { newId } from "../core/ids.ts";
 import { HOST_VERSION, snapshot, workDetail } from "../core/state.ts";
@@ -134,7 +134,7 @@ type EventPayload =
   | { type: "device"; device: Device }
   | { type: "device.removed"; id: string };
 
-export function startServer(deps: { core: Core; config: Config; ownerToken: string; documents: DocumentsPort | null; skills: SkillsPort | null; terminals?: Terminals | null; workbench?: Workbench | null; vault?: Vault | null; browser?: BrowserPort | null; logins?: LoginShelf | null; shade?: Shade | null; localAccounts?: LocalAccounts | null; mail?: MailService | null; updater?: Updater | null; memory?: MemoryStore | null; memoryDreams?: { request(ghostId: string): void } | null; quotas?: ProviderQuotas }): { port: number; stop(): Promise<void> } {
+export function startServer(deps: { core: Core; config: Config; ownerToken: string; documents: DocumentsPort | null; skills: SkillsPort | null; terminals?: TerminalService | null; workbench?: Workbench | null; vault?: Vault | null; browser?: BrowserPort | null; logins?: LoginShelf | null; shade?: Shade | null; localAccounts?: LocalAccounts | null; mail?: MailService | null; updater?: Updater | null; memory?: MemoryStore | null; memoryDreams?: { request(ghostId: string): void } | null; quotas?: ProviderQuotas | null }) {
   const { core, config, ownerToken, documents, skills, vault = null, browser = null, logins = null, shade = null, localAccounts = null, updater = null, memory = null, memoryDreams = null } = deps;
   const quotas = deps.quotas ?? new ProviderQuotas({ providers: () => core.ledger.providers(), secrets: core.secrets });
   const ownerHash = Buffer.from(hashSecret(ownerToken));
