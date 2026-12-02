@@ -96,6 +96,31 @@ test('opens an embedded coding session when the owner taps its native notificati
   await expect(page.getByRole('region', { name: `에이전트: ${sampleSession.title}`, exact: true })).toBeVisible();
 });
 
+test('opens decisions and completed Work from native notifications missing from the snapshot', async ({ page }) => {
+  const seed = readRunState();
+  let notices: Notification[] = [];
+  await openScreen(page, { name: 'older notification taps', route: () => '/', waits: () => ['최근 끝난 일'], prepare: async page => {
+    await mockIPhone(page);
+    await page.route('**/api/state', async route => {
+      const response = await route.fetch();
+      const state: State = await response.json();
+      notices = state.notifications;
+      await route.fulfill({ response, json: { ...state, notifications: [] } });
+    });
+    await page.route('**/api/commands', route => route.request().postDataJSON()?.command?.type === 'notification.read'
+      ? route.fulfill({ json: { ok: true, result: {} } }) : route.fallback());
+  } }, 'light');
+  const decision = notices.find(item => item.decisionId === seed.questionDecisionId)!;
+  const done = notices.find(item => item.kind === 'work_done' && item.workId === seed.workDoneId)!;
+  for (const [item, destination] of [[decision, `/inbox?decision=${seed.questionDecisionId}`], [done, `/work/${seed.workDoneId}`]] as const) {
+    await page.evaluate(notificationId => {
+      window.dispatchEvent(new CustomEvent('ghost-shell', { detail: { type: 'notification.open', notificationId } }));
+    }, item.id);
+    await expect(page).toHaveURL(url => url.hash === `#${destination}`);
+  }
+  await expect(page.getByRole('heading', { name: '주간 보고 초안', exact: true })).toBeVisible();
+});
+
 test('switches the coding workbench through the phone project sheet', async ({ page }) => {
   const coding = await mockCodingSessions(page);
   const { service } = await mockWorkbench(page, coding.creates);

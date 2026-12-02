@@ -33,6 +33,7 @@ import type {
   MemoryFile,
   MemoryRevision,
   MemoryView,
+  Notification,
   LocalAuthImport,
   LocalAuthResult,
   LocalAuthSource,
@@ -237,6 +238,10 @@ export class HostClient {
 
   state(): Promise<State> {
     return this.json('/api/state');
+  }
+
+  notification(id: string, signal: AbortSignal): Promise<Notification> {
+    return this.json(`/api/notifications?${new URLSearchParams({ id })}`, { signal });
   }
 
   metrics(filter: MetricsFilter = {}): Promise<MetricsView> {

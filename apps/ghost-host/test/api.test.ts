@@ -903,6 +903,27 @@ describe("API server", () => {
     expect(limiter.allows("b", t0 + 60_001)).toBe(true);
   });
 
+  test("a paired device can open a read notification outside the snapshot but loses access on revoke", async () => {
+    const paired = await pairDevice("Notification phone");
+    const id = "work:older/id:done:0";
+    const earlier = 1_000_000;
+    ledger.tx(() => {
+      ledger.putNotification({ id, kind: "work_done", ghostId: null, conversationId: null, workId: "older/id",
+        decisionId: null, title: "Older result", body: "", createdAt: earlier, readAt: earlier + 1 });
+      for (let i = 0; i < 100; i++) notify(`newer-notice-${i}`, null);
+    });
+    const path = `/api/notifications?${new URLSearchParams({ id })}`;
+    const state = parse(State, await (await get("/api/state", paired.token)).json());
+    expect(state.notifications.some(item => item.id === id)).toBe(false);
+    expect((await get(path)).status).toBe(401);
+    expect(parse(NotificationSchema, await (await get(path, paired.token)).json())).toMatchObject({
+      id, workId: "older/id", readAt: earlier + 1,
+    });
+    expect((await get("/api/notifications?id=missing", paired.token)).status).toBe(404);
+    expect((await runCommand({ type: "device.revoke", deviceId: paired.deviceId }, paired.token)).status).toBe(200);
+    expect((await get(path, paired.token)).status).toBe(401);
+  });
+
   test("pairing claims are rate limited by failed attempts", async () => {
     // Successes never count: earlier failures are the repeat, forged and overlong-name claims.
     // Seven more failures exhaust the per-address budget.

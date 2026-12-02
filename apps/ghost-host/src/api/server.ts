@@ -557,6 +557,13 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
         return failure(caught);
       }
     }
+    if (pathname === "/api/notifications" && request.method === "GET") {
+      try {
+        return json(core.ledger.notification(parse(Id, url.searchParams.get("id"))));
+      } catch (caught) {
+        return failure(caught);
+      }
+    }
     if (pathname === "/api/metrics" && request.method === "GET") {
       try {
         const params = url.searchParams;

@@ -12,6 +12,8 @@ import { PortraitAppearances } from './components/DotAvatar';
 import { Settings, type SettingsSection } from './pets/Settings';
 import { AvatarProvider } from './pets/AvatarProvider';
 import { usePreferences } from './pets/preferences';
+import type { Notification } from '@ghost/contract';
+import { HostError } from './host/client';
 import { HostProvider, useHost } from './host/context';
 import { useHostState } from './host/store';
 import { liveWorks, pendingDecisions, visibleGhosts } from './features/ghostState';
@@ -148,27 +150,52 @@ function Shell() {
   const shellEvents = useRef<(event: ShellEvent) => void>(() => {});
   useEffect(() => {
     if (!shell) return;
-    const queued = new Set<string>();
-    const drain = () => {
+    let pending: { id: string; lookup: 'new' | 'loading' | 'failed' } | null = null;
+    let request: AbortController | undefined;
+    let wasLive = false;
+    const open = (item: Notification) => {
       const current = store.get().state;
       if (!current) return;
-      for (const id of queued) {
-        const item = current.notifications.find(entry => entry.id === id);
-        if (!item) continue;
-        queued.delete(id);
-        if (!item.readAt) void client.send({ type: 'notification.read', notificationIds: [id] }).catch(() => {});
-        const destination = notificationRoute(item, current);
-        if (destination) navigateRef.current(destination);
-      }
+      pending = null;
+      request?.abort();
+      if (!item.readAt) void client.send({ type: 'notification.read', notificationIds: [item.id] }).catch(() => {});
+      const destination = notificationRoute(item, current);
+      if (destination) navigateRef.current(destination);
     };
-    // Coming back keeps the screen: the stream reopens from the current seq.
+    const drain = () => {
+      const { state: current, connection } = store.get();
+      const live = connection === 'live';
+      const reconnected = live && !wasLive;
+      wasLive = live;
+      if (!pending || !current || !live) return;
+      const tap = pending;
+      const item = current.notifications.find(entry => entry.id === tap.id);
+      if (item) { open(item); return; }
+      if (tap.lookup !== 'new' && !(tap.lookup === 'failed' && reconnected)) return;
+      tap.lookup = 'loading';
+      request = new AbortController();
+      // Read notices can be absent from the bounded snapshot even though iOS still shows them.
+      void client.notification(tap.id, request.signal).then(item => {
+        if (pending === tap) open(item);
+      }).catch(error => {
+        if (pending !== tap) return;
+        if (error instanceof HostError && error.code === 'not_found') pending = null;
+        else tap.lookup = 'failed';
+      });
+    };
     shellEvents.current = (event: ShellEvent) => {
-      if (event.type === 'resume') store.resume();
-      else { queued.add(event.notificationId); drain(); }
+      if (event.type === 'resume') {
+        if (pending?.lookup === 'failed') pending.lookup = 'new';
+        store.resume();
+      } else {
+        request?.abort();
+        pending = { id: event.notificationId, lookup: 'new' };
+      }
+      drain();
     };
     const unsubscribe = onShellEvent(event => shellEvents.current(event));
     const unsubscribeStore = store.subscribe(drain);
-    return () => { unsubscribe(); unsubscribeStore(); };
+    return () => { pending = null; request?.abort(); unsubscribe(); unsubscribeStore(); };
   }, [store, client]);
   // The shell lifts its loading view on `ready`: send it after the first frame that draws real
   // content (the cached or fresh snapshot) or the failure to get any. The timer covers a
