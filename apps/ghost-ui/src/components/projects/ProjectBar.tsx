@@ -67,11 +67,11 @@ export function ProjectBar({ scope, folder, tabs, active, detached, onTab, onHan
           {tabs.map(item => <button key={item.id} type="button" className="project-tab" aria-current={active === item.id ? 'page' : undefined} onClick={() => onTab(item.id)}>
             {item.label}{item.count ? <span className="project-tab__count tabular" aria-label={`확인 필요 ${item.count}건`}>{item.count}</span> : null}
           </button>)}
-          <a className="project-tab project-tab--coding" href={`#${workbenchPath(scope.id)}`} aria-label={`${scope.name} 코딩 작업대`}
+          <a className="project-tab project-tab--coding" href={`#${workbenchPath(scope.id)}`} aria-label={`${scope.name} 코딩 세션`}
             onClick={event => {
               if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
               event.preventDefault(); onOpenCoding(workbenchPath(scope.id));
-            }}><CodeXml size={14} aria-hidden="true"/>코딩</a>
+            }}><CodeXml size={14} aria-hidden="true"/>코딩 세션</a>
         </div>
     </nav>}
     <div className="project-bar__conversation" hidden={active !== 'conversation'}>

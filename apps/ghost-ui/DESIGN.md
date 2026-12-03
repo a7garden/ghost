@@ -25,7 +25,7 @@ Hairlines, rather than an outer rounded card, separate navigation from the desti
   pins, set from a row's context menu) and the **Ghost pool**, folded from its own header,
   which sticks while scrolling; a folded pool still admits the Ghosts that need the owner or
   hold the conversation on screen, and an expanded pool past eight rows grows a filter.
-  프로젝트 with 새 프로젝트. 코딩 · 메일 · 목표 share a fixed tool row below the roster;
+  프로젝트 with 새 프로젝트. 메일 · 목표 share a fixed tool row below the roster;
   설정 remains below it and reports host trouble only when disconnected. The primary
   destinations stay put. Only the roster and projects scroll under sticky group labels, with
   a ScrollRail marking Ghosts that are working or need the owner. Opening a Ghost from

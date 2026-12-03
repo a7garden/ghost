@@ -67,7 +67,7 @@
   .ghost-page-header:not(:has(.ghost-page-header__description, .ghost-page-header__actions)) { display: none; }
   .ghost-page-header__title { display: none; }
   .shell-sidebar { display: none; }
-  .compact-dock { display: grid; flex: none; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 7px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); background: var(--ghost-canvas); border-top: 1px solid var(--ghost-line); }
+  .compact-dock { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 7px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); background: var(--ghost-canvas); border-top: 1px solid var(--ghost-line); }
   .compact-dock[data-hidden], &[data-keyboard="open"] .compact-dock, .shell:has(.cm-editor) .compact-dock { display: none; }
   .compact-dock button { position: relative; display: flex; min-height: 49px; align-items: center; justify-content: center; flex-direction: column; gap: 4px; border: 0; border-radius: var(--radius-chip); background: none; color: var(--ghost-ink3); font-size: var(--text-caption); font-weight: 500; cursor: pointer; }
   .compact-dock button[aria-current] { color: var(--ghost-ink); font-weight: 650; }

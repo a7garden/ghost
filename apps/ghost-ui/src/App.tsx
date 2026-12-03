@@ -281,7 +281,6 @@ function Shell() {
     { id: 'home', label: routeLabels.home, group: '이동', onSelect: go('/') },
     { id: 'inbox', label: uiTerms.inbox, group: '이동', onSelect: go('/inbox') },
     { id: 'work', label: uiTerms.work, group: '이동', onSelect: go('/work') },
-    { id: 'coding', label: routeLabels.coding, group: '이동', onSelect: go('/coding') },
     { id: 'mail', label: '메일', group: '이동', onSelect: go('/mail') },
     { id: 'goals', label: uiTerms.goals, group: '이동', onSelect: go('/goals') },
     { id: 'scopes', label: routeLabels.scopes, group: '이동', onSelect: go('/scopes') },

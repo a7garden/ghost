@@ -215,9 +215,8 @@ test('switches projects from the sidebar and lists a newly created project witho
   const newId = result.result.scopeId as string;
   try {
     await expect(page).toHaveURL(url => url.hash === `#/scopes/${newId}`);
-    await projects.getByRole('button', { name: '코딩', exact: true }).click();
-    await expect(page).toHaveURL(url => url.hash === `#/coding/${scopeId}`);
-    await projects.getByRole('button', { name: '새 작업대 프로젝트', exact: true }).click();
+    await expect(projects.getByRole('button', { name: '코딩', exact: true })).toHaveCount(0);
+    await page.getByRole('link', { name: '새 작업대 프로젝트 코딩 세션' }).click();
     await expect(page).toHaveURL(url => url.hash === `#/coding/${newId}`);
     await expect(rail(page).getByRole('link', { name: '새 작업대 프로젝트' })).toBeVisible();
     await expect(rail(page).getByTitle(sampleSession.title, { exact: true })).toHaveCount(0);

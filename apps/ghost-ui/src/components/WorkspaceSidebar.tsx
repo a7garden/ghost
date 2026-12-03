@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type RefObject } from 'react';
-import { Bot, Box, Compass, Folder, Home, Inbox, LayoutList, Mail, Plus, Settings2 } from 'lucide-react';
+import { Box, Compass, Folder, Home, Inbox, LayoutList, Mail, Plus, Settings2 } from 'lucide-react';
 import { Navigation, NavigationGroup, NavigationItem, ScrollRail } from '../ui';
 import type { Ghost, Scope, State } from '@ghost/contract';
 import { ghostPresence, idlePresence, liveWork, visibleGhosts } from '../features/ghostState';
@@ -115,9 +115,6 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
         <ScrollRail viewportRef={scrollRef} contentRef={contentRef}/>
       </div>
       <div className="sidebar-tools">
-        <NavigationItem current={section === 'coding'} onClick={() => navigate('/coding')}>
-          <Bot/><span>{routeLabels.coding}</span>
-        </NavigationItem>
         <NavigationItem current={section === 'mail'} onClick={() => navigate('/mail')}>
           <Mail/><span>{routeLabels.mail}</span>
         </NavigationItem>

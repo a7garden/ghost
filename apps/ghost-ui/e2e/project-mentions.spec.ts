@@ -34,7 +34,7 @@ for (const viewport of [
       await expect(title).toHaveValue('새 문서의 제목');
       await expect(source).toHaveValue('<h1>본문</h1>');
       if (!viewport.isMobile) {
-        await page.getByRole('link', { name: '비행 기록 코딩 작업대' }).click();
+        await page.getByRole('link', { name: '비행 기록 코딩 세션' }).click();
         const discard = page.getByRole('dialog', { name: '저장하지 않은 변경' });
         await discard.press('Escape');
         await expect(source).toHaveValue('<h1>본문</h1>');
@@ -52,7 +52,7 @@ for (const viewport of [
       await expect(tabs.getByRole('button', { name: '대화', exact: true })).toHaveAttribute('aria-current', 'page');
       const heading = page.locator('.project-bar');
       await expect(heading.getByRole('button', { name: '설정', exact: true })).toBeVisible();
-      const codingLink = tabs.getByRole('link', { name: '비행 기록 코딩 작업대' });
+      const codingLink = tabs.getByRole('link', { name: '비행 기록 코딩 세션' });
       await codingLink.click();
       await expect(page).toHaveURL(`${state.baseUrl}/#/coding/${state.scopeId}`);
       await expect(page.getByRole('complementary', { name: '작업대 탐색' }).getByRole('heading', { name: '비행 기록' })).toBeVisible();
