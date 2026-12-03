@@ -1,7 +1,8 @@
 import { ArrowRight, ChevronRight } from 'lucide-react';
-import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { TERMINAL_WORK_STATES, type Notification, type State, type Work } from '@ghost/contract';
 import { InlineError, Page } from '../ui';
+import { usePaneWidth } from '../ui/adaptive';
 import { WorkLane } from '../components/agent';
 import { HandoffComposer } from '../components/HandoffComposer';
 import { DotAvatar } from '../components/DotAvatar';
@@ -19,14 +20,6 @@ const RECENT_MS = 3 * 86_400_000;
 /** Home shows this many live lanes; the rest wait on the 맡긴 일 page behind a +N link. */
 const LIVE_LANES = 6;
 
-const DESK_QUERY = '(min-width: 56rem)';
-const deskMatches = () => matchMedia(DESK_QUERY).matches;
-function subscribeDesk(change: () => void) {
-  const query = matchMedia(DESK_QUERY);
-  query.addEventListener('change', change);
-  return () => query.removeEventListener('change', change);
-}
-
 /** Latest unread preview per Ghost; opening it still reads only that notification. */
 function newConversations(notifications: State['notifications']) {
   const latest = new Map<string, Notification>();
@@ -41,7 +34,8 @@ function newConversations(notifications: State['notifications']) {
 
 /** The quick draft and owner decisions share the desk; incoming activity reads as a separate ledger. */
 export function Overview({ state, navigate }: { state: State; navigate(path: string): void }) {
-  const wide = useSyncExternalStore(subscribeDesk, deskMatches, () => true);
+  const page = useRef<HTMLDivElement>(null);
+  const wide = usePaneWidth(page) >= 736;
   const now = useNow();
   useLayoutEffect(() => {
     const top = history.state?.homeScroll;
@@ -117,7 +111,7 @@ export function Overview({ state, navigate }: { state: State; navigate(path: str
     <div className="lanes">{recent.map(work => <WorkLane key={work.id} work={work} ghostName={names.get(work.ghostId) ?? 'Ghost'} projectName={projectOf(work)} needsOwner={false} now={now}
       onOpen={() => open(`/work/${encodeURIComponent(work.id)}`)}/>)}</div>
   </section>;
-  return <Page width="full" className="home">
+  return <Page ref={page} width="full" className="home">
     {setup && <button type="button" className="setup-card" onClick={() => open('/settings?tab=models')}>
       {lead && <DotAvatar profileId={lead.id} tone={toneFor(lead.id)} size={44}/>}
       <span className="setup-card__copy">

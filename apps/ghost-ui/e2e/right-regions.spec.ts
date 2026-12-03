@@ -22,12 +22,37 @@ test('the thread becomes the only chat surface when docked columns no longer fit
   await expect(row).toBeFocused();
 });
 
+test('the home review and composer stay inside their column beside recent activity', async ({ page }) => {
+  const { baseUrl, questionDecisionId } = readRunState();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${baseUrl}/#/`);
+  const review = page.getByRole('region', { name: '확인 필요', exact: true });
+  const activity = page.getByRole('complementary', { name: '최근 활동' });
+  await expect(review).toBeVisible();
+  await expect(activity).toBeVisible();
+  await expect.poll(async () => {
+    const composer = await page.locator('.home .handoff').boundingBox();
+    const rail = await activity.boundingBox();
+    return composer && rail ? rail.x - composer.x - composer.width : -1;
+  }).toBeGreaterThan(0);
+  await page.setViewportSize(sidebarCrowdsContent);
+  await review.getByRole('button', { name: /어떤 항목부터 조사할까요/ }).click();
+  await expect(page).toHaveURL(`${baseUrl}/#/inbox?decision=${questionDecisionId}`);
+});
+
 test('inbox moves the current decision to a full view when the sidebar leaves too little space', async ({ page }) => {
   const { baseUrl, questionDecisionId } = readRunState();
   await page.setViewportSize(wide);
   await page.goto(`${baseUrl}/#/inbox?decision=${questionDecisionId}`);
   const evidence = page.getByRole('region', { name: '결정 상세' });
   await expect(evidence.getByRole('button', { name: '나중에', exact: true })).toBeVisible();
+  const title = evidence.getByRole('heading', { name: /어떤 항목부터 조사할까요/ });
+  const later = evidence.getByRole('button', { name: '나중에', exact: true });
+  await expect.poll(async () => {
+    const question = await title.boundingBox();
+    const button = await later.boundingBox();
+    return question && button ? Math.abs(question.y - button.y) : Number.POSITIVE_INFINITY;
+  }).toBeLessThan(2);
   await expect(page.getByRole('heading', { name: '확인 필요', exact: true })).toBeVisible();
   await page.setViewportSize(sidebarCrowdsContent);
   await expect(page.getByRole('heading', { name: '확인 필요', exact: true })).toHaveCount(0);

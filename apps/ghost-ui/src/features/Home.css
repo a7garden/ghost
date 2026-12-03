@@ -14,11 +14,11 @@
     gap: var(--ghost-space-8);
   }
   .home__desk { max-width: 72rem; margin-inline: auto; width: 100%; }
-  .home__main { width: min(100%, 48rem); }
+  .home__main { max-width: 48rem; }
   .home__main > .handoff { min-width: 0; }
   .home__judgment:empty { display: none; }
   .home__judgment { container: home-judgment / inline-size; }
-  .home__desk[data-quiet] .home__main { width: min(100%, 42rem); margin-inline: auto; }
+  .home__desk[data-quiet] .home__main { width: 100%; max-width: 42rem; margin-inline: auto; }
   .home__activity {
     gap: var(--ghost-space-5);
     border-block-start: 1px solid var(--ghost-line);
@@ -26,6 +26,8 @@
   }
   .home .home__band { gap: 0; }
   .home .home__band-head { padding-inline: 0; }
+  .home .home__band-head .link-quiet { flex: none; white-space: nowrap; }
+  .home .home__band-head .link-quiet > svg { flex: none; }
   .home__activity .home__band-head { padding-block-end: var(--ghost-space-1); }
   .home__activity :is(.feed, .lanes) { border-block-start: 1px solid var(--ghost-line); }
 

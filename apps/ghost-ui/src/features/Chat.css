@@ -1,4 +1,5 @@
 @layer components {
+  .chat-layout { --chat-head-height: 60px; }
   /* The head, transcript and dock share the same measure. Only the transcript scrolls. */
   .chat-layout .ghost-conversation__header {
     padding-block: 0;
@@ -8,7 +9,7 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    min-height: 60px;
+    min-height: var(--chat-head-height);
     gap: 10px;
     padding-block: 6px;
   }

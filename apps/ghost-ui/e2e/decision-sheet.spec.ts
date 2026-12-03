@@ -85,6 +85,10 @@ test('wide chat stands the decision deck in the right margin without losing the 
       detail: ('검토한 근거와 차이를 확인합니다.\n\n').repeat(30), options: ['안전하게 진행', '범위를 넓혀 진행', '일단 보류'],
       proposal: { review: { recommend: 'answer', answer: '안전하게 진행', expiresAt: Date.now() + 30 * 60_000 } },
       answer: null, createdAt: Date.now(), resolvedAt: null,
+    }, {
+      id: 'next-question', kind: 'question', ghostId: ghost.id, conversationId: ghost.directConversationId,
+      workId: null, effectId: null, state: 'pending', title: '검토가 끝난 뒤 어느 프로젝트에 결과를 남길까요?',
+      detail: '', options: [], proposal: null, answer: null, createdAt: Date.now() + 1, resolvedAt: null,
     }] } });
   });
   await page.setViewportSize({ width: 1600, height: 900 });
@@ -106,13 +110,21 @@ test('wide chat stands the decision deck in the right margin without losing the 
     const dock = await column.boundingBox();
     return card && dock ? Math.round(card.x - (dock.x + dock.width)) : Number.NaN;
   }).toBeGreaterThanOrEqual(-1);
-  // The column keeps its clearance from the chat head and never widens the page.
+  // The review starts beside the transcript instead of floating at the bottom of the window.
+  await expect.poll(async () => {
+    const card = await deck.boundingBox();
+    const transcript = await page.locator('.ghost-conversation__transcript-frame').boundingBox();
+    return card && transcript ? Math.round(card.y - transcript.y) : Number.NaN;
+  }).toBeLessThanOrEqual(24);
   await expect.poll(async () => {
     const card = await deck.boundingBox();
     const bar = await page.locator('.chat-head').boundingBox();
     return card && bar ? Math.round(card.y - (bar.y + bar.height)) : Number.NaN;
   }).toBeGreaterThanOrEqual(-1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await deck.getByRole('button', { name: '다음 항목' }).click();
+  await expect(decision.getByRole('heading', { name: '검토가 끝난 뒤 어느 프로젝트에 결과를 남길까요?' })).toBeVisible();
+  await deck.getByRole('button', { name: '이전 항목' }).click();
   // An open answer keeps its text and focus through the resize round trip.
   await decision.locator('summary').filter({ hasText: '직접 답하기' }).click();
   const answer = decision.getByLabel('답변', { exact: true });
