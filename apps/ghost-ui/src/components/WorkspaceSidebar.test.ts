@@ -121,8 +121,8 @@ it('marks the project on screen, and offers the unscoped workbench only when cod
   expect(render({ projectSignals: new Map([[null, 'waiting']]) })).not.toContain('프로젝트 없음');
   const html = render({ section: 'coding', selectedScope: null, projectSignals: new Map([[null, undefined]]) });
   expect(html.match(/프로젝트 없음/g)).toHaveLength(1);
-  expect(html).toMatch(/sidebar-project--unscoped"[^>]*>[\s\S]*?프로젝트 없음/);
-  expect(html.match(/aria-current="page"/g)).toHaveLength(2);
+  expect(html).toMatch(/aria-current="page" class="ghost-navigation-item sidebar-project sidebar-project--unscoped"[^>]*>[\s\S]*?프로젝트 없음/);
+  expect(html).not.toContain('>코딩</span>');
 });
 
 it('shows what each project has in flight and waiting on the owner, the owner\'s turn in amber', () => {
