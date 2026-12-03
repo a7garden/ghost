@@ -114,6 +114,40 @@ test.describe('Ghost model route', () => {
     await expect(page.getByRole('list', { name: '설정할 Ghost' }).getByRole('button', { name: '검색 경계 검증 0', exact: true })).toBeVisible();
     await expect(page.getByRole('textbox', { name: '설정할 Ghost 찾기', exact: true })).toHaveCount(0);
   });
+
+  test('jumps from Ghost identity to model and tool permissions with keyboard focus while keeping persona in place', async ({ page }) => {
+    const longPersona = Array.from({ length: 28 }, (_, index) => `역할 원칙 ${index + 1}: 확인 가능한 근거와 결과를 중심으로 정리합니다.`).join('\n');
+    await send(page, { type: 'ghost.update', ghostId, persona: longPersona, tools: ['read', 'write'] });
+    await page.reload();
+    await expect(page.getByRole('textbox', { name: '이름', exact: true })).toHaveValue('모델 경로 검증용');
+
+    const sheet = page.locator('.ghost-sheet');
+    const panels = sheet.locator('.ghost-panel .ghost-settings-group__title');
+    await expect(panels.nth(0)).toHaveText('페르소나');
+    await expect(panels.nth(1)).toHaveText('모델');
+
+    const nav = sheet.getByRole('navigation', { name: 'Ghost 설정 바로가기', exact: true });
+    const modelJump = nav.getByRole('button', { name: /모델/ });
+    const toolsJump = nav.getByRole('button', { name: /도구 권한/ });
+    await expect(modelJump).toContainText('Alpha');
+    await expect(toolsJump).toContainText('2개');
+
+    await modelJump.focus();
+    await modelJump.press('Enter');
+    const modelHeading = sheet.getByRole('heading', { name: '모델', exact: true });
+    await expect(modelHeading).toBeFocused();
+    await expect(modelHeading).toBeInViewport();
+    await page.keyboard.press('Tab');
+    await expect(sheet.getByRole('button', { name: /^기본 모델 선택:/ })).toBeFocused();
+
+    await toolsJump.focus();
+    await toolsJump.press('Enter');
+    const toolsHeading = sheet.getByRole('heading', { name: '도구', exact: true });
+    await expect(toolsHeading).toBeFocused();
+    await expect(toolsHeading).toBeInViewport();
+    await page.keyboard.press('Tab');
+    await expect(sheet.locator('.capabilities__head').first()).toBeFocused();
+  });
 });
 
 test('provider setup retains a rejected key draft and edits the saved account inline at 390px', async ({ page }) => {

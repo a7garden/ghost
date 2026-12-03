@@ -128,10 +128,10 @@ export function Overview({ state, navigate }: { state: State; navigate(path: str
     </button>}
     <div className="home__desk" data-quiet={quiet || undefined}>
       <div className="home__main">
-        <HandoffComposer ghosts={state.ghosts} navigate={open} showStarters={quiet && !setup}/>
         {wide
           ? <div className="home__judgment"><DecisionDeck state={state} navigate={open} decisions={decisions}/></div>
           : <WaitingLine state={state} now={now} navigate={open}/>}
+        <HandoffComposer ghosts={state.ghosts} navigate={open} showStarters={quiet && !setup}/>
       </div>
       {(messagesBand || liveBand || recentBand) && <aside className="home__activity" aria-label="최근 활동">
         {messagesBand}

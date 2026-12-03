@@ -1,14 +1,76 @@
 import type { BrowserHandoff, Decision, DecisionKind, GoalProposal, SecureFormRequest, State, VaultContact, VaultItemKind } from '@ghost/contract';
+import { toolLabels } from './toolLabels';
 
 export const decisionLabel: Record<DecisionKind, string> = {
   approve_effect: '실행 승인', question: '답변 대기', accept_result: '결과 확인',
   document_review: '문서 검토', reconcile_effect: '결과 미확정',
 };
 
-/** A result to accept is named by its Work; every other decision by its own title. */
+export type BrowserEffectEvidence = {
+  tool: string | null;
+  actionLabel: string;
+  site: string | null;
+  siteHost: string | null;
+  ref: string | null;
+  verifiedTarget: string | null;
+};
+
+function siteHostOf(site: string | null): string | null {
+  if (!site) return null;
+  try { return new URL(site).host || site; } catch { return site; }
+}
+
+/**
+ * Structured evidence for a generic browser `approve_effect` (e.g. `browser_click` gated by policy).
+ * Specialized proposals (host command, checkout merchant, protected card fill, standing activity) keep their own previews.
+ */
+export function browserEffectEvidence(decision: Decision): BrowserEffectEvidence | null {
+  if (decision.kind !== 'approve_effect' || !decision.proposal) return null;
+  const proposal = decision.proposal;
+  if (typeof proposal.command === 'string' || typeof proposal.merchant === 'string' || typeof proposal.itemTitle === 'string' || proposal.config) return null;
+  const policy = proposal.policy && typeof proposal.policy === 'object' ? proposal.policy as { classification?: { tool?: unknown; target?: { kind?: unknown; id?: unknown } } } : null;
+  const classification = policy?.classification;
+  const policyTool = typeof classification?.tool === 'string' ? classification.tool : null;
+  const titleTool = decision.title.startsWith('browser_') ? decision.title : null;
+  const tool = policyTool?.startsWith('browser_') ? policyTool : titleTool;
+  const isBrowserTarget = classification?.target?.kind === 'browser_origin';
+  if (!tool && !isBrowserTarget) return null;
+  const input = proposal.input && typeof proposal.input === 'object' ? proposal.input as Record<string, unknown> : null;
+  const site = typeof proposal.origin === 'string' && proposal.origin.trim() ? proposal.origin.trim()
+    : typeof proposal.url === 'string' && proposal.url.trim() ? proposal.url.trim()
+    : isBrowserTarget && typeof classification?.target?.id === 'string' && classification.target.id.trim() ? classification.target.id.trim()
+    : typeof input?.url === 'string' && input.url.trim() ? input.url.trim()
+    : null;
+  const ref = typeof input?.ref === 'string' && input.ref.trim() ? input.ref.trim() : null;
+  const element = proposal.element && typeof proposal.element === 'object' ? proposal.element as { role?: unknown; name?: unknown } : null;
+  const elName = typeof element?.name === 'string' ? element.name.trim() : '';
+  const elRole = typeof element?.role === 'string' ? element.role.trim() : '';
+  const description = typeof proposal.description === 'string' ? proposal.description.trim() : '';
+  const verifiedTarget = description
+    ? description
+    : elName
+      ? (elRole ? `「${elName}」 (${elRole})` : `「${elName}」`)
+      : null;
+  const tabAction = tool === 'browser_tabs' ? input?.action : null;
+  const actionLabel = tabAction === 'new' ? '새 탭 열기' : tabAction === 'close' ? '탭 닫기'
+    : tool ? (toolLabels[tool] ?? '브라우저 조작') : '브라우저 조작';
+  return { tool, actionLabel, site, siteHost: siteHostOf(site), ref, verifiedTarget };
+}
+
+/** The owner-facing heading of one decision, replacing raw browser tool names with site and action. */
+export function decisionTitle(decision: Decision, workTitle?: string): string {
+  if (decision.kind === 'accept_result' && workTitle) return workTitle;
+  const browser = browserEffectEvidence(decision);
+  if (browser && (decision.title === browser.tool || decision.title.startsWith('browser_'))) {
+    return browser.siteHost ? `${browser.siteHost} · ${browser.actionLabel}` : browser.actionLabel;
+  }
+  return decision.title;
+}
+
+/** A result to accept is named by its Work; browser effects by site and action; every other decision by its own title. */
 export function decisionHeading(decision: Decision, state: State): string {
   const work = decision.kind === 'accept_result' && decision.workId ? state.works.find(item => item.id === decision.workId) : undefined;
-  return work?.title ?? decision.title;
+  return decisionTitle(decision, work?.title);
 }
 
 /** Chip text for the two question shapes that need more than a typed answer. */

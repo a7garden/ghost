@@ -63,6 +63,22 @@ test('opens either Ghost from the mobile roster and keeps the legacy workspace a
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
+test('work, goals and mail stay under the conversation tab and return focus to their entry', async ({ page }) => {
+  const state = await openScreen(page, { name: 'mobile conversations', route: () => '/conversations', waits: () => ['비행 기록'] }, 'light');
+  const dock = page.getByRole('navigation', { name: '주요 화면' });
+  const roster = page.getByRole('navigation', { name: '작업실' });
+  const back = page.getByRole('navigation', { name: '위치' }).getByRole('button', { name: '뒤로', exact: true });
+  for (const [label, path] of [['맡긴 일', 'work'], ['목표', 'goals'], ['메일', 'mail']]) {
+    const entry = roster.getByRole('link', { name: label, exact: true });
+    await entry.tap();
+    await expect(page).toHaveURL(`${state.baseUrl}/#/${path}`);
+    await expect(dock.getByRole('button', { name: '대화', exact: true })).toHaveAttribute('aria-current', 'page');
+    await back.tap();
+    await expect(page).toHaveURL(`${state.baseUrl}/#/conversations`);
+    await expect(entry).toBeFocused();
+  }
+});
+
 test('opens an embedded coding session when the owner taps its native notification', async ({ page }) => {
   const id = `session:${sampleSession.id}:turn:1:waiting`;
   await openScreen(page, { name: 'coding session notification', route: () => '/', waits: () => ['최근 끝난 일'], prepare: async page => {

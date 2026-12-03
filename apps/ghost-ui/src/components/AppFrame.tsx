@@ -66,8 +66,8 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
     <Search aria-hidden="true"/><span className="shell-search__label">검색</span><kbd>{shortcut('K')}</kbd>
   </button>;
   const destinations = [
-    { id: 'home', path: '/', label: routeLabels.home, icon: Home, sections: ['home', 'work', 'goals'] },
-    { id: 'conversations', path: '/conversations', label: routeLabels.conversations, icon: MessageCircle, sections: ['conversations', 'workspace', 'ghosts', 'scopes'] },
+    { id: 'home', path: '/', label: routeLabels.home, icon: Home, sections: ['home'] },
+    { id: 'conversations', path: '/conversations', label: routeLabels.conversations, icon: MessageCircle, sections: ['conversations', 'workspace', 'ghosts', 'scopes', 'work', 'goals', 'mail'] },
     { id: 'inbox', path: '/inbox', label: routeLabels.inbox, icon: Inbox, sections: ['inbox'] },
   ];
   const settings = !desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label={routeLabels.settings} title={routeLabels.settings}

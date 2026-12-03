@@ -5,7 +5,7 @@ import type { Decision, State, Work } from '@ghost/contract';
 import { HostProvider } from '../host/context';
 import { DecisionCard, DecisionDeck, autoSettleText, cardDetail, chatDecisions, deadlineText, decisionCommand, documentProposal, highRiskApproval, recommendedOption } from './Decision';
 import { fullTextOpen, setFullTextOpen } from './decisionQueue';
-import { browserHandoffProposal, decisionChip, emptySecureForm, goalProposal, secureFormBody, secureFormProposal } from './decisionText';
+import { browserHandoffProposal, decisionChip, decisionHeading, emptySecureForm, goalProposal, secureFormBody, secureFormProposal } from './decisionText';
 
 const decision = (patch: Partial<Decision> = {}): Decision => ({
   id: 'd1', kind: 'approve_effect', ghostId: 'sage', conversationId: 'c1', workId: null, effectId: 'e1',
@@ -174,6 +174,53 @@ describe('readable cards', () => {
       expect(markup).not.toContain('4111 1111 1111 1111');
       expect(markup).not.toContain('987');
     }
+  });
+
+  it('shows site, action, and honest unknown for a legacy browser_click and hides duplicated English policy reason', () => {
+    const reason = 'Policy rule "default-browser" requires approval.';
+    const legacy = decision({
+      title: 'browser_click',
+      detail: `${reason}\n\n${reason}`,
+      proposal: {
+        input: { ref: '@e1' },
+        policy: {
+          classification: { tool: 'browser_click', target: { kind: 'browser_origin', id: 'https://shop.example' } },
+          evaluation: { decision: 'review', reason },
+        },
+        review: { recommend: 'approve', expiresAt: null },
+      },
+    });
+    expect(decisionHeading(legacy, { works: [] } as unknown as State)).toBe('shop.example · 브라우저 클릭');
+    expect(cardDetail(legacy, 'shop.example · 브라우저 클릭', null)).toBe('');
+    const markup = render(legacy);
+    expect(markup).toContain('shop.example · 브라우저 클릭');
+    expect(markup).toContain('https://shop.example');
+    expect(markup).toContain('브라우저 클릭');
+    expect(markup).toContain('확인되지 않음 (@e1)');
+    expect(markup).toContain('미리 알 수 없습니다');
+    expect(markup).not.toContain('decision__detail');
+    expect(markup).not.toContain('되돌릴 수 있는 요청입니다');
+  });
+
+  it('shows the verified target when host attached browser element identity', () => {
+    const verified = decision({
+      title: 'browser_click',
+      detail: 'Policy rule requires approval.',
+      proposal: {
+        origin: 'https://shop.example',
+        element: { role: 'button', name: '다음 단계' },
+        input: { ref: '@e2' },
+        policy: {
+          classification: { tool: 'browser_click', target: { kind: 'browser_origin', id: 'https://shop.example' } },
+          evaluation: { decision: 'review', reason: 'Policy rule requires approval.' },
+        },
+        review: { recommend: 'approve', expiresAt: null },
+      },
+    });
+    const markup = render(verified);
+    expect(markup).toContain('「다음 단계」 (button)');
+    expect(markup).toContain('무엇이 바뀔지는 미리 알 수 없습니다');
+    expect(markup).not.toContain('되돌릴 수 있는 요청입니다');
   });
 });
 

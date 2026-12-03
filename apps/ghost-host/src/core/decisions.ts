@@ -395,7 +395,13 @@ export class Decisions {
     const state = receipt.evaluation.decision === "deny" ? "denied" : adopt ? "answered" : receipt.evaluation.decision === "allow" && mayApprove ? "approved" : "pending";
     const conversation = this.ledger.conversation(decision.conversationId);
     const scopeId = decision.workId ? this.ledger.work(decision.workId).scopeId : this.ledger.setting<{ scopeId: string | null }>(`context:${conversation.id}`, { scopeId: null }).scopeId;
-    return { ...decision, state, answer: adopt ? GOAL_ADOPT : decision.answer, resolvedAt: state === "pending" ? null : Date.now(), detail: `${decision.detail}\n\n${receipt.evaluation.reason}`, proposal: { ...decision.proposal, scopeId: decision.proposal?.scopeId ?? scopeId, policy: receipt, review } };
+    const policyReason = receipt.evaluation.reason.trim();
+    const existingDetail = decision.detail.trim();
+    const detail = !policyReason ? existingDetail
+      : !existingDetail ? policyReason
+      : existingDetail === policyReason || existingDetail.endsWith(`\n\n${policyReason}`) ? existingDetail
+      : `${existingDetail}\n\n${policyReason}`;
+    return { ...decision, state, answer: adopt ? GOAL_ADOPT : decision.answer, resolvedAt: state === "pending" ? null : Date.now(), detail, proposal: { ...decision.proposal, scopeId: decision.proposal?.scopeId ?? scopeId, policy: receipt, review } };
   }
 
   reviewer(decision: Decision) {

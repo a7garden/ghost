@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { reviewOf, type Decision, type State } from '@ghost/contract';
 import { highRiskApproval } from './Decision';
-import { secureFormProposal, browserHandoffProposal, decisionTone } from './decisionText';
+import { browserEffectEvidence, secureFormProposal, browserHandoffProposal, decisionTone } from './decisionText';
 import { handedOver } from './ghostState';
 
 export { handedOver };
@@ -31,7 +31,7 @@ export function canHandOver(decision: Decision, state: State): boolean {
  */
 export function recommendedResolution(decision: Decision): { outcome: 'approve' } | { outcome: 'answer'; answer: string } | null {
   if (decision.state !== 'pending' || handedOver(decision) || decision.kind === 'accept_result') return null;
-  if (secureFormProposal(decision) || browserHandoffProposal(decision) || highRiskApproval(decision)) return null;
+  if (secureFormProposal(decision) || browserHandoffProposal(decision) || highRiskApproval(decision) || browserEffectEvidence(decision)) return null;
   const review = reviewOf(decision.proposal);
   if (review?.recommend === 'approve') return { outcome: 'approve' };
   if (review?.recommend === 'answer' && review.answer && (decision.options.length === 0 || decision.options.includes(review.answer))) return { outcome: 'answer', answer: review.answer };

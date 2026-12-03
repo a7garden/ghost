@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ArrowUpRight, Check, CircleAlert, Globe2, Mail, Pencil, PlugZap, Search, Trash2, X } from 'lucide-react';
 import { Button, Checkbox, FormField, InlineError, Input, SegmentedControl, Switch, Textarea } from '../ui';
 import type { Command, Connection, Ghost, LocalAccount } from '@ghost/contract';
@@ -44,7 +44,7 @@ export function ServiceIcon({ service, iconUrl }: { service?: ConnectionService;
   </span>;
 }
 
-export function Connections({ navigate }: { navigate(path: string): void }) {
+export function Connections({ navigate, connect }: { navigate(path: string, options?: { replace?: boolean }): void; connect?: 'mail' }) {
   const { store, client } = useHost();
   const { state } = useHostState(store);
   const [pending, setPending] = useState(''), [error, setError] = useState(''), [notice, setNotice] = useState('');
@@ -55,7 +55,11 @@ export function Connections({ navigate }: { navigate(path: string): void }) {
   const [query, setQuery] = useState('');
   const [catalogOpen, setCatalogOpen] = useState(false);
   const catalogId = useId();
+  const sectionRef = useRef<HTMLElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
+  const mailFocused = connect === 'mail';
+  const [mailAutoFocus, setMailAutoFocus] = useState(mailFocused);
+  const clearMailAutoFocus = useCallback(() => setMailAutoFocus(false), []);
   const [localAccounts, setLocalAccounts] = useState<LocalAccount[] | null>(null);
   const [linked, setLinked] = useState<Record<string, string>>({});
   const connections = state?.connections ?? [];
@@ -75,6 +79,7 @@ export function Connections({ navigate }: { navigate(path: string): void }) {
   const search = query.trim().toLowerCase();
   const available = connectionServices.filter(service => `${service.name} ${service.id}`.toLowerCase().includes(search) || selected?.id === service.id);
   const localOffers = localAccounts?.filter(account => {
+    if (mailFocused && serviceById(account.serviceId)?.kind !== 'mail') return false;
     const id = account.connectionId ?? linked[account.login];
     return !id || !connections.some(connection => connection.id === id);
   }) ?? [];
@@ -86,6 +91,16 @@ export function Connections({ navigate }: { navigate(path: string): void }) {
     void client.localAccounts().then(({ accounts }) => { if (!disposed) setLocalAccounts(accounts); }).catch(() => {});
     return () => { disposed = true; };
   }, [client]);
+
+  useEffect(() => {
+    setMailAutoFocus(mailFocused);
+    if (mailFocused) {
+      setCatalogOpen(false);
+      setSelected(null);
+      setEditing(null);
+      setQuery('');
+    }
+  }, [mailFocused]);
 
   useEffect(() => {
     const row = accountRows.current.get(revealedAccount);
@@ -100,8 +115,15 @@ export function Connections({ navigate }: { navigate(path: string): void }) {
   };
   const open = (trigger: HTMLElement, service: ConnectionService | null, account: Connection | null = null) => {
     returnFocus.current = trigger;
+    setMailAutoFocus(false);
     setError(''); setSelected(service); setEditing(account);
     if (account) { setCatalogOpen(false); setQuery(''); }
+  };
+  const closeMailEntry = () => {
+    setMailAutoFocus(false);
+    resetAddressDraft(value => value + 1);
+    navigate('/settings?tab=connections', { replace: true });
+    requestAnimationFrame(() => sectionRef.current?.querySelector<HTMLInputElement>('.mail-entry input')?.focus());
   };
 
   const test = async (id: string) => {
@@ -116,9 +138,11 @@ export function Connections({ navigate }: { navigate(path: string): void }) {
   const connected = (id: string, fromAddress = false) => {
     if (fromAddress) resetAddressDraft(value => value + 1);
     else { setSelected(null); setEditing(null); setTileLocked(false); }
+    setMailAutoFocus(false);
     setNotice('');
     setQuery('');
     setCatalogOpen(false);
+    if (mailFocused) navigate('/settings?tab=connections', { replace: true });
     setRevealedAccount(id);
     void test(id);
   };
@@ -146,7 +170,14 @@ export function Connections({ navigate }: { navigate(path: string): void }) {
     } finally { setPending(''); }
   };
 
-  return <section className="settings-list-page" aria-label={uiTerms.connections}>
+  const catalogGroups = mailFocused ? (['메일', '서비스', '직접 연결'] as const) : (['서비스', '메일', '직접 연결'] as const);
+  const mailBranchOpen = mailFocused && !catalogOpen && !selected && !editing;
+  const mailEntry = <MailConnect key={addressDraft} open={mailBranchOpen} autoFocus={mailAutoFocus && mailBranchOpen}
+    onAutoFocused={clearMailAutoFocus} disabled={!state} mainName={main?.name} onAssist={assist}
+    onClose={mailFocused ? closeMailEntry : undefined}
+    onSave={(command, requestId) => save(command, requestId, true)} onConnected={id => connected(id, true)}/>;
+
+  return <section ref={sectionRef} className="settings-list-page" aria-label={uiTerms.connections}>
     <div className="settings-list__lead">
       {state && <p className="settings-list__verdict">
         {accounts.length ? <>연결 계정 {accounts.length}{attention > 0 && <span className="settings-list__state" data-tone="amber"> · 확인 필요 {attention}</span>}</> : '등록된 연결 계정 없음'}
@@ -154,11 +185,11 @@ export function Connections({ navigate }: { navigate(path: string): void }) {
       <div className="connection-search settings-list__actions">
         <Search size={15} aria-hidden="true"/>
         <Input ref={searchInput} aria-label="서비스 추가" placeholder="서비스 추가" aria-controls={catalogId}
-          value={query} onFocus={() => { if (!catalogOpen) setCatalogOpen(true); }} onClick={() => setCatalogOpen(true)}
-          onChange={event => { setQuery(event.target.value); setCatalogOpen(true); }}
+          value={query} onFocus={() => { setMailAutoFocus(false); if (!catalogOpen) setCatalogOpen(true); }} onClick={() => { setMailAutoFocus(false); setCatalogOpen(true); }}
+          onChange={event => { setMailAutoFocus(false); setQuery(event.target.value); setCatalogOpen(true); }}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing) return;
-            if (event.key === 'Enter' || event.key === 'ArrowDown') setCatalogOpen(true);
+            if (event.key === 'Enter' || event.key === 'ArrowDown') { setMailAutoFocus(false); setCatalogOpen(true); }
             if (event.key === 'Escape' && !tileLocked && !selected) { setCatalogOpen(false); setQuery(''); }
           }}/>
         {catalogOpen && <Button variant="ghost" size="icon" type="button" aria-label="서비스 추가 닫기" disabled={tileLocked} onClick={() => {
@@ -169,10 +200,10 @@ export function Connections({ navigate }: { navigate(path: string): void }) {
     {error && !removing && <InlineError>{error}</InlineError>}
     {notice && <p className="m-0 text-caption text-ink-2" role="status">{notice}</p>}
     <section id={catalogId} className="connection-catalog" aria-label="서비스 연결" hidden={!catalogOpen}>
-      {(['서비스', '메일', '직접 연결'] as const).map(group => {
+      {catalogGroups.map(group => {
         const services = available.filter(service => service.group === group);
         return services.length > 0 && <div key={group} className="connection-catalog__group">
-          {group !== '서비스' && <h3 className="settings-list__label">{group}</h3>}
+          {(mailFocused || group !== '서비스') && <h3 className="settings-list__label">{group}</h3>}
           <ul className="settings-list" role="list">
             {services.map(service => {
               const adding = selected?.id === service.id;
@@ -203,6 +234,7 @@ export function Connections({ navigate }: { navigate(path: string): void }) {
         }}>다른 서비스 연결</Button>
       </div>}
     </section>
+    {mailFocused && mailEntry}
     {accounts.length > 0 && <ul className="settings-list settings-list--sections" aria-label="연결 계정" role="list">
       {accounts.map(({ connection, status, service }, index) => {
         const needsAttention = index < attention;
@@ -245,8 +277,7 @@ export function Connections({ navigate }: { navigate(path: string): void }) {
         </Fragment>;
       })}
     </ul>}
-    <MailConnect key={addressDraft} disabled={!state} mainName={main?.name} onAssist={assist}
-      onSave={(command, requestId) => save(command, requestId, true)} onConnected={id => connected(id, true)}/>
+    {!mailFocused && mailEntry}
     {localOffers.length > 0 && <section className="settings-list-page" aria-label="이 Mac의 계정">
       <h3 className="settings-list__label">이 Mac의 계정</h3>
       <ul className="settings-list" role="list">

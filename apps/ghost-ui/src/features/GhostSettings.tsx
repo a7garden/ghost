@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, CircleSlash2, Crown, Lock, MessageCircle, Pause, Pencil, Plus, Power, RotateCcw, Search, Square, Trash2, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { ArrowDown, ArrowLeft, ArrowRight, CircleSlash2, Crown, Lock, MessageCircle, Pause, Pencil, Plus, Power, RotateCcw, Search, Square, Trash2, X } from 'lucide-react';
 import { ADAPTATION_MAX_CHARS, BROWSER_TOOLS, CODE_TOOLS, DESKTOP_TOOLS, FINANCE_TOOLS, GHOST_TOOLS, HOST_TOOLS, MAIL_TOOLS, VAULT_TOOLS, type Adaptation, type AutonomyPlan, type Command, type Ghost, type GhostPackageEntry, type GhostState, type GhostTool, type ModelRef, type SkillCatalog } from '@ghost/contract';
 import { Button, InlineError, SettingsGroup, SettingsRow, Switch } from '../ui';
 import { useHost } from '../host/context';
@@ -45,6 +45,7 @@ export const toolGroups: readonly { title: string; tools: readonly GhostTool[]; 
   { title: 'PC 조작', tools: [...DESKTOP_TOOLS], privileged: true },
   { title: '자산', tools: [...FINANCE_TOOLS], privileged: true },
 ];
+const knownGhostTools = new Set<string>(GHOST_TOOLS);
 /** 대화 종류에 따라 항상 쓰는 도구. 선택 목록에 없고 끌 수 없다. */
 const alwaysTools = ['소유자에게 묻기', '위임한 Ghost에게 묻기', '자식 일에 답하기', '일 완료 보고', '일 상태 보고', '결과물 읽기', '실행 기록 보기', '관측 근거 읽기', '검토 판정'];
 const states = [
@@ -229,9 +230,26 @@ export function GhostSheet({ ghost, onChat }: { ghost: Ghost; onChat(): void }) 
   const [deleting, setDeleting] = useState(false);
   const [catalog, setCatalog] = useState<SkillCatalog | null>(null);
   const [packageEntry, setPackageEntry] = useState<GhostPackageEntry>();
+  const modelPanel = useRef<HTMLDivElement>(null);
+  const toolsPanel = useRef<HTMLDivElement>(null);
   const sandbox = state?.sandboxes.find(item => item.ghostId === ghost.id);
   const plan = state?.autonomy?.find(item => item.ghostId === ghost.id);
   const adaptation = state?.adaptations?.find(item => item.ghostId === ghost.id);
+  const effectiveModel = ghost.model ?? state?.settings.defaultModel;
+  const modelSummary = effectiveModel ? modelName(state?.settings, effectiveModel) : undefined;
+  const toolCount = ghost.tools.filter(tool => knownGhostTools.has(tool)).length;
+  const jumpTo = (target: HTMLElement | null) => {
+    if (!target) return;
+    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView?.({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+    const heading = target.querySelector<HTMLElement>('h2');
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    } else {
+      target.focus({ preventScroll: true });
+    }
+  };
   const update = (patch: Partial<Pick<Ghost, 'name' | 'persona' | 'state' | 'tools' | 'fallbacks' | 'skills' | 'hostExecution'>> & { model?: ModelRef | null }) =>
     save({ type: 'ghost.update', ghostId: ghost.id, ...patch });
   useEffect(() => {
@@ -260,16 +278,28 @@ export function GhostSheet({ ghost, onChat }: { ghost: Ghost; onChat(): void }) 
         </div>
       </div>
       <Button type="button" variant="outline" className="ghost-sheet__chat" onClick={onChat}><MessageCircle aria-hidden="true"/>대화</Button>
+      <nav className="ghost-sheet__jumps" aria-label="Ghost 설정 바로가기">
+        <button type="button" className="ghost-sheet__jump" onClick={() => jumpTo(modelPanel.current)}>
+          <span className="ghost-sheet__jump-label">모델</span>
+          {modelSummary && <span className="ghost-sheet__jump-value">{modelSummary}</span>}
+          <ArrowDown className="ghost-sheet__jump-arrow" aria-hidden="true"/>
+        </button>
+        <button type="button" className="ghost-sheet__jump" onClick={() => jumpTo(toolsPanel.current)}>
+          <span className="ghost-sheet__jump-label">도구 권한</span>
+          <span className="ghost-sheet__jump-value tabular">{toolCount}개</span>
+          <ArrowDown className="ghost-sheet__jump-arrow" aria-hidden="true"/>
+        </button>
+      </nav>
     </header>
     {error && <div className="ghost-sheet__feedback" role="status"><InlineError>{error}</InlineError></div>}
     {ghost.source && <Panel title="패키지"><PackageRow ghost={ghost} entry={packageEntry} saving={saving}/></Panel>}
     <Panel title={uiTerms.persona}><PersonaNote key={ghost.persona} persona={ghost.persona} onSave={persona => update({ persona })}/></Panel>
-    <Panel title="모델"><ModelRoute ghost={ghost} save={save}/></Panel>
+    <Panel title="모델" targetRef={modelPanel}><ModelRoute ghost={ghost} save={save}/></Panel>
     <Panel title="환경 적응">
       <AdaptationNote key={adaptation?.notes ?? ''} adaptation={adaptation} onSave={notes => save({ type: 'ghost.adapt', ghostId: ghost.id, notes })}/>
     </Panel>
     <SkillsPanel catalog={catalog} skills={ghost.skills} onChange={skills => void update({ skills })}/>
-    <Panel title="도구"><CapabilityBoard tools={ghost.tools} onChange={tools => void update({ tools })}/></Panel>
+    <Panel title="도구" targetRef={toolsPanel}><CapabilityBoard tools={ghost.tools} onChange={tools => void update({ tools })}/></Panel>
     <Panel title={uiTerms.advanced}><PatternGrants key={JSON.stringify(ghost.tools)} tools={ghost.tools} onSave={tools => update({ tools })}/></Panel>
     <Panel title="붙임"><GhostAttachments key={JSON.stringify(ghost.attachments)} ghost={ghost}/></Panel>
     <Panel title="기억"><GhostMemory ghost={ghost}/></Panel>
@@ -423,8 +453,9 @@ function DeleteDialog({ ghost, onClose }: { ghost: Ghost; onClose(): void }) {
   </Modal>;
 }
 
-function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return <SettingsGroup title={title} className="ghost-panel">{children}</SettingsGroup>;
+function Panel({ title, targetRef, children }: { title: string; targetRef?: RefObject<HTMLDivElement | null>; children: ReactNode }) {
+  const group = <SettingsGroup title={title} className="ghost-panel">{children}</SettingsGroup>;
+  return targetRef ? <div ref={targetRef} className="ghost-panel-target" tabIndex={-1}>{group}</div> : group;
 }
 
 /** The name reads as the heading and edits in place; Enter or leaving the field saves, Escape restores. */

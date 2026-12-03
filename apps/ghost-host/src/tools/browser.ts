@@ -381,10 +381,21 @@ export function createBrowserTools(core: Core, browser: BrowserPort, deps: { vau
     const prior = core.ledger.effectByCall(scope.conversation.id, api.callId);
     if (prior?.state === "done" || prior?.state === "denied") return text(await core.effects.run({ conversationId: scope.conversation.id, callId: api.callId, tool: name, input, summary: name }, async () => { throw new NoEffect("already settled"); }));
     const classification = await guardAction(scope, argv);
-    return text(await core.effects.run({ conversationId: scope.conversation.id, callId: api.callId, tool: name, input, summary: name, classification }, async () => {
+    const refKey = argv[1] && ["click", "fill", "type", "select", "check", "uncheck", "upload", "download"].includes(argv[0]!) ? argv[1].replace(/^@/, "") : null;
+    const observed = refKey ? observations.get(scope.conversation.id)?.refs.get(refKey) ?? null : null;
+    const proposal: Record<string, unknown> = {
+      ...(classification.target.id ? { origin: classification.target.id } : {}),
+      ...(observed ? { element: { role: observed.role, name: observed.name } } : {}),
+    };
+    return text(await core.effects.run({ conversationId: scope.conversation.id, callId: api.callId, tool: name, input, summary: name, classification, ...(Object.keys(proposal).length ? { proposal } : {}) }, async () => {
       const authorize = () => core.effects.authorize(scope.conversation.id, api.callId);
       requireAllowed(core, api, name as GhostTool);
-      if (argv[0] === "click") await identity(scope, argv[1]!, true);
+      if (argv[0] === "click") {
+        const current = await identity(scope, argv[1]!, true);
+        if (observed && (current.role !== observed.role || current.name !== observed.name)) {
+          throw new NoEffect("The browser target changed while waiting; propose a fresh action");
+        }
+      }
       if (JSON.stringify(await guardAction(scope, argv)) !== JSON.stringify(classification)) throw new NoEffect("The observed browser target or amount changed while waiting; propose a fresh action");
       authorize();
       const result = await browser.run(sessionOf(scope), argv, { ...options, authorize });

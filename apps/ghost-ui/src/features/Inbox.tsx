@@ -312,12 +312,13 @@ export function InboxView({ state, navigate, focusDecisionId }: {
         const ghost = item.ghostId ? ghostName(item.ghostId) : null;
         const linked = item.decisionId ? state.decisions.find(decision => decision.id === item.decisionId) : undefined;
         const scope = item.workId ? state.works.find(work => work.id === item.workId)?.scopeId ?? null : linked ? decisionScopeId(linked, state) : null;
-        const glyph: GlyphState | null = item.kind === 'work_done' ? 'done' : item.kind === 'work_failed' ? 'failed' : item.kind === 'decision' ? 'attention' : null;
+        const processed = item.kind === 'decision' && linked !== undefined && linked.state !== 'pending';
+        const glyph: GlyphState | null = item.kind === 'work_done' ? 'done' : item.kind === 'work_failed' ? 'failed' : null;
         const isUnread = item.readAt === null;
         return <LedgerRow key={item.id} kind="notification" unread={isUnread}
           mark={glyph ? <StateGlyph state={glyph}/> : item.ghostId ? <PresenceAvatar ghostId={item.ghostId} state="idle" size={22}/> : <MessageCircle size={15} aria-hidden="true"/>}
-          head={message && ghost ? ghost : item.title} meta={[message ? null : ghost, projectName(scope), glyph ? glyphLabel[glyph] : null]}
-          preview={item.body} time={relativeTime(item.createdAt, now)}
+          head={message && ghost ? ghost : item.title} meta={[message ? null : ghost, projectName(scope), processed ? '처리됨' : glyph ? glyphLabel[glyph] : null]}
+          preview={processed ? null : item.body} time={relativeTime(item.createdAt, now)}
           onOpen={isUnread || notificationRoute(item, state) ? () => openNotification(item) : undefined}/>;
       })}</ul>
       {moreNotifications > 0 && <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setNotificationLimit(limit => limit + NOTIFICATION_PAGE)}>
@@ -434,13 +435,13 @@ function QueueRow({ decision, state, now, ghostName, project, selected, place, o
         </span>
         {deadline && <span className="inbox-row__value inbox__deadline" title={autoSettleText(decision, now) ?? undefined}>{deadline}</span>}
       </button>
+      {canPutOff
+        ? !selected && <Button className="inbox__later" size="sm" variant="ghost" title="나중에 (L)" aria-keyshortcuts="L" onClick={onLater}>나중에</Button>
+        : <Button className="inbox__later" size="sm" variant="ghost" onClick={onNow}><Undo2 aria-hidden="true"/>지금 보기</Button>}
       <div className="inbox__actions">
         {recommended && <button type="button" className="inbox__recommended" title={`추천대로 처리: ${recommended}`}
           onClick={onRecommended}>추천: {recommended}</button>}
         {canHandOver(decision, state) && <Button size="sm" variant="ghost" title="메인 Ghost가 대신 정합니다" onClick={onHandOver}>메인에게</Button>}
-        {canPutOff
-          ? !selected && <Button size="sm" variant="ghost" title="나중에 (L)" aria-keyshortcuts="L" onClick={onLater}>나중에</Button>
-          : <Button size="sm" variant="ghost" onClick={onNow}><Undo2 aria-hidden="true"/>지금 보기</Button>}
       </div>
     </div>
   </li>;

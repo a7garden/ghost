@@ -72,3 +72,16 @@ it('shows the deadline on a folded row and keeps results out of the bulk recomme
   expect(markup).toContain('추천대로 처리 1');
   expect(markup).toContain('결과 확인: R');
 });
+
+it('keeps an old decision notice without asking again after it was processed', () => {
+  const notice = { id: 'notice', kind: 'decision' as const, ghostId: 'mate', conversationId: 'c1', workId: null,
+    decisionId: 'd', title: '결과 확인: 회의 메모', body: '회의 메모를 확인해 주세요.', createdAt: Date.now(), readAt: null };
+  const renderNotice = (status: Decision['state']) => renderToStaticMarkup(createElement(HostProvider, null,
+    createElement(InboxView, { state: { ...state, notifications: [notice], decisions: [decision({ state: status })] },
+      navigate() {}, focusDecisionId: null }))).match(/data-inbox-kind="notification"[^]*?<\/button>/)?.[0];
+  expect(renderNotice('pending')).toBeUndefined();
+  const approved = renderNotice('approved');
+  expect(approved).toContain('결과 확인: 회의 메모');
+  expect(approved).toContain('처리됨');
+  expect(approved).not.toContain('확인 필요');
+});

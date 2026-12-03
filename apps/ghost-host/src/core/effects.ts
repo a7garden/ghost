@@ -21,6 +21,8 @@ export interface BeginEffect {
   input: unknown;
   summary: string;
   classification?: ObservedEffect;
+  /** Optional structured evidence merged into the approval proposal when policy requires review. */
+  proposal?: Record<string, unknown>;
 }
 
 /** Host-only API journals; these names are not model tools or tool exclusion scopes. */
@@ -202,7 +204,7 @@ export class Effects {
       const receipt = this.recheck(start.effect);
       if (receipt.evaluation.decision !== "allow") {
         this.waiting.set(start.effect.id, perform);
-        this.openApproval(start.effect, input.summary, receipt.evaluation.reason, { input: input.input });
+        this.openApproval(start.effect, input.summary, receipt.evaluation.reason, { ...input.proposal, input: input.input });
         throw conflict(`Policy approval required (${start.effect.id}); nothing was performed. ${receipt.evaluation.reason}`);
       }
     }

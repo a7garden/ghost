@@ -595,7 +595,7 @@ export function MailView({ navigate }: { navigate(path: string): void }) {
     return <section className="mail mail--single">
       <PageHeader title="메일"/>
       <p className="mail-entry__body">연결된 메일 계정이 없습니다. 계정을 연결하면 받은편지함을 여기서 읽고 답장할 수 있습니다.</p>
-      <Button type="button" onClick={() => navigate('/settings?tab=connections')}>메일 계정 연결</Button>
+      <Button type="button" onClick={() => navigate('/settings?tab=connections&connect=mail')}>메일 계정 연결</Button>
     </section>;
   }
 

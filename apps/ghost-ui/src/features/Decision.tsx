@@ -12,7 +12,7 @@ import { DocumentProposalPreview } from '../components/DocumentProposalPreview';
 import { HandoffPanel } from './HandoffPanel';
 import { MessageBody } from '../components/MessageBody';
 import { useHost } from '../host/context';
-import { browserHandoffProposal, decisionChip, decisionHeading, decisionTone, emptySecureForm, goalProposal, handoffDoneAnswer,
+import { browserEffectEvidence, browserHandoffProposal, decisionChip, decisionHeading, decisionTitle, decisionTone, emptySecureForm, goalProposal, handoffDoneAnswer,
   secureFormBody, secureFormProposal, type SecureFormValues } from './decisionText';
 import { goalError } from './goals/goalError';
 import { GoalClauses } from './goals/GoalStatement';
@@ -144,6 +144,13 @@ export function cardDetail(decision: Decision, heading: string, resultSummary: s
   let detail = (resultSummary ? decision.detail.replace(resultSummary, '') : decision.detail).trim();
   const head = heading.trim();
   if (head && detail.startsWith(head)) detail = detail.slice(head.length).trim();
+  const policy = decision.proposal?.policy && typeof decision.proposal.policy === 'object'
+    ? decision.proposal.policy as { evaluation?: { reason?: unknown } }
+    : null;
+  const policyReason = typeof policy?.evaluation?.reason === 'string' ? policy.evaluation.reason.trim() : '';
+  if (policyReason && detail) {
+    detail = detail.split(/\n{2,}/).map(part => part.trim()).filter(part => part && part !== policyReason).join('\n\n');
+  }
   return detail;
 }
 
@@ -229,7 +236,7 @@ export function DecisionCard({ decision, ghostName, workTitle, onResolved, onOpe
   const proposedGoal = goalProposal(decision);
   const labels = actionLabels[decision.kind];
   const isResult = decision.kind === 'accept_result';
-  const heading = isResult && workTitle ? workTitle : decision.title;
+  const heading = decisionTitle(decision, workTitle);
   const detail = cardDetail(decision, heading, acceptance.result?.summary ?? null);
   // A structured preview (command, checkout click, card fill) says what the text detail says for text-only clients.
   // A result card carries its whole detail in the report below.
@@ -248,8 +255,8 @@ export function DecisionCard({ decision, ghostName, workTitle, onResolved, onOpe
   // The recommended answer leads; the digit keys follow what is shown.
   const options = recommended ? [recommended, ...decision.options.filter(option => option !== recommended)] : decision.options;
   // The Host marks a reported result reversible so the main may settle it, but nobody recommended accepting it.
-  const recommendsApproval = review?.recommend === 'approve' && !isResult;
-
+  // Unknown browser effects are never recommended for blind approval.
+  const recommendsApproval = review?.recommend === 'approve' && !isResult && !browserEffectEvidence(decision);
   // Digits pick a suggested answer; ⌘/Ctrl+Enter approves; D opens the reason step. Typing in a field is never
   // intercepted, and a held key (repeat) never resolves.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -307,7 +314,7 @@ export function DecisionCard({ decision, ghostName, workTitle, onResolved, onOpe
       <DocumentProposalPreview key={decision.id} title={proposal.title} body={proposal.body} profile={proposal.profile}/>
     </div>}
 
-    {(decision.kind === 'approve_effect' || decision.kind === 'reconcile_effect') && decision.proposal && <RequestPreview value={decision.proposal}/>}
+    {(decision.kind === 'approve_effect' || decision.kind === 'reconcile_effect') && decision.proposal && <RequestPreview value={decision.proposal} decision={decision}/>}
 
     {secureForm && <SecureForm decision={decision} request={secureForm} cardBusy={busy} autoFocus={autoFocus}
       onResolved={() => onResolved('answer')} onDecline={() => resolve('deny')}/>}
@@ -507,7 +514,7 @@ const cardFieldLabels: Record<string, string> = {
 };
 
 /** The exact action a Ghost wants to run: short payloads inline, long ones one click away. */
-function RequestPreview({ value }: { value: Record<string, unknown> }) {
+function RequestPreview({ value, decision }: { value: Record<string, unknown>; decision: Decision }) {
   const command = typeof value.command === 'string' ? value.command : null;
   if (command) {
     // A host command proposal: why, where, what, and how risky. The command stays monospace.
@@ -579,6 +586,16 @@ function RequestPreview({ value }: { value: Record<string, unknown> }) {
       <div><dt>쓸 도구</dt><dd>{config.tools.length ? config.tools.map(tool => toolLabels[tool] ?? tool).join(', ') : '없음'}</dd></div>
       <div><dt>한도</dt><dd>{policySummary(config.policy)}</dd></div>
     </dl>
+    <RawRequest json={json}/>
+  </div>;
+  const browser = browserEffectEvidence(decision);
+  if (browser) return <div className="decision__request-block">
+    <dl className="decision__facts">
+      <div><dt>사이트</dt><dd>{browser.site ?? '확인되지 않음'}</dd></div>
+      <div><dt>동작</dt><dd>{browser.actionLabel}</dd></div>
+      <div><dt>대상</dt><dd>{browser.verifiedTarget ?? (browser.ref ? `확인되지 않음 (${browser.ref})` : '확인되지 않음')}</dd></div>
+    </dl>
+    <p className="decision__request-risk" data-risk="high">이 동작으로 페이지에서 무엇이 바뀔지는 미리 알 수 없습니다. 사이트와 맥락을 확인한 뒤 결정해 주세요.</p>
     <RawRequest json={json}/>
   </div>;
   // Anything else: the detail above already says it in words; the raw request stays one click away.

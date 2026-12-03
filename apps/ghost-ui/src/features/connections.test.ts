@@ -1,4 +1,8 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { HostProvider } from '../host/context';
+import { Connections } from './Connections';
 import type { Connection, MailDiscovery } from '@ghost/contract';
 import { buildConnectionCommand, draftForService, draftFromConnection, draftFromMailDiscovery, emptyConnectionDraft, groupConnectionsByService, mailAddressFromParts, mailAddressReady, sameMailAddress, type ConnectionDraft } from './connection-config';
 import { canAssist, cleanSecret, localScopeSummary, secretHint, serviceById } from './connection-services';
@@ -233,5 +237,19 @@ describe('pasted secrets', () => {
   it('offers hand-off minting only where the provider has an app-password page', () => {
     expect(canAssist(icloud)).toBe(true);
     expect(canAssist(serviceById('outlook'))).toBe(false);
+  });
+});
+
+describe('mail-focused Connections entry', () => {
+  it('opens the email address branch immediately and puts mail providers first when entered from Mail', () => {
+    const focused = renderToStaticMarkup(createElement(HostProvider, null, createElement(Connections, { navigate() {}, connect: 'mail' })));
+    expect(focused).toContain('aria-label="이메일 주소로 연결"');
+    expect(focused).toContain('data-focused=""');
+    expect(focused).toContain('주소를 입력하면 메일 서버와 인증 방식을 자동으로 찾습니다.');
+    expect(focused.indexOf('Gmail 연결')).toBeLessThan(focused.indexOf('GitHub 연결'));
+
+    const standard = renderToStaticMarkup(createElement(HostProvider, null, createElement(Connections, { navigate() {} })));
+    expect(standard).not.toContain('data-focused=""');
+    expect(standard.indexOf('GitHub 연결')).toBeLessThan(standard.indexOf('Gmail 연결'));
   });
 });

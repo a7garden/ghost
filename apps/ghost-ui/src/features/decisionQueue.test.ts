@@ -49,6 +49,26 @@ describe('확인할 일 빠른 처리', () => {
     expect(recommendedResolution(handed())).toBeNull();
     // A reported result is reversible for the main, but nobody recommended accepting it: never accepted in bulk.
     expect(recommendedResolution(decision({ kind: 'accept_result', options: [], proposal: { result: { summary: 's', artifacts: [] }, criteria: 'c', review: { recommend: 'approve', expiresAt: null } } }))).toBeNull();
+    // A browser click without verified element identity has an unknown effect: never approved in bulk.
+    expect(recommendedResolution(decision({
+      kind: 'approve_effect', title: 'browser_click', options: [],
+      proposal: {
+        input: { ref: '@e1' },
+        policy: { classification: { tool: 'browser_click', target: { kind: 'browser_origin', id: 'https://shop.example' } } },
+        review: { recommend: 'approve', expiresAt: null },
+      },
+    }))).toBeNull();
+    // The element's name identifies the target, not what clicking it will do.
+    expect(recommendedResolution(decision({
+      kind: 'approve_effect', title: 'browser_click', options: [],
+      proposal: {
+        origin: 'https://shop.example',
+        element: { role: 'button', name: '다음 단계' },
+        input: { ref: '@e2' },
+        policy: { classification: { tool: 'browser_click', target: { kind: 'browser_origin', id: 'https://shop.example' } } },
+        review: { recommend: 'approve', expiresAt: null },
+      },
+    }))).toBeNull();
   });
 
   it('keeps the oldest first and moves what was put off to the back, in the order it was put off', () => {

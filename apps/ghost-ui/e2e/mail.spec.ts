@@ -423,11 +423,22 @@ test('closing a pending read invalidates it before the same UID is opened again'
   expect(api.updates).toHaveLength(1);
 });
 
-test('mail empty-state opens the shared account setup, where an address brings its servers and a seeded provider asks only for the name', async ({ page }) => {
+test('mail empty-state opens the focused email branch, skips unrelated local GitHub offers, and retains seeded provider setup', async ({ page }) => {
   await page.route('**/api/mail/accounts', route => json(route, { accounts: [] }));
+  await page.route('**/api/connect/local', route => json(route, {
+    accounts: [{ source: 'gh', serviceId: 'github', login: 'octocat', scopes: ['repo'], connectionId: null }],
+  }));
   await openMail(page);
   await page.getByRole('button', { name: '메일 계정 연결', exact: true }).click();
-  await expect(page).toHaveURL(/#\/settings\?tab=connections$/);
+  await expect(page).toHaveURL(/#\/settings\?tab=connections&connect=mail$/);
+  const direct = page.getByRole('region', { name: '이메일 주소로 연결', exact: true });
+  await expect(direct).toBeVisible();
+  const directAddress = direct.getByRole('textbox', { name: '이메일 주소로 연결', exact: true });
+  await expect(directAddress).toBeFocused();
+  await expect(direct.getByRole('button', { name: '취소', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: '이 Mac의 계정', exact: true })).toHaveCount(0);
+  await expect(page.getByText('octocat')).toHaveCount(0);
+
   await page.getByRole('textbox', { name: '서비스 추가', exact: true }).fill('Gmail');
   await page.getByRole('button', { name: 'Gmail 연결', exact: true }).click();
   const setup = page.getByRole('region', { name: '이메일 연결', exact: true });

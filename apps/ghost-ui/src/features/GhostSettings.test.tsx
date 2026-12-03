@@ -1,6 +1,9 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { GHOST_TOOLS, type Adaptation, type Ghost } from '@ghost/contract';
-import { adaptationLine, canRemoveGhost, editFallbacks, packageDrift, settingsRoster, toggleSkill, toolGroups } from './GhostSettings';
+import { HostProvider } from '../host/context';
+import { GhostSheet, adaptationLine, canRemoveGhost, editFallbacks, packageDrift, settingsRoster, toggleSkill, toolGroups } from './GhostSettings';
 import { toolLabels } from './toolLabels';
 
 const ghost = (patch: Partial<Ghost> = {}): Ghost => ({
@@ -98,5 +101,26 @@ describe('settings roster', () => {
       ghost({ id: 'retired', createdAt: 2 }),
     ]);
     expect(roster.map(item => item.id)).toEqual(['main', 'retired', 'newer']);
+  });
+});
+
+describe('GhostSheet contextual navigation', () => {
+  it('places model and tool-permission jumps under the Ghost identity while preserving persona first', () => {
+    const markup = renderToStaticMarkup(createElement(HostProvider, null, createElement(GhostSheet, {
+      ghost: ghost({ name: '분석가', persona: '긴 페르소나 본문', model: model('Alpha'), tools: ['read', 'write', 'mcp.custom.*' as Ghost['tools'][number]] }),
+      onChat() {},
+    })));
+    const navIndex = markup.indexOf('aria-label="Ghost 설정 바로가기"');
+    const personaIndex = markup.indexOf('>페르소나</h2>');
+    const modelIndex = markup.indexOf('>모델</h2>');
+    const toolsIndex = markup.indexOf('>도구</h2>');
+    expect(navIndex).toBeGreaterThan(-1);
+    expect(personaIndex).toBeGreaterThan(navIndex);
+    expect(modelIndex).toBeGreaterThan(personaIndex);
+    expect(toolsIndex).toBeGreaterThan(modelIndex);
+    expect(markup).toContain('>모델</span>');
+    expect(markup).toContain('>Alpha</span>');
+    expect(markup).toContain('>도구 권한</span>');
+    expect(markup).toContain('>2개</span>');
   });
 });

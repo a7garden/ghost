@@ -18,11 +18,11 @@ import './ConnectionSetup.css';
  * owner types the address and one secret. Servers sit under a closed disclosure that
  * opens by itself only when discovery could not find them.
  */
-export function MailConnect({ seed, disabled, mainName, onAssist, onClose, onSave, onConnected, onSetupLockChange }: {
-  seed?: ConnectionService; disabled?: boolean; mainName?: string;
+export function MailConnect({ seed, open = false, autoFocus = false, disabled, mainName, onAssist, onClose, onSave, onConnected, onSetupLockChange, onAutoFocused }: {
+  seed?: ConnectionService; open?: boolean; autoFocus?: boolean; disabled?: boolean; mainName?: string;
   onAssist(service: ConnectionService, detail: string): Promise<void>;
   onClose?(): void; onSave(command: Command, requestId: string): Promise<void>; onConnected(id: string): void;
-  onSetupLockChange?(locked: boolean): void;
+  onSetupLockChange?(locked: boolean): void; onAutoFocused?(): void;
 }) {
   const { client } = useHost();
   const [address, setAddress] = useState('');
@@ -50,9 +50,14 @@ export function MailConnect({ seed, disabled, mainName, onAssist, onClose, onSav
   const secretLabel = discovery?.auth === 'password' ? '비밀번호' : '앱 비밀번호';
   const mailService = seed ?? serviceById('custom-mail')!;
   const locked = saving || oauthLocked || sending;
-  const expanded = Boolean(seed || address);
+  const expanded = Boolean(seed || open || address);
   const telling = method === 'ghost' && !!mainName;
   useEffect(() => { onSetupLockChange?.(locked); }, [locked, onSetupLockChange]);
+  useEffect(() => {
+    if (!autoFocus || disabled || telling) return;
+    addressField.current?.focus();
+    onAutoFocused?.();
+  }, [autoFocus, disabled, telling, onAutoFocused]);
   const discover = useCallback((target: string) => {
     if (checking.current === target) return;
     checking.current = target;
@@ -121,12 +126,16 @@ export function MailConnect({ seed, disabled, mainName, onAssist, onClose, onSav
     else setError('이메일 주소를 확인해 주세요.');
   };
 
-  return <section className={seed ? 'setup-route service-setup' : 'mail-entry'} aria-label={seed ? '이메일 연결' : '이메일 주소로 연결'}
+  return <section className={seed ? 'setup-route service-setup' : 'mail-entry'}
+    data-focused={!seed && open ? '' : undefined}
+    aria-label={seed ? '이메일 연결' : '이메일 주소로 연결'}
     onKeyDown={event => { if (expanded && event.key === 'Escape' && !event.nativeEvent.isComposing && !locked) close(); }}>
     {!seed && <span className="service-icon mail-entry__icon" aria-hidden="true"><Mail size={21}/></span>}
     <div className="mail-entry__content">
-      <FormField label={seed ? '이메일 주소' : '이메일 주소로 연결'} required>
-        {control => <Input {...control} ref={addressField} autoFocus={Boolean(seed)} type={seed?.domain ? 'text' : 'email'} inputMode="email" autoComplete="username" spellCheck={false}
+      <FormField label={seed ? '이메일 주소' : '이메일 주소로 연결'}
+        description={!seed && open && !address ? '주소를 입력하면 메일 서버와 인증 방식을 자동으로 찾습니다.' : undefined}
+        required>
+        {control => <Input {...control} ref={addressField} autoFocus={Boolean(seed || autoFocus)} type={seed?.domain ? 'text' : 'email'} inputMode="email" autoComplete="username" spellCheck={false}
           placeholder={seed?.domain ? `이름@${seed.domain}` : 'name@example.com'} value={address} maxLength={320}
           disabled={locked || disabled || telling} onChange={event => changeAddress(event.target.value)} onKeyDown={addressKeyDown}/>}
       </FormField>

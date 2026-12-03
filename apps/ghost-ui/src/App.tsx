@@ -316,7 +316,7 @@ function Shell() {
     { id: 'devices', label: '기기', icon: Smartphone, content: <MobilePairing/> },
     { id: 'schedules', label: uiTerms.schedules, icon: Clock3, content: <Schedules/> },
     { id: 'activities', label: uiTerms.activities, icon: Repeat2, content: <Activities navigate={navigate}/> },
-    { id: 'connections', label: uiTerms.connections, icon: PlugZap, content: <Connections navigate={navigate}/> },
+    { id: 'connections', label: uiTerms.connections, icon: PlugZap, content: <Connections navigate={navigate} connect={params.get('connect') === 'mail' ? 'mail' : undefined}/> },
     { id: 'slots', label: uiTerms.modelCombos, icon: Layers, content: <SlotSettings/> },
     { id: 'limits', label: uiTerms.limits, icon: Gauge, content: <LimitSettings/> },
     { id: 'mcp', label: uiTerms.mcp, icon: Wrench, content: <McpSettings/> },
@@ -360,8 +360,8 @@ function Shell() {
             compactBack={orchestrationOpen ? '/settings'
               : section === 'settings' && params.has('tab') ? (params.get('tab') === 'team' && params.has('ghost') ? '/settings?tab=team' : '/settings')
               : section === 'ghosts' ? crumbsFor(route, state).at(-2)?.path ?? '/conversations'
+              : section === 'work' ? (path.split('/')[2] ? '/work' : '/conversations')
               : section === 'goals' || section === 'mail' ? '/conversations'
-              : section === 'work' && path.split('/')[2] ? '/work'
               : codingDetail ? codingBack
               : section === 'scopes' && selectedScope ? '/conversations' : undefined}
             onBack={historyNav.back} onForward={historyNav.forward} navigate={navigate}/>}

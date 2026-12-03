@@ -805,6 +805,8 @@ describe("browser tools", () => {
       expect(fill.isError).toBe(true);
       const approval = f.ledger.pendingDecisions()[0]!;
       expect(approval.kind).toBe("approve_effect");
+      expect(approval.proposal?.origin).toBe("https://example.com");
+      expect(approval.proposal?.element).toEqual({ role: "button", name: "Other" });
       expect(JSON.stringify(approval.proposal?.policy)).toContain("rule-of-two");
       expect(commands(f.root).some(argv => argv[0] === "fill")).toBe(false);
       await f.core.decisions.resolve(approval.id, { outcome: "approve" });

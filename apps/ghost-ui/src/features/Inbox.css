@@ -53,11 +53,9 @@
   .inbox__swipe[data-ready] { color: var(--ghost-ink); }
   .inbox__pick { align-self: stretch; }
   .inbox__item:not([data-selected]) .inbox__pick:hover { background: var(--ghost-hover); }
-  .inbox__actions { display: flex; min-width: 0; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px; padding-inline-end: 4px; }
+  .inbox__actions { grid-column: 1 / -1; display: flex; min-width: 0; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px; padding-inline: 12px 4px; }
   .inbox__actions:empty { display: none; }
-  .inbox__row:has(.inbox__deadline, .inbox__recommended, .inbox__actions > button:nth-child(2)) { grid-template-columns: minmax(0, 1fr); }
-  .inbox__row:has(.inbox__deadline, .inbox__recommended, .inbox__actions > button:nth-child(2)) .inbox__pick { padding-block-end: 6px; }
-  .inbox__row:has(.inbox__deadline, .inbox__recommended, .inbox__actions > button:nth-child(2)) .inbox__actions { padding: 0 4px 4px 12px; }
+  .inbox__later { grid-column: 2; grid-row: 1; align-self: start; margin: 4px; }
   .inbox__deadline { font-weight: 600; }
   .inbox__recommended {
     min-width: 0;
@@ -75,9 +73,9 @@
   }
   .inbox__recommended:hover { background: var(--ghost-hover); }
   @media (hover: hover) {
-    .inbox__item:not([data-selected], :hover, :focus-within) .inbox__recommended { visibility: hidden; }
+    .inbox__item:not([data-selected], :hover, :focus-within) .inbox__recommended { display: none; }
   }
-  @media (pointer: coarse) { .inbox__recommended, .inbox__actions > button { min-height: 44px; } }
+  @media (pointer: coarse) { .inbox__recommended, .inbox__actions > button, .inbox__later { min-height: 44px; } }
   .inbox :is(.inbox-row, .inbox__recommended, .inbox__history > summary):focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
 
   .inbox .queue-batch { box-shadow: none; border: 1px solid var(--ghost-line); border-radius: var(--radius-control); }

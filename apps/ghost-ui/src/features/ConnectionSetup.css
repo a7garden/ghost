@@ -4,6 +4,13 @@
     display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 12px;
     padding: 8px 10px; border-block-start: 1px solid var(--ghost-line);
   }
+  .mail-entry[data-focused] {
+    padding: 12px 14px;
+    border: 1px solid var(--ghost-line);
+    border-inline-start: 2px solid var(--ghost-ink3);
+    border-radius: var(--radius-control);
+    background: var(--ghost-surface);
+  }
   .mail-entry__icon { width: 26px; margin-top: 16px; }
   .mail-entry__content, .setup-route__body { display: grid; gap: 12px; min-width: 0; }
 
