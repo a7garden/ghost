@@ -1,11 +1,12 @@
 /* Ghost shell, navigation, pages, settings, composer, conversation and command search. */
 
 /* Shell ---------------------------------------------------------------- */
-.shell { display: flex; height: 100%; min-height: 0; flex-direction: column; color: var(--ghost-ink); background: var(--ghost-page); }
+.shell { --shell-rail-width: 224px; display: flex; height: 100%; min-height: 0; flex-direction: column; color: var(--ghost-ink); background: var(--ghost-page); }
 .shell-body { display: flex; min-height: 0; flex: 1; }
-.shell-sidebar { display: none; width: clamp(216px, 18vw, 256px); flex: none; min-height: 0; flex-direction: column; padding: 2px 10px 10px; }
-@media (min-width: 56rem) { .shell-sidebar { display: flex; } }
-.shell-body[data-sidebar='hidden'] > .shell-sidebar { display: none; }
+.shell-sidebar { display: none; width: var(--shell-rail-width); flex: none; min-height: 0; flex-direction: column; padding: 2px 10px 8px; }
+.shell-rail-tools { display: contents; }
+.shell-wordmark { display: none; }
+.shell[data-sidebar='hidden'] .shell-sidebar { display: none; }
 /* Pages scroll down only: a stray wide child is cut at the sheet, while code, tables and tool output scroll inside their own block. */
 .shell-sheet {
   position: relative; min-width: 0; min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; outline: none;
@@ -18,8 +19,20 @@
 .shell-sheet[data-fill] > * { min-height: 0; flex-shrink: 0; }
 .shell-sheet[data-fill] > :last-child { flex: 1; }
 @media (min-width: 56rem) {
-  .shell-sheet { border-block-start: 1px solid var(--ghost-line-strong); border-inline-start: 1px solid var(--ghost-line-strong); }
-  .shell-body[data-sidebar='hidden'] > .shell-sheet { border-inline-start: 0; }
+  .shell .ghost-titlebar { height: 46px; background: var(--ghost-canvas); }
+  .shell:not([data-sidebar='hidden']) .ghost-titlebar {
+    --shell-rail-span: calc(var(--shell-rail-width) - 16px - var(--ghost-titlebar-macos-inset, 0px));
+    grid-template-columns: minmax(var(--shell-rail-span), 1fr) auto minmax(max-content, 1fr);
+    /* The native traffic lights and the rail controls sit on the sidebar's surface. */
+    background: linear-gradient(to right, var(--ghost-page) calc(var(--shell-rail-width) - 1px),
+      var(--ghost-line) calc(var(--shell-rail-width) - 1px) var(--shell-rail-width), var(--ghost-canvas) var(--shell-rail-width));
+  }
+  .shell:not([data-sidebar='hidden']) .shell-rail-tools {
+    display: flex; flex: 0 0 var(--shell-rail-span); align-self: stretch; align-items: center; gap: 8px;
+  }
+  .shell-wordmark { display: inline; color: var(--ghost-ink); font: 650 var(--text-ui)/1 var(--font-sans); }
+  .shell-sidebar { display: flex; border-inline-end: 1px solid var(--ghost-line); }
+  .shell[data-home] .shell-sheet:not([data-fill]) { padding-block-end: 24px; }
 }
 /* Title bar location: back/forward, then the trail. Steps above the page are quiet links; the page is ink. */
 .title-nav { display: flex; min-width: 0; align-items: center; gap: 6px; }
@@ -62,6 +75,11 @@
 @media (max-width: 40rem) {
   .shell-search { width: 30px; justify-content: center; padding: 0; }
   .shell-search__label, .shell-search kbd { display: none; }
+}
+@media (min-width: 56rem) {
+  .shell-search:not([data-duty]) { width: 30px; justify-content: center; padding: 0; border-color: transparent; background: none; }
+  .shell-search:not([data-duty]):hover { color: var(--ghost-ink); background: var(--ghost-hover); }
+  .shell-search:not([data-duty]) :is(.shell-search__label, kbd) { display: none; }
 }
 
 .ghost-titlebar {
@@ -123,7 +141,7 @@
 .sidebar-primary .ghost-navigation-item[aria-current="page"], .sidebar-tools .ghost-navigation-item[aria-current="page"] {
   border-radius: var(--radius-chip); background: var(--ghost-hover2); box-shadow: none; font-weight: 650;
 }
-.sidebar-tools { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding-block: 6px; border-block-start: 1px solid var(--ghost-line); }
+.sidebar-tools { display: grid; flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding-block: 6px; border-block-start: 1px solid var(--ghost-line); }
 .sidebar-tools .ghost-navigation-item { min-height: 40px; justify-content: center; gap: 5px; padding-inline: 2px; font-size: var(--text-caption); }
 @media (pointer: coarse) {
   .sidebar-tools .ghost-navigation-item { min-height: 44px; }
@@ -134,6 +152,14 @@
 .sidebar-count[data-tone="danger"] { padding: 2px 6px; border-radius: var(--radius-pill); color: var(--ghost-danger-ink); background: var(--ghost-danger-tint); }
 .sidebar-group-action { display: grid; width: 24px; height: 24px; flex: none; margin: 12px 4px 0 0; place-items: center; border: 0; border-radius: var(--radius-chip); color: var(--ghost-ink3); background: none; cursor: pointer; }
 .sidebar-group-action:hover { color: var(--ghost-ink); background: var(--ghost-hover); }
+@media (min-width: 56rem) and (pointer: fine) {
+  .ghost-sidebar .ghost-navigation-item { min-height: 30px; }
+  .ghost-sidebar .ghost-navigation-item[aria-current="page"] { background: var(--ghost-hover2); box-shadow: none; }
+  .sidebar-primary { padding-bottom: 6px; border-bottom: 0; }
+  .sidebar-tools { padding-block: 3px; }
+  .sidebar-tools .ghost-navigation-item { justify-content: flex-start; gap: 8px; padding-inline: 10px; }
+  .sidebar-foot { padding-top: 4px; }
+}
 
 .presence-row__main {
   display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 6px 10px 6px 8px;
@@ -305,6 +331,9 @@
 .chat-composer :is(.composer-plus__trigger, .chat-stop) { width: var(--composer-action-size); }
 .chat-composer__model { min-width: 0; }
 .chat-composer :is(.composer-plus__trigger, .chat-stop, .chat-composer__model, .ghost-composer__send):focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
+@media (min-width: 56rem) and (pointer: fine) {
+  .chat-composer { --composer-action-radius: var(--radius-pill); --radius-composer: 26px; }
+}
 @media (pointer: coarse) { .chat-composer { --composer-action-size: 44px; } }
 
 /* While the Ghost responds two soft arcs circle the composer at an even pace, over a faint steady ring so the

@@ -98,6 +98,10 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
         <div ref={scrollRef} className="sidebar-scroll">
           <div ref={contentRef}>
             {main && <div className="sidebar-main">{row(main)}</div>}
+            {state && <SidebarProjectGroup navigate={navigate} showDirectory>
+              <SidebarProjectList scopes={scopes} digests={digests} coding={section === 'coding'} selectedScope={selectedScope}
+                signals={projectSignals} showUnscoped navigate={navigate}/>
+            </SidebarProjectGroup>}
             {state && <NavigationGroup label={routeLabels.ghosts} className="sidebar-ghosts"
               action={installed.length > 0 && <button type="button" className="sidebar-group-action" aria-label="Ghost 추가" title="Ghost 추가"
                 onClick={() => navigate(ghostAddPath)}><Plus size={14} aria-hidden="true"/></button>}>
@@ -106,10 +110,6 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
                 <Plus/><span>Ghost 추가</span>
               </NavigationItem>}
             </NavigationGroup>}
-            {state && <SidebarProjectGroup navigate={navigate} showDirectory>
-              <SidebarProjectList scopes={scopes} digests={digests} coding={section === 'coding'} selectedScope={selectedScope}
-                signals={projectSignals} showUnscoped navigate={navigate}/>
-            </SidebarProjectGroup>}
           </div>
         </div>
         <ScrollRail viewportRef={scrollRef} contentRef={contentRef}/>

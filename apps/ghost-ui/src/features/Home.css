@@ -193,4 +193,21 @@
     .home__judgment .decision__custom > summary { min-height: 44px; }
     .home__judgment .deck__nav button { width: 44px; height: 44px; }
   }
+  @media (min-width: 56rem) {
+    .home:only-child:not(:has(> .setup-card)):has(.home__desk[data-quiet]) {
+      min-height: 100%;
+      align-content: end;
+      .composer-suggest { top: auto; bottom: calc(100% + 6px); }
+    }
+    .home__desk[data-quiet] .home__main { max-width: 47.5rem; }
+    .home__desk[data-quiet] .handoff .ghost-composer__textarea { min-height: calc(2lh + 10px); }
+    .home .handoff .ghost-composer { --composer-action-radius: var(--radius-pill); }
+    .home .handoff .ghost-composer__surface { border-radius: 26px; border-color: var(--ghost-line); box-shadow: var(--shadow-raised); }
+    .home .handoff__head { margin-inline: 0; padding: 7px 0 0; border-block-end: 0; }
+    .home .handoff__mode { gap: 2px; padding: 2px; border-radius: var(--radius-pill); background: var(--ghost-hover); }
+    .home .handoff__mode button { border-radius: var(--radius-pill); font-size: var(--text-caption); }
+    @media (pointer: fine) { .home .handoff__mode button { min-height: 26px; } }
+    .home .handoff__mode button[aria-checked="true"] { background: var(--ghost-surface); box-shadow: var(--shadow-btn); }
+    .home .handoff__mode button[aria-checked="true"]::after { content: none; }
+  }
 }

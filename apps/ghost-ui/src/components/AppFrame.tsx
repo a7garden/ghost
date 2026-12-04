@@ -75,8 +75,12 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
   const right = <span className="shell-actions">{duty}{search}{settings}</span>;
   const sidebarToggle = <button type="button" className="shell-icon-button max-[56rem]:hidden" aria-label={sidebarHidden ? '사이드바 펼치기' : '사이드바 접기'}
     aria-expanded={!sidebarHidden} title={`${sidebarHidden ? '사이드바 펼치기' : '사이드바 접기'} · ${shortcut('\\')}`} onClick={toggleSidebar}><PanelLeft aria-hidden="true"/></button>;
-  const left = <>{!detached && <>{desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label="전체 메뉴" onClick={() => setMenuOpen(true)}><Menu aria-hidden="true"/></button>}{sidebarToggle}</>}{location}</>;
-  return <div className="shell" data-fill={fill || undefined}>
+  const left = <>{!detached && <div className="shell-rail-tools">
+    {desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label="전체 메뉴" onClick={() => setMenuOpen(true)}><Menu aria-hidden="true"/></button>}
+    {sidebarToggle}
+    {!sidebarHidden && <span className="shell-wordmark" aria-hidden="true">Ghost</span>}
+  </div>}{location}</>;
+  return <div className="shell" data-sidebar={detached || sidebarHidden ? 'hidden' : undefined} data-home={section === 'home' || undefined} data-fill={fill || undefined}>
     {desktop
       ? <TitleBar aria-label="Ghost" macOSInset={macOSInset} left={left} center={island} right={right}/>
       : <header className="ghost-titlebar shell-header" data-focused-coding={focusedCoding || undefined} data-focused-chat={focusedChat || undefined}>
@@ -95,7 +99,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
           </Popover> : right}</div>
       </header>}
     {callTray}
-    <div className="shell-body" data-sidebar={detached || sidebarHidden ? 'hidden' : undefined}>
+    <div className="shell-body">
       {!detached && <aside className="shell-sidebar" aria-label="작업실 탐색">{sidebar}</aside>}
       <main id="main-content" tabIndex={-1} className="shell-sheet" data-fill={fill || undefined}>
         <CompactTitleSlot.Provider value={titleSlot}>{children}</CompactTitleSlot.Provider>
