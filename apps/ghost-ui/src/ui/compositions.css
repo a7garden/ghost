@@ -34,6 +34,57 @@
   .shell-sidebar { display: flex; border-inline-end: 1px solid var(--ghost-line); }
   .shell[data-home] .shell-sheet:not([data-fill]) { padding-block-end: 24px; }
 }
+/* Frosted chrome belongs to the desktop shell; the reading and editing surfaces stay solid. */
+@media (min-width: 56rem) and (not (prefers-reduced-transparency: reduce)) and (not (prefers-contrast: more)) and (not (forced-colors: active)) {
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .shell {
+      --glass-rail: color-mix(in srgb, var(--ghost-page) 45%, transparent);
+      --glass-bar: color-mix(in srgb, var(--ghost-canvas) 72%, transparent);
+      --glass-input: color-mix(in srgb, var(--ghost-surface) 57%, transparent);
+      --glass-edge: rgb(255 255 255 / .75);
+      --glass-light: rgb(120 143 185 / .25);
+      --glass-lower-light: rgb(149 159 184 / .25);
+      background:
+        radial-gradient(ellipse at 4% 8%, var(--glass-light), transparent 58%),
+        radial-gradient(ellipse at 67% 104%, var(--glass-lower-light), transparent 49%),
+        var(--ghost-page);
+    }
+    .dark .shell {
+      --glass-edge: rgb(255 255 255 / .16);
+      --glass-light: rgb(116 143 184 / .25);
+      --glass-lower-light: rgb(104 123 169 / .25);
+    }
+    .shell .ghost-titlebar,
+    .shell-sidebar {
+      -webkit-backdrop-filter: blur(20px) saturate(135%);
+      backdrop-filter: blur(20px) saturate(135%);
+    }
+    .shell .ghost-titlebar {
+      background: var(--glass-bar);
+      box-shadow: inset 0 -1px var(--ghost-line);
+    }
+    .shell:not([data-sidebar='hidden']) .ghost-titlebar {
+      background: linear-gradient(to right, var(--glass-rail) calc(var(--shell-rail-width) - 1px),
+        var(--ghost-line) calc(var(--shell-rail-width) - 1px) var(--shell-rail-width), var(--glass-bar) var(--shell-rail-width));
+    }
+    .shell-sidebar { background: var(--glass-rail); box-shadow: inset -1px 0 var(--glass-edge); }
+    .shell-sidebar .sidebar-scroll .ghost-navigation-group__head {
+      background: transparent;
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+    }
+    .shell[data-home] .shell-sheet { background: var(--glass-bar); }
+    .shell :is(.home .handoff, .chat-composer) .ghost-composer__surface {
+      background: linear-gradient(165deg, color-mix(in srgb, var(--glass-edge) 45%, transparent), transparent 55%), var(--glass-input);
+      box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow-raised);
+      -webkit-backdrop-filter: blur(20px) saturate(145%);
+      backdrop-filter: blur(20px) saturate(145%);
+    }
+    .shell :is(.home .handoff, .chat-composer) .ghost-composer__surface:focus-within {
+      box-shadow: inset 0 1px 0 var(--glass-edge), 0 0 0 1px var(--ghost-ink4), var(--shadow-raised);
+    }
+  }
+}
 /* Title bar location: back/forward, then the trail. Steps above the page are quiet links; the page is ink. */
 .title-nav { display: flex; min-width: 0; align-items: center; gap: 6px; }
 .title-nav__steps { display: inline-flex; flex: none; gap: 1px; }
