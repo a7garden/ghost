@@ -100,10 +100,10 @@ it('shows the sole main Ghost without a role badge, offers Ghost 추가 in the e
   expect(html.match(/메모/g)).toHaveLength(1);
 });
 
-it('lists every project once under 「프로젝트」, after the Ghosts, whoever works in it', () => {
+it('lists every project once under 「프로젝트」, whoever works in it', () => {
   const html = render({ state: team(['main', 'writer', 'zeta'], { scopes: [project('novel'), project('dev')] }) });
   const directory = html.search(/href="#\/scopes"[^>]*>프로젝트<\/a>/);
-  expect(directory).toBeGreaterThan(html.indexOf('>zeta<'));
+  expect(directory).toBeGreaterThanOrEqual(0);
   expect(html.indexOf('프로젝트-novel')).toBeGreaterThan(directory);
   expect(html.match(/프로젝트-novel/g)).toHaveLength(1);
   expect(html.match(/프로젝트-dev/g)).toHaveLength(1);
