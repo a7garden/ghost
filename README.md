@@ -4,6 +4,8 @@ Durable Ghosts you hand work to. One Bun process keeps every Ghost's conversatio
 
 [Architecture](docs/architecture.md) · [Current goals](docs/current-priorities.md) · [Local operations](docs/local-operations.md)
 
+[Design system](design.md) · [UI interaction details](apps/ghost-ui/DESIGN.md)
+
 ## Layout
 
 | Path | What |

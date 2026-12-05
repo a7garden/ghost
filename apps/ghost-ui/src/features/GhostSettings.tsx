@@ -132,10 +132,10 @@ export function GhostSettings({ onChat, onSelect, selectedGhostId }: {
             aria-describedby={`settings-ghost-${ghost.id}-state`}
             aria-pressed={split ? ghost.id === selected?.id : undefined} className="roster__ghost"
             title={ghost.name} data-state={ghost.state} onClick={() => select(ghost.id)}>
-            <span className="roster__portrait"><DotAvatar profileId={ghost.id} tone={toneFor(ghost.id)} size={32}/></span>
+            <DotAvatar className="roster__portrait" profileId={ghost.id} tone={toneFor(ghost.id)} size={24}/>
             <span className="roster__copy">
               <span className="roster__name">{ghost.name}</span>
-              <span id={`settings-ghost-${ghost.id}-state`}>
+              <span id={`settings-ghost-${ghost.id}-state`} className={ghost.state === 'active' ? 'sr-only' : 'roster__state'}>
                 <GhostStateWord state={ghost.state}/>{ghost.isDefault && <span className="sr-only"> · 메인</span>}
               </span>
             </span>

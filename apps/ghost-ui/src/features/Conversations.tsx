@@ -99,7 +99,7 @@ export function Conversations({ state, navigate, openGhost }: { state: State; na
         return <li key={ghost.id}>
           <RosterGhostMenu ghost={ghost} onOpen={open} navigate={path => { remember(row); navigate(path); }}>
             <button id={row} type="button" className="roster-row" data-tone={presence.state} onClick={open}>
-              <PresenceAvatar ghostId={ghost.id} state={presence.state} size={32}/>
+              <PresenceAvatar ghostId={ghost.id} state={presence.state} size={28}/>
               <span className="roster-row__copy">
                 {subject ? <><span className="roster-row__subject">{subject}</span>{identity}</>
                   : <>{identity}{line && <span className="roster-row__meta">{line}</span>}</>}

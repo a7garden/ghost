@@ -139,6 +139,9 @@ test('the roster shows the lone main Ghost unbadged with Ghost 추가 beside it'
   const main = roster.locator(phone ? 'button.roster-row' : '.presence-row__main').filter({ hasText: '도우미' });
   await expect(main).toBeVisible();
   await expect(main.locator('.presence-row__main-mark')).toHaveCount(0);
+  const height = (await main.boundingBox())!.height;
+  expect(height).toBeGreaterThanOrEqual(phone ? 44 : 32);
+  expect(height).toBeLessThan(phone ? 56 : 44);
   await expect(roster.getByText('Ghost 추가', { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('single-main-sidebar.png'), animations: 'disabled', caret: 'hide' });
   if (info.project.name === 'desktop') {

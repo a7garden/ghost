@@ -61,7 +61,7 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
     const now = presence.get(ghost.id)!;
     const working = counts.get(ghost.id) ?? 0;
     const open = () => openGhost(ghost.id);
-    return <RosterGhostMenu ghost={ghost} onOpen={open} navigate={navigate}>
+    return <RosterGhostMenu key={ghost.id} ghost={ghost} onOpen={open} navigate={navigate}>
       <button type="button" className="presence-row__main" data-tone={now.state}
         data-dimmed={ghost.state === 'paused' && now.state === 'idle' ? '' : undefined}
         aria-current={ghost.id === openGhostId ? 'page' : undefined} onClick={open}
@@ -105,7 +105,7 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
             {state && <NavigationGroup label={routeLabels.ghosts} className="sidebar-ghosts"
               action={installed.length > 0 && <button type="button" className="sidebar-group-action" aria-label="Ghost 추가" title="Ghost 추가"
                 onClick={() => navigate(ghostAddPath)}><Plus size={14} aria-hidden="true"/></button>}>
-              {installed.map(ghost => <div key={ghost.id} className="sidebar-entry">{row(ghost)}</div>)}
+              {installed.map(row)}
               {installed.length === 0 && <NavigationItem className="sidebar-add-ghost" onClick={() => navigate(ghostAddPath)}>
                 <Plus/><span>Ghost 추가</span>
               </NavigationItem>}

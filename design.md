@@ -1,4 +1,4 @@
-# Ghost console design
+# Ghost Design System
 
 The console's application rules live in [Ghost UI decisions](apps/ghost-ui/DESIGN.md).
 The 2026-11-07 redesign replaces the Docket console and the 2026-11-04 dashboard.
@@ -14,14 +14,22 @@ sidebar keeps 홈 · 확인할 일 · 맡긴 일, every Ghost with its live pres
 settings. The title bar carries the location, the activity island and command search.
 Page headings identify the destination without promotional subtitles.
 
-## Presentation
+## Tokens and presentation
 
-Neutral layered surfaces separated by soft shadows; color communicates identity or agent
-state only. Signal blue means a Ghost is working, amber means something waits on the
-owner, red means failure and green an accepted result. Each state also has its own glyph
-shape. Inter and JetBrains Mono remain; no new runtime dependencies. Tokens live in
-`apps/ghost-ui/src/ui/theme.css`; component styles in the `components` cascade layer.
-Respect reduced motion: rings, sheens and streaming carets stop.
+[`apps/ghost-ui/src/ui/theme.css`](apps/ghost-ui/src/ui/theme.css) is the source of truth for typography, spacing, corners, and both themes. Don't add a parallel feature palette. Component styles live in the `components` cascade layer.
+
+- **Surfaces:** page for window and navigation, canvas for reading, surface for grouped controls, raised for overlays. Use weight, spacing and a hairline before adding another card.
+- **Type:** UI controls use `--text-ui` (13px), supporting text `--text-caption` (12px). Keep prose and commands distinct; use the shared sans and mono stacks. Let names and titles carry the hierarchy.
+- **State:** blue for activity, amber for owner attention, red for errors, green for accepted results. Pair colour with a word or glyph. Selection uses neutral fill and weight; keyboard focus has its own visible outline. Respect reduced motion.
+
+## Row density
+
+| Surface | Minimum | Contents |
+| --- | --- | --- |
+| Wide, fine-pointer Ghost navigation and split settings roster | 32px (`--ghost-control-height`) | Portrait, name, main mark and actionable status. In settings show paused or retired status; keep normal availability in the detail and accessible description. |
+| Phone conversation roster, standalone settings roster, and touch navigation | 44px (`--ghost-touch-target`) | Use the full row as the target. Waiting questions or blocked Work lead in conversation lists, with the Ghost, time or live Work count for context. |
+
+Use minimums, not fixed heights. Let a waiting title use a second line and preserve the full accessible name when the visual name truncates. Add space between groups rather than padding every row.
 
 ## State is part of the design
 

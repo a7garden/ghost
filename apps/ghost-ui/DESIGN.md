@@ -1,5 +1,7 @@
 # Ghost UI decisions
 
+[Ghost design system](../../design.md) owns the visual tokens and [row density](../../design.md#row-density). This document owns per-screen behavior.
+
 - The independent unit is **Ghost**. OpenAI Dots, OpenDots, and OpenMuse are references, not product terminology.
 - Every Ghost has the same durable runtime; mark only the default entry point. A request starts from the home composer or 일 맡기기, addressed to the default Ghost; delegation happens between Ghosts as child Work, not by the owner picking a recipient first.
 - The host contract (`@ghost/contract`) is the only API reference; the UI owns no second vocabulary for entities, commands or events.

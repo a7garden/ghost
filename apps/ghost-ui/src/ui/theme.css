@@ -66,6 +66,7 @@
   --ghost-layout-settings-row-min-height: 60px;
   --ghost-layout-settings-top-padding: 56px;
   --ghost-control-height: 32px;
+  --ghost-touch-target: 44px;
   --ghost-toolbar-height: 48px;
 
   --ghost-shadow-btn: 0 0 0 1px var(--ghost-line-strong), 0 1px 1px rgba(16, 18, 24, .04);
