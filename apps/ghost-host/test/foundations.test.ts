@@ -6,6 +6,7 @@ import { BROWSER_TOOLS, type VaultItem } from "@ghost/contract";
 import type { Context } from "@earendil-works/chord/context";
 import type { ToolExecutionApi } from "@earendil-works/pi-durable";
 import { Core } from "../src/core/core.ts";
+import { CommandError } from "../src/core/errors.ts";
 import { verifyChecks } from "../src/core/verify.ts";
 import { Ledger } from "../src/ledger/ledger.ts";
 import { parseInput, serveBrowser } from "../src/api/browser.ts";
@@ -55,8 +56,13 @@ class MemoryBrowser implements BrowserPort {
   unsubscribed = 0;
   notice: string | null = null;
   handoffs: (string | null)[] = [];
+  begins = 0;
   ends = 0;
+  automationPaused = false;
+  beforeBegin?: () => Promise<void>;
+  beforeEnd?: () => Promise<void>;
   async run(_session: BrowserSessionRef, argv: string[], options?: { stdin?: string }) {
+    if (this.automationPaused) throw new CommandError("forbidden", "The owner is using the browser");
     this.ref = _session;
     // The real adapter reduces a secret fill to a fixed status; this one fills whatever is focused.
     if (options?.stdin !== undefined) return { ok: true, data: { status: "filled" }, error: null };
@@ -69,8 +75,23 @@ class MemoryBrowser implements BrowserPort {
     }
   }
   async captureCredential(): Promise<string> { throw new Error("not used by checkout fixtures"); }
+  async beginHandoff() {
+    this.begins++;
+    this.automationPaused = true;
+    try { await this.beforeBegin?.(); }
+    catch (error) { this.automationPaused = false; throw error; }
+  }
+  async inspectOwner(_session: BrowserSessionRef, what: "url" | "focus") {
+    return { ok: true, data: what === "url" ? { url: this.url } : null, error: null };
+  }
+  ownerEpoch() { return { control: this, epoch: 0 }; }
   async handoff(_session: BrowserSessionRef, url: string | null) { this.handoffs.push(url); }
-  async endHandoff() { this.ends++; return { fallback: false }; }
+  async endHandoff() {
+    this.ends++;
+    await this.beforeEnd?.();
+    this.automationPaused = false;
+    return { fallback: false };
+  }
   sessions() { return this.ref ? [{ ...this.ref, engine: "chrome" as const, headed: false }] : []; }
   async live(_ref: BrowserSessionRef, _options: { maxFps: number }, sink: (event: BrowserLiveEvent) => void) {
     this.sink = sink;
@@ -182,7 +203,7 @@ describe("live browser sessions", () => {
     expect(JSON.stringify(await f.call("browser_read"))).toContain("owner used");
     expect(JSON.stringify(await f.call("browser_read"))).not.toContain("owner used");
     expect((await api(`${path}/window`, { method: "POST" })).status).toBe(200);
-    expect(f.browser.handoffs).toEqual(["https://shop.example/product"]);
+    expect(f.browser.handoffs).toEqual([null]);
     let authorized = true;
     const revoked = await api(`${path}/live`, {}, () => authorized);
     const revokedReader = revoked.body!.getReader();
@@ -194,24 +215,70 @@ describe("live browser sessions", () => {
     expect((await api("/api/browser/sessions/missing/input", { method: "POST", body: "{}" })).status).toBe(404);
     expect((await api(`${path}/live?fps=99`)).status).toBe(400);
   });
-  test("handoff blocks the Ghost, not the owner; answering resumes lazily", async () => {
+  test("handoff blocks the Ghost, not the owner; concurrent tools share resume and refuse stale refs", async () => {
     const f = browserFixture();
-    await f.call("browser_handoff", { reason: "PASS 본인인증" });
+    await f.call("browser_snapshot");
+    const beginStarted = Promise.withResolvers<void>();
+    const finishBegin = Promise.withResolvers<void>();
+    f.browser.beforeBegin = () => { beginStarted.resolve(); return finishBegin.promise; };
+    let opened = false;
+    const opening = f.call("browser_handoff", { reason: "PASS 본인인증" }).then(result => { opened = true; return result; });
+    await beginStarted.promise;
+    expect((await f.call("browser_snapshot")).isError).toBe(true);
+    expect(opened).toBe(false);
+    finishBegin.resolve();
+    expect((await opening).isError).toBeFalsy();
     const decision = f.ledger.pendingDecisions()[0]!;
     expect(decision.kind).toBe("question");
+    expect(f.browser.begins).toBe(1);
     expect(f.browser.handoffs).toEqual([]);
     expect(f.ledger.effectsInState("pending")).toHaveLength(0);
     expect((await f.call("browser_snapshot")).isError).toBe(true);
     const url = new URL(`http://host/api/browser/sessions/${f.direct.id}/input`);
     expect((await serveBrowser(new Request(url, { method: "POST", body: JSON.stringify({ type: "text", text: "인증" }) }), url, f.core, f.browser)).status).toBe(200);
+    const windowUrl = new URL("window", url);
+    expect((await serveBrowser(new Request(windowUrl, { method: "POST" }), windowUrl, f.core, f.browser)).status).toBe(200);
+    expect(f.browser.handoffs).toEqual([null]);
+    const endStarted = Promise.withResolvers<void>();
+    const finishEnd = Promise.withResolvers<void>();
+    f.browser.beforeEnd = () => { endStarted.resolve(); return finishEnd.promise; };
     await f.core.decisions.resolve(decision.id, { outcome: "answer", answer: "다 했어요" });
-    expect((await f.call("browser_snapshot")).isError).toBeFalsy();
+    const first = f.call("browser_click", { ref: "@e1" });
+    const second = f.call("browser_fill", { ref: "@e1", text: "should not fill" });
+    await endStarted.promise;
+    finishEnd.resolve();
+    for (const result of await Promise.all([first, second])) {
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result)).toContain("Take a fresh browser_snapshot after the browser handoff");
+    }
+    expect(f.browser.clicks).toEqual([]);
     expect(f.browser.ends).toBe(1);
+    expect((await f.call("browser_snapshot")).isError).toBeFalsy();
+    expect((await f.call("browser_click", { ref: "@e1" })).isError).toBeFalsy();
+    expect(f.browser.clicks).toEqual(["@e1"]);
   });
-  test("policy can deny a native browser handoff without opening a browser or an approval detour", async () => {
+  test("a failed handoff start closes the question without resuming owner control or reusing refs", async () => {
+    const f = browserFixture();
+    await f.call("browser_snapshot");
+    f.browser.beforeBegin = async () => { throw new Error("private adapter diagnostic"); };
+    const failed = await f.call("browser_handoff", { reason: "Sign in" });
+    expect(failed.isError).toBe(true);
+    expect(JSON.stringify(failed)).toContain("the owner was not given control");
+    expect(JSON.stringify(failed)).not.toContain("private adapter diagnostic");
+    expect(f.ledger.pendingDecisions()).toHaveLength(0);
+    expect((await f.call("browser_click", { ref: "@e1" })).isError).toBe(true);
+    expect((await f.call("browser_snapshot")).isError).toBeFalsy();
+    expect((await f.call("browser_click", { ref: "@e1" })).isError).toBeFalsy();
+    expect(f.browser.clicks).toEqual(["@e1"]);
+    expect(f.browser.ends).toBe(0);
+  });
+  test("policy can deny a native browser handoff without starting owner control or an approval detour", async () => {
     const f = browserFixture();
     f.ledger.tx(() => f.ledger.putPolicyRule({ id: "no-handoff", tool: "browser_handoff", when: {}, decision: "deny", revision: 1, createdBy: { kind: "owner" } }));
     expect((await f.call("browser_handoff", { reason: "Sign in" })).isError).toBe(true);
+    expect(f.browser.begins).toBe(0);
+    expect((await f.call("browser_snapshot")).isError).toBeFalsy();
+    expect(f.browser.ends).toBe(0);
     expect(f.browser.handoffs).toEqual([]);
     expect(f.ledger.pendingDecisions()).toHaveLength(0);
     expect(f.ledger.effectsInState("pending")).toHaveLength(0);

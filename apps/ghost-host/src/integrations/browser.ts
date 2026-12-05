@@ -2,10 +2,11 @@ import { randomBytes, createHash, randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, linkSync, unlinkSync, readFileSync, writeFileSync, statSync, lstatSync, readdirSync, rmSync, realpathSync, openSync, closeSync, fstatSync, readSync, constants as FS } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { BrowserControl } from "../../../../vendor/browser-runtime/control.ts";
 import type { Config } from "../config.ts";
 import { CommandError } from "../core/errors.ts";
 import { NoEffect, KnownOutcome } from "../core/effects.ts";
-import type { BrowserCommandResult, BrowserLiveInput, BrowserLiveEvent, BrowserLogin, BrowserPort, BrowserRunOptions, BrowserSessionRef, VaultField } from "./ports.ts";
+import type { BrowserCommandResult, BrowserLiveInput, BrowserLiveEvent, BrowserLogin, BrowserOwnerEpoch, BrowserPort, BrowserRunOptions, BrowserSessionRef, VaultField } from "./ports.ts";
 import { createEgressProxy, type EgressProxy } from "./egress-proxy.ts";
 import { assertFetchableUrl } from "./netguard.ts";
 import { startObscura, type ObscuraProcess } from "./obscura.ts";
@@ -22,6 +23,7 @@ const MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024;
 const MAX_DOWNLOAD_FILES = 32;
 const MAX_UPLOAD_BYTES = 32 * 1024 * 1024;
 const KEY_CODES: Readonly<Record<string,number>> = { Enter:13, Tab:9, Backspace:8, Delete:46, Escape:27, ArrowLeft:37, ArrowUp:38, ArrowRight:39, ArrowDown:40, Home:36, End:35 };
+const OWNER_FOCUS = `(() => { if (window.top !== window) return { reason: "frame" }; const e = document.activeElement; if (!e || e === document.body) return { reason: "no_field" }; if (e instanceof HTMLIFrameElement || e instanceof HTMLFrameElement) return { reason: "frame" }; if (!(e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement) || e.readOnly || e.disabled) return { reason: "not_editable" }; return { origin: location.origin, password: e instanceof HTMLInputElement && e.type === "password" }; })()`;
 const NETWORK_INIT = `(() => {
   for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "RTCIceCandidate"]) {
     Object.defineProperty(globalThis, name, { value: undefined, writable: false, configurable: false });
@@ -60,6 +62,7 @@ const expand = (path: string) => path.startsWith("~/") ? join(homedir(), path.sl
 const nameFor = (id: string) => `ghost-${createHash("sha256").update(id).digest("hex").slice(0, 24)}`;
 interface Session {
   ref: BrowserSessionRef;
+  control: BrowserControl;
   engine?: BrowserRunOptions["engine"];
   obscura?: ObscuraProcess;
   obscuraIdle?: ReturnType<typeof setTimeout>;
@@ -177,6 +180,17 @@ export class AgentBrowser implements BrowserPort {
       const session = await this.enqueue(() => this.admit(ref));
       try { return await perform(session); }
       finally { this.release(session); }
+    });
+  }
+  private enqueueAgent<T>(ref: BrowserSessionRef, perform: (session: Session) => Promise<T>): Promise<T> {
+    const current = this.sessionMap.get(ref.conversationId);
+    if (current && current.control.mode !== "agent") return Promise.reject(new NoEffect("The owner controls the browser; wait for the handoff to finish"));
+    const epoch = current?.control.epoch;
+    return this.enqueueSession(ref, async session => {
+      if (session.control.mode !== "agent" || current && (current !== session || epoch !== session.control.epoch)) {
+        throw new NoEffect("Browser control changed; take a fresh snapshot after the handoff");
+      }
+      return await perform(session);
     });
   }
   private release(session: Session) {
@@ -472,7 +486,7 @@ export class AgentBrowser implements BrowserPort {
     if (!this.initialized) {
       // A crashed host may leave daemons pointing at its now-dead proxy. This private namespace
       // belongs to this root only; close those daemons before restoring any new session.
-      const orphan: Session = { ref, headed: false, handoffUrl: null, handoffFallback: false, secrets: [], screenshotsBlocked: false, lockedTabs: new Map(), active: false };
+      const orphan: Session = { ref, control: new BrowserControl(), headed: false, handoffUrl: null, handoffFallback: false, secrets: [], screenshotsBlocked: false, lockedTabs: new Map(), active: false };
       if (!(await this.invoke(orphan, ["close", "--all"])).ok) throw new CommandError("unavailable", "Could not close interrupted browser sessions");
       this.initialized = true;
       for (const name of ["downloads", "staging"]) rmSync(join(this.root, "browser", name), { recursive: true, force: true });
@@ -490,9 +504,10 @@ export class AgentBrowser implements BrowserPort {
       if (!closed.ok) throw new CommandError("unavailable", "Browser session eviction failed");
       this.disconnect(victim, "evicted");
       this.clearFiles(victim);
+      victim.control.close();
       this.sessionMap.delete(id);
     }
-    const session: Session = existing ?? { ref, headed: false, handoffUrl: null, handoffFallback: false, secrets: [], screenshotsBlocked: false, lockedTabs: new Map(), active: false };
+    const session: Session = existing ?? { ref, control: new BrowserControl(), headed: false, handoffUrl: null, handoffFallback: false, secrets: [], screenshotsBlocked: false, lockedTabs: new Map(), active: false };
     session.active = true;
     this.sessionMap.delete(ref.conversationId);
     this.sessionMap.set(ref.conversationId, session);
@@ -517,7 +532,7 @@ export class AgentBrowser implements BrowserPort {
     return Promise.allSettled([...this.sessionMap.values()].filter((session) => !session.active && this.isHeld(session)).map((session) => this.touch(session))).then(() => {});
   }
   private isHeld(session: Session) {
-    try { return this.held(session.ref); } catch { return false; }
+    try { return session.control.mode === "pending" || this.held(session.ref); } catch { return false; }
   }
   /** A read that resets both idle timers; it never admits a session that was closed meanwhile. */
   private touch(session: Session) {
@@ -552,7 +567,7 @@ export class AgentBrowser implements BrowserPort {
     if (field.startsWith("card_") || field === "value") session.screenshotsBlocked = true;
   }
   captureCredential(ref: BrowserSessionRef, input: { origin: string; ref?: string; selector?: string }): Promise<string> {
-    return this.exclusive(ref, () => this.enqueueSession(ref, async session => this.withModelCapture(session, async () => {
+    return this.exclusive(ref, () => this.enqueueAgent(ref, async session => this.withModelCapture(session, async () => {
       if ((input.ref === undefined) === (input.selector === undefined)) throw new NoEffect("Choose exactly one credential input");
       let origin: URL;
       try { origin = new URL(input.origin); } catch { throw new NoEffect("Choose an exact HTTPS issuer origin"); }
@@ -572,7 +587,7 @@ export class AgentBrowser implements BrowserPort {
     })));
   }
   run(ref: BrowserSessionRef, argv: string[], options?: BrowserRunOptions) {
-    return this.enqueueSession(ref, async (session) => {
+    return this.enqueueAgent(ref, async (session) => {
       if ((["click", "fill", "type", "press", "select", "check", "uncheck", "upload", "download"].includes(argv[0]!) || options?.sensitive) && !options?.authorize) throw new NoEffect("Browser mutation requires live Host authorization");
       options?.authorize?.();
       // This decision is already authoritative and needs no live Chrome state.
@@ -758,9 +773,16 @@ export class AgentBrowser implements BrowserPort {
   }
   async exclusive<T>(ref: BrowserSessionRef, perform: () => Promise<T>): Promise<T> {
     const session = this.existing(ref);
+    const epoch = session.control.epoch;
+    if (session.control.mode !== "agent") throw new NoEffect("The owner controls the browser; wait for the handoff to finish");
     while (session.secretGate) await session.secretGate;
+    if (session.control.epoch !== epoch || session.control.mode !== "agent") throw new NoEffect("Browser control changed; wait for the handoff to finish");
     const gate = Promise.withResolvers<void>(); session.secretGate = gate.promise;
-    try { await session.ownerBusy; return await perform(); }
+    try {
+      await session.ownerBusy;
+      if (session.control.epoch !== epoch || session.control.mode !== "agent") throw new NoEffect("Browser control changed; wait for the handoff to finish");
+      return await perform();
+    }
     finally { session.secretGate = undefined; gate.resolve(); await session.loginObserver?.updateMode?.(); }
   }
   private registerSecret(session: Session, value: string, scope?: string, sensitive = false) {
@@ -1205,15 +1227,39 @@ export class AgentBrowser implements BrowserPort {
     this.requestChromeFrame(session);
     return stop;
   }
-  input(ref: BrowserSessionRef, input: BrowserLiveInput): Promise<void> {
+  inspectOwner(ref: BrowserSessionRef, what: "url" | "focus") {
+    const current = this.existing(ref), epoch = current.control.epoch;
+    return this.enqueueSession(ref, async session => {
+      if (session !== current || session.control.epoch !== epoch || session.control.mode === "pending") {
+        throw new CommandError("conflict", "Browser control changed; wait for the fresh owner view");
+      }
+      await session.ownerBusy;
+      if (session.control.epoch !== epoch) throw new CommandError("conflict", "Browser control changed; wait for the fresh owner view");
+      const result = await this.invoke(session, what === "url" ? ["get", "url"] : ["eval", OWNER_FOCUS]);
+      if (session.control.epoch !== epoch) throw new CommandError("conflict", "Browser control changed; wait for the fresh owner view");
+      if (what === "url") {
+        const data = result.data;
+        const url = typeof data === "string" ? data : data && typeof data === "object" && "url" in data ? data.url : null;
+        if (typeof url === "string" && this.hasProtectedValue(session, url)) return { ok: true, data: null, error: null };
+      }
+      return result;
+    });
+  }
+  ownerEpoch(ref: BrowserSessionRef): BrowserOwnerEpoch {
+    const { control } = this.existing(ref);
+    if (control.mode === "pending") throw new CommandError("conflict", "브라우저를 전환하고 있어요. 새 화면을 기다려 주세요");
+    return { control, epoch: control.epoch };
+  }
+  input(ref: BrowserSessionRef, input: BrowserLiveInput, admitted?: BrowserOwnerEpoch): Promise<void> {
     const session = this.existing(ref), generation = session.ownerGeneration ?? 0;
-    if (session.promoting) return Promise.reject(new CommandError("conflict","브라우저를 전환하고 있어요. 새 화면을 기다려 주세요"));
+    const epoch = admitted?.epoch ?? session.control.epoch;
+    if (session.promoting || session.control.mode === "pending" || epoch !== session.control.epoch || (admitted && admitted.control !== session.control)) return Promise.reject(new CommandError("conflict","브라우저를 전환하고 있어요. 새 화면을 기다려 주세요"));
     const next = (session.ownerQueue ?? Promise.resolve()).then(async () => {
       while (session.secretGate) await session.secretGate;
       this.existing(ref);
-      if (session.promoting || generation !== (session.ownerGeneration ?? 0)) throw new CommandError("conflict","브라우저가 바뀌었어요. 새 화면에서 다시 선택해 주세요");
+      if (session.promoting || epoch !== session.control.epoch || generation !== (session.ownerGeneration ?? 0)) throw new CommandError("conflict","브라우저가 바뀌었어요. 새 화면에서 다시 선택해 주세요");
       if (input.type !== "viewport") await this.recoverLogin(session);
-      if (this.sessionMap.get(ref.conversationId) !== session || generation !== (session.ownerGeneration ?? 0)) throw new CommandError("conflict","Browser input session changed; use the fresh page");
+      if (this.sessionMap.get(ref.conversationId) !== session || epoch !== session.control.epoch || generation !== (session.ownerGeneration ?? 0)) throw new CommandError("conflict","Browser input session changed; use the fresh page");
       if (input.type === "viewport") {
         session.bridge?.renderer?.invalidate();
         session.ownerBusy = this.invoke(session,["set","viewport",String(input.width),String(input.height)]).then(result => {
@@ -1346,7 +1392,40 @@ export class AgentBrowser implements BrowserPort {
       } finally { cookies = null; session.promoting = false; }
     });
   }
-  endHandoff(ref: BrowserSessionRef) {
+  async beginHandoff(ref: BrowserSessionRef) {
+    const current = this.existing(ref);
+    const epoch = current.control.begin("agent");
+    if (epoch === null) throw new CommandError("conflict", "Browser control is already changing");
+    try {
+      await this.enqueueSession(ref, async session => {
+        if (session !== current) throw new CommandError("conflict", "Browser session changed during transfer");
+        await session.ownerBusy;
+      });
+      if (current.engine === "obscura") await this.handoff(ref, null, { headed: false });
+      if (this.sessionMap.get(ref.conversationId) !== current || !current.control.settle(epoch, "owner")) throw new CommandError("conflict", "Browser session closed during transfer");
+    } catch (error) {
+      current.control.settle(epoch, "agent");
+      throw error;
+    }
+  }
+  async endHandoff(ref: BrowserSessionRef) {
+    const current = this.sessionMap.get(ref.conversationId);
+    if (!current) return { fallback: false };
+    this.existing(ref);
+    const previous = current.control.mode;
+    if (previous !== "agent" && previous !== "owner") throw new CommandError("conflict", "Browser control is already changing");
+    const epoch = current.control.begin(previous);
+    if (epoch === null) throw new CommandError("conflict", "Browser control is already changing");
+    try {
+      const result = await this.finishHandoff(ref);
+      if (this.sessionMap.get(ref.conversationId) !== current || !current.control.settle(epoch, "agent")) throw new CommandError("conflict", "Browser session closed during transfer");
+      return result;
+    } catch (error) {
+      current.control.settle(epoch, previous);
+      throw error;
+    }
+  }
+  private finishHandoff(ref: BrowserSessionRef) {
     return this.enqueueSession(ref, async (session) => {
       await this.recoverLogin(session);
       clearTimeout(session.captureTimer); clearInterval(session.headedPoll);
@@ -1383,11 +1462,12 @@ export class AgentBrowser implements BrowserPort {
     });
   }
   close(ref: BrowserSessionRef, authorize?: () => void) {
-    return this.enqueueSession(ref, async (session) => {
+    return this.enqueueAgent(ref, async (session) => {
       try { await this.capture(session); } catch { session.login?.clear(); }
       if (!(await this.invoke(session, ["close"], { authorize })).ok) throw new CommandError("unavailable", "Could not close browser session");
       this.disconnect(session, "closed");
       this.clearFiles(session);
+      session.control.close();
       this.sessionMap.delete(ref.conversationId);
     });
   }

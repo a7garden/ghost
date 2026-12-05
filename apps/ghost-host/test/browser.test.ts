@@ -9,7 +9,7 @@ import { AgentBrowser, createBrowser } from "../src/integrations/browser.ts";
 import { serveBrowser } from "../src/api/browser.ts";
 import { startObscura } from "../src/integrations/obscura.ts";
 import { createEgressProxy } from "../src/integrations/egress-proxy.ts";
-import type { BrowserPort, BrowserSessionRef, SandboxEnvFactory, VaultPort } from "../src/integrations/ports.ts";
+import type { BrowserLiveInput, BrowserSessionRef, SandboxEnvFactory, VaultPort } from "../src/integrations/ports.ts";
 import { createBrowserTools } from "../src/tools/browser.ts";
 import { createVaultTools } from "../src/tools/vault.ts";
 import { LoginCapture, type LoginPage, type LoginField } from "../src/integrations/login-capture.ts";
@@ -382,9 +382,7 @@ obscuraTest("isolated Obscura: CDP discovery and the WebSocket both require the 
       await expect(f.browser.run(ref, ["screenshot"])).rejects.toThrow("until that tab's URL changes");
       expect((await f.call("browser_handoff", { reason: "Test owner input" })).isError).toBeFalsy();
       expect(f.browser.sessions()[0]).toMatchObject({engine:"chrome",headed:false});
-      // A renderer transition carries cookies, not the former renderer's live DOM.
-      expect((await f.browser.run(ref, ["eval", `document.body.insertAdjacentHTML("afterbegin", "<input id=owner style=position:fixed;left:20px;top:20px>"); "ready"`])).ok).toBe(true);
-      const position = await f.browser.run(ref, ["eval", `(() => { const r = document.querySelector("#owner").getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2}; })()`]);
+      await expect(f.browser.run(ref, ["get", "url"])).rejects.toThrow();
       const decision = f.ledger.pendingDecisions()[0]!;
       expect((await f.call("browser_snapshot")).isError).toBe(true);
       const handoff = (action: "live" | "input", input?: object, signal?: AbortSignal) => {
@@ -402,12 +400,20 @@ obscuraTest("isolated Obscura: CDP discovery and the WebSocket both require the 
         for (const line of new TextDecoder().decode(value.value).trim().split("\n")) { const event = JSON.parse(line); if (event.type === "frame") frame = event; }
       }
       expect(Buffer.from(frame.data, "base64").subarray(0, 3).toString("hex")).toBe("ffd8ff");
+      await f.core.decisions.resolve(decision.id, { outcome: "answer", answer: "Done" });
+      expect((await f.call("browser_snapshot")).isError).toBeFalsy();
+      // Obscura transferred cookies, not its live DOM. Plant a synthetic field while Chrome is back in model mode.
+      expect((await f.browser.run(ref, ["eval", 'document.querySelector("#probe") === null'])).data).toMatchObject({ result: true });
+      expect((await f.browser.run(ref, ["eval", `document.body.insertAdjacentHTML("afterbegin", "<input id=owner style=position:fixed;left:20px;top:20px>"); "ready"`])).ok).toBe(true);
+      const position = await f.browser.run(ref, ["eval", `(() => { const r = document.querySelector("#owner").getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2}; })()`]);
+      expect((await f.call("browser_handoff", { reason: "Test synthetic owner input in Chrome" })).isError).toBeFalsy();
+      const chromeHandoff = f.ledger.pendingDecisions({ conversationId: ref.conversationId })[0]!;
       const coordinates = (position.data as { result: { x: number; y: number } }).result;
       expect((await handoff("input", { type: "mouse", event: "down", ...coordinates })).ok).toBe(true);
       expect((await handoff("input", { type: "mouse", event: "up", ...coordinates })).ok).toBe(true);
       expect((await handoff("input", { type: "text", text: "한글 test" })).ok).toBe(true);
       abort.abort(); await reader.cancel();
-      await f.core.decisions.resolve(decision.id, { outcome: "answer", answer: "Done" });
+      await f.core.decisions.resolve(chromeHandoff.id, { outcome: "answer", answer: "Done" });
       expect((await f.call("browser_snapshot")).isError).toBeFalsy();
       expect((await f.browser.run(ref, ["eval", 'document.querySelector("#owner").value'])).data).toMatchObject({ result: "한글 test" });
       expect((await f.browser.run(ref, ["eval", 'localStorage.setItem("ephemeral", "yes"); "stored"'])).ok).toBe(true);
@@ -421,6 +427,52 @@ obscuraTest("isolated Obscura: CDP discovery and the WebSocket both require the 
       f.ledger.close();
     }
   }, 45_000,
+);
+
+(agentBrowserExecutable && process.platform === "darwin" && existsSync(chromeExecutable) ? test : test.skip)(
+  "real Chrome: owner login handoff preserves a live form and rejects stale input",
+  async () => {
+    const f = fixture({ executable: agentBrowserExecutable!, chrome: chromeExecutable });
+    const ref = { ghostId: f.ghost.id, conversationId: f.direct.id };
+    const request = async (action: "live" | "input", input?: BrowserLiveInput) => {
+      const url = new URL(`http://localhost/api/browser/sessions/${ref.conversationId}/${action}`);
+      const options = { signal: AbortSignal.timeout(8_000), ...(input ? { method: "POST", body: JSON.stringify(input) } : {}) };
+      return serveBrowser(new Request(url, options), url, f.core, f.browser);
+    };
+    try {
+      expect((await f.call("browser_open", { url: "https://example.com" })).isError).toBeFalsy();
+      expect((await f.browser.run(ref, ["eval", `document.body.innerHTML='<label for="owner">Login</label><input id="owner">'; document.querySelector("#owner").focus(); "ready"`])).ok).toBe(true);
+      expect((await f.call("browser_handoff", { reason: "Synthetic owner login" })).isError).toBeFalsy();
+      const ownerEpoch = f.browser.ownerEpoch(ref);
+      await expect(f.browser.run(ref, ["snapshot"])).rejects.toThrow("owner controls");
+      await expect(f.browser.close(ref)).rejects.toThrow("owner controls");
+      const response = await request("live");
+      expect(response.status).toBe(200);
+      const reader = response.body!.getReader();
+      try {
+        let frame: string | undefined;
+        while (!frame) {
+          const { value, done } = await reader.read();
+          if (done) throw new Error("Owner view ended before the first frame");
+          for (const line of new TextDecoder().decode(value).trim().split("\n")) {
+            const event = JSON.parse(line);
+            if (event.type === "frame") frame = event.data;
+          }
+        }
+        expect(Buffer.from(frame, "base64").subarray(0, 3).toString("hex")).toBe("ffd8ff");
+        expect((await request("input", { type: "text", text: "한글 test" })).ok).toBe(true);
+      } finally { await reader.cancel(); }
+      const decision = f.ledger.pendingDecisions({ conversationId: ref.conversationId })[0]!;
+      await f.core.decisions.resolve(decision.id, { outcome: "answer", answer: "Done" });
+      expect((await f.call("browser_snapshot")).isError).toBeFalsy();
+      await expect(f.browser.input(ref, { type: "text", text: "stale" }, ownerEpoch)).rejects.toThrow();
+      expect((await f.browser.run(ref, ["eval", `document.querySelector("#owner").value`])).data).toMatchObject({ result: "한글 test" });
+    } finally {
+      await f.browser.shutdown();
+      f.core.stop();
+      f.ledger.close();
+    }
+  }, 20_000,
 );
 
 (agentBrowserExecutable && process.platform === "darwin" && existsSync(chromeExecutable) ? test : test.skip)(
@@ -683,7 +735,7 @@ describe("browser tools", () => {
       const sessionCommands = () => commands(f.root).filter(argv => argv[0] === "open" || argv[0] === "close").length;
       await f.call("browser_snapshot");
       const beforeHandoff = sessionCommands();
-      await f.call("browser_handoff", { reason: "Complete SSO" });
+      expect((await f.call("browser_handoff", { reason: "Complete SSO" })).isError).toBeFalsy();
       const decision = f.ledger.pendingDecisions()[0]!;
       expect(decision.kind).toBe("question"); expect(decision.proposal?.browserHandoff).toEqual({ url: "https://example.com/", reason: "Complete SSO", live: true });
       expect(f.ledger.effectsInState("pending")).toHaveLength(0);
@@ -691,7 +743,9 @@ describe("browser tools", () => {
       expect(decision.title).toBe("브라우저에서 직접 처리해 주세요"); expect(decision.options).toEqual([]);
       expect(records(f.root).some((r) => r.argv.includes("--headed"))).toBe(false);
       expect((await f.call("browser_snapshot")).isError).toBe(true);
-      await f.browser.handoff({ ghostId: f.ghost.id, conversationId: f.direct.id }, "https://example.com/");
+      await expect(f.browser.run({ ghostId: f.ghost.id, conversationId: f.direct.id }, ["get", "url"])).rejects.toThrow();
+      const windowUrl = new URL(`http://host/api/browser/sessions/${f.direct.id}/window`);
+      expect((await serveBrowser(new Request(windowUrl, { method: "POST" }), windowUrl, f.core, f.browser)).status).toBe(200);
       expect(records(f.root).some((r) => r.argv.includes("--headed"))).toBe(true);
       await f.core.decisions.resolve(decision.id, { outcome: "answer", answer: "Done" });
       writeFileSync(join(f.root, "url"), "https://example.com/owner-finished");
@@ -1005,6 +1059,7 @@ test("captured service credentials remain protected across owner handoff and ret
     writeFileSync(join(root, "facts"), SECRET);
     writeFileSync(join(root, "page-text"), SECRET);
     expect(await browser.captureCredential(session, { origin: "https://example.com", selector: "#key" })).toBe(SECRET);
+    await browser.beginHandoff(session);
     await browser.handoff(session, "https://example.com");
     await expect(browser.run(session, ["screenshot"])).rejects.toThrow();
     await browser.endHandoff(session);

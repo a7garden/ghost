@@ -188,6 +188,11 @@ class FakeBrowser implements BrowserPort {
   }
   async input(_ref: BrowserSessionRef, input: BrowserLiveInput) { this.inputs.push(input); }
   async captureCredential(): Promise<string> { throw new Error("unused"); }
+  ownerEpoch() { return { control: this, epoch: 0 }; }
+  async beginHandoff() {}
+  inspectOwner(ref: BrowserSessionRef, what: "url" | "focus") {
+    return this.run(ref, what === "url" ? ["get", "url"] : ["eval"]);
+  }
   async handoff() {}
   async live() { return () => {}; }
   async endHandoff() { return { fallback: false }; }

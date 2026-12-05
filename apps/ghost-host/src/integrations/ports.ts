@@ -216,6 +216,7 @@ export type BrowserLiveInput =
   | { type: "text"; text: string }
   | { type: "viewport"; width: number; height: number }
   | { type: "navigate"; action: "back" | "forward" | "reload" };
+export interface BrowserOwnerEpoch { readonly control: object; readonly epoch: number }
 export interface BrowserSessionInfo extends BrowserSessionRef { engine: "chrome" | "obscura"; headed: boolean }
 export interface BrowserLogin { origin: string; username: string; password: string }
 
@@ -248,6 +249,10 @@ export interface BrowserPort {
   run(session: BrowserSessionRef, argv: string[], options?: BrowserRunOptions): Promise<BrowserCommandResult>;
   /** Host-only atomic issuer-field capture; protects the value from subsequent model output. */
   captureCredential(session: BrowserSessionRef, input: { origin: string; ref?: string; selector?: string }): Promise<string>;
+  /** Drain admitted automation and reserve this same session for the authenticated owner. */
+  beginHandoff(session: BrowserSessionRef): Promise<void>;
+  /** Trusted owner-panel probes; no arbitrary evaluation or model access. */
+  inspectOwner(session: BrowserSessionRef, what: "url" | "focus"): Promise<BrowserCommandResult>;
   /** Prepare secure Chrome owner interaction; headed defaults true for the explicit Mac-window action. */
   handoff(session: BrowserSessionRef, url: string | null, options?: { headed?: boolean; authorize?: () => void }): Promise<void>;
   sessions(): BrowserSessionInfo[];
@@ -255,7 +260,9 @@ export interface BrowserPort {
   pageUrl?(session: BrowserSessionRef): string | null;
   /** Shared local screencast, owner-only. Returns an unsubscribe function. */
   live(session: BrowserSessionRef, options: { maxFps: number }, sink: (event: BrowserLiveEvent) => void): Promise<() => void>;
-  input(session: BrowserSessionRef, input: BrowserLiveInput): Promise<void>;
+  /** Bind a trusted owner request to the browser state that admitted it. */
+  ownerEpoch(session: BrowserSessionRef): BrowserOwnerEpoch;
+  input(session: BrowserSessionRef, input: BrowserLiveInput, admitted?: BrowserOwnerEpoch): Promise<void>;
   /** Consumed once by the next Ghost browser call. */
   takeNotice?(session: BrowserSessionRef): string | null;
   /** Keep focus and all secret writes isolated from owner input. */

@@ -53,6 +53,9 @@ class FakeBrowser implements BrowserPort {
     }
     return { ok: false, data: null, error: "unexpected command" };
   }
+  async beginHandoff() {}
+  async inspectOwner(): Promise<never> { throw new Error("not used by account capture fixtures"); }
+  ownerEpoch() { return { control: this, epoch: 0 }; }
   async handoff() {}
   sessions() { return []; }
   async live(): Promise<() => void> { throw new Error("not used by account capture fixtures"); }

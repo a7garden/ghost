@@ -131,7 +131,10 @@ export function createBrowserTools(core: Core, browser: BrowserPort, deps: { vau
       core.ledger.putDecision({ ...decision, state: "denied", resolvedAt: Date.now() });
     });
   }
-  const endedHandoffs = new Set<string>();
+  const startingHandoffs = new Map<string, Promise<void>>();
+  const resumingHandoffs = new Map<string, Promise<string | null>>();
+  const endedHandoffs = new Map<string, string>();
+  const freshSnapshotRequired = new Set<string>();
   const observations = new Map<string, Observation>();
   function observe(scope: Scope, data: unknown) {
     const refs = new Map<string, ElementIdentity>();
@@ -192,15 +195,36 @@ export function createBrowserTools(core: Core, browser: BrowserPort, deps: { vau
     }
     if (["open", "back", "forward", "reload", "close"].includes(argv[0]!) || argv[0] === "tab" && argv[1] !== "list") observations.delete(scope.conversation.id);
   }
-  async function ready(scope: Scope) {
-    const row = core.ledger.db.query("SELECT id FROM decisions WHERE conversation_id = ? AND json_type(proposal, '$.browserHandoff') = 'object' ORDER BY created_at DESC LIMIT 1").get(scope.conversation.id) as { id: string } | null;
-    if (!row || endedHandoffs.has(row.id)) return null;
-    const decision = core.ledger.decision(row.id);
-    if (decision.state === "pending") throw forbidden("The owner is using the browser handoff; wait for their answer");
-    const resumed = await browser.endHandoff(sessionOf(scope));
-    endedHandoffs.add(row.id);
+  function latestHandoff(scope: Scope) {
+    return core.ledger.db.query(`SELECT id, created_at AS createdAt FROM decisions WHERE conversation_id = ?
+      AND json_type(proposal, '$.browserHandoff') = 'object'
+      AND json_extract(proposal, '$.policy.evaluation.decision') IS NOT 'deny'
+      ORDER BY created_at DESC, rowid DESC LIMIT 1`).get(scope.conversation.id) as { id: string; createdAt: number } | null;
+  }
+  function invalidateHandoffRefs(scope: Scope) {
     observations.delete(scope.conversation.id);
-    return resumed.fallback ? "The handoff page URL could not be recovered; the browser resumed at about:blank." : null;
+    freshSnapshotRequired.add(scope.conversation.id);
+  }
+  function requireFreshSnapshot(scope: Scope) {
+    if (freshSnapshotRequired.has(scope.conversation.id)) throw new NoEffect("Take a fresh browser_snapshot after the browser handoff before using element refs");
+  }
+  async function ready(scope: Scope) {
+    const id = latestHandoff(scope)?.id;
+    if (!id || endedHandoffs.get(scope.conversation.id) === id) return null;
+    const decision = core.ledger.decision(id);
+    if (decision.state === "pending") throw forbidden("The owner is using the browser handoff; wait for their answer");
+    if (decision.proposal?.browserHandoffStartFailed) return null; // Backend admission was restored.
+    const inFlight = resumingHandoffs.get(id);
+    if (inFlight) return inFlight;
+    const resume = Promise.resolve().then(async () => {
+      await startingHandoffs.get(id);
+      const resumed = await browser.endHandoff(sessionOf(scope));
+      invalidateHandoffRefs(scope);
+      endedHandoffs.set(scope.conversation.id, id);
+      return resumed.fallback ? "The handoff page URL could not be recovered; the browser resumed at about:blank." : null;
+    }).finally(() => resumingHandoffs.delete(id));
+    resumingHandoffs.set(id, resume);
+    return resume;
   }
   async function command(scope: Scope, argv: string[], options?: BrowserRunOptions) {
     const result = await browser.run(sessionOf(scope), argv, options);
@@ -296,21 +320,24 @@ export function createBrowserTools(core: Core, browser: BrowserPort, deps: { vau
     await beforeApprovedAction("click", async () => {
       await ready(scope);
       if (await currentUrl(scope) !== input.url) throw new NoEffect("The page URL changed; click was not performed");
-      let element: ElementIdentity;
-      try { element = await liveIdentity(scope, input.ref); }
-      catch { throw new NoEffect("The proposed element changed; click was not performed"); }
-      if (!input.element || element.role !== input.element.role || element.name !== input.element.name) throw new NoEffect("The proposed element changed; click was not performed");
-      // The owner approved a merchant and a total: re-read both from the live page right before the click.
+      // Revalidate the merchant and total first, then refresh the approved ref immediately before dispatch.
       if (input.page) {
         const now = await pageFacts(scope);
         if (now.origin !== input.page.origin) throw new NoEffect("The page's site changed after approval; click was not performed");
         if (now.amount !== input.page.amount || now.currency !== input.page.currency) throw new NoEffect(`The page total changed after approval (approved ${formatAmount(input.page) ?? "none"}, now ${formatAmount(now) ?? "none"}); click was not performed: propose again`);
       }
+      let element: ElementIdentity;
+      try { element = await liveIdentity(scope, input.ref); }
+      catch { throw new NoEffect("The proposed element changed; click was not performed"); }
+      if (!input.element || element.role !== input.element.role || element.name !== input.element.name) throw new NoEffect("The proposed element changed; click was not performed");
     });
     await command(scope, ["click", input.ref], { authorize: () => core.effects.authorize(effect.conversationId, effect.callId) });
     return "Approved click performed";
   });
-  async function fillSecret(scope: Scope, input: { ref: string; item_id: string; field: VaultField; url: string }, callId: string) {
+  async function fillSecret(scope: Scope, input: { ref: string; item_id: string; field: VaultField; url: string }, callId: string, handoff: string | undefined) {
+    await beforeApprovedAction("fill", () => ready(scope));
+    if (latestHandoff(scope)?.id !== handoff) throw new NoEffect("Browser ownership changed; take a fresh snapshot and re-propose the fill");
+    requireFreshSnapshot(scope);
     await currentUrl(scope);
     const perform = () => fillSecretUnlocked(scope, input, () => core.effects.authorize(scope.conversation.id, callId));
     return browser.exclusive ? browser.exclusive(sessionOf(scope), perform) : perform();
@@ -320,6 +347,9 @@ export function createBrowserTools(core: Core, browser: BrowserPort, deps: { vau
     if (!input.item_id || !input.number_ref || !input.page) throw new NoEffect("Invalid card approval");
     const scope = approvedScope(effect);
     await beforeApprovedAction("fill", () => ready(scope));
+    const handoff = latestHandoff(scope);
+    if (handoff && effect.createdAt <= handoff.createdAt) throw new NoEffect("Browser ownership changed; take a fresh snapshot and re-propose the card fill");
+    requireFreshSnapshot(scope);
     const perform = async () => {
       await beforeApprovedAction("fill", async () => {
         if (await currentUrl(scope) !== input.url) throw new NoEffect("The page URL changed; card was not filled");
@@ -362,6 +392,8 @@ export function createBrowserTools(core: Core, browser: BrowserPort, deps: { vau
           if (notice) observations.delete(scope.conversation.id);
           const resumed = await ready(scope);
           notice = [notice, resumed, browser.takeNotice?.(sessionOf(scope))].filter(Boolean).join("\n") || null;
+          const handoff = name === "browser_snapshot" ? latestHandoff(scope)?.id : undefined;
+          if (args && typeof args === "object" && ("ref" in args && args.ref !== undefined || "number_ref" in args)) requireFreshSnapshot(scope);
           const readOrigin = !mutation && name !== "browser_open" ? new URL(await currentUrl(scope)).origin : null;
           if (readOrigin !== null) policyRead(core, scope.conversation.id, { tool: name, target: { kind: "browser_origin", id: readOrigin }, access: "read", reversible: true, external: false, amount: null }, api);
           result = await perform(args, scope, api);
@@ -369,6 +401,7 @@ export function createBrowserTools(core: Core, browser: BrowserPort, deps: { vau
             const actualOrigin = new URL(await currentUrl(scope)).origin;
             if (readOrigin !== null && readOrigin !== actualOrigin) throw new NoEffect("Browser origin changed during the read; no page content was exposed");
             policyRead(core, scope.conversation.id, { tool: name, target: { kind: "browser_origin", id: actualOrigin }, access: "read", reversible: true, external: false, amount: null }, api);
+            if (name === "browser_snapshot" && latestHandoff(scope)?.id === handoff) freshSnapshotRequired.delete(scope.conversation.id);
           }
         } catch (error) {
           result = error instanceof KnownOutcome ? { ...text(error.message), isError: true } : errorResult(error);
@@ -380,9 +413,10 @@ export function createBrowserTools(core: Core, browser: BrowserPort, deps: { vau
   async function mutate(scope: Scope, api: ToolExecutionApi, name: string, input: unknown, argv: string[], options?: BrowserRunOptions) {
     const prior = core.ledger.effectByCall(scope.conversation.id, api.callId);
     if (prior?.state === "done" || prior?.state === "denied") return text(await core.effects.run({ conversationId: scope.conversation.id, callId: api.callId, tool: name, input, summary: name }, async () => { throw new NoEffect("already settled"); }));
-    const classification = await guardAction(scope, argv);
     const refKey = argv[1] && ["click", "fill", "type", "select", "check", "uncheck", "upload", "download"].includes(argv[0]!) ? argv[1].replace(/^@/, "") : null;
     const observed = refKey ? observations.get(scope.conversation.id)?.refs.get(refKey) ?? null : null;
+    const handoff = refKey ? latestHandoff(scope)?.id : undefined;
+    const classification = await guardAction(scope, argv);
     const proposal: Record<string, unknown> = {
       ...(classification.target.id ? { origin: classification.target.id } : {}),
       ...(observed ? { element: { role: observed.role, name: observed.name } } : {}),
@@ -390,13 +424,18 @@ export function createBrowserTools(core: Core, browser: BrowserPort, deps: { vau
     return text(await core.effects.run({ conversationId: scope.conversation.id, callId: api.callId, tool: name, input, summary: name, classification, ...(Object.keys(proposal).length ? { proposal } : {}) }, async () => {
       const authorize = () => core.effects.authorize(scope.conversation.id, api.callId);
       requireAllowed(core, api, name as GhostTool);
+      if (refKey) {
+        await beforeApprovedAction("browser action", () => ready(scope));
+        if (latestHandoff(scope)?.id !== handoff) throw new NoEffect("Browser ownership changed; take a fresh snapshot and propose a fresh action");
+        requireFreshSnapshot(scope);
+      }
+      if (JSON.stringify(await guardAction(scope, argv)) !== JSON.stringify(classification)) throw new NoEffect("The observed browser target or amount changed while waiting; propose a fresh action");
       if (argv[0] === "click") {
         const current = await identity(scope, argv[1]!, true);
         if (observed && (current.role !== observed.role || current.name !== observed.name)) {
           throw new NoEffect("The browser target changed while waiting; propose a fresh action");
         }
       }
-      if (JSON.stringify(await guardAction(scope, argv)) !== JSON.stringify(classification)) throw new NoEffect("The observed browser target or amount changed while waiting; propose a fresh action");
       authorize();
       const result = await browser.run(sessionOf(scope), argv, { ...options, authorize });
       if (!result.ok) throw new KnownOutcome("Browser action failed");
@@ -497,19 +536,45 @@ export function createBrowserTools(core: Core, browser: BrowserPort, deps: { vau
     }),
     tool("browser_fill_secret", Type.Object({ ref, item_id: bounded(200), field: Type.Union([Type.Literal("username"), Type.Literal("password"), Type.Literal("totp"), Type.Literal("value")]) }), true, async (a, s, api) => {
       if (!["username", "password", "totp", "value"].includes(a.field)) throw invalid("Card fields require browser_fill_card");
+      const handoff = latestHandoff(s)?.id;
       const url = await currentUrl(s);
       checkItem(s, a.item_id, a.field, url);
       const input = { ...a, url };
-      return text(await core.effects.run({ conversationId: s.conversation.id, callId: api.callId, tool: "browser_fill_secret", input, classification: { target: { kind: "browser_origin", id: new URL(url).origin }, access: "write", reversible: true, external: true, amount: null }, summary: "Fill granted vault field" }, () => fillSecret(s, input, api.callId)));
+      return text(await core.effects.run({ conversationId: s.conversation.id, callId: api.callId, tool: "browser_fill_secret", input, classification: { target: { kind: "browser_origin", id: new URL(url).origin }, access: "write", reversible: true, external: true, amount: null }, summary: "Fill granted vault field" }, () => fillSecret(s, input, api.callId, handoff)));
     }),
     tool("browser_handoff", Type.Object({ reason: bounded(2000) }), true, async (a, s, api) => {
       const id = idFor(s.conversation.id, api.callId);
-      const existing = core.ledger.findDecision(id);
-      if (existing) return text(`Browser handoff (${existing.id})`);
+      const priorHandoff = latestHandoff(s)?.id;
       const url = (await assertFetchableUrl(await currentUrl(s), "page url")).href;
-      // This admits an owner question, not a browser mutation. Owner input/window routes authorize actual I/O.
+      const existing = core.ledger.findDecision(id);
+      if (existing?.state === "denied") throw forbidden("Browser handoff was denied by policy");
+      if (existing?.state === "cancelled") throw new CommandError("unavailable", "Browser handoff was cancelled");
+      if (existing) return text(`Browser handoff (${existing.id})`);
+      if (latestHandoff(s)?.id !== priorHandoff) throw forbidden("Browser ownership changed while preparing the handoff; check the current browser first");
+      // Policy admits the question; the backend closes model admission before enabling owner control.
       const decision = core.decisions.ask(s.conversation.id, "브라우저에서 직접 처리해 주세요", a.reason, [], id, { browserHandoff: { url, reason: a.reason, live: true } });
       if (decision.state === "denied") throw forbidden("Browser handoff was denied by policy");
+      invalidateHandoffRefs(s);
+      try {
+        const starting = browser.beginHandoff(sessionOf(s));
+        startingHandoffs.set(decision.id, starting);
+        await starting;
+      } catch {
+        const message = "Browser handoff could not start; the owner was not given control. Take a fresh browser_snapshot before continuing.";
+        core.ledger.tx(() => {
+          const current = core.ledger.decision(decision.id);
+          core.ledger.putDecision({
+            ...current,
+            ...(current.state === "pending" ? { state: "cancelled", resolvedAt: Date.now() } : {}),
+            detail: `${current.detail}\n\n${message}`,
+            proposal: { ...current.proposal, browserHandoffStartFailed: true },
+          });
+        });
+        if (decision.workId && !core.ledger.pendingDecisions({ workId: decision.workId }).length) core.works.resumeFromWaiting(decision.workId);
+        throw new CommandError("unavailable", message);
+      } finally {
+        startingHandoffs.delete(decision.id);
+      }
       return text(`Browser handoff (${decision.id}); the owner can work this browser from their phone or Mac and answers when finished`);
     }),
     tool("browser_close", Type.Object({}), true, async (_a, s, api) => text(await core.effects.run({ conversationId: s.conversation.id, callId: api.callId, tool: "browser_close", input: {}, summary: "Close browser session" }, async () => {

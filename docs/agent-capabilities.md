@@ -29,6 +29,8 @@ Design record for the capability release that lets Ghosts act on real websites, 
 
 ## Model-facing tools
 
+The Host embeds Browser Runtime's session control gate from `d38f3d6a4a` (`vendor/browser-runtime/control.ts`). During a login handoff it blocks new model reads and input and leaves the Chrome tab running for the authenticated owner panel. After the owner answers, Ghost requires fresh element references. Ghost retains its egress proxy, vault, and paired-device authorization; it does not expose Browser Runtime's standalone service.
+
 The Apple Silicon Host can ship Obscura as a second browser. Choose
 `browser_open { url, engine: "obscura" }` for a conversation's first browser
 open. Close the session before selecting a different engine. The Host starts

@@ -3,7 +3,6 @@ import type { Core } from "../core/core.ts";
 import { CommandError, invalid, notFound } from "../core/errors.ts";
 import type { LoginShelf } from "../integrations/login-shelf.ts";
 import type { BrowserLiveInput, BrowserPort } from "../integrations/ports.ts";
-import { assertFetchableUrl } from "../integrations/netguard.ts";
 
 const MAX_BODY = 16 * 1024;
 /** Exact owner-input grammar; no arbitrary CDP commands or evaluation. */
@@ -101,7 +100,11 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
       } catch (error) { close(); throw error; }
       return new Response(stream, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } });
     }
-    if (match[2] === "input" && request.method === "POST") { await browser.input(session, parseInput(await body(request))); return json({ ok: true }); }
+    if (match[2] === "input" && request.method === "POST") {
+      const epoch = browser.ownerEpoch(session);
+      await browser.input(session, parseInput(await body(request)), epoch);
+      return json({ ok: true });
+    }
     if (match[2] === "login" && request.method === "GET") {
       if (!logins) throw new CommandError("unavailable", "the login shelf is not available");
       const pending = core.ledger.pendingDecisions().find((d) => d.conversationId === id && d.kind === "question" && d.proposal?.browserHandoff);
@@ -120,11 +123,7 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
       return json(await logins.importShade(session, input.shadeItemId), 201);
     }
     if (match[2] === "window" && request.method === "POST") {
-      const current = await browser.run(session, ["get", "url"]);
-      const raw = typeof current.data === "string" ? current.data : current.data && typeof current.data === "object" && "url" in current.data ? current.data.url : null;
-      let target: string | null = null;
-      if (typeof raw === "string" && raw !== "about:blank" && !raw.includes("[redacted]")) target = (await assertFetchableUrl(raw, "page url")).href;
-      await browser.handoff(session, target); return json({ ok: true });
+      await browser.handoff(session, null); return json({ ok: true });
     }
     throw notFound("browser route not found");
   } catch (error) {
