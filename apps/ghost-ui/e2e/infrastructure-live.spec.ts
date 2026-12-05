@@ -99,7 +99,7 @@ test('scope, document, slot, MCP, policy and conflict-aware history use the real
   const documentPane = page.getByRole('region', { name: '검증 문서' });
   await expect(documentPane.getByRole('textbox', { name: '제목', exact: true })).toHaveValue('검증 문서');
   if (!split) await documentPane.getByRole('button', { name: '문서 목록', exact: true }).click();
-  await projectTabs.getByRole('button', { name: '설정', exact: true }).click();
+  await page.locator('.project-bar').getByRole('button', { name: '프로젝트 설정', exact: true }).click();
   await page.locator('.project-bar__name').getByRole('button').click();
   await page.getByRole('textbox', { name: '프로젝트 이름', exact: true }).fill('수정한 프로젝트');
   await page.keyboard.press('Enter');

@@ -1,9 +1,8 @@
 import { useState, type MouseEvent } from 'react';
-import { Box, Columns2, Folder, Minus, PanelLeftClose, Pencil, Pin, Plus, Settings2, Trash2 } from 'lucide-react';
-import type { CodingSession as Session, Scope } from '@ghost/contract';
+import { Columns2, Folder, Minus, PanelLeftClose, Pencil, Pin, Plus, Trash2 } from 'lucide-react';
+import type { CodingSession as Session } from '@ghost/contract';
 import { Button, ContextMenu, ContextMenuAction, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '../ui';
 import { shortcut } from '../ui/keys';
-import { uiTerms } from '../uiText';
 import type { Attention } from './WorkbenchAttention';
 import { AgentRowBody, AgentState, InlineName } from './WorkbenchPane';
 import type { ProjectAgent } from './workbenchProjects';
@@ -11,9 +10,8 @@ import type { ProjectAgent } from './workbenchProjects';
 export const AGENT_DRAG = 'application/x-ghost-agent';
 
 type RailProps = {
-  scope: Scope | undefined;
-  navigate(path: string): void;
-  projectPicker?: React.ReactNode;
+  scopeId: string | null;
+  directoryLink: boolean;
   rows: readonly ProjectAgent[];
   folded: ReadonlySet<string>;
   activeId: string | null;
@@ -39,28 +37,19 @@ const wantsSplit = (event: MouseEvent) => event.metaKey || event.ctrlKey;
 
 /** One project's agents: the owner's and the ones its Ghosts started. */
 export function WorkbenchRail(props: RailProps) {
-  const { scope, busy, onCollapse, navigate } = props;
-  const project = scope ? `/scopes/${encodeURIComponent(scope.id)}` : undefined;
+  const { busy, onCollapse, directoryLink } = props;
   const addAgent = <button type="button" className="workbench-agent-add" aria-current={props.launching ? 'true' : undefined} disabled={busy}
     onClick={event => props.newAgent(props.canSplit && wantsSplit(event))}><Plus size={16} aria-hidden="true"/>새 에이전트</button>;
   return <>
     {props.attentionAction}
-    <div className="workbench-rail-head">
-      <h2>{project ? <a href={`#${project}`} onClick={event => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault(); navigate(project);
-      }}><Folder size={16} aria-hidden="true"/><span>{scope?.name}</span></a> : <><Box size={16} aria-hidden="true"/><span>{uiTerms.noProject}</span></>}</h2>
-      {props.projectPicker}
-      {project && <Button asChild variant="ghost" size="icon"><a href={`#${project}?view=settings`} aria-label="프로젝트 설정" title="프로젝트 설정"
-        onClick={event => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          event.preventDefault(); navigate(`${project}?view=settings`);
-        }}><Settings2 aria-hidden="true"/></a></Button>}
+    {(directoryLink || onCollapse) && <div className="workbench-rail-head">
+      {directoryLink ? <Button asChild variant="ghost" size="sm"><a href="#/scopes"><Folder size={16} aria-hidden="true"/>프로젝트 목록</a></Button>
+        : <h2>에이전트</h2>}
       {onCollapse && <Button variant="ghost" size="icon" type="button" aria-label="목록 접기" title={`목록 접기 · ${shortcut('B')}`} onClick={onCollapse}><PanelLeftClose aria-hidden="true"/></Button>}
-    </div>
+    </div>}
     <div className="workbench-agent-list">
       {!props.canSplit && addAgent}
-      <AgentList key={scope?.id ?? ''} {...props}/>
+      <AgentList key={props.scopeId ?? ''} {...props}/>
       {props.canSplit && addAgent}
     </div>
     {props.footer}

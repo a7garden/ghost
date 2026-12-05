@@ -19,7 +19,7 @@ const workModes = [{ value: 'direct', label: '폴더에서 작업' }, { value: '
 /**
  * Keep the working location and isolation choice visible before the first instruction.
  */
-export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume, disabled }: {
+export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume, disabled, onManageFolders }: {
   folders: readonly string[];
   /** Folders another live agent works in directly: a new agent there starts in its own worktree by default. */
   busyFolders: ReadonlySet<string>;
@@ -27,6 +27,7 @@ export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume,
   onLaunch(launch: Launch): Promise<{ disposition: 'started' | 'queued' }>;
   onResume(session: CodingSession): void;
   disabled?: boolean;
+  onManageFolders?(): void;
 }) {
   // Until the owner picks, the project's first folder (which may arrive after the pane opens).
   const [picked, setFolder] = useState<string | null | undefined>(undefined);
@@ -41,7 +42,7 @@ export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume,
   return <div className="agent-launch">
     <div className="agent-launch__composer">
       <div className="agent-launch__target">
-        <FolderChip folder={folder} folders={folders} onChange={next => { setFolder(next); setWorktree(null); }}/>
+        <FolderChip folder={folder} folders={folders} onManageFolders={onManageFolders} onChange={next => { setFolder(next); setWorktree(null); }}/>
         {folder !== null && <SegmentedControl aria-label="작업 방식" value={worktree ? 'worktree' : 'direct'} options={workModes}
           onValueChange={mode => setWorktree(mode === 'worktree')}/>}
       </div>
@@ -62,7 +63,9 @@ export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume,
   </div>;
 }
 
-function FolderChip({ folder, folders, onChange }: { folder: string | null; folders: readonly string[]; onChange(folder: string | null): void }) {
+function FolderChip({ folder, folders, onChange, onManageFolders }: {
+  folder: string | null; folders: readonly string[]; onChange(folder: string | null): void; onManageFolders?(): void;
+}) {
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const label = folder ?? '샌드박스';
@@ -86,7 +89,10 @@ function FolderChip({ folder, folders, onChange }: { folder: string | null; fold
           </button>)}
           {folder && !folders.includes(folder) && <button type="button" aria-pressed title={folder}><Folder size={14} aria-hidden="true"/><span>{folder}</span><Check size={14} aria-hidden="true"/></button>}
           <button type="button" aria-pressed={folder === null} onClick={() => choose(null)}><Box size={14} aria-hidden="true"/><span>샌드박스</span>{folder === null && <Check size={14} aria-hidden="true"/>}</button>
-          <button type="button" onClick={() => { setOpen(false); setPicking(true); }}><FolderOpen size={14} aria-hidden="true"/><span>다른 폴더…</span></button>
+          <button type="button" onClick={() => { setOpen(false); setPicking(true); }}><FolderOpen size={14} aria-hidden="true"/><span>{onManageFolders ? '이번 작업에 다른 폴더…' : '다른 폴더…'}</span></button>
+          {onManageFolders && <button type="button" onClick={() => { setOpen(false); onManageFolders(); }}>
+            <Folder size={14} aria-hidden="true"/><span>프로젝트 작업 폴더 관리</span>
+          </button>}
         </div>
       </PopoverContent>
     </Popover>

@@ -155,38 +155,32 @@ test('opens decisions and completed Work from native notifications missing from 
   await expect(page.getByRole('heading', { name: '주간 보고 초안', exact: true })).toBeVisible();
 });
 
-test('switches the coding workbench through the phone project sheet', async ({ page }) => {
+test('keeps direct coding outside project Work on iPhone and opens unscoped agents', async ({ page }) => {
   const coding = await mockCodingSessions(page);
   const { service } = await mockWorkbench(page, coding.creates);
   service.addAgent({ version: 0, sessionId: sampleSession.id, scopeId: null });
-  const { scopeId } = await openScreen(page, { name: 'mobile workbench', route: state => `/scopes/${state.scopeId}`, waits: () => ['코딩 세션'] }, 'light');
+  const { scopeId } = await openScreen(page, { name: 'mobile project work', route: state => `/scopes/${state.scopeId}`, waits: () => ['맡긴 일'] }, 'light');
   const dock = page.getByRole('navigation', { name: '주요 화면' });
   await expect(dock.getByRole('button', { name: '코딩', exact: true })).toHaveCount(0);
-  await page.getByRole('link', { name: '비행 기록 코딩 세션' }).tap();
-  await expect(page).toHaveURL(url => url.hash === `#/coding/${scopeId}`);
+  const tabs = page.getByRole('navigation', { name: '프로젝트 내용' });
+  const work = tabs.getByRole('button', { name: '맡긴 일', exact: true });
+  await work.tap();
+  await expect(page).toHaveURL(url => url.hash === `#/scopes/${scopeId}?view=work`);
+  await expect(page.locator('.project__body').getByText(sampleSession.title, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '에이전트에 지시' })).toHaveCount(0);
+  await expect(tabs.getByRole('button', { name: '목표', exact: true })).toHaveCount(0);
+  const location = page.getByRole('navigation', { name: '위치' });
+  await tabs.getByRole('button', { name: '대화', exact: true }).tap();
+  await expect(page).toHaveURL(url => url.hash.split('?')[0] === `#/scopes/${scopeId}`);
+  await expect(tabs.getByRole('button', { name: '대화', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByPlaceholder('새 에이전트에게 지시')).toBeVisible();
+  await location.getByRole('button', { name: '프로젝트', exact: true }).tap();
+  await page.getByRole('link', { name: '프로젝트 없는 에이전트' }).tap();
   const rail = page.getByRole('complementary', { name: '작업대 탐색' });
-  const picker = rail.getByRole('button', { name: '프로젝트 목록' });
-  const sheet = page.getByRole('dialog', { name: '프로젝트', exact: true });
-  await expect(rail.getByTitle(sampleSession.title, { exact: true })).toHaveCount(0);
-  await expect(rail.getByRole('navigation', { name: '프로젝트' })).toHaveCount(0);
-  await picker.tap();
-  await expect(sheet.getByRole('button', { name: '비행 기록', exact: true })).toHaveAttribute('aria-current', 'page');
-  await sheet.getByRole('button', { name: '프로젝트 없음', exact: true }).tap();
   await expect(page).toHaveURL(/#\/coding\/-$/);
   await expect(rail.getByTitle(sampleSession.title, { exact: true })).toBeVisible();
-  await picker.tap();
-  const evidence = process.env.GHOST_WORKBENCH_EVIDENCE_DIR;
-  if (evidence) await page.screenshot({ path: `${evidence}/project-sheet-390.png`, animations: 'disabled', caret: 'hide' });
-  await sheet.getByRole('button', { name: '비행 기록', exact: true }).tap();
-  await expect(page).toHaveURL(url => url.hash === `#/coding/${scopeId}`);
-  await expect(sheet).toBeHidden();
-  await expect(rail.getByTitle(sampleSession.title, { exact: true })).toHaveCount(0);
-  await expect(rail.getByRole('link', { name: '비행 기록' })).toBeVisible();
-  if (evidence) await page.screenshot({ path: `${evidence}/project-roster-390.png`, animations: 'disabled', caret: 'hide' });
-  await expect.poll(() => service.read().focus?.scopeId).toBe(scopeId);
-  await rail.getByRole('link', { name: '비행 기록' }).tap();
-  await page.getByRole('link', { name: '비행 기록 코딩 세션' }).tap();
-  await expect(page).toHaveURL(url => url.hash === `#/coding/${scopeId}`);
+  await rail.getByRole('link', { name: '프로젝트 목록' }).tap();
+  await expect(page).toHaveURL(/#\/scopes$/);
 });
 
 test('keeps the long chat draft and its actions within the keyboard viewport', async ({ page }) => {

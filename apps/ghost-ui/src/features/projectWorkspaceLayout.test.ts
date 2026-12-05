@@ -149,17 +149,17 @@ describe('project workspace layout', () => {
     expect(readWorkspace('s')).toEqual(workspace);
   });
 
-  it('falls back to one fresh `대화` tab scoped to the project when the saved workspace is corrupt', () => {
+  it('falls back to a new automatic tab scoped to the project when the saved workspace is corrupt', () => {
     const leaf = (id: string) => ({ kind: 'pane', id, conversationId: 'chat-1' });
     const tab = (root: unknown) => ({ id: 't1', name: '대화', root, focusedPaneId: 'p1' });
     const chain = (depth: number): unknown => depth <= 0 ? leaf('p1') : { kind: 'split', id: `d${depth}`, axis: 'horizontal', ratio: 0.5, first: leaf(`p${depth + 1}`), second: chain(depth - 1) };
     const spine = (count: number): unknown => count <= 1 ? leaf('p1') : { kind: 'split', id: `w${count}`, axis: 'vertical', ratio: 0.5, first: leaf(`p${count}`), second: spine(count - 1) };
     const valid = tab(leaf('p1'));
-    const stored = (tabs: unknown[], activeId = 't1') => JSON.stringify({ version: 2, scopeId: 's', tabs, activeId });
+    const stored = (tabs: unknown[], activeId = 't1') => JSON.stringify({ version: 3, scopeId: 's', tabs, activeId });
     const damaged = [
       '{not json',
-      JSON.stringify({ version: 3, scopeId: 's', tabs: [valid], activeId: 't1' }),
-      JSON.stringify({ version: 2, scopeId: 'another-project', tabs: [valid], activeId: 't1' }),
+      JSON.stringify({ version: 4, scopeId: 's', tabs: [valid], activeId: 't1' }),
+      JSON.stringify({ version: 3, scopeId: 'another-project', tabs: [valid], activeId: 't1' }),
       stored([]),
       stored([valid], 'zzz'),
       stored([tab({ kind: 'weird', id: 'p1' })]),
@@ -177,11 +177,24 @@ describe('project workspace layout', () => {
       localStorage.setItem(key('s'), payload);
       const fallback = readWorkspace('s');
       expect(fallback.tabs, payload).toHaveLength(1);
-      expect(fallback.tabs[0]!.name, payload).toBe('대화');
+      expect(fallback.tabs[0]!.name, payload).toBeNull();
       expect(fallback.tabs[0]!.root, payload).toMatchObject({ kind: 'pane', conversationId: null });
       expect(fallback.activeId, payload).toBe(fallback.tabs[0]!.id);
       expect(fallback.tabs[0]!.focusedPaneId, payload).toBe((fallback.tabs[0]!.root as Pane).id);
     }
+  });
+
+  it('reopens a v2 workspace with automatic defaults and keeps its explicitly named tabs', () => {
+    const latest = createTab('record-1', '대화');
+    const draft = createTab(null, '새 대화');
+    const named = createTab('record-2', '비행 검토');
+    localStorage.setItem(key('s'), JSON.stringify({
+      version: 2, scopeId: 's', tabs: [latest, draft, { ...named, detached: true }], activeId: latest.id,
+    }));
+    expect(readWorkspace('s')).toEqual({
+      tabs: [{ ...latest, name: null }, { ...draft, name: null }, { ...named, detached: true }],
+      activeId: latest.id,
+    });
   });
 
   it('discards v1 panes and detached windows rather than treating old project ids as conversation ids', () => {
@@ -200,7 +213,7 @@ describe('project workspace layout', () => {
     vi.unstubAllGlobals();
     const fresh = readWorkspace('fresh');
     expect(fresh.tabs).toHaveLength(1);
-    expect(fresh.tabs[0]!.name).toBe('대화');
+    expect(fresh.tabs[0]!.name).toBeNull();
     expect(fresh.tabs[0]!.root).toMatchObject({ kind: 'pane', conversationId: null });
   });
 });

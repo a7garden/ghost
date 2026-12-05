@@ -88,7 +88,7 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
   /** Where the tools render when the host screen carries them in its own bar; `null` until that bar mounts. */
   toolsHost?: HTMLElement | null;
   /** Project panes keep their own work overlay instead of changing the project's selected conversation. */
-  workspacePane?: { id: string; focused: boolean };
+  workspacePane?: { focused: boolean };
 }) {
   const { client } = useHost();
   const calls = useCallActions();
@@ -142,12 +142,12 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
   const ghostPath = `/ghosts/${encodeURIComponent(ghost.id)}`;
   const chatPath = `${ghostPath}${conversationId && conversationId !== ghost.directConversationId ? `?conversation=${encodeURIComponent(conversationId)}` : ''}`;
   const [localThreadId, setLocalThreadId] = useState<string | null>(null);
-  const scopedOrigins = new Set(state.conversations.filter(row => row.kind === 'direct' && row.scopeId != null).map(row => row.id));
-  const scopedRoots = projectId === null ? null : new Set(state.works
-    .filter(work => work.originConversationId === conversationId && work.scopeId === projectId && !work.parentId).map(work => work.id));
-  const works = state.works.filter(work => scopedRoots
-    ? work.scopeId === projectId && (scopedRoots.has(work.rootId) || scopedRoots.has(work.id))
-    : !scopedOrigins.has(work.originConversationId));
+  const scopedOrigins = useMemo(() => new Set(state.conversations.filter(row => row.kind === 'direct' && row.scopeId != null).map(row => row.id)), [state.conversations]);
+  const works = useMemo(() => {
+    if (projectId === null) return state.works.filter(work => !scopedOrigins.has(work.originConversationId));
+    const roots = new Set(state.works.filter(work => work.originConversationId === conversationId && work.scopeId === projectId && !work.parentId).map(work => work.id));
+    return state.works.filter(work => work.scopeId === projectId && (roots.has(work.rootId) || roots.has(work.id)));
+  }, [state.works, scopedOrigins, projectId, conversationId]);
   const candidateThreadId = workspacePane ? workspacePane.focused ? localThreadId : null : routeThreadId;
   const threadId = !readOnly && works.some(work => work.id === candidateThreadId) ? candidateThreadId : null;
   const rememberPaneTrigger = () => {
@@ -189,10 +189,10 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
   const names = new Map(state.ghosts.map(item => [item.id, item.name]));
   const waiting = new Set(state.decisions.filter(decision => decision.state === 'pending' && decision.workId).map(decision => decision.workId!));
   // An open thread's own decisions stay in its panel, but still count toward the conversation's state.
-  const pending = readOnly ? [] : chatDecisions(state, ghost.id, conversationId).filter(decision => {
+  const pending = useMemo(() => readOnly ? [] : chatDecisions(state, ghost.id, conversationId).filter(decision => {
     if (decision.workId !== null) return works.some(work => work.id === decision.workId);
     return projectId === null ? !scopedOrigins.has(decision.conversationId) : decision.conversationId === conversationId;
-  });
+  }), [readOnly, state, ghost.id, conversationId, works, projectId, scopedOrigins]);
   const decisions = threadId ? pending.filter(decision => decision.workId !== threadId) : pending;
   // The request and its browser belong in the same pane, including when that pane covers the chat.
   const liveHandoff = !threadId && decisions.find(decision =>

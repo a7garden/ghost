@@ -207,9 +207,7 @@ export function ChatComposer({ ghost, conversationId, running, busy, draft, setD
         </span>
       </div> : undefined}
       ghost={offered.length > 0 ? <NextSuggestions items={offered} active={next.active} onCycle={() => next.cycle(1)} onPick={takeNext}/> : undefined}
-      tray={<>{project && conversationId ? <div className="project-chips" aria-label="이 대화의 프로젝트">
-        <a className="project-chip" href={`#/scopes/${encodeURIComponent(project.id)}?conversation=${encodeURIComponent(conversationId)}`}><Folder size={14} aria-hidden="true"/><span>{project.name}</span></a>
-      </div> : projects.chips}<DocAttachmentTray refs={returnedDocs} scopes={state?.scopes} onRemove={ref => { if (recoveredMessage) setRecoveredMessage({ ...recoveredMessage, attachments: returnedRefs.filter(item => messageAttachmentKey(item) !== messageAttachmentKey(ref)) }); }}/><AttachmentTray items={[...returnedItems, ...attachments.items]} onRemove={removeFile}/></>}
+      tray={<>{!project && projects.chips}<DocAttachmentTray refs={returnedDocs} scopes={state?.scopes} onRemove={ref => { if (recoveredMessage) setRecoveredMessage({ ...recoveredMessage, attachments: returnedRefs.filter(item => messageAttachmentKey(item) !== messageAttachmentKey(ref)) }); }}/><AttachmentTray items={[...returnedItems, ...attachments.items]} onRemove={removeFile}/></>}
       extension={mode === 'work' ? <div className="composer-fields">
         <label className="composer-field"><span>완료 기준</span>
           <input value={criteria} onChange={event => setCriteria(event.target.value)} maxLength={8192} disabled={sending} placeholder="무엇이 되면 끝난 것인지"/></label>

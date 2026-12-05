@@ -1,24 +1,27 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { AppWindow, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronLeft, Ellipsis, History, Merge, MessageSquare, Plus, X } from 'lucide-react';
-import { Popover, PopoverContent, PopoverTrigger } from '../ui';
-import { useCompact } from '../ui/adaptive';
+import { AppWindow, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, List, Merge, Plus, X } from 'lucide-react';
+import { Button, ContextMenu, ContextMenuAction, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger, Popover, PopoverContent, PopoverTrigger } from '../ui';
+import { useCompact, useTouch } from '../ui/adaptive';
+import { isMac } from '../ui/keys';
 import { createTab, MAX_WORKSPACE_DEPTH, MAX_WORKSPACE_PANES, MAX_WORKSPACE_TABS, MIN_WORKSPACE_SPLIT_SHARE, panes, placeWorkspaceTab, readSavedWorkspace, readWorkspace, removePane, resizeSplit, splitPane, writeWorkspace, workspaceStorageKey, type Direction, type Layout, type Pane, type Workspace, type WorkspaceTab } from './projectWorkspaceLayout';
 import { allowWorkspaceWindows, closeWorkspaceWindow, openWorkspaceWindow, returnWorkspaceWindow } from './projectWorkspaceWindows';
 import './project-workspace.css';
 
 type Props = {
   scopeId: string;
-  conversations: readonly Choice[];
+  conversations: readonly ConversationChoice[];
   routeConversationId: string | null;
   requestDraft: boolean;
   active: boolean;
-  tabsHost: HTMLElement | null;
+  pickerHost: HTMLElement | null;
+  allowWindows?: boolean;
+  emptyPaneLabel?: string;
   /** Set only inside a detached tab window: this shell owns exactly that tab. */
   windowTabId?: string;
   onActivate(action: () => void): void;
   onConversationChange(id: string | null): void;
-  renderPane(pane: Pane, focused: boolean, bindConversation: (id: string) => void): ReactNode;
+  renderPane(pane: Pane, focused: boolean, visible: boolean, bindConversation: (id: string) => void): ReactNode;
   focusedConversationRef: RefObject<string | null>;
 };
 
@@ -27,22 +30,11 @@ type Size = Pick<Box, 'width' | 'height'>;
 type Minimum = Size & ({ kind: 'pane' } | { kind: 'split'; first: Minimum; second: Minimum });
 type Divider = { id: string; depth: number; horizontal: boolean; box: Box; span: number; ratio: number; min: number; max: number };
 type Resize = { id: string; ratio: number };
-type Source = { tabId: string; paneId?: string };
-type Drop = { kind: 'edge'; tabId: string; paneId: string; side: Direction } | { kind: 'tab'; tabId: string }
-  | { kind: 'new' } | { kind: 'order'; tabId: string; after: boolean } | { kind: 'end' };
-type Placement = Extract<Drop, { kind: 'edge' | 'new' }>;
 
 const PANE_MIN = { width: 264, height: 200 };
 const DIVIDER = 1;
 const COMPACT_WIDTH = 600;
-const DRAG_TYPE = 'application/x-ghost-project-workspace';
-const TAB_HOVER_MS = 350;
-const RETURN_MIME = 'application/x-ghost-workspace-return';
-/** WebKit drops custom MIME data between webviews, so a plain-text twin carries the same Ghost-prefixed transfer id. */
-const RETURN_TEXT = 'ghost-workspace-return:';
-const RETURN_KEY = 'ghost.project.workspace-return';
-const RETURN_TTL = 30_000;
-const RETURN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const splitShortcut = (below: boolean) => isMac ? `⌘⌥${below ? '⇧' : ''}\\` : `Ctrl+Alt+${below ? 'Shift+' : ''}\\`;
 const directions = [
   { value: 'left', label: '왼쪽', icon: ArrowLeft },
   { value: 'right', label: '오른쪽', icon: ArrowRight },
@@ -113,45 +105,29 @@ function bindPane(root: Layout, paneId: string, conversationId: string | null): 
   return second === root.second ? root : { ...root, second };
 }
 
-function focusedPane(workspace: Workspace, windowTabId?: string): Pane | undefined {
-  const tab = windowTabId === undefined
-    ? workspace.tabs.find(tab => tab.id === workspace.activeId && !tab.detached) ?? workspace.tabs.find(tab => !tab.detached)
-    : workspace.tabs.find(tab => tab.id === windowTabId && tab.detached);
-  return tab && panes(tab.root).find(pane => pane.id === tab.focusedPaneId);
+function windowLayout(workspace: Workspace, windowId?: string): WorkspaceTab | undefined {
+  return windowId === undefined
+    ? workspace.tabs.find(item => item.id === workspace.activeId && !item.detached) ?? workspace.tabs.find(item => !item.detached)
+    : workspace.tabs.find(item => item.id === windowId && item.detached);
 }
 
-function openConversation(workspace: Workspace, id: string | null, name: string, windowTabId?: string): Workspace {
-  const current = focusedPane(workspace, windowTabId);
-  if (current?.conversationId === id) return workspace;
-  const available = workspace.tabs.filter(tab => windowTabId === undefined ? !tab.detached : tab.id === windowTabId && tab.detached);
-  for (const tab of available) {
-    const pane = panes(tab.root).find(item => item.conversationId === id);
-    if (pane) return { ...updateTab(workspace, tab.id, item => ({ ...item, focusedPaneId: pane.id })), activeId: windowTabId ?? tab.id };
+function focusedPane(layout: WorkspaceTab | undefined): Pane | undefined {
+  return layout && panes(layout.root).find(pane => pane.id === layout.focusedPaneId);
+}
+
+function openConversation(workspace: Workspace, id: string | null, windowId?: string): Workspace {
+  const layout = windowLayout(workspace, windowId);
+  if (!layout) {
+    if (windowId !== undefined || workspace.tabs.length >= MAX_WORKSPACE_TABS) return workspace;
+    const created = createTab(id);
+    return { tabs: [...workspace.tabs, created], activeId: created.id };
   }
-  if (current && (current.conversationId === null || windowTabId !== undefined || workspace.tabs.length >= MAX_WORKSPACE_TABS)) {
-    const tab = available.find(item => item.focusedPaneId === current.id);
-    if (tab) return updateTab(workspace, tab.id, item => ({ ...item, root: bindPane(item.root, current.id, id) }));
-  }
-  if (windowTabId !== undefined || workspace.tabs.length >= MAX_WORKSPACE_TABS) return workspace;
-  const tab = createTab(id, name.slice(0, 128));
-  return { tabs: [...workspace.tabs, tab], activeId: tab.id };
-}
-
-function closeTab(workspace: Workspace, id: string): Workspace {
-  const index = workspace.tabs.findIndex(tab => tab.id === id);
-  if (index < 0 || workspace.tabs.length === 1) return workspace;
-  const tabs = workspace.tabs.filter(tab => tab.id !== id);
-  return { tabs, activeId: workspace.activeId === id ? tabs[Math.min(index, tabs.length - 1)]!.id : workspace.activeId };
-}
-
-function reorder(workspace: Workspace, id: string, targetId?: string, after = true): Workspace {
-  const tab = workspace.tabs.find(item => item.id === id);
-  if (!tab || id === targetId) return workspace;
-  const tabs = workspace.tabs.filter(item => item.id !== id);
-  const at = targetId === undefined ? tabs.length : tabs.findIndex(item => item.id === targetId);
-  if (at < 0) return workspace;
-  tabs.splice(at + Number(targetId !== undefined && after), 0, tab);
-  return tabs.every((item, index) => item === workspace.tabs[index]) ? workspace : { ...workspace, tabs };
+  const existing = panes(layout.root).find(pane => pane.conversationId === id);
+  return updateTab(workspace, layout.id, item => {
+    if (existing) return existing.id === item.focusedPaneId ? item : { ...item, focusedPaneId: existing.id };
+    const root = bindPane(item.root, item.focusedPaneId, id);
+    return root === item.root ? item : withRoot(item, root);
+  });
 }
 
 function canSplit(root: Layout, paneId: string) {
@@ -169,134 +145,46 @@ function canSplit(root: Layout, paneId: string) {
   return count < MAX_WORKSPACE_PANES && targetDepth >= 0 && targetDepth < MAX_WORKSPACE_DEPTH;
 }
 
-function canMoveToEdge(from: Required<Source>, to: WorkspaceTab, targetPaneId: string) {
-  if (from.paneId === targetPaneId) return false;
-  const root = from.tabId === to.id ? removePane(to.root, from.paneId) : to.root;
-  return root !== null && canSplit(root, targetPaneId);
-}
-
-function canMoveToNewTab(workspace: Workspace, tabId: string) {
-  return workspace.tabs.length < MAX_WORKSPACE_TABS || workspace.tabs.some(tab => tab.id === tabId && tab.root.kind === 'pane');
-}
-
-function movePane(workspace: Workspace, source: Required<Source>, target: Placement, nameFor: (pane: Pane) => string): Workspace {
-  const from = workspace.tabs.find(tab => tab.id === source.tabId);
-  const pane = from && panes(from.root).find(item => item.id === source.paneId);
-  if (!from || !pane) return workspace;
-  const remaining = removePane(from.root, pane.id);
-  if (target.kind === 'edge') {
-    const to = workspace.tabs.find(tab => tab.id === target.tabId);
-    const base = to?.id === from.id ? remaining : to?.root;
-    if (!to || !base) return workspace;
-    const root = splitPane(base, target.paneId, pane, target.side);
-    if (root === base) return workspace;
-    const next = withRoot(to, root, pane.id);
-    return {
-      activeId: to.id,
-      tabs: workspace.tabs.flatMap(tab => tab.id === to.id ? [next]
-        : tab.id !== from.id ? [tab] : remaining ? [withRoot(tab, remaining)] : []),
-    };
-  }
-  if (remaining && workspace.tabs.length >= MAX_WORKSPACE_TABS) return workspace;
-  const tab: WorkspaceTab = { id: crypto.randomUUID(), name: nameFor(pane).slice(0, 128), root: pane, focusedPaneId: pane.id };
-  const tabs = workspace.tabs.flatMap(item => item.id !== from.id ? [item] : remaining ? [withRoot(item, remaining)] : []);
-  return { tabs: [...tabs, tab], activeId: tab.id };
-}
-
-function edgeOf(event: DragEvent<HTMLElement>): Direction | undefined {
-  const box = event.currentTarget.getBoundingClientRect();
-  const x = (event.clientX - box.left) / box.width, y = (event.clientY - box.top) / box.height;
-  const nearest = Math.min(x, 1 - x, y, 1 - y);
-  if (nearest > 0.26) return undefined;
-  if (nearest === x) return 'left';
-  if (nearest === 1 - x) return 'right';
-  return nearest === y ? 'up' : 'down';
-}
-
-function sameDrop(a: Drop | null, b: Drop | null) {
-  if (a?.kind !== b?.kind) return false;
-  if (!a || !b) return true;
-  if (a.kind === 'end' || a.kind === 'new') return true;
-  if (!('tabId' in b) || a.tabId !== b.tabId) return false;
-  if (a.kind === 'order') return b.kind === 'order' && a.after === b.after;
-  if (a.kind === 'edge') return b.kind === 'edge' && a.paneId === b.paneId && a.side === b.side;
-  return true;
-}
 function readStored(key: string): string | null { try { return localStorage.getItem(key); } catch { return null; } }
 
 export function ProjectWorkspace(props: Props) {
   return <ScopeWorkspace key={props.scopeId} {...props}/>;
 }
 
-function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDraft, active, tabsHost, onActivate, onConversationChange, focusedConversationRef, renderPane, windowTabId }: Props) {
-  const names = useMemo(() => new Map(conversations.map(conversation => [conversation.id, conversation.label])), [conversations]);
-  const nameFor = (pane: Pane) => pane.conversationId === null ? '새 대화' : names.get(pane.conversationId) ?? '열 수 없는 대화';
+function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDraft, active, pickerHost, onActivate, onConversationChange, focusedConversationRef, renderPane, windowTabId, allowWindows = true, emptyPaneLabel = '새 대화' }: Props) {
   const [workspace, setWorkspace] = useState(() => readWorkspace(scopeId, requestDraft ? null : routeConversationId ?? conversations[0]?.id));
   const current = useRef(workspace);
   const savedRaw = useRef<string | null | undefined>(undefined);
   if (savedRaw.current === undefined) savedRaw.current = readStored(workspaceStorageKey(scopeId));
-  const returnId = useRef<string | null>(null);
-  const detachHost = useRef<HTMLButtonElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
-  const strip = useRef<HTMLDivElement>(null);
-  const source = useRef<Source | null>(null);
-  const tabHover = useRef<{ tabId: string; timer: number } | null>(null);
-  const [drop, showDrop] = useState<Drop | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [resizeDraft, setResizeDraft] = useState<Resize | null>(null);
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });
+  const [resizeDraft, setResizeDraft] = useState<Resize | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const compactScreen = useCompact();
   const windowMode = windowTabId !== undefined;
-  const windows = useMemo(allowWorkspaceWindows, []);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [pendingDetach, setPendingDetach] = useState<string | null>(null);
-  const [detachError, setDetachError] = useState('');
-  const [detachDrag, setDetachDrag] = useState(false);
-  const [detachOver, setDetachOver] = useState(false);
+  const canOpenWindows = useMemo(allowWorkspaceWindows, []) && allowWindows;
+  const layout = windowLayout(workspace, windowTabId);
+  const root = layout?.root;
+  const leaves = useMemo(() => root ? panes(root) : [], [root]);
+  const focused = layout && leaves.find(item => item.id === layout.focusedPaneId);
+  const minimum = useMemo(() => root ? measure(root) : null, [root]);
+  const compact = compactScreen || !root || size.width < Math.max(COMPACT_WIDTH, minimum?.width ?? 0) || size.height < (minimum?.height ?? 0);
+  const geometry = useMemo(() => root && minimum && active && !compact ? layoutBoxes(root, minimum, size, resizeDraft) : null, [active, compact, root, minimum, size, resizeDraft]);
+  const names = useMemo(() => new Map(conversations.map(item => [item.id, item.label])), [conversations]);
+  const nameFor = (pane: Pane) => pane.conversationId === null ? emptyPaneLabel : names.get(pane.conversationId) ?? (allowWindows ? '열 수 없는 대화' : '코딩 대화');
 
   useLayoutEffect(() => {
     const element = canvas.current;
     if (!active || !element) return;
     const sizeOf = (width: number, height: number) => setSize(previous => previous.width === width && previous.height === height ? previous : { width, height });
     sizeOf(element.clientWidth, element.clientHeight);
-    if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(([entry]) => {
       if (entry) sizeOf(entry.contentRect.width, entry.contentRect.height);
     });
     observer.observe(element);
     return () => observer.disconnect();
   }, [active]);
-  useLayoutEffect(() => () => { if (tabHover.current) window.clearTimeout(tabHover.current.timer); }, []);
-  useEffect(() => {
-    const onStorage = (event: StorageEvent) => { if (event.key === null || event.key === workspaceStorageKey(scopeId)) syncFromStorage(); };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, [scopeId]);
-  useLayoutEffect(() => { if (pendingDetach !== null) detachHost.current?.focus(); }, [pendingDetach]);
-  useEffect(() => {
-    const clear = () => clearReturnDrag();
-    window.addEventListener('pagehide', clear);
-    return () => { window.removeEventListener('pagehide', clear); clear(); };
-  }, []);
 
-  const ownTab = windowMode ? workspace.tabs.find(tab => tab.id === windowTabId && tab.detached) : undefined;
-  const attached = useMemo(() => windowMode ? [] : workspace.tabs.filter(tab => !tab.detached), [windowMode, workspace.tabs]);
-  const stripTabs = useMemo(() => windowMode ? ownTab ? [ownTab] : [] : attached, [windowMode, ownTab, attached]);
-  const detachedTabs = useMemo(() => windowMode ? [] : workspace.tabs.filter(tab => tab.detached), [windowMode, workspace.tabs]);
-  // The strip never speaks for the whole record: a detached shell shows only its own tab, the main window only attached ones.
-  const selected = windowMode ? ownTab : attached.find(tab => tab.id === workspace.activeId) ?? attached[0];
-  useLayoutEffect(() => {
-    focusedConversationRef.current = selected ? focusedPane(workspace, windowTabId)?.conversationId ?? null : null;
-  }, [focusedConversationRef, selected, windowTabId, workspace]);
-  const shown = stripTabs.find(tab => tab.id === preview) ?? selected;
-  const previewing = shown !== undefined && shown !== selected;
-  const minimum = useMemo(() => shown ? measure(shown.root) : null, [shown?.root]);
-  const compact = compactScreen || !shown || size.width < Math.max(COMPACT_WIDTH, minimum?.width ?? 0) || size.height < (minimum?.height ?? 0);
-  const geometry = useMemo(() => shown && minimum && active && !compact ? layoutBoxes(shown.root, minimum, size, resizeDraft) : null, [active, compact, shown, minimum, size, resizeDraft]);
-  const tabPanes = useMemo(() => stripTabs.map(tab => ({ tab, leaves: panes(tab.root) })), [stripTabs]);
-  const paneName = (pane: Pane, leaves: Pane[]) => leaves.length === 1 ? nameFor(pane) : `${nameFor(pane)} · 패널 ${leaves.indexOf(pane) + 1}`;
-
-  /** Several windows can hold this project; adopt the newest record before any read-modify-write. */
   function syncFromStorage(): Workspace {
     const raw = readStored(workspaceStorageKey(scopeId));
     if (raw === null || raw === savedRaw.current) return current.current;
@@ -308,436 +196,207 @@ function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDr
     return saved;
   }
 
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => { if (event.key === null || event.key === workspaceStorageKey(scopeId)) syncFromStorage(); };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [scopeId]);
+
   function persist(next: Workspace) {
     if (next === current.current) return;
     current.current = next;
     setWorkspace(next);
     if (writeWorkspace(scopeId, next)) { savedRaw.current = readStored(workspaceStorageKey(scopeId)); setNotice(null); }
-    else setNotice('저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    else setNotice('패널 배치를 저장하지 못했어요.');
   }
 
   const selectAddress = useEffectEvent((id: string | null) => {
-    const value = syncFromStorage();
-    const next = openConversation(value, id, id === null ? '새 대화' : names.get(id)!, windowTabId);
-    persist(next);
-    if (focusedPane(next, windowTabId)?.conversationId !== id) setNotice('다른 창의 탭을 합친 뒤 대화를 열어 주세요.');
+    persist(openConversation(syncFromStorage(), id, windowTabId));
   });
   useLayoutEffect(() => {
     if (!active) return;
     if (requestDraft) selectAddress(null);
     else if (routeConversationId !== null) selectAddress(routeConversationId);
   }, [active, requestDraft, routeConversationId]);
+  useLayoutEffect(() => {
+    focusedConversationRef.current = focused?.conversationId ?? null;
+  }, [focused, focusedConversationRef]);
 
-  function change(update: (value: Workspace) => Workspace, focus?: (next: Workspace) => void) {
+  function focusPane(id: string) {
+    canvas.current?.querySelector<HTMLElement>(`[data-workspace-pane="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+  }
+
+  function change(update: (value: Workspace) => Workspace, moveFocus = false) {
     const action = () => {
       const previous = syncFromStorage();
       const next = update(previous);
       persist(next);
-      const before = focusedPane(previous), after = focusedPane(next, windowTabId);
+      const before = focusedPane(windowLayout(previous, windowTabId));
+      const after = focusedPane(windowLayout(next, windowTabId));
       if (!windowMode && (!active || before?.id !== after?.id || before?.conversationId !== after?.conversationId)) {
         onConversationChange(after?.conversationId ?? null);
       }
-      if (focus) requestAnimationFrame(() => focus(next));
+      if (moveFocus && after) requestAnimationFrame(() => focusPane(after.id));
     };
     if (active) action();
     else onActivate(action);
   }
 
-  function addTab() {
-    change(value => {
-      if (value.tabs.length >= MAX_WORKSPACE_TABS) return value;
-      const tab = createTab(null, '새 대화');
-      return { tabs: [...value.tabs, tab], activeId: tab.id };
-    }, next => focusTab(next.activeId));
+  function selectPane(id: string, moveFocus = false) {
+    if (layout) change(value => updateTab(value, layout.id, item => item.focusedPaneId === id ? item : { ...item, focusedPaneId: id }), moveFocus);
   }
 
-  /** The detached mark is written before any window is asked for, so the shell that opens always finds its tab. */
-  function detachTab(tabId: string): boolean {
+  function addSplit(paneId: string, side: Direction) {
+    if (!layout || !canSplit(layout.root, paneId)) return;
+    change(value => updateTab(value, layout.id, item => {
+      const pane: Pane = { kind: 'pane', id: crypto.randomUUID(), conversationId: null };
+      const root = splitPane(item.root, paneId, pane, side);
+      return root === item.root ? item : withRoot(item, root, pane.id);
+    }), true);
+  }
+
+  const onShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (!focused || !layout || event.defaultPrevented || event.repeat || event.isComposing ||
+      !event.altKey || (isMac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) || event.code !== 'Backslash') return;
+    if (event.target instanceof Element && event.target.closest('[role="dialog"], [role="menu"]')) return;
+    if (!canSplit(layout.root, focused.id)) return;
+    event.preventDefault();
+    addSplit(focused.id, event.shiftKey ? 'down' : 'right');
+  });
+  useEffect(() => {
+    if (!active) return;
+    const handler = (event: KeyboardEvent) => onShortcut(event);
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [active]);
+
+
+  async function detach(id: string) {
     const value = syncFromStorage();
-    if (!value.tabs.some(tab => tab.id === tabId)) return false;
-    const marked = placeWorkspaceTab(value, tabId, true);
-    if (marked === value) return true;
-    if (!writeWorkspace(scopeId, marked)) { setNotice('탭 상태를 저장할 수 없어 새 창을 열지 않았어요.'); return false; }
-    savedRaw.current = readStored(workspaceStorageKey(scopeId));
-    current.current = marked;
-    setWorkspace(marked);
-    if ((focusedPane(value)?.conversationId ?? null) !== (focusedPane(marked)?.conversationId ?? null)) {
-      onConversationChange(focusedPane(marked)?.conversationId ?? null);
-    }
-    requestAnimationFrame(() => focusTab(marked.activeId));
-    return true;
-  }
-
-  function openDetached(tabId: string) {
-    setDetachError('');
-    if (!detachTab(tabId)) { setPendingDetach(null); return; }
-    setPendingDetach(null);
-    // Called while the click or drop still holds activation; only a window that never appeared rejects.
-    void openWorkspaceWindow(scopeId, tabId).then(() => setPendingDetach(null), reason => {
-      const value = syncFromStorage();
-      if (value.tabs.some(tab => tab.id === tabId && tab.detached)) {
-        const back = placeWorkspaceTab(value, tabId, false);
-        if (back !== value && writeWorkspace(scopeId, back)) {
-          savedRaw.current = readStored(workspaceStorageKey(scopeId));
-          current.current = back;
-          setWorkspace(back);
-          onConversationChange(focusedPane(back)?.conversationId ?? null);
-        }
-      }
-      setDetachError(reason instanceof Error ? reason.message : String(reason));
-      setPendingDetach(tabId);
-    });
-  }
-
-  function focusTab(tabId: string) {
-    strip.current?.querySelector<HTMLButtonElement>(`[data-workspace-tab="${CSS.escape(tabId)}"]`)?.focus();
-  }
-
-  function focusPane(paneId: string) {
-    canvas.current?.querySelector<HTMLButtonElement>(`[data-workspace-handle="${CSS.escape(paneId)}"]`)?.focus({ preventScroll: true });
-  }
-
-  function selectPane(tabId: string, paneId: string, moveFocus = false) {
-    change(value => updateTab(value, tabId, tab => tab.focusedPaneId === paneId ? tab : { ...tab, focusedPaneId: paneId }),
-      moveFocus ? () => focusPane(paneId) : undefined);
-  }
-
-  function move(source: Required<Source>, target: Placement, restoreFocus = false) {
-    change(value => movePane(value, source, target, nameFor), restoreFocus ? () => focusPane(source.paneId) : undefined);
-  }
-
-  function startDrag(event: DragEvent<HTMLElement>, from: Source) {
-    source.current = from;
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData(DRAG_TYPE, '1');
-  }
-  /** A detached tab drags itself home: the payload carries only a transfer id, never the tab or its tree. */
-  function startTabDrag(event: DragEvent<HTMLElement>, tabId: string) {
-    if (!windowMode) {
-      startDrag(event, { tabId });
-      if (windows) setDetachDrag(true);
-      return;
-    }
-    const id = crypto.randomUUID();
-    returnId.current = id;
-    try {
-      localStorage.setItem(`${RETURN_KEY}:${id}`, JSON.stringify({ scopeId, tabId, at: Date.now() }));
-      event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData(RETURN_MIME, `${RETURN_TEXT}${id}`);
-      event.dataTransfer.setData('text/plain', `${RETURN_TEXT}${id}`);
-    } catch { returnId.current = null; }
-  }
-
-  function clearReturnDrag() {
-    const id = returnId.current;
-    returnId.current = null;
-    if (id) { try { localStorage.removeItem(`${RETURN_KEY}:${id}`); } catch { /* nothing left to clear */ } }
-  }
-
-  function endTabDrag() {
-    if (windowMode) clearReturnDrag();
-    else endDrag();
-  }
-
-  function cancelTabHover(tabId?: string) {
-    const pending = tabHover.current;
-    if (!pending || (tabId !== undefined && tabId !== pending.tabId)) return;
-    window.clearTimeout(pending.timer);
-    tabHover.current = null;
-  }
-
-  function endDrag() {
-    source.current = null;
-    cancelTabHover();
-    showDrop(null);
-    setPreview(null);
-    setDetachDrag(false);
-    setDetachOver(false);
-  }
-
-  function dragged(event: DragEvent<HTMLElement>) {
-    return event.dataTransfer.types.includes(DRAG_TYPE) ? source.current : null;
-  }
-  /** Only the owning project's primary window takes a returning tab, and only while one is really away. */
-  function incomingReturn(event: DragEvent<HTMLElement>): boolean {
-    if (windowMode || !windows) return false;
-    const types = event.dataTransfer.types;
-    if (types.includes(DRAG_TYPE)) return false;
-    if (!types.includes(RETURN_MIME) && !types.includes('text/plain')) return false;
+    const marked = placeWorkspaceTab(value, id, true);
+    if (marked === value) return;
+    if (!writeWorkspace(scopeId, marked)) { setNotice('패널 배치를 저장하지 못해 새 창을 열지 않았어요.'); return; }
     syncFromStorage();
-    return current.current.tabs.some(tab => tab.detached);
-  }
-
-  function takeReturnTab(event: DragEvent<HTMLElement>): string | null {
-    if (windowMode || !windows) return null;
-    const payload = event.dataTransfer.getData(RETURN_MIME) || event.dataTransfer.getData('text/plain');
-    const id = payload.startsWith(RETURN_TEXT) ? payload.slice(RETURN_TEXT.length) : '';
-    if (!RETURN_ID.test(id)) return null;
-    let entry: { scopeId: string; tabId: string; at: number } | null = null;
-    try { entry = JSON.parse(localStorage.getItem(`${RETURN_KEY}:${id}`) ?? 'null'); } catch { entry = null; }
-    try { localStorage.removeItem(`${RETURN_KEY}:${id}`); } catch { /* best effort */ }
-    if (!entry || entry.scopeId !== scopeId || Date.now() - entry.at > RETURN_TTL) return null;
-    const value = syncFromStorage();
-    return value.tabs.some(tab => tab.id === entry.tabId && tab.detached) ? entry.tabId : null;
-  }
-
-  function hover(event: DragEvent<HTMLElement>, target: Drop) {
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    showDrop(previous => sameDrop(previous, target) ? previous : target);
-  }
-
-  function leave(event: DragEvent<HTMLElement>, kind: Drop['kind'], tabId?: string) {
-    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
-    if (tabId !== undefined) cancelTabHover(tabId);
-    showDrop(previous => previous?.kind === kind ? null : previous);
-  }
-
-  function overTab(event: DragEvent<HTMLElement>, tab: WorkspaceTab) {
-    const from = dragged(event);
-    if (!from) {
-      if (incomingReturn(event)) {
-        const box = event.currentTarget.getBoundingClientRect();
-        hover(event, { kind: 'order', tabId: tab.id, after: event.clientX >= box.left + box.width / 2 });
-      }
-      return;
-    }
-    if (from.paneId) {
-      if (tabHover.current?.tabId !== tab.id && preview !== tab.id) {
-        cancelTabHover();
-        tabHover.current = { tabId: tab.id, timer: window.setTimeout(() => {
-          tabHover.current = null;
-          setPreview(tab.id);
-        }, TAB_HOVER_MS) };
-      }
-      if (from.tabId !== tab.id && canSplit(tab.root, tab.focusedPaneId)) hover(event, { kind: 'tab', tabId: tab.id });
-      else showDrop(null);
-    } else if (from.tabId !== tab.id) {
-      const box = event.currentTarget.getBoundingClientRect();
-      hover(event, { kind: 'order', tabId: tab.id, after: event.clientX >= box.left + box.width / 2 });
+    try {
+      await openWorkspaceWindow(scopeId, id);
+      onConversationChange(focusedPane(windowLayout(current.current))?.conversationId ?? null);
+    } catch (reason) {
+      persist(placeWorkspaceTab(syncFromStorage(), id, false));
+      setNotice(reason instanceof Error ? reason.message : String(reason));
     }
   }
 
-  function dropOnTab(event: DragEvent<HTMLElement>, tab: WorkspaceTab) {
-    const from = dragged(event);
-    if (!from) {
-      const tabId = takeReturnTab(event);
-      if (!tabId) return;
-      event.preventDefault();
-      endDrag();
-      const box = event.currentTarget.getBoundingClientRect();
-      change(value => placeWorkspaceTab(value, tabId, false, { tabId: tab.id, after: event.clientX >= box.left + box.width / 2 }),
-        next => focusTab(next.activeId));
-      return;
-    }
-    if (from.tabId === tab.id) return;
-    event.preventDefault();
-    endDrag();
-    if (from.paneId) move({ ...from, paneId: from.paneId }, { kind: 'edge', tabId: tab.id, paneId: tab.focusedPaneId, side: 'right' });
-    else {
-      const box = event.currentTarget.getBoundingClientRect();
-      change(value => reorder(value, from.tabId, tab.id, event.clientX >= box.left + box.width / 2));
-    }
-  }
-
-  const tabs = <div className="project-workspace-tabs" role="group" aria-label="대화 탭" ref={strip}>
-    <div className="project-workspace-tabs__scroll">
-    {stripTabs.map((tab, index) => {
-      const adjacent = (offset: number) => stripTabs[index + offset];
-      const name = tab.name === '새 대화' && tab.root.kind === 'pane' ? (names.get(tab.root.conversationId ?? '') ?? tab.name) : tab.name;
-      const step = (offset: number) => {
-        const target = adjacent(offset);
-        if (target) change(value => reorder(value, tab.id, target.id, offset > 0), () => focusTab(tab.id));
-      };
-      return <div className="project-workspace-tab" key={tab.id}
-        data-preview={(preview === tab.id && previewing) || (drop?.kind === 'tab' && drop.tabId === tab.id) || undefined}
-        data-drop={drop?.kind === 'order' && drop.tabId === tab.id ? drop.after ? 'after' : 'before' : undefined}
-        onDragOver={event => overTab(event, tab)}
-        onDragLeave={event => leave(event, source.current?.paneId ? 'tab' : 'order', tab.id)}
-        onDrop={event => dropOnTab(event, tab)}>
-        <button type="button" className="project-tab project-workspace-tab__name" data-workspace-tab={tab.id} title={name}
-          aria-current={active && tab.id === selected?.id ? 'page' : undefined} draggable
-          onClick={() => { if (!windowMode) change(value => value.activeId === tab.id ? value : { ...value, activeId: tab.id }); }}
-          onDragStart={event => startTabDrag(event, tab.id)} onDragEnd={endTabDrag}>{name}</button>
-        <TabActions name={name} canLeft={Boolean(adjacent(-1))} canRight={Boolean(adjacent(1))} canClose={workspace.tabs.length > 1}
-          canDetach={windows && !windowMode} canMerge={windowMode}
-          onDetach={() => openDetached(tab.id)}
-          onMerge={() => void returnWorkspaceWindow(scopeId, tab.id).catch(reason => setNotice(reason instanceof Error ? reason.message : String(reason)))}
-          onStep={step} onRename={name => change(value => updateTab(value, tab.id, item => item.name === name ? item : { ...item, name }), () => focusTab(tab.id))}
-          onClose={() => change(value => closeTab(value, tab.id), next => focusTab(next.activeId))}/>
-      </div>;
-    })}
-    {!windowMode && <div className="project-workspace-tabs__tail" data-workspace-tabs-tail data-drop={drop?.kind === 'new' || drop?.kind === 'end' || undefined}
-      onDragOver={event => {
-        const from = dragged(event);
-        if (from) {
-          cancelTabHover();
-          setPreview(null);
-          if (!from.paneId || canMoveToNewTab(workspace, from.tabId)) hover(event, { kind: from.paneId ? 'new' : 'end' });
-        } else if (incomingReturn(event)) hover(event, { kind: 'end' });
-      }} onDragLeave={event => leave(event, source.current?.paneId ? 'new' : 'end')}
-      onDrop={event => {
-        const from = dragged(event);
-        if (from) {
-          event.preventDefault();
-          endDrag();
-          if (from.paneId) move({ ...from, paneId: from.paneId }, { kind: 'new' });
-          else change(value => reorder(value, from.tabId));
-          return;
-        }
-        const tabId = takeReturnTab(event);
-        if (!tabId) return;
-        event.preventDefault();
-        endDrag();
-        const last = stripTabs[stripTabs.length - 1];
-        change(value => placeWorkspaceTab(value, tabId, false, last && last.id !== tabId ? { tabId: last.id, after: true } : undefined),
-          next => focusTab(next.activeId));
-      }}/>}
-    {!windowMode && windows && <button type="button" ref={detachHost} className="project-workspace-detach" data-workspace-detach-drop
-      data-over={detachOver || undefined} data-blocked={pendingDetach !== null || undefined} title={pendingDetach !== null ? detachError : undefined}
-      hidden={!detachDrag && pendingDetach === null}
-      onClick={() => { if (pendingDetach !== null) openDetached(pendingDetach); }}
-      onDragOver={event => {
-        const from = dragged(event);
-        if (!from || from.paneId) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = 'move';
-        setDetachOver(true);
-      }}
-      onDragLeave={event => {
-        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
-        setDetachOver(false);
-      }}
-      onDrop={event => {
-        const from = dragged(event);
-        if (!from || from.paneId) return;
-        event.preventDefault();
-        setDetachOver(false);
-        endDrag();
-        openDetached(from.tabId);
-      }}>
-      {pendingDetach !== null ? '새 창을 열지 못했어요 · 클릭해서 다시 열기' : '여기에 놓아 새 창으로 분리'}
-    </button>}
-    {!windowMode && detachedTabs.length > 0 && <DetachedTabs tabs={detachedTabs} canReopen={windows} onReopen={openDetached}
-      onMerge={tabId => change(value => placeWorkspaceTab(value, tabId, false), next => focusTab(next.activeId))}/>}
-    {notice && <p className="project-workspace-notice" role="status" data-workspace-notice>{notice}</p>}
-    </div>
-    {!windowMode && <div className="project-workspace-tabs__toolbar">
-      <button type="button" className="project-workspace-tabs__add" aria-label="새 탭" title={workspace.tabs.length >= MAX_WORKSPACE_TABS ? `탭은 ${MAX_WORKSPACE_TABS}개까지 열 수 있습니다.` : '새 탭'}
-        disabled={workspace.tabs.length >= MAX_WORKSPACE_TABS} onClick={addTab}><Plus size={17} aria-hidden="true"/></button>
-      {conversations.length > 0 && <ConversationHistory conversations={conversations}
-        onOpen={id => change(value => openConversation(value, id, names.get(id)!), next => focusTab(next.activeId))}/>}
-    </div>}
+  const detached = windowMode ? [] : workspace.tabs.filter(item => item.detached);
+  const picker = <div className="project-workspace-tools">
+    <ConversationPicker conversations={conversations} currentId={focused?.conversationId}
+      onOpen={id => change(value => openConversation(value, id, windowTabId), true)}/>
+    {detached.length > 0 && <DetachedTabs tabs={detached}
+      tabName={item => { const pane = focusedPane(item); return pane ? nameFor(pane) : '프로젝트 대화'; }}
+      canReopen={canOpenWindows} onReopen={id => void openWorkspaceWindow(scopeId, id).catch(reason => setNotice(reason instanceof Error ? reason.message : String(reason)))}
+      onMerge={id => change(value => placeWorkspaceTab(value, id, false), true)}/>}
   </div>;
-
-  // Split borders belong to the tab on screen; holding its id keeps a late resize write off the neighbours.
-  function dividerEls() {
-    if (!geometry || previewing) return null;
-    const tabId = shown?.id;
-    if (!tabId) return null;
-    return geometry.dividers.map(divider => <SplitDivider key={divider.id} divider={divider}
-      onPreview={setResizeDraft} onResize={ratio => change(value => updateTab(value, tabId, tab => {
-        const root = resizeSplit(tab.root, divider.id, ratio);
-        return root === tab.root ? tab : { ...tab, root };
-      }))}/>);
-  }
   return <>
-    {tabsHost && createPortal(tabs, tabsHost)}
-    <div className="project-workspace" ref={canvas} hidden={!active} data-compact={compact || undefined}
-      data-multiple={!compact && shown?.root.kind === 'split' || undefined} aria-label="프로젝트 대화">
-      {/* One keyed sibling list keeps chat state when its pane changes split, position, or tab. */}
-      {tabPanes.flatMap(({ tab, leaves }) => leaves.map(pane => {
-        const visible = shown !== undefined && active && tab.id === shown.id && (!compact || pane.id === shown.focusedPaneId);
-        const interactive = visible && !previewing;
-        const focused = interactive && selected !== undefined && pane.id === selected.focusedPaneId;
-        const box = visible ? geometry?.boxes.get(pane.id) : undefined;
-        const edge = drop?.kind === 'edge' && drop.paneId === pane.id ? drop.side
-          : drop?.kind === 'tab' && drop.tabId === tab.id && pane.id === tab.focusedPaneId ? 'right' : undefined;
-        const from = { tabId: tab.id, paneId: pane.id };
-        const name = paneName(pane, leaves);
-        const controls = <PaneActions pane={pane} name={name} enabled={interactive}
-          conversations={conversations} otherTabs={interactive && !windowMode ? attached.filter(item => item.id !== tab.id) : []}
-          otherPanes={interactive ? leaves.filter(item => item.id !== pane.id).map(item => ({ id: item.id, label: paneName(item, leaves) })) : []}
-          canSplitPane={interactive && canSplit(tab.root, pane.id)} canNewTab={!windowMode && canMoveToNewTab(workspace, tab.id)}
-          canMoveToPane={id => canMoveToEdge(from, tab, id)}
-          compact={compact} canClose={leaves.length > 1 || workspace.tabs.length > 1}
-          onDragStart={event => startDrag(event, from)} onDragEnd={endDrag}
-          onSelect={id => selectPane(tab.id, id, true)}
-          onSplit={(conversationId, side) => change(value => updateTab(value, tab.id, item => {
-            const added: Pane = { kind: 'pane', id: crypto.randomUUID(), conversationId };
-            const root = splitPane(item.root, pane.id, added, side);
-            return root === item.root ? item : withRoot(item, root, added.id);
-          }), next => focusPane(next.tabs.find(item => item.id === tab.id)?.focusedPaneId ?? pane.id))}
-          onConversation={id => change(value => updateTab(value, tab.id, item => {
-            const root = bindPane(item.root, pane.id, id);
-            return root === item.root ? item : withRoot(item, root, pane.id);
-          }), () => focusPane(pane.id))}
-          onClose={() => change(value => {
-            const item = value.tabs.find(candidate => candidate.id === tab.id);
-            if (!item) return value;
-            const root = removePane(item.root, pane.id);
-            return root ? updateTab(value, tab.id, entry => withRoot(entry, root)) : closeTab(value, tab.id);
-          }, next => { const tab = next.tabs.find(item => item.id === next.activeId); if (tab) focusPane(tab.focusedPaneId); })}
-          onMoveTab={target => move(from, target ? { kind: 'edge', tabId: target.id, paneId: target.focusedPaneId, side: 'right' } : { kind: 'new' }, true)}
-          onMovePane={(id, side) => move(from, { kind: 'edge', tabId: tab.id, paneId: id, side }, true)}/>;
-        return <PaneView key={pane.id} pane={pane} visible={visible} focused={focused} name={name}
-          box={box} edge={edge} controls={controls} renderPane={renderPane}
+    {pickerHost && createPortal(picker, pickerHost)}
+    <div className="project-workspace" ref={canvas} hidden={!active} data-compact={compact || undefined} aria-label="프로젝트 대화">
+      {layout && leaves.map((pane, index) => {
+        const isFocused = focused?.id === pane.id;
+        const visible = active && (!compact || isFocused);
+        const name = nameFor(pane);
+        const allowSplit = canSplit(layout.root, pane.id);
+        return <PaneView key={pane.id} pane={pane} visible={visible} focused={isFocused}
+          name={leaves.length > 1 ? `${name} · 패널 ${index + 1}` : name} heading={leaves.length > 1 ? name : undefined}
+          box={geometry?.boxes.get(pane.id)} renderPane={renderPane}
+          onSelect={() => { if (!isFocused) selectPane(pane.id); }}
           bindConversation={id => {
-            // Creation can finish after the pane moves. Don't retarget a replaced pane or leave another view.
             const value = syncFromStorage();
             const owner = value.tabs.find(item => panes(item.root).some(leaf => leaf.id === pane.id && leaf.conversationId === pane.conversationId));
             if (!owner) return;
-            const root = bindPane(owner.root, pane.id, id);
-            if (root === owner.root) return;
-            persist(updateTab(value, owner.id, item => ({ ...item, root })));
-            if (active && !windowMode && focusedPane(value)?.id === pane.id) onConversationChange(id);
+            persist(updateTab(value, owner.id, item => withRoot(item, bindPane(item.root, pane.id, id))));
+            if (active && !windowMode && focusedPane(windowLayout(value))?.id === pane.id) onConversationChange(id);
           }}
-          onSelect={() => { if (interactive && !focused) selectPane(tab.id, pane.id); }}
-          onDragOver={event => {
-            const origin = dragged(event);
-            const side = origin?.paneId && origin.paneId !== pane.id ? edgeOf(event) : undefined;
-            if (side && origin?.paneId && canMoveToEdge({ tabId: origin.tabId, paneId: origin.paneId }, tab, pane.id)) {
-              hover(event, { kind: 'edge', tabId: tab.id, paneId: pane.id, side });
-            } else showDrop(previous => previous?.kind === 'edge' ? null : previous);
-          }} onDragLeave={event => leave(event, 'edge')}
-          onDrop={event => {
-            const origin = dragged(event);
-            const side = origin?.paneId && origin.paneId !== pane.id ? edgeOf(event) : undefined;
-            if (!origin?.paneId || !side) return;
-            event.preventDefault();
-            endDrag();
-            move({ ...origin, paneId: origin.paneId }, { kind: 'edge', tabId: tab.id, paneId: pane.id, side });
-          }}/>;
-      }))}
-      {windowMode && !ownTab && <div className="project-workspace__away" role="status">
-        <p>이 창에서 탭을 열 수 없습니다.</p>
-        <button type="button" className="project-workspace__away-close" data-workspace-window-close
-          onClick={() => { void closeWorkspaceWindow().catch(reason => setNotice(reason instanceof Error ? reason.message : String(reason))); }}>이 창 닫기</button>
+          commands={<>
+            {directions.map(({ value, label, icon: Icon }) => <ContextMenuItem key={value} disabled={!allowSplit} icon={<Icon/>}
+              shortcut={value === 'right' ? splitShortcut(false) : value === 'down' ? splitShortcut(true) : undefined}
+              onSelect={() => addSplit(pane.id, value)}>{label}에 패널 열기</ContextMenuItem>)}
+            {leaves.length > 1 && <>
+              <ContextMenuSeparator/>
+              {compact && leaves.filter(item => item.id !== pane.id).map(item => <ContextMenuItem key={item.id}
+                onSelect={() => selectPane(item.id, true)}>전환: {nameFor(item)}</ContextMenuItem>)}
+              <ContextMenuItem icon={<X/>} onSelect={() => change(value => updateTab(value, layout.id, item => {
+                const root = removePane(item.root, pane.id);
+                if (!root) return item;
+                if (item.focusedPaneId !== pane.id) return withRoot(item, root);
+                const ordered = panes(item.root);
+                const index = ordered.findIndex(leaf => leaf.id === pane.id);
+                return withRoot(item, root, (ordered[index - 1] ?? ordered[index + 1])?.id);
+              }), true)}>패널 닫기</ContextMenuItem>
+            </>}
+            {(windowMode || canOpenWindows) && <>
+              <ContextMenuSeparator/>
+              {windowMode ? <ContextMenuItem icon={<Merge/>} onSelect={() => void returnWorkspaceWindow(scopeId, layout.id)
+                .catch(reason => setNotice(reason instanceof Error ? reason.message : String(reason)))}>원래 창으로 합치기</ContextMenuItem>
+                : <ContextMenuItem icon={<AppWindow/>} onSelect={() => void detach(layout.id)}>이 배치를 새 창으로 분리</ContextMenuItem>}
+            </>}
+          </>}/>;
+      })}
+      {!layout && <div className="project-workspace__away" role="status">
+        <p>{windowMode ? '이 창에서 대화를 열 수 없습니다.' : '이 배치는 다른 창에 있어요.'}</p>
+        {windowMode && <Button variant="outline" onClick={() => { void closeWorkspaceWindow().catch(reason => setNotice(reason instanceof Error ? reason.message : String(reason))); }}>이 창 닫기</Button>}
       </div>}
-      {!windowMode && !shown && <div className="project-workspace__away" role="status">
-        <p>모든 탭이 다른 창에 있어요</p>
-      </div>}
-      {dividerEls()}
+      {notice && <p className="project-workspace-notice" role="status">{notice}</p>}
+      {layout && geometry?.dividers.map(divider => <SplitDivider key={divider.id} divider={divider}
+        onPreview={setResizeDraft} onResize={ratio => change(value => updateTab(value, layout.id, item => {
+          const root = resizeSplit(item.root, divider.id, ratio);
+          return root === item.root ? item : withRoot(item, root);
+        }))}/>)}
     </div>
   </>;
 }
-
-function PaneView({ pane, name, visible, focused, box, edge, controls, renderPane, bindConversation, onSelect, onDragOver, onDragLeave, onDrop }: {
-  pane: Pane; name: string; visible: boolean; focused: boolean; box?: Box; edge?: Direction; controls: ReactNode;
+ 
+function PaneView({ pane, name, heading, visible, focused, box, commands, renderPane, bindConversation, onSelect }: {
+  pane: Pane; name: string; heading?: string; visible: boolean; focused: boolean; box?: Box; commands: ReactNode;
   renderPane: Props['renderPane']; bindConversation(id: string): void; onSelect(): void;
-  onDragOver(event: DragEvent<HTMLElement>): void; onDragLeave(event: DragEvent<HTMLElement>): void; onDrop(event: DragEvent<HTMLElement>): void;
 }) {
+  const touch = useTouch();
   const [opened, setOpened] = useState(visible);
   if (visible && !opened) setOpened(true);
-  return <section className="project-workspace__pane" aria-label={name} hidden={!visible} style={box ? position(box) : undefined}
-    data-focused={focused || undefined} data-drop={edge}
+  const section = <section className="project-workspace__pane" aria-label={name} hidden={!visible} style={box ? position(box) : undefined}
+    data-workspace-pane={pane.id} data-focused={focused || undefined} tabIndex={-1}
     onFocusCapture={event => { if (event.currentTarget.contains(event.target)) onSelect(); }}
-    onPointerDownCapture={event => { if (event.target instanceof Node && event.currentTarget.contains(event.target)) onSelect(); }}
-    onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
-    {controls}
-    {(opened || visible) && renderPane(pane, focused, bindConversation)}
+    onPointerDownCapture={event => { if (event.target instanceof Node && event.currentTarget.contains(event.target)) onSelect(); }}>
+    {heading ? <header className="project-workspace__pane-head"><span title={heading}>{heading}</span><ContextMenuAction label="패널 더 보기"/></header>
+      : touch && <div className="project-workspace__touch-actions"><ContextMenuAction label="패널 더 보기"/></div>}
+    <div className="project-workspace__pane-content" onContextMenu={event => {
+      if (event.target instanceof Element && event.target.closest('textarea, input, [contenteditable], a')) event.stopPropagation();
+    }}>
+      {(opened || visible) && renderPane(pane, focused, visible, bindConversation)}
+    </div>
   </section>;
+  return <ContextMenu>
+    {touch ? section : <ContextMenuTrigger asChild>{section}</ContextMenuTrigger>}
+    <ContextMenuContent aria-label="패널 메뉴">{commands}</ContextMenuContent>
+  </ContextMenu>;
 }
+function ConversationPicker({ conversations, currentId, onOpen }: {
+  conversations: readonly ConversationChoice[]; currentId?: string | null; onOpen(id: string | null): void;
+}) {
+  const [open, setOpen] = useState(false);
+  const select = (id: string | null) => { setOpen(false); onOpen(id); };
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger asChild><Button variant="ghost" className="project-workspace-picker" aria-label="대화 목록" title="대화 목록">
+      <List size={16} aria-hidden="true"/><span>대화 목록</span>
+    </Button></PopoverTrigger>
+    <PopoverContent align="end" className="project-workspace-menu project-workspace-menu--picker" aria-label="대화 목록">
+      <div className="project-workspace-menu__list">
+        <button type="button" onClick={() => select(null)}><Plus size={15} aria-hidden="true"/>새 대화</button>
+      </div>
+      <ConversationChoices conversations={conversations} currentId={currentId} label="프로젝트 대화" onOpen={select}/>
+    </PopoverContent>
+  </Popover>;
+}
+
+type ConversationChoice = { id: string; label: string; title: string; ghost: string };
+
 
 function SplitDivider({ divider, onPreview, onResize }: { divider: Divider; onPreview(draft: Resize | null): void; onResize(ratio: number): void }) {
   const gesture = useRef<{ pointer: number; start: number; ratio: number; last: number } | null>(null);
@@ -781,147 +440,40 @@ function SplitDivider({ divider, onPreview, onResize }: { divider: Divider; onPr
     }}/>;
 }
 
-function NameForm({ initial = '', submit, onSubmit }: { initial?: string; submit: string; onSubmit(name: string): void }) {
-  function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get('name') ?? '').trim();
-    if (name) onSubmit(name);
-  }
-  return <form className="project-workspace-name-form" onSubmit={save}>
-    <label>탭 이름<input name="name" required maxLength={128} defaultValue={initial} autoComplete="off"/></label>
-    <button type="submit">{submit}</button>
-  </form>;
-}
 
-function ConversationHistory({ conversations, onOpen }: { conversations: readonly Choice[]; onOpen(id: string): void }) {
-  const [open, setOpen] = useState(false);
-  return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger asChild><button type="button" className="project-workspace-tabs__add" aria-label="기존 대화 열기" title="기존 대화 열기"><History size={16} aria-hidden="true"/></button></PopoverTrigger>
-    <PopoverContent align="start" className="project-workspace-menu" aria-label="기존 대화 열기">
-      <div className="project-workspace-menu__list project-workspace-menu__history">
-        <p>기존 대화</p>
-        {conversations.map(item => <button type="button" key={item.id} onClick={() => { setOpen(false); onOpen(item.id); }}>{item.label}</button>)}
-      </div>
-    </PopoverContent>
-  </Popover>;
+function ConversationChoices({ conversations, currentId, label, onOpen }: {
+  conversations: readonly ConversationChoice[]; currentId?: string | null; label: string; onOpen(id: string): void;
+}) {
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLocaleLowerCase();
+  const choices = term ? conversations.filter(item => item.label.toLocaleLowerCase().includes(term)) : conversations;
+  return <section className="project-workspace-menu__list project-workspace-choices" aria-label={label}>
+    <p>{label}</p>
+    {conversations.length > 0 && <input type="search" aria-label="대화 검색" placeholder="대화 검색" value={query} onChange={event => setQuery(event.target.value)}/>}
+    <div className="project-workspace-menu__list project-workspace-menu__history">
+      {choices.map(item => <button type="button" data-choice key={item.id} aria-label={item.label} aria-current={item.id === currentId ? 'true' : undefined}
+        onClick={() => onOpen(item.id)}>
+        <span className="project-workspace-history__copy"><strong>{item.title}</strong><small>{item.ghost}</small></span>
+        {item.id === currentId && <Check size={15} aria-hidden="true"/>}
+      </button>)}
+      {choices.length === 0 && <p>{term ? '검색 결과가 없어요.' : '아직 저장된 대화가 없어요.'}</p>}
+    </div>
+  </section>;
 }
-function DetachedTabs({ tabs, canReopen, onReopen, onMerge }: {
-  tabs: WorkspaceTab[]; canReopen: boolean; onReopen(tabId: string): void; onMerge(tabId: string): void;
+function DetachedTabs({ tabs, tabName, canReopen, onReopen, onMerge }: {
+  tabs: WorkspaceTab[]; tabName(tab: WorkspaceTab): string; canReopen: boolean; onReopen(tabId: string): void; onMerge(tabId: string): void;
 }) {
   const [open, setOpen] = useState(false);
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger asChild><button type="button" className="project-workspace-tabs__detached" data-workspace-detached
-      aria-label={`분리된 탭 ${tabs.length}개`} title="분리된 탭"><AppWindow size={15} aria-hidden="true"/><span aria-hidden="true">{tabs.length}</span></button></PopoverTrigger>
-    <PopoverContent align="end" className="project-workspace-menu" aria-label="분리된 탭">
+    <PopoverTrigger asChild><Button variant="ghost" size="icon" aria-label="다른 창" title="다른 창"><AppWindow size={15} aria-hidden="true"/></Button></PopoverTrigger>
+    <PopoverContent align="end" className="project-workspace-menu" aria-label="다른 창">
       <div className="project-workspace-menu__list">
-        <p>다른 창에 있는 탭</p>
         {tabs.map(tab => <div className="project-workspace-detached-row" key={tab.id}>
           <button type="button" data-workspace-detached-tab={tab.id} disabled={!canReopen} title={canReopen ? '창 다시 열기' : undefined}
-            onClick={() => { setOpen(false); onReopen(tab.id); }}><span>{tab.name}</span></button>
-          <button type="button" data-workspace-detached-merge={tab.id} aria-label={`${tab.name} 원래 창으로 합치기`} title="원래 창으로 합치기"
+            onClick={() => { setOpen(false); onReopen(tab.id); }}><span>{tabName(tab)}</span></button>
+          <button type="button" data-workspace-detached-merge={tab.id} aria-label={`${tabName(tab)} 원래 창으로 합치기`} title="원래 창으로 합치기"
             onClick={() => { setOpen(false); onMerge(tab.id); }}><Merge size={14} aria-hidden="true"/></button>
         </div>)}
-      </div>
-    </PopoverContent>
-  </Popover>;
-}
-
-function TabActions({ name, canLeft, canRight, canClose, canDetach, canMerge, onStep, onRename, onClose, onDetach, onMerge }: {
-  name: string; canLeft: boolean; canRight: boolean; canClose: boolean; canDetach: boolean; canMerge: boolean;
-  onStep(offset: number): void; onRename(name: string): void; onClose(): void; onDetach(): void; onMerge(): void;
-}) {
-  const [mode, setMode] = useState<'actions' | 'rename' | null>(null);
-  const contents = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (mode !== 'rename') return;
-    const input = contents.current?.querySelector('input');
-    input?.focus();
-    input?.select();
-  }, [mode]);
-  return <Popover open={mode !== null} onOpenChange={open => setMode(open ? 'actions' : null)}>
-    <PopoverTrigger asChild><button type="button" className="project-workspace-tab__actions" aria-label={`${name} 탭 메뉴`} title="탭 메뉴"><Ellipsis size={14} aria-hidden="true"/></button></PopoverTrigger>
-    <PopoverContent align="start" className="project-workspace-menu" aria-label={`${name} 탭 메뉴`}>
-      <div ref={contents} className="project-workspace-menu__list">
-        {mode === 'rename'
-          ? <NameForm initial={name} submit="이름 바꾸기" onSubmit={next => { setMode(null); onRename(next); }}/>
-          : <>
-            <button type="button" onClick={() => setMode('rename')}>이름 바꾸기</button>
-            {canDetach && <button type="button" data-workspace-detach onClick={() => { setMode(null); onDetach(); }}><AppWindow size={15} aria-hidden="true"/>새 창으로 분리</button>}
-            {canMerge && <button type="button" data-workspace-merge onClick={() => { setMode(null); onMerge(); }}><Merge size={15} aria-hidden="true"/>원래 창으로 합치기</button>}
-            <button type="button" disabled={!canLeft} onClick={() => { setMode(null); onStep(-1); }}><ArrowLeft size={15} aria-hidden="true"/>왼쪽으로 이동</button>
-            <button type="button" disabled={!canRight} onClick={() => { setMode(null); onStep(1); }}><ArrowRight size={15} aria-hidden="true"/>오른쪽으로 이동</button>
-            <button type="button" disabled={!canClose} onClick={() => { setMode(null); onClose(); }}><X size={15} aria-hidden="true"/>탭 닫기</button>
-          </>}
-      </div>
-    </PopoverContent>
-  </Popover>;
-}
-
-type Choice = { id: string; label: string };
-type PaneMenu = { kind: 'actions' | 'conversation' | 'tabs' | 'panes' | 'targets' }
-  | { kind: 'split'; side: Direction } | { kind: 'position'; target: Choice };
-
-function PaneActions({ pane, name, enabled, conversations, otherTabs, otherPanes, compact, canClose, canSplitPane, canNewTab, canMoveToPane,
-  onDragStart, onDragEnd, onSelect, onSplit, onConversation, onClose, onMoveTab, onMovePane }: {
-  pane: Pane; name: string; enabled: boolean; conversations: readonly Choice[]; otherTabs: WorkspaceTab[]; otherPanes: Choice[];
-  compact: boolean; canClose: boolean; canSplitPane: boolean; canNewTab: boolean; canMoveToPane(id: string): boolean;
-  onDragStart(event: DragEvent<HTMLButtonElement>): void; onDragEnd(): void;
-  onSelect(id: string): void; onSplit(id: string | null, side: Direction): void; onConversation(id: string | null): void; onClose(): void;
-  onMoveTab(tab?: WorkspaceTab): void; onMovePane(id: string, side: Direction): void;
-}) {
-  const [menu, setMenu] = useState<PaneMenu | null>(null);
-  const contents = useRef<HTMLDivElement>(null);
-  if (!enabled && menu) setMenu(null);
-  useLayoutEffect(() => {
-    if (!menu) return;
-    const selector = menu.kind === 'actions' ? 'button:not(:disabled)' : 'button[data-choice]:not(:disabled)';
-    (contents.current?.querySelector<HTMLButtonElement>(selector) ?? contents.current?.querySelector('button'))?.focus();
-  }, [menu]);
-  const run = (action: () => void) => { setMenu(null); action(); };
-  const actions: PaneMenu = { kind: 'actions' };
-  const label = `패널 메뉴: ${name}`;
-  return <Popover open={menu !== null} onOpenChange={open => setMenu(open ? actions : null)}>
-    <PopoverTrigger asChild><button type="button" className="project-workspace__handle" title={label} aria-label={label}
-      data-workspace-handle={pane.id} tabIndex={enabled ? undefined : -1} draggable={enabled} disabled={!enabled}
-      onDragStart={event => { setMenu(null); onDragStart(event); }} onDragEnd={onDragEnd}><Ellipsis size={18} aria-hidden="true"/></button></PopoverTrigger>
-    <PopoverContent align="end" className="project-workspace-menu" aria-label={label}>
-      <div className="project-workspace-menu__list" ref={contents}>
-        {!menu || menu.kind === 'actions' ? <>
-          {compact && otherPanes.length > 0 && <button type="button" onClick={() => setMenu({ kind: 'panes' })}>패널 선택</button>}
-          {directions.map(({ value, label, icon: Icon }) => <button type="button" key={value} disabled={!canSplitPane}
-            onClick={() => setMenu({ kind: 'split', side: value })}><Icon size={15} aria-hidden="true"/>{label}에 패널 열기</button>)}
-          <button type="button" onClick={() => setMenu({ kind: 'conversation' })}><MessageSquare size={15} aria-hidden="true"/>대화 바꾸기</button>
-          {otherPanes.length > 0 && <button type="button" onClick={() => setMenu({ kind: 'targets' })}>패널 위치 바꾸기</button>}
-          {(otherTabs.length > 0 || canNewTab) && <button type="button" onClick={() => setMenu({ kind: 'tabs' })}>탭으로 옮기기</button>}
-          <button type="button" disabled={!canClose} onClick={() => run(onClose)}><X size={15} aria-hidden="true"/>패널 닫기</button>
-        </> : <>
-          <button type="button" className="project-workspace-menu__back" onClick={() => setMenu(actions)}><ChevronLeft size={15} aria-hidden="true"/>패널 메뉴</button>
-          {menu.kind === 'conversation' || menu.kind === 'split' ? <>
-            <p>{menu.kind === 'split' ? `${directions.find(direction => direction.value === menu.side)?.label}에 열 대화` : '이 패널에 열 대화'}</p>
-            <button type="button" data-choice onClick={() => run(() => menu.kind === 'split' ? onSplit(null, menu.side) : onConversation(null))}><Plus size={15} aria-hidden="true"/>새 대화</button>
-            <div className="project-workspace-menu__list project-workspace-menu__history">
-              {conversations.map(item => <button type="button" key={item.id} data-choice
-                aria-current={item.id === pane.conversationId ? 'true' : undefined}
-                onClick={() => run(() => menu.kind === 'split' ? onSplit(item.id, menu.side) : onConversation(item.id))}>
-                <span>{item.label}</span>{item.id === pane.conversationId && <Check size={15} aria-hidden="true"/>}
-              </button>)}
-            </div>
-          </> : menu.kind === 'tabs' ? <>
-            {otherTabs.map(tab => <button type="button" data-choice key={tab.id} disabled={!canSplit(tab.root, tab.focusedPaneId)}
-              onClick={() => run(() => onMoveTab(tab))}>{tab.name}</button>)}
-            <button type="button" data-choice disabled={!canNewTab} onClick={() => run(() => onMoveTab())}><Plus size={15} aria-hidden="true"/>새 탭으로 옮기기</button>
-          </> : menu.kind === 'position' ? <>
-            <p>{menu.target.label} 기준</p>
-            {directions.map(({ value, label, icon: Icon }) => <button type="button" key={value} data-choice
-              onClick={() => run(() => onMovePane(menu.target.id, value))}><Icon size={15} aria-hidden="true"/>{label}으로 이동</button>)}
-          </> : <>
-            {menu.kind === 'targets' && <p>옮길 위치의 기준 패널</p>}
-            {otherPanes.map(item => <button type="button" data-choice key={item.id} disabled={menu.kind === 'targets' && !canMoveToPane(item.id)} onClick={() => {
-              if (menu.kind === 'targets') setMenu({ kind: 'position', target: item });
-              else run(() => onSelect(item.id));
-            }}>{item.label}</button>)}
-          </>}
-        </>}
       </div>
     </PopoverContent>
   </Popover>;

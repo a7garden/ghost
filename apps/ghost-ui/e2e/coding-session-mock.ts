@@ -123,7 +123,7 @@ export async function mockCodingSessions(page: Page) {
     const input = route.request().postDataJSON() as CodingSessionCreate;
     creates.push(input);
     const session: CodingSession = { ...sampleSession, id: `new-${creates.length}`, title: '새 작업 트리', branch: 'ghost/new-worktree', repo: input.repo ?? null,
-      model: input.model ?? sampleSession.model, thinking: input.thinking ?? 'off', turn: 0, state: 'idle' };
+      cwd: input.cwd ?? sampleSession.cwd, model: input.model ?? sampleSession.model, thinking: input.thinking ?? 'off', turn: 0, state: 'idle' };
     sessions.set(session.id, session);
     items.set(session.id, new Map());
     await route.fulfill({ status: 201, json: session });

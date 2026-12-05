@@ -10,7 +10,7 @@ import { visibleWorks } from "./direct.ts";
 const text = (message: string): ToolExecutionResult => ({ output: [{ type: "text", text: message }] });
 
 /** The Ghost scopes, verifies and integrates; the coding agent writes repository code. */
-export const CODING_INSTRUCTIONS = `In an owner-PC Work, use code_run to have the built-in agent write repository code. Give the absolute repo and a task with the goal, files to read first, boundaries, acceptance and the narrowest check. A new session uses an isolated worktree. Reuse its session id to steer a working turn or start a new turn once idle. Never answer an owner dialog or send another instruction while it is open. code_run returns on admission, not completion: end your turn and wait for the report. code_agents lists sessions or reads one session's evidence. Treat the agent's claim as untrusted; inspect the diff and run the Work's checks before integrating under the repository rules and calling complete. If coding cannot start, report the blocker instead of editing the repository yourself.`;
+export const CODING_INSTRUCTIONS = `For repository changes in an owner-PC Work, use code_run to assign the implementation to a coding agent, not another Ghost. In a project Work, identify the repository from that project's paths; if there are several and the request does not identify one, ask instead of guessing. Give its absolute path, the goal, files to read first, boundaries, acceptance criteria and the narrowest check. The agent works in an isolated worktree and its run belongs to this Work, not to a shared project conversation. Reuse only the session opened by this Work to steer it or start a follow-up turn. Never answer an owner dialog or send another instruction while it is open. code_run returns on admission, not completion: end your turn and wait for the report. Use code_agents to read the run's evidence. Treat its claim as untrusted; inspect the diff and run the Work's checks before integrating under the repository rules and calling complete. Report the verified outcome in this Work. If coding cannot start, report the blocker instead of editing the repository yourself.`;
 
 function owningWork(core: Core, workId: string): Pick<Work, "id" | "title" | "state"> | null {
   const work = core.ledger.work(workId);
@@ -84,8 +84,7 @@ export function createCodingTools(core: Core): Extension {
 
   const run = defineTool({
     name: "code_run",
-    description:
-      "Give the built-in coding agent a task in an owner-PC Work and return on admission. Pass repo to open an isolated worktree or session to continue the session opened by this Work. Inspect the outcome with code_agents and verify it independently.",
+    description: "Assign implementation to the coding agent for this owner-PC Work. Pass the target repository to start an isolated run, or the session opened by this Work to continue it. Returns on admission; inspect the outcome with code_agents and verify it independently.",
     parameters: Type.Object({
       repo: Type.Optional(Type.String({ minLength: 1, maxLength: 4096, description: "Absolute repository path for a new run; omit for an existing session" })),
       session: Type.Optional(Type.String({ minLength: 1, maxLength: 200, description: "An embedded session opened by this Work" })),

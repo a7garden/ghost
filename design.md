@@ -33,6 +33,15 @@ Use minimums, not fixed heights. Let a waiting title use a second line and prese
 
 ## State is part of the design
 
+## Row density
+
+| Surface | Minimum | Contents |
+| --- | --- | --- |
+| Wide, fine-pointer Ghost navigation and split settings roster | 32px (`--ghost-control-height`) | Portrait, name, and main mark where it identifies the fixed entry. Show paused or retired status where applicable; don't repeat the normal state. |
+| Phone conversation roster, standalone settings roster, and touch navigation | 44px (`--ghost-touch-target`) | Use the full row as the target. In conversation lists, a waiting question or blocked Work leads; the Ghost, time or live Work count supply context. |
+
+Use these as minimums, not fixed heights. Let a waiting title use a second line, keep the same alignment across a roster, and preserve the full accessible name when the visual name truncates. Add space between groups rather than padding every row. Keep identity and selection readable without turning rows into cards or shrinking the touch target.
+
 - Connected means a recent successful Host snapshot, not merely live configuration.
 - Work state comes from the host ledger. Execution completion remains separate from
   acceptance; a Work with a pending decision reads as 확인 필요 whatever its step.

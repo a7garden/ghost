@@ -70,15 +70,12 @@ test('docked decisions keep choices and direct answers reachable with long evide
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-// The queue leaves the dock for the right editing margin only on a wide conversation; the deck is
-// one DOM node that changes position, never multiplied, so the owner's open answer and its focus
-// survive the wide → narrow → wide round trip. The request under test is synthetic.
-test('wide chat stands the decision deck in the right margin without losing the draft', async ({ page }) => {
-  const { baseUrl, defaultGhostId } = readRunState();
+test('empty Ghost chat aligns suggestions, the decision deck and composer through resizing', async ({ page }) => {
+  const { baseUrl, researchGhostId } = readRunState();
   await page.route('**/api/state', async route => {
     const response = await route.fetch();
     const state: State = await response.json();
-    const ghost = state.ghosts.find(item => item.id === defaultGhostId)!;
+    const ghost = state.ghosts.find(item => item.id === researchGhostId)!;
     await route.fulfill({ response, json: { ...state, decisions: [{
       id: 'long-question', kind: 'question', ghostId: ghost.id, conversationId: ghost.directConversationId,
       workId: null, effectId: null, state: 'pending', title: '어느 방향으로 진행할까요?',
@@ -92,33 +89,32 @@ test('wide chat stands the decision deck in the right margin without losing the 
     }] } });
   });
   await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto(`${baseUrl}/#/ghosts/${defaultGhostId}`);
+  await page.goto(`${baseUrl}/#/ghosts/${researchGhostId}`);
   const deck = page.locator('.chat-decisions');
   const column = page.locator('.ghost-conversation__dock > .ghost-conversation__column');
-  const transcriptColumn = page.locator('.ghost-conversation__transcript-content');
+  const suggestions = page.getByRole('group', { name: '대화 시작 제안' });
+  const composer = column.locator('.ghost-composer');
+  const expectInColumn = async () => {
+    await expect.poll(async () => {
+      const [card, starters, input] = await Promise.all([
+        deck.boundingBox(), suggestions.boundingBox(), composer.boundingBox(),
+      ]);
+      return Boolean(card && starters && input &&
+        Math.abs(starters.x - input.x) <= 1 && Math.abs(starters.width - input.width) <= 1 &&
+        Math.abs(card.x - input.x) <= 1 && Math.abs(card.width - input.width) <= 1 &&
+        card.y + card.height <= input.y + 1);
+    }).toBe(true);
+  };
   const decision = page.locator('.decision');
   await expect(decision).toBeVisible();
   await expect(deck).toHaveCount(1);
-  // The transcript and composer keep one left line; the deck stands clear of it, in the margin.
-  await expect.poll(async () => {
-    const dock = await column.boundingBox();
-    const transcript = await transcriptColumn.boundingBox();
-    return dock && transcript ? Math.round(dock.x - transcript.x) : Number.NaN;
-  }).toBeLessThanOrEqual(1);
+  await expectInColumn();
+  // Direct chat renders its identity and controls in the shared window title bar.
+  const titleBar = page.getByRole('banner');
+  await expect(titleBar.getByRole('button', { name: '연구원 프로필 열기' })).toBeVisible();
   await expect.poll(async () => {
     const card = await deck.boundingBox();
-    const dock = await column.boundingBox();
-    return card && dock ? Math.round(card.x - (dock.x + dock.width)) : Number.NaN;
-  }).toBeGreaterThanOrEqual(-1);
-  // The review starts beside the transcript instead of floating at the bottom of the window.
-  await expect.poll(async () => {
-    const card = await deck.boundingBox();
-    const transcript = await page.locator('.ghost-conversation__transcript-frame').boundingBox();
-    return card && transcript ? Math.round(card.y - transcript.y) : Number.NaN;
-  }).toBeLessThanOrEqual(24);
-  await expect.poll(async () => {
-    const card = await deck.boundingBox();
-    const bar = await page.locator('.chat-head').boundingBox();
+    const bar = await titleBar.boundingBox();
     return card && bar ? Math.round(card.y - (bar.y + bar.height)) : Number.NaN;
   }).toBeGreaterThanOrEqual(-1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -135,18 +131,9 @@ test('wide chat stands the decision deck in the right margin without losing the 
   await expect(deck).toHaveCount(1);
   await expect(answer).toHaveValue(draft);
   await expect(answer).toBeFocused();
-  // Narrow docks the deck back above the composer, on the column's own line.
-  await expect.poll(async () => {
-    const card = await deck.boundingBox();
-    const dock = await column.boundingBox();
-    return card && dock ? Math.round(card.x - dock.x) : Number.NaN;
-  }).toBeLessThanOrEqual(1);
+  await expectInColumn();
   await page.setViewportSize({ width: 1600, height: 900 });
   await expect(answer).toHaveValue(draft);
   await expect(answer).toBeFocused();
-  await expect.poll(async () => {
-    const card = await deck.boundingBox();
-    const dock = await column.boundingBox();
-    return card && dock ? Math.round(card.x - (dock.x + dock.width)) : Number.NaN;
-  }).toBeGreaterThanOrEqual(-1);
+  await expectInColumn();
 });

@@ -160,7 +160,7 @@ const codingRun = (patch: Partial<CodingRun> = {}): CodingRun => ({
   startedAt: NOW - 60_000, updatedAt: NOW - 1_000, seenWorking: true, prompt: 'Add b', cursor: 'c1', report: null, stopPending: false, ...patch,
 });
 
-describe('coding runs in the Work aside', () => {
+describe('agent executions in the Work detail', () => {
   it('shows the agent, branch, and state of an old pane run without linking it', () => {
     const markup = renderToStaticMarkup(createElement(WorkCodingRuns, { runs: [codingRun()], now: NOW }));
     expect(markup).toContain('omp · fix/login');
@@ -175,10 +175,11 @@ describe('coding runs in the Work aside', () => {
     expect(markup).not.toContain('href=');
   });
 
-  it('opens the embedded session, not the run id', () => {
-    const run = codingRun({ agent: 'ghost', session: 'ghost:coding-52ab', pane: null });
-    const markup = renderToStaticMarkup(createElement(WorkCodingRuns, { runs: [run], now: NOW }));
-    expect(markup).toContain('href="#/coding?session=coding-52ab"');
-    expect(markup).toContain('코딩 세션 열기');
+  it('opens the embedded agent in the project, not the run id', () => {
+    const run = codingRun({ agent: 'ghost', session: 'ghost:coding-52ab', pane: null, state: 'settled' });
+    const markup = renderToStaticMarkup(createElement(WorkCodingRuns, { runs: [run], now: NOW, scopeId: 'project' }));
+    expect(markup).toContain('href="#/coding/project?session=coding-52ab"');
+    expect(markup).toContain('에이전트 열기');
+    expect(markup).toContain('실행 종료');
   });
 });

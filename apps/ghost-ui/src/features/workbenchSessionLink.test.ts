@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { WorkbenchState } from '@ghost/contract';
 import { resolveSessionLink } from './workbenchSessionLink';
 
-const session = { id: 'coding-abc', ghostId: null };
+const session = { id: 'coding-abc', ghostId: null, workId: null };
 const state: WorkbenchState = {
   version: 1,
   agents: [{ sessionId: 'other', scopeId: 'one' }, { sessionId: session.id, scopeId: 'two' }],
@@ -20,7 +20,8 @@ it('lists an owner session under the project that holds its folder', () => {
     .toEqual({ path: 'agents', fields: { sessionId: session.id, scopeId: 'two' } });
 });
 
-it('opens a Ghost session in its Work’s project without listing it', () => {
-  expect(resolveSessionLink({ ...state, agents: [] }, { id: 'g', ghostId: 'ghost-1' }, 'two'))
-    .toEqual({ path: 'focus', fields: { scopeId: 'two', sessionId: 'g' } });
+it('opens in the Work’s project even when a legacy pin and focus point elsewhere', () => {
+  const bound = { ...session, ghostId: 'ghost-1', workId: 'work-1' };
+  const pinned = { ...state, focus: { scopeId: 'two', sessionId: session.id } };
+  expect(resolveSessionLink(pinned, bound, 'one')).toEqual({ path: 'focus', fields: { scopeId: 'one', sessionId: session.id } });
 });

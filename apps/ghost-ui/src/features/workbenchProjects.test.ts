@@ -23,7 +23,7 @@ describe('project agents', () => {
       ['loose', session('loose', { ghostId: 'g2', cwd: '/nowhere', updatedAt: 1 })],
       ['owner', session('owner')],
     ]);
-    const rows = projectAgents([], sessions, new Map([['w1', { scopeId: 'app' }]]), scopes);
+    const rows = projectAgents([{ sessionId: 'by-work', scopeId: 'site' }], sessions, new Map([['w1', { scopeId: 'app' }]]), scopes);
     expect(rows.map(row => [row.sessionId, row.scopeId, row.ghostId])).toEqual([['by-work', 'app', 'g1'], ['by-path', 'site', 'g2'], ['loose', null, 'g2']]);
   });
 

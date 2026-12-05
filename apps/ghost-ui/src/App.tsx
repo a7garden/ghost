@@ -254,10 +254,24 @@ function Shell() {
   const codingScopeId = section === 'coding' ? workbenchScope(path.split('/')[2]) : undefined;
   const codingOpen = section === 'coding' && path.split('/').length <= 3
     && (codingScopeId == null || Boolean(state?.scopes.some(scope => scope.id === codingScopeId)));
-  const codingBack = codingScopeId === undefined ? '/coding' : workbenchPath(codingScopeId);
+  const legacyAgentIndex = codingOpen && !params.has('session') && !params.has('launch') && codingScopeId !== null
+    ? codingScopeId ? `/scopes/${encodeURIComponent(codingScopeId)}` : workbenchPath(null) : null;
+  useEffect(() => {
+    if (legacyAgentIndex && currentRoute() === route) navigateRef.current(legacyAgentIndex, { replace: true });
+  }, [legacyAgentIndex, route]);
+  const codingBack = codingScopeId ? `/scopes/${encodeURIComponent(codingScopeId)}?view=work` : workbenchPath(null);
   const embeddedSessionId = codingOpen ? params.get('session') : null;
-  // On a phone an agent or the launch pad is a screen of its own; the project route is the roster.
   const codingDetail = embeddedSessionId !== null || (codingOpen && params.has('launch'));
+  const codingProjectId = codingOpen ? codingScopeId ?? undefined : undefined;
+  const projectScopeId = selectedScope ?? codingProjectId;
+  const workbench = codingOpen && !legacyAgentIndex && state ? <Workbench scopes={state.scopes} works={state.works} ghosts={state.ghosts} compact={compact}
+    scopeId={codingScopeId} onProjectSignals={setProjectSignals} detail={codingDetail} sessionId={embeddedSessionId} navigate={navigate}
+    inProject={codingProjectId !== undefined}/> : null;
+  const agentCrumbs = codingProjectId && state
+    ? [{ label: routeLabels.scopes, path: '/scopes' },
+      { label: state.scopes.find(scope => scope.id === codingProjectId)!.name, path: compact ? null : codingBack },
+      ...(compact ? [] : [{ label: '에이전트', path: null }])]
+    : null;
   const projectOpen = section === 'scopes' && selectedScope !== undefined && !params.has('new') && Boolean(state?.scopes.some(scope => scope.id === selectedScope));
   const ownsGeometry = section === 'settings' || (section === 'ghosts' && !ghostCatalog && !ghostMaking) || section === 'mail' || section === 'coding' || projectOpen;
 
@@ -344,8 +358,8 @@ function Shell() {
   const knownSections: Record<string, true> = { home: true, conversations: true, ghosts: true, scopes: true, inbox: true, work: true, mail: true, goals: true, coding: true, settings: true, workspace: true };
 
   const runtimeDown = Boolean(state && !state.runtime.ready);
-  const sidebar = <WorkspaceSidebar state={state} section={section} openGhostId={openGhost?.id ?? null}
-    selectedScope={codingOpen ? codingScopeId : params.has('new') ? undefined : selectedScope}
+  const sidebar = <WorkspaceSidebar state={state} section={codingProjectId ? 'scopes' : section} openGhostId={openGhost?.id ?? null}
+    selectedScope={params.has('new') ? undefined : projectScopeId ?? (codingOpen ? codingScopeId : undefined)}
     projectSignals={codingOpen ? projectSignals : undefined} attentionCount={attentionCount}
     status={status} navigate={navigate} openGhost={switchGhost}/>;
 
@@ -361,7 +375,7 @@ function Shell() {
             ? <Button variant="ghost" size="sm" onClick={() => {
               void returnWorkspaceWindow(workspaceWindow.scopeId, workspaceWindow.tabId).catch(reason => setWindowError(String(reason)));
             }}>원래 창으로 합치기</Button>
-            : <TitleNav crumbs={crumbsFor(route, state)} canBack={historyNav.canBack} canForward={historyNav.canForward}
+            : <TitleNav crumbs={agentCrumbs ?? crumbsFor(route, state)} canBack={historyNav.canBack} canForward={historyNav.canForward}
             compactBack={orchestrationOpen ? '/settings'
               : section === 'settings' && params.has('tab') ? (params.get('tab') === 'team' && params.has('ghost') ? '/settings?tab=team' : '/settings')
               : section === 'ghosts' ? crumbsFor(route, state).at(-2)?.path ?? '/conversations'
@@ -370,7 +384,7 @@ function Shell() {
               : codingDetail ? codingBack
               : section === 'scopes' && selectedScope ? '/conversations' : undefined}
             onBack={historyNav.back} onForward={historyNav.forward} navigate={navigate}/>}
-          island={state && <ActivityIsland state={state} navigate={navigate}/>}
+          island={state && <ActivityIsland state={state} navigate={navigate} countDecisions={!projectScopeId}/>}
           duty={state && <DutySwitch state={state}/>}
           callTray={callTray} sidebar={compact ? null : sidebar} fill={ownsGeometry} commands={commandItems}
           searchCommands={searchCompletedWork} paletteOpen={paletteOpen} onPaletteOpenChange={setPaletteOpen}>
@@ -391,8 +405,7 @@ function Shell() {
             {section === 'inbox' && <InboxView state={state} navigate={navigate} focusDecisionId={params.get('decision')}/>}
             {section === 'mail' && <MailView navigate={navigate}/>}
             {orchestrationOpen && <Orchestration importRequested={params.get('import') === '1'} onImportOpened={() => navigate('/settings/orchestration', { replace: true })}/>}
-            {codingOpen && <Workbench scopes={state.scopes} works={state.works} ghosts={state.ghosts} compact={compact}
-              scopeId={codingScopeId} onProjectSignals={setProjectSignals} detail={codingDetail} sessionId={embeddedSessionId} navigate={navigate}/>}
+            {!codingProjectId && workbench}
             {section === 'goals' && <Goals state={state} navigate={navigate}/>}
             {section === 'work' && (path.split('/')[2]
               ? <WorkDetail state={state} workId={decodeURIComponent(path.split('/')[2])} navigate={navigate}/>
@@ -407,14 +420,26 @@ function Shell() {
               ? <EmptyState icon={<CircleAlert/>} title="이 Ghost의 대화를 찾을 수 없습니다"
                 action={<Button variant="outline" onClick={() => switchGhost(openGhost.id)}>기본 대화</Button>}/>
               : ghostNotFound)}
-            {section === 'scopes' && <ScopesView key={`${selectedScope ?? 'empty'}:${params.get('new') ?? ''}`} selectedScope={selectedScope} navigate={navigate}
-              detached={Boolean(workspaceWindow)} windowTabId={workspaceWindow?.scopeId === selectedScope ? workspaceWindow?.tabId : undefined}
-              section={workspaceWindow ? undefined : params.get('view') ?? undefined} onSectionChange={view => navigate(`/scopes/${encodeURIComponent(selectedScope!)}?view=${view}`)}
+            {(section === 'scopes' || codingProjectId && !legacyAgentIndex) && <ScopesView key={`${projectScopeId ?? 'empty'}:${params.get('new') ?? ''}`} selectedScope={projectScopeId} navigate={navigate}
+              detached={Boolean(workspaceWindow)} windowTabId={workspaceWindow?.scopeId === projectScopeId ? workspaceWindow?.tabId : undefined}
+              section={workspaceWindow ? undefined : params.get('view') ?? undefined} onSectionChange={view => navigate(`/scopes/${encodeURIComponent(projectScopeId!)}?view=${view}`)}
+              agent={codingProjectId ? workbench : undefined}
+              codingByDefault={Boolean(selectedScope && !workspaceWindow && routeConversationId === null && !params.has('newChat') && !params.has('legacyChat'))}
+              projectConversation={selectedScope
+                ? (id, onOpen) => <Workbench key={id ?? 'new'} scopes={state.scopes} works={state.works} ghosts={state.ghosts} compact={compact}
+                    scopeId={selectedScope} onProjectSignals={setProjectSignals} detail sessionId={id} inProject
+                    navigate={(target, options) => {
+                      const [destination, search] = target.split('?');
+                      const session = new URLSearchParams(search).get('session');
+                      if (session && destination === `/coding/${encodeURIComponent(selectedScope)}`) onOpen(session);
+                      else navigate(target, options);
+                    }}/>
+                : undefined}
               conversationId={routeConversationId} requestedGhostId={params.get('ghost')} newChatRequested={params.get('newChat') === '1'}
               onConversationChange={id => {
-                const base = `/scopes/${encodeURIComponent(selectedScope!)}`;
+                const base = `/scopes/${encodeURIComponent(projectScopeId!)}`;
                 if (currentRoute().split('?')[0] !== base) return;
-                navigate(id === null ? base : `${base}?conversation=${encodeURIComponent(id)}`, { replace: params.get('view') === null });
+                navigate(id === null || id.startsWith('coding:') ? `${base}?legacyChat=1` : `${base}?conversation=${encodeURIComponent(id)}`, { replace: params.get('view') === null });
               }}
               onSelectScope={id => navigate(id ? `/scopes/${encodeURIComponent(id)}` : '/scopes')} createRequested={params.get('new') === '1'}
               onCreateClosed={() => {

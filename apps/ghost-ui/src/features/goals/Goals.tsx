@@ -35,17 +35,6 @@ export function Goals({ state, navigate }: { state: State; navigate(path: string
   </Page>;
 }
 
-/** The 목표 tab of one project: only its goals, each limited by the project's own cap. */
-export function ScopeGoals({ state, navigate, scopeId }: { state: State; navigate(path: string): void; scopeId: string }) {
-  const [composing, setComposing] = useState<Composing>(null);
-  const atCap = goalsAtCap(state, scopeId);
-  const started = (state.goals ?? []).some(goal => goal.scopeId === scopeId);
-  const add = <AddGoal disabled={atCap} reason={`진행 중이거나 일시정지한 목표는 ${goalLimit(state, scopeId)}개까지 둘 수 있습니다.`} onAdd={() => setComposing({ scopeId })}/>;
-  return <section className="goals-page" aria-label="프로젝트 목표">
-    {started && !composing && add}
-    <GoalsBody state={state} navigate={navigate} scopeId={scopeId} composing={composing} dismissComposer={() => setComposing(null)} emptyAction={add}/>
-  </section>;
-}
 
 function AddGoal({ disabled, reason, onAdd }: { disabled: boolean; reason: string; onAdd(): void }) {
   return <div className="goals-add">
@@ -54,22 +43,22 @@ function AddGoal({ disabled, reason, onAdd }: { disabled: boolean; reason: strin
   </div>;
 }
 
-function GoalsBody({ state, navigate, scopeId, composing, dismissComposer, emptyAction }: {
-  state: State; navigate(path: string): void; scopeId?: string; composing: Composing;
+function GoalsBody({ state, navigate, composing, dismissComposer, emptyAction }: {
+  state: State; navigate(path: string): void; composing: Composing;
   dismissComposer(): void; emptyAction: ReactNode;
 }) {
-  const goals = (state.goals ?? []).filter(goal => scopeId === undefined || goal.scopeId === scopeId);
+  const goals = state.goals ?? [];
   const openGoals = goals.filter(open).sort((a, b) => Number(a.state === 'paused') - Number(b.state === 'paused') || a.createdAt - b.createdAt);
   const closed = goals.filter(goal => !open(goal)).sort((a, b) => (b.closedAt ?? b.updatedAt) - (a.closedAt ?? a.updatedAt));
   const proposals = state.decisions.filter(decision => {
     const proposal = decision.state === 'pending' ? goalProposal(decision) : null;
-    return proposal !== null && (scopeId === undefined || (proposal.scopeId ?? null) === scopeId);
+    return proposal !== null;
   }).sort((a, b) => a.createdAt - b.createdAt);
-  const groups = scopeId === undefined ? groupGoalsByScope(openGoals, state) : openGoals.length ? [{ id: scopeId, name: '', goals: openGoals }] : [];
-  const labelled = scopeId === undefined && groups.some(group => group.id !== null);
+  const groups = groupGoalsByScope(openGoals, state);
+  const labelled = groups.some(group => group.id !== null);
   return <>
     {proposals.length > 0 && <div className="goals-decisions"><DecisionDeck state={state} navigate={navigate} decisions={proposals}/></div>}
-    {composing && <div className="goal-group__rows"><GoalComposer state={state} initialScopeId={composing.scopeId} fixedScope={scopeId !== undefined} onClose={dismissComposer}/></div>}
+    {composing && <div className="goal-group__rows"><GoalComposer state={state} initialScopeId={composing.scopeId} onClose={dismissComposer}/></div>}
     {groups.map(group => <section key={group.id ?? 'team'} className="goal-group" aria-label={labelled ? group.name : undefined}>
       {labelled && <h2 className="section-title">{group.name}</h2>}
       <div className="goal-group__rows">{group.goals.map(goal => <GoalSection key={goal.id} goal={goal} state={state} grouped={labelled}/>)}</div>
@@ -82,7 +71,7 @@ function GoalsBody({ state, navigate, scopeId, composing, dismissComposer, empty
           <summary>
             <span className="goal-row__glyph" aria-hidden="true"><StateGlyph state="cancelled"/></span>
             <span className="goal-row__copy"><span className="goal-row__title">{goal.title}</span>
-              <span className="goal-row__meta">{scopeId === undefined && `${scopeName(state, goal.scopeId)} · `}종료</span>
+              <span className="goal-row__meta">{scopeName(state, goal.scopeId)} · 종료</span>
             </span>
             <time className="goal-row__time" dateTime={at.toISOString()}>{at.toLocaleDateString('ko-KR')}</time>
           </summary>

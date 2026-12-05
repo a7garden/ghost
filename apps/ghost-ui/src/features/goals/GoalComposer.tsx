@@ -28,8 +28,8 @@ export function goalRequest(text: string, scope: { id: string; name: string } | 
  * A new goal begins as its own statement with blanks, completed in reading order; or, said freely,
  * goes to the main Ghost, whose proposal returns in the same statement shape.
  */
-export function GoalComposer({ state, initialScopeId, fixedScope, onClose }: {
-  state: State; initialScopeId: string | null; fixedScope: boolean; onClose(): void;
+export function GoalComposer({ state, initialScopeId, onClose }: {
+  state: State; initialScopeId: string | null; onClose(): void;
 }) {
   const { client } = useHost();
   const main = state.ghosts.find(ghost => ghost.isDefault && ghost.state === 'active');
@@ -110,7 +110,7 @@ export function GoalComposer({ state, initialScopeId, fixedScope, onClose }: {
     <div className="goal-composer__foot">
       {main && <Button type="button" variant="ghost" size="sm" className="goal-composer__switch" disabled={busy} onClick={() => { setTelling(!telling); setError(''); }}>
         {telling ? '직접 쓰기' : `${main.name}에게 말하기`}</Button>}
-      {!fixedScope && state.scopes.length > 0 && <select aria-label="프로젝트" value={scopeId ?? ''} disabled={busy} onChange={event => setScopeId(event.target.value || null)}>
+      {state.scopes.length > 0 && <select aria-label="프로젝트" value={scopeId ?? ''} disabled={busy} onChange={event => setScopeId(event.target.value || null)}>
         <option value="">전체</option>
         {state.scopes.map(scope => <option key={scope.id} value={scope.id}>{scope.name}</option>)}
       </select>}

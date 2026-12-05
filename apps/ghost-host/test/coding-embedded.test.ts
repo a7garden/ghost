@@ -140,10 +140,10 @@ function setup(path = ":memory:", sessions = new Sessions(), engine = new Engine
     const part = result.output?.[0];
     return { isError: result.isError === true, text: part?.type === "text" ? part.text : "" };
   }
-  async function createWork(execution: Work["execution"] = { kind: "host", cwd: "/tmp" }) {
+  async function createWork(execution: Work["execution"] = { kind: "host", cwd: "/tmp" }, scopeId?: string) {
     if (h.ledger.ghosts().length === 0) h.core.createGhost({ name: "Main", persona: "" });
     const ghost = h.core.createGhost({ name: "Builder", persona: "", hostExecution: true, tools: ["code_run", "code_agents"] });
-    const work = h.core.works.createRoot({ ghostId: ghost.id, originConversationId: ghost.directConversationId, title: "Fix", brief: "Fix the issue", execution: execution!, budgetMinutes: 1 });
+    const work = h.core.works.createRoot({ ghostId: ghost.id, originConversationId: ghost.directConversationId, title: "Fix", brief: "Fix the issue", execution: execution!, budgetMinutes: 1, scopeId });
     await h.core.idle();
     return { ghost, work: h.ledger.work(work.id), conversation: h.ledger.work(work.id).conversationId! };
   }
@@ -155,6 +155,25 @@ async function start(fixture: ReturnType<typeof setup>, conversation: string, ca
   if (result.isError) throw new Error(result.text);
   return JSON.parse(result.text) as { session: string; turn: number; disposition: string };
 }
+
+test("two Ghosts’ coding runs in one project are separate and report to the Work that started them", async () => {
+  const f = setup();
+  f.ledger.tx(() => f.ledger.putScope({ id: "project", name: "Project", paths: ["/tmp"], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 }));
+  const first = await f.createWork(undefined, "project");
+  const second = await f.createWork(undefined, "project");
+  const one = (await start(f, first.conversation)).session;
+  const two = (await start(f, second.conversation)).session;
+  expect(one).not.toBe(two);
+  expect((await f.call(second.conversation, "code_run", { session: one, task: "Do not touch another Work" })).isError).toBe(true);
+  expect(f.sessions.prompts).toHaveLength(0);
+  f.sessions.settle(one, "done", "First result");
+  await f.core.idle();
+  expect(f.engine.submissions.get(wakeId(one))?.conversationId).toBe(first.conversation);
+  expect(f.core.coding.list(second.work.id)[0]).toMatchObject({ session: `ghost:${two}`, state: "working" });
+  f.sessions.settle(two, "done", "Second result");
+  await f.core.idle();
+  expect(f.engine.submissions.get(wakeId(two))?.conversationId).toBe(second.conversation);
+});
 
 test("embedded code_run recovers a lost create ACK without opening a second session or dispatching another prompt", async () => {
   const root = tempDir();

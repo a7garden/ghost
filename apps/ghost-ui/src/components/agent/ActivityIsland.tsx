@@ -26,7 +26,7 @@ export function ActivityIsland({ state, navigate }: { state: State; navigate(pat
   const active = state.ghosts.map(ghost => ({ ghost, presence: ghostPresence(ghost, state) })).filter(item => item.presence.state !== 'idle');
   const moving = works.filter(work => work.state !== 'blocked').length + talking.length;
   const blocked = works.filter(work => work.state === 'blocked').length;
-  const asks = decisions.length + blocked;
+  const asks = (countDecisions ? decisions.length : 0) + blocked;
   // New pending decisions are announced once, when their count rises; a re-render or a resolution stays quiet.
   const [announcement, setAnnouncement] = useState('');
   const seen = useRef(decisions.length);
@@ -54,7 +54,7 @@ export function ActivityIsland({ state, navigate }: { state: State; navigate(pat
       meta: names.get(work.ghostId) ?? 'Ghost', at: work.updatedAt, go: go(`/work/${encodeURIComponent(work.id)}`) })),
   ];
   // The amber count is decisions plus blocked work, wider than the sidebar's 확인할 일 (decisions only): say so.
-  const asksDetail = blocked ? `결정 ${decisions.length} · 막힌 일 ${blocked}` : '';
+  const asksDetail = blocked ? countDecisions ? `결정 ${decisions.length} · 막힌 일 ${blocked}` : `막힌 일 ${blocked}` : '';
   const summary = [asks ? `확인 필요 ${asks}${asksDetail ? ` (${asksDetail})` : ''}` : '', moving ? `진행 중 ${moving}` : ''].filter(Boolean).join(', ');
 
   return <>{live}<Popover open={open} onOpenChange={setOpen}>

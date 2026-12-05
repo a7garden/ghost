@@ -99,6 +99,11 @@ test('directory offers each project its own next step and routes both destinatio
   await expect(empty.getByRole('button', { name: '기록 보관소', exact: true })).toBeVisible();
   await expect(rowOf(page, '오래된 구상')).toContainText('멈춤');
 
+  // The project conversation does not repeat the directory's separate next step.
+  await flight.getByRole('button', { name: '비행 기록' }).click();
+  await expect(page.locator('.project__body')).not.toContainText('비행 기록 보존 기간 정하기');
+  await page.goBack();
+
   // The subject is a link of its own, beside the project navigation, never inside it.
   await flight.locator('.project-directory__link').click();
   await expect(page).toHaveURL(`${run.baseUrl}/#/inbox?decision=${oldestDecisionId}`);
@@ -107,17 +112,15 @@ test('directory offers each project its own next step and routes both destinatio
 
   await equipment.getByRole('button').click();
   await expect(page).toHaveURL(`${run.baseUrl}/#/scopes/${equipmentScopeId}`);
-  const pulse = page.getByRole('region', { name: '이 프로젝트의 진행 상황' });
-  await expect(pulse).toContainText('장비 재고 정리와 견적 비교');
-  await pulse.getByRole('button', { name: /장비 재고 정리/ }).click();
-  await expect(page).toHaveURL(`${run.baseUrl}/#/work/${liveWorkId}`);
-  await expect(page.getByText('장비 재고 정리와 견적 비교').first()).toBeVisible();
+  await expect(page.locator('.project__body')).not.toContainText('장비 재고 정리와 견적 비교');
 
   // The ledger inside the project stays its own: the other project's result never leaks in.
-  await page.goto(`${run.baseUrl}/#/scopes/${equipmentScopeId}?view=work`);
+  await page.getByRole('navigation', { name: '프로젝트 내용' }).getByRole('button', { name: '맡긴 일', exact: true }).click();
   const workPage = page.locator('.project__page');
-  await expect(workPage).toContainText('장비 재고 정리와 견적 비교');
   await expect(workPage).not.toContainText('비행 기록 등록 마무리');
+  await workPage.getByRole('button', { name: /장비 재고 정리/ }).click();
+  await expect(page).toHaveURL(`${run.baseUrl}/#/work/${liveWorkId}`);
+  await expect(page.getByText('장비 재고 정리와 견적 비교').first()).toBeVisible();
 });
 
 test('the next step flows under the project name on a phone and nothing overflows', async ({ page }) => {

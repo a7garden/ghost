@@ -34,40 +34,7 @@
   .chat-decisions .decision__response { gap: 8px; }
   .chat-decisions .decision__answer-hint { display: none; }
 
-  /* 24px + 720px of transcript + 24px + 328px of decision + 24px = 70rem.
-     Move the same editor, never its DOM or draft, when no competing pane is open. */
-  @container (min-width: 70rem) {
     .chat-layout:not(:has(> .thread-panel, > .browser-pane)):has(.chat-decisions :is(.decision, .deck__ack:not(:empty), [role='alert'])) {
-      & .ghost-conversation__column { margin-inline: 0 auto; }
-      /* Anchor the decision to .chat-layout rather than the composer dock. */
-      & .ghost-conversation__dock { position: static; }
-      & .chat-decisions {
-        position: absolute;
-        inset-inline-start: calc(var(--ghost-space-6) * 2 + var(--ghost-layout-document-max));
-        inline-size: min(26rem, calc(100% - var(--ghost-space-6) * 3 - var(--ghost-layout-document-max)));
-        --chat-decision-top: var(--ghost-space-4);
-        inset-block-start: var(--chat-decision-top);
-        margin: 0;
-        max-block-size: calc(100% - var(--chat-decision-top) - var(--ghost-space-4));
-        --chat-decision-height: min(70dvh, 34rem);
-        padding-inline-start: var(--ghost-space-4);
-        border-inline-start: 1px solid var(--ghost-line);
-      }
-      &:has(> .ghost-conversation > .ghost-conversation__header) .chat-decisions {
-        --chat-decision-top: calc(var(--chat-head-height) + 1px + var(--ghost-space-4));
-      }
-      & .chat-decisions .deck .decision {
-        padding: 0;
-        border: 0;
-        background: none;
-      }
-      & .chat-decisions .deck__head {
-        padding-block-end: var(--ghost-space-2);
-        border-block-end: 1px solid var(--ghost-line);
-      }
-    }
-  }
-
   .chat-decisions__row {
     display: flex; flex: none; min-width: 0; min-height: 44px; align-items: center; gap: 8px;
     padding: 8px 6px; border: 0; border-block-start: 1px solid var(--ghost-line);
@@ -83,6 +50,11 @@
   .chat-decisions__lead { flex: 1; min-width: 0; overflow: hidden; color: var(--ghost-ink); font-size: 15px; font-weight: 560; text-overflow: ellipsis; white-space: nowrap; }
   .chat-decisions__due { flex: none; color: var(--ghost-amber-ink); font-size: var(--text-caption); font-weight: 550; }
   .chat-decisions__row > .fold-mark { flex: none; }
+  .chat-decisions__row[data-collapse] {
+    align-self: end; padding-inline: 10px; border: 0; box-shadow: none; background: none;
+    color: var(--ghost-ink2); font-size: var(--text-ui);
+  }
+  .chat-decisions__row[data-collapse]:hover { background: var(--ghost-hover); }
 
   :root[data-keyboard='open'] .chat-decisions[data-compact] { --chat-decision-height: max(110px, calc(var(--ghost-visible-height, 100dvh) * .29)); }
   .chat-decisions[data-open]:has(.decision) ~ .ghost-composer .ghost-composer__textarea {

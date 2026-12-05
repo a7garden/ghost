@@ -24,6 +24,7 @@ import { CancelWorkDialog } from './WorkViews';
 import { fromLocalInput, toLocalInput } from './Schedules';
 import { WorkCriteriaField, WorkDeadlineField, workWriteError } from './WorkBrief';
 import { embeddedSessionPath } from './CodingSessionModel';
+import { workbenchSessionPath } from './workbenchRoute';
 import './Work.css';
 
 const effectGlyph: Record<Effect['state'], GlyphState> = { pending: 'running', done: 'done', unknown: 'blocked', denied: 'cancelled' };
@@ -129,7 +130,7 @@ function WorkDetailPage({ state, workId, navigate }: WorkDetailProps) {
   const codingRuns = detail.codingRuns ?? [];
   // Only the Mac is named; there the Ghost acts with the owner's own access.
   const hostExecution = work.execution?.kind === 'host' ? work.execution : null;
-  const hasRail = Boolean(children.length || codingRuns.length || effects.length);
+  const hasRail = Boolean(children.length || effects.length);
   const environment = hostExecution && <span className="work-aside__environment">{executionLabel.host} · {hostExecution.cwd}</span>;
 
   const openEditor = () => { setSaveError(''); setDraft(work); };
@@ -209,6 +210,11 @@ function WorkDetailPage({ state, workId, navigate }: WorkDetailProps) {
           {!live && reasonLine}
         </section>}
 
+        {codingRuns.length > 0 && <section className="work-section" aria-labelledby="work-agent">
+          <h2 className="section-title" id="work-agent">에이전트 실행</h2>
+          <WorkCodingRuns runs={codingRuns} now={now} scopeId={state.scopes.some(scope => scope.id === work.scopeId) ? work.scopeId : null}/>
+        </section>}
+
         <section className="work-section work-instructions" aria-labelledby="work-brief">
           <h2 id="work-brief" className="section-title">할 일</h2>
           <ProjectChips scopes={brief.scopes}/>
@@ -248,10 +254,6 @@ function WorkDetailPage({ state, workId, navigate }: WorkDetailProps) {
         </AsideSection>}
 
         {environment && <AsideSection compact={compact} title="실행 환경">{environment}</AsideSection>}
-
-        {codingRuns.length > 0 && <AsideSection compact={compact} title="코딩">
-          <WorkCodingRuns runs={codingRuns} now={now}/>
-        </AsideSection>}
 
         {effects.length > 0 && <AsideSection compact={compact} title="실행 기록">
           <ol className="timeline">{[...effects].sort((a, b) => a.createdAt - b.createdAt).map(effect =>
@@ -355,22 +357,25 @@ function BranchNode({ work, ghostName, needsOwner, now, onOpen }: { work: Work; 
 }
 
 /** The coding runs connected to this Work, and where to open them. */
-export function WorkCodingRuns({ runs, now }: { runs: CodingRun[]; now: number }) {
+export function WorkCodingRuns({ runs, now, scopeId }: { runs: CodingRun[]; now: number; scopeId?: string | null }) {
   return <ol className="timeline">
-    {runs.map(run => <li key={run.id}>
-      <StateGlyph state={codingRunGlyph[run.state]} size={14}/>
-      <div className="timeline__copy">
-        <span className="timeline__summary">{run.agent ?? '에이전트'}{run.branch ? ` · ${run.branch}` : ''}</span>
-        <span className="timeline__meta">
-          <span>{codingRunLabel[run.state]}</span>
-          <span>턴 {run.turn}</span>
-          <time className="tabular" title={absoluteTime(run.updatedAt)}>{relativeTime(run.updatedAt, now)}</time>
-        </span>
-        {!run.pane && run.agent === 'ghost' && run.session.startsWith('ghost:coding-') && <Button asChild variant="outline" size="sm">
-            <a href={`#${embeddedSessionPath(run.session.slice('ghost:'.length))}`}>코딩 세션 열기</a>
+    {runs.map(run => {
+      const session = !run.pane && run.agent === 'ghost' && run.session.startsWith('ghost:coding-') ? run.session.slice('ghost:'.length) : null;
+      return <li key={run.id}>
+        <StateGlyph state={codingRunGlyph[run.state]} size={14}/>
+        <div className="timeline__copy">
+          <span className="timeline__summary">{session ? '코딩 에이전트' : run.agent ?? '에이전트'}{run.branch ? ` · ${run.branch}` : ''}</span>
+          <span className="timeline__meta">
+            <span>{session && run.state === 'settled' ? '실행 종료' : codingRunLabel[run.state]}</span>
+            <span>턴 {run.turn}</span>
+            <time className="tabular" title={absoluteTime(run.updatedAt)}>{relativeTime(run.updatedAt, now)}</time>
+          </span>
+          {session && <Button asChild variant="outline" size="sm">
+            <a href={`#${scopeId ? workbenchSessionPath(scopeId, session) : embeddedSessionPath(session)}`}>에이전트 열기</a>
           </Button>}
-      </div>
-    </li>)}
+        </div>
+      </li>;
+    })}
   </ol>;
 }
 

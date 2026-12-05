@@ -51,7 +51,7 @@ export async function returnWorkspaceWindow(scopeId: string, tabId: string): Pro
     else if (window.opener && !window.opener.closed && window.opener.location.origin === window.location.origin) {
       const [path, query] = window.opener.location.hash.slice(1).split('?');
       if (!path.startsWith('/scopes/') || new URLSearchParams(query).get('view') !== 'documents') {
-        window.opener.location.hash = `/scopes/${encodeURIComponent(scopeId)}`;
+        window.opener.location.hash = `/scopes/${encodeURIComponent(scopeId)}?legacyChat=1`;
       }
       window.opener.focus();
     }

@@ -71,7 +71,6 @@
   .sidebar-project__paused { flex: none; margin-inline-start: auto; color: var(--ghost-ink3); font-size: var(--text-caption); }
   .sidebar-project__signal { flex: none; margin-inline-start: auto; }
   .sidebar-project__signal[data-tone='amber'] { color: var(--ghost-amber-ink); }
-  .sidebar-project.sidebar-project--unscoped { color: var(--ghost-ink3); }
   .ghost-sidebar .presence-row__main[aria-current='page'], .sidebar-project[aria-current='page'] {
     background: var(--ghost-hover2);
     box-shadow: none;

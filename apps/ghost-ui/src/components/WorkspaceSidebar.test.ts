@@ -50,8 +50,8 @@ function render(overrides: Partial<Parameters<typeof WorkspaceSidebar>[0]> = {})
   }));
 }
 
-/** The installed Ghosts' group, after the main Ghost's own block. */
-const installedGroup = (html: string) => html.slice(html.indexOf('class="ghost-navigation-group sidebar-ghosts"'));
+/** The shared roster, with the main Ghost first. */
+const ghostGroup = (html: string) => html.slice(html.indexOf('class="ghost-navigation-group sidebar-ghosts"'));
 
 const project = (id: string, patch: Partial<State['scopes'][number]> = {}): State['scopes'][number] =>
   ({ id, name: `프로젝트-${id}`, paths: [], vaultPath: null, createdAt: 1, state: 'active', attachments: [], limits: {}, updatedAt: 1, ...patch });
@@ -66,24 +66,23 @@ const work = (id: string, scopeId: string | null, workState: Work['state']): Wor
 /** One project row: from its name to the end of its button. */
 const projectRow = (html: string, name: string) => html.slice(html.indexOf(name), html.indexOf('</button>', html.indexOf(name)));
 
-it('leads with the main Ghost, badged, ahead of the installed Ghosts and only workspace destinations as pages', () => {
-  const html = render();
-  expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+it('leads the shared roster with the selected, badged main Ghost', () => {
+  const html = render({ section: 'ghosts', openGhostId: 'sage' });
+  const roster = ghostGroup(html);
+  const rows = [...roster.matchAll(/<button\b[^>]*class="presence-row__main"[^>]*>[\s\S]*?<\/button>/g)].map(([row]) => row);
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toContain('aria-current="page"');
+  expect(rows[0]).toContain('>sage<');
+  expect(rows[0]).toContain('>메인<');
+  expect(rows[1]).toContain('>milo<');
+  expect(rows[1]).not.toMatch(/aria-current|>메인</);
   expect(html).toContain('<span class="sr-only">확인 필요 </span>2');
-  expect(html.match(/맡긴 일/g)).toHaveLength(1);
-  const main = html.slice(html.indexOf('class="sidebar-main"'), html.indexOf('class="ghost-navigation-group sidebar-ghosts"'));
-  expect(main).toContain('sage');
-  expect(main).toContain('메인');
-  expect(main).not.toContain('milo');
-  expect(installedGroup(html)).toContain('milo');
-  expect(html.match(/메인/g)).toHaveLength(1);
 });
 
-it('marks the work board itself, not a Ghost, while it is on screen', () => {
+it('does not select an unrelated sidebar destination while the work ledger is open', () => {
   const html = render({ section: 'work' });
-  expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-  const current = html.slice(html.indexOf('aria-current="page"'));
-  expect(current.slice(0, current.indexOf('</button>'))).toContain('맡긴 일');
+  expect(html).toContain('>확인할 일<');
+  expect(html).not.toMatch(/aria-current="page"|>맡긴 일</);
 });
 
 it('marks the open Ghost while any of its conversations is on screen', () => {
@@ -96,7 +95,7 @@ it('shows the sole main Ghost without a role badge, offers Ghost 추가 in the e
   const html = render({ state: team(['도우미']) });
   expect(html).toContain('도우미');
   expect(html).not.toContain('presence-row__main-mark');
-  expect(installedGroup(html)).toContain('Ghost 추가');
+  expect(ghostGroup(html)).toContain('Ghost 추가');
   expect(html.match(/메모/g)).toHaveLength(1);
 });
 
@@ -112,17 +111,14 @@ it('lists every project once under 「프로젝트」, whoever works in it', () 
   expect(html.match(/aria-label="새 프로젝트"/g)).toHaveLength(1);
 });
 
-it('marks the project on screen, and offers the unscoped workbench only when coding has unscoped agents', () => {
-  const scoped = render({ selectedScope: 'sp1' });
-  expect(scoped.match(/aria-current="page"/g)).toHaveLength(2);
+it('marks only the current project and does not list unscoped sessions among projects', () => {
+  const scoped = render({ section: 'scopes', selectedScope: 'sp1' });
+  expect(scoped.match(/aria-current="page"/g)).toHaveLength(1);
   expect(scoped).toMatch(/aria-current="page" class="ghost-navigation-item sidebar-project">[\s\S]*?메모/);
 
-  expect(render({ section: 'coding' })).not.toContain('프로젝트 없음');
-  expect(render({ projectSignals: new Map([[null, 'waiting']]) })).not.toContain('프로젝트 없음');
-  const html = render({ section: 'coding', selectedScope: null, projectSignals: new Map([[null, undefined]]) });
-  expect(html.match(/프로젝트 없음/g)).toHaveLength(1);
-  expect(html).toMatch(/aria-current="page" class="ghost-navigation-item sidebar-project sidebar-project--unscoped"[^>]*>[\s\S]*?프로젝트 없음/);
-  expect(html).not.toContain('>코딩</span>');
+  const unscoped = render({ section: 'coding', selectedScope: null, projectSignals: new Map([[null, 'waiting']]) });
+  expect(unscoped).not.toMatch(/aria-current="page"|프로젝트 없음/);
+  expect(unscoped).toMatch(/href="#\/scopes"[^>]*>프로젝트<\/a>/);
 });
 
 it('shows what each project has in flight and waiting on the owner, the owner\'s turn in amber', () => {

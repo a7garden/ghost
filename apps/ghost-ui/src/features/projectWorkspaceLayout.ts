@@ -9,8 +9,8 @@ export type Pane = { kind: 'pane'; id: string; conversationId: string | null };
 /** A split nests two layouts: `horizontal` puts them side by side, `vertical` stacked, and `ratio` is `first`'s share. */
 export type Layout = Pane | { kind: 'split'; id: string; axis: 'horizontal' | 'vertical'; ratio: number; first: Layout; second: Layout };
 
-/** One tab of a project: its name, its pane tree, and the pane focused in it. */
-export type WorkspaceTab = { id: string; name: string; root: Layout; focusedPaneId: string; detached?: true };
+/** One tab of a project. A null name follows the first pane's conversation. */
+export type WorkspaceTab = { id: string; name: string | null; root: Layout; focusedPaneId: string; detached?: true };
 
 /** A project's tab strip and its selected tab. */
 export type Workspace = { tabs: WorkspaceTab[]; activeId: string };
@@ -43,17 +43,16 @@ export function placeWorkspaceTab(value: Workspace, tabId: string, detached: boo
   return { tabs, activeId };
 }
 
-const VERSION = 2;
+const VERSION = 3;
 /** The limits every path agrees on: decode rejects beyond them, splitPane stops at them, writeWorkspace refuses them. */
 export const MAX_WORKSPACE_TABS = 12;
 export const MAX_WORKSPACE_DEPTH = 6;
 export const MAX_WORKSPACE_PANES = 12;
 /** Both sides of a split keep at least this share when a border moves. */
 export const MIN_WORKSPACE_SPLIT_SHARE = 0.1;
-const DEFAULT_TAB_NAME = '대화';
 
 /** A fresh tab holding one focused pane. */
-export function createTab(conversationId: string | null, name: string): WorkspaceTab {
+export function createTab(conversationId: string | null, name: string | null = null): WorkspaceTab {
   const root: Pane = { kind: 'pane', id: crypto.randomUUID(), conversationId };
   return { id: crypto.randomUUID(), name, root, focusedPaneId: root.id };
 }
@@ -130,7 +129,7 @@ export function readSavedWorkspace(scopeId: string): Workspace | null {
 export function readWorkspace(scopeId: string, latestConversationId: string | null = null): Workspace {
   const saved = readSavedWorkspace(scopeId);
   if (saved) return saved;
-  const tab = createTab(latestConversationId, DEFAULT_TAB_NAME);
+  const tab = createTab(latestConversationId);
   return { tabs: [tab], activeId: tab.id };
 }
 
@@ -148,13 +147,14 @@ export function writeWorkspace(scopeId: string, workspace: Workspace): boolean {
 function decodeWorkspace(scopeId: string, value: unknown): Workspace | null {
   if (typeof value !== 'object' || value === null) return null;
   const saved = value as Record<string, unknown>;
-  if (saved.version !== VERSION || saved.scopeId !== scopeId || !Array.isArray(saved.tabs) || !isText(saved.activeId)) return null;
+  const legacy = saved.version === 2;
+  if ((!legacy && saved.version !== VERSION) || saved.scopeId !== scopeId || !Array.isArray(saved.tabs) || !isText(saved.activeId)) return null;
   if (saved.tabs.length < 1 || saved.tabs.length > MAX_WORKSPACE_TABS) return null;
   const tabs: WorkspaceTab[] = [];
   const tabIds = new Set<string>();
   const nodeIds = new Set<string>();
   for (const item of saved.tabs) {
-    const tab = decodeTab(item, nodeIds);
+    const tab = decodeTab(item, nodeIds, legacy);
     if (!tab || tabIds.has(tab.id)) return null;
     tabIds.add(tab.id);
     tabs.push(tab);
@@ -162,15 +162,18 @@ function decodeWorkspace(scopeId: string, value: unknown): Workspace | null {
   return tabIds.has(saved.activeId) ? { tabs, activeId: saved.activeId } : null;
 }
 
-function decodeTab(value: unknown, ids: Set<string>): WorkspaceTab | null {
+function decodeTab(value: unknown, ids: Set<string>, legacy: boolean): WorkspaceTab | null {
   if (typeof value !== 'object' || value === null) return null;
   const tab = value as Record<string, unknown>;
-  if (!isText(tab.id) || !isText(tab.name) || !isText(tab.focusedPaneId)) return null;
+  if (!isText(tab.id) || !isText(tab.focusedPaneId)) return null;
+  const { name } = tab;
+  if (!isText(name) && (legacy || name !== null)) return null;
   if (tab.detached !== undefined && tab.detached !== true) return null;
   const paneIds = new Set<string>();
   const root = decodeLayout(tab.root, ids, paneIds, 0);
   if (!root || !paneIds.has(tab.focusedPaneId)) return null;
-  return { id: tab.id, name: tab.name, root, focusedPaneId: tab.focusedPaneId, ...(tab.detached ? { detached: true } : {}) };
+  const auto = legacy && (name === '대화' || name === '새 대화');
+  return { id: tab.id, name: auto ? null : name, root, focusedPaneId: tab.focusedPaneId, ...(tab.detached ? { detached: true } : {}) };
 }
 
 /** Walks one saved tree, collecting node ids for uniqueness and pane ids for focus; depth and pane count stay bounded. */

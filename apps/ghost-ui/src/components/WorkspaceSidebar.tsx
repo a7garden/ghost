@@ -5,7 +5,6 @@ import type { Ghost, Scope, State } from '@ghost/contract';
 import { ghostPresence, idlePresence, liveWork, visibleGhosts } from '../features/ghostState';
 import type { Attention } from '../features/WorkbenchAttention';
 import { AttentionMark } from '../features/WorkbenchPane';
-import { workbenchPath } from '../features/workbenchRoute';
 import { ghostAddPath } from '../features/ghostRoutes';
 import { scopeDigests, type ScopeDigest } from '../features/scopeState';
 import { PresenceAvatar } from './agent';
@@ -133,41 +132,28 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
   </>;
 }
 
-export function SidebarProjectGroup({ navigate, children, showDirectory }: { navigate(path: string): void; children: React.ReactNode; showDirectory?: boolean }) {
-  return <NavigationGroup label={routeLabels.scopes} labelHref={showDirectory ? '#/scopes' : undefined}
-    action={<button type="button" aria-label="새 프로젝트" title="새 프로젝트" onClick={() => navigate('/scopes?new=1')} className="sidebar-group-action"><Plus size={14} aria-hidden="true"/></button>}>
-    {children}
-  </NavigationGroup>;
-}
-
-/** The project's navigation rows are shared by the workspace sidebar and the phone's project sheet. */
-export function SidebarProjectList({ scopes, digests, coding, selectedScope, signals, showUnscoped, navigate }: {
+function SidebarProjectList({ scopes, digests, selectedScope, signals, quietSelection, navigate }: {
   scopes: readonly Scope[];
   /** What each project has in flight and waiting on the owner (`scopeDigests`); omitted where only coding signals are known. */
   digests?: ReadonlyMap<string, ScopeDigest>;
-  coding: boolean;
+  quietSelection?: boolean;
   selectedScope?: string | null;
   signals?: ReadonlyMap<string | null, Attention | undefined>;
-  showUnscoped?: boolean;
   navigate(path: string): void;
 }) {
   return <div className="sidebar-projects">
     {scopes.map(scope => {
       const digest = digests?.get(scope.id);
       return <NavigationItem key={scope.id} className="sidebar-project" current={scope.id === selectedScope}
-        onClick={() => navigate(coding ? workbenchPath(scope.id) : `/scopes/${encodeURIComponent(scope.id)}`)}>
+        onClick={() => navigate(`/scopes/${encodeURIComponent(scope.id)}`)}>
         <Folder/><span className="truncate">{scope.name}</span>
         {scope.state === 'paused' && <span className="sidebar-project__paused">일시 중지</span>}
-        {digest && digest.waiting > 0 && <span className="sidebar-count" data-tone="amber"><span className="sr-only">확인 필요 </span>{digest.waiting}</span>}
+        {digest && digest.waiting > 0 && !(quietSelection && scope.id === selectedScope) &&
+          <span className="sidebar-count" data-tone="amber"><span className="sr-only">확인 필요 </span>{digest.waiting}</span>}
         {digest && digest.live > 0 && <span className="sidebar-count"><span className="sr-only">맡긴 일 진행 중 </span>{digest.live}</span>}
         {scope.id !== selectedScope && <AttentionMark signal={signals?.get(scope.id)}/>}
       </NavigationItem>;
     })}
-    {showUnscoped && coding && signals?.has(null) && <NavigationItem className="sidebar-project sidebar-project--unscoped"
-      current={selectedScope === null} onClick={() => navigate(workbenchPath(null))}>
-      <Box/><span>{uiTerms.noProject}</span>
-      {selectedScope !== null && <AttentionMark signal={signals.get(null)}/>}
-    </NavigationItem>}
   </div>;
 }
 

@@ -26,9 +26,9 @@ function ContextMenuTrigger({ touchAction = "default", ...props }: React.Compone
 }
 
 /** An explicit touch trigger placed in the content's own action row; fine pointers keep right-click. */
-function ContextMenuAction() {
+function ContextMenuAction({ label = '더 보기' }: { label?: string }) {
   const touch = React.useContext(TouchMenu)
-  return touch ? <DialogPrimitive.Trigger className="touch-context__trigger" aria-label="더 보기"><MoreHorizontal size={18}/></DialogPrimitive.Trigger> : null
+  return touch ? <DialogPrimitive.Trigger className="touch-context__trigger" aria-label={label}><MoreHorizontal size={18}/></DialogPrimitive.Trigger> : null
 }
 
 function ContextMenuContent({ className, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Content>) {

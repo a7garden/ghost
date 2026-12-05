@@ -93,15 +93,15 @@ Bespoke redraw of the landing screens around what the owner does: settle what wa
 - **홈** puts waiting decisions above the outgoing draft only when there are decisions. The activity rail stays on the right when there is room and follows the draft on narrow screens: 읽지 않은 메시지, 진행 중, 최근 끝난 일. A quiet workspace centres one composer. The mode and receiving Ghost sit above the draft; attachment, model and the named submit action sit below it. The sidebar and Home decision list mark selection with row fill and type weight, not a state-coloured rule.
 - **확인할 일** pairs the queue with the selected decision's evidence (`?decision=`, first row selected by default on wide screens, the next selected after one settles). The recommended answer shows on the selected, hovered or focused row. 소식 and 처리한 결정 sit below as quiet groups. Phones open a decision as its own screen and Back restores the queue's scroll and focus.
 - **맡긴 일** is one ledger: 확인 필요, 진행 중, 끝난 일 (14 days, 더 보기). Ghost filter is inline text; `?ghost=` still works. Detail leads with the verdict, summary and files for a finished Work and with progress and waiting decisions for a live one; the instruction follows as a quiet block. The right rail (위임, 실행 환경, 실행 기록) renders only with content.
-- **프로젝트** opens the project or its next decision/Work from the directory. In a project, the conversation tools sit with its identity and the same project’s coding workbench is a destination. 문서 keeps its index beside the open document on wide screens and uses a separate detail on phones.
+- **프로젝트** opens the project or its next delegated Work from the directory. Direct coding agents start and resume under 대화. Each Ghost's delegated run stays with its Work; the project's 맡긴 일 does not repeat direct coding sessions. Project goals remain in the global 목표 view, not a project tab. The project name sits in the title bar. Right-click a panel (touch: 더 보기), or use `⌘⌥\` / `⌘⌥⇧\` (non-Mac: `Ctrl+Alt+\` / `Ctrl+Alt+Shift+\`) to open an empty coding pane to the right or below. On narrow screens only the focused pane is visible, and the menu can switch panes without changing the layout. 문서 keeps its index beside the open document on wide screens and uses a separate detail on phones.
 - Heading counts and duplicate group labels are removed; counts live on the sidebar and the activity island only.
 
 ## Screen structure, round 2 — 2026-11-27
 
-- **Conversation**: the owner’s turn, the Ghost’s reply and the work it started share a reading column. The pending decision has one editor: beside the transcript when the conversation has room, above the composer in a narrower pane, and behind a single question on phones. Resizing must not discard a draft. Tools, delegated threads and outcomes stay in recorded order; a host wake repeated by the next reply is not drawn.
+- **Conversation**: the owner’s turn, the Ghost’s reply and the work it started share a reading column. The pending decision has one editor above the composer in Ghost and project conversations at every desktop width. On phones, it opens from a single question row. Resizing must not discard a draft. Tools, delegated threads and outcomes stay in recorded order; a host wake repeated by the next reply is not drawn.
 - **대화 tab / 작업실** (phone): waiting Ghosts come first. A waiting row leads with the question or blocked Work, with the Ghost’s name beneath; other rows lead with the Ghost. Projects follow with their receiving Ghost and a live Work count only when nonzero. Back restores the roster’s scroll and focus.
 - **Settings frame**: a searchable directory sits beside the open page on wide screens. Search includes advanced settings and never changes the open page by itself. Rows show current values where known and flag conditions needing attention. Phones open the index and each setting separately.
-- **Ghost settings**: a roster of Ghosts beside the selected Ghost's editor from 64rem; below it the roster is the screen and a Ghost its own screen with Back.
+- **Ghost settings**: a roster of Ghosts beside the selected Ghost's editor from 64rem; below it the roster is the screen and a Ghost its own screen with Back. Use the [shared row density](../../design.md#row-density); normal availability stays in the detail and accessible description, while pause or retirement stays visible in the list.
 - **모델** leads with runtime readiness. When a model can be selected, its editable primary and fallback route precedes providers; without models, provider setup comes first. Account editors open inline and role models stay in one table. **연결 상태** and **업데이트** lead with their state and one action.
 - **List pages** (연결 계정, 금고, 기기, 반복 작업, 자동 활동) are ledgers: identity | one state line | action, failures first, no card per row. Connection add is a searchable catalog under 서비스 추가; per-record data-entry shapes are unchanged.
 
@@ -124,8 +124,8 @@ Bespoke redraw of the landing screens around what the owner does: settle what wa
 Built for supervising agents instead of reusing generic cards and badges
 (`src/components/agent/`):
 
-- **PresenceAvatar** — portrait inside a state ring: a travelling arc while the Ghost
-  works, a steady amber ring with a notch when it needs the owner, nothing when idle.
+- **PresenceAvatar** — a travelling arc while the Ghost works, a small amber dot
+  when it needs the owner, no indicator when idle.
 - **StateGlyph** — one shape per Work state (hollow ring, spinning arc, pause bars, half
   disc, exclamation, check, cross, slash) so state never relies on color alone.
   `workGlyph` reads a live Work with a pending decision as 확인 필요.
@@ -208,19 +208,8 @@ Feature-level compositions:
   opening it shows each call's output on a thread. Live tools tick in at the end; the
   composer edge carries a travelling signal while the Ghost responds: a comet on the edge,
   a soft glow behind it and a faint steady ring.
-- **Coding workbench** (2026-11-26): projects → agents. The rail lists projects (Scope); the one on
-  screen unfolds its agents — the owner's and those its Ghosts started (with the Ghost's face) — each
-  a state shape, a title, a waiting question in amber and a time. Wide screens split up to three
-  panes (⌘-click, 「옆에 열기」, or drag a row onto a pane's right side) with draggable borders; the
-  active pane carries a top line and is the Host focus. The app sidebar (⌘\\) and the project rail
-  (⌘B) fold; the folded rail keeps a strip of agent state marks. A new agent starts from a launch
-  pane, not a modal: the working path and the choice between working there or in a separate worktree sit above the instruction. The model stays beside send and earlier sessions under 「이어서 하기」. A pane head is one row (state, name edited in
-  place, branch, terminal, 변경, menu, close); the model chip sits beside send. Phones split by what owns
-  the bottom edge (2026-11-26): `/coding` is the roster — projects, their agents as state shape, title, waiting
-  question and time, 새 에이전트 first — under the tab bar, with no composer. An agent or the launch pad is a
-  screen of its own (`/coding?session=` · `?launch=1`, Back returns to the roster): one head row (state, name,
-  terminal, 변경, menu) and the composer alone on the bottom edge, no tab bar. A launch replaces itself with the
-  agent it started in history. Consecutive tools and thinking fold in place; a reply ends that group.
+- **Project agents**: project Work is the one entry. The project ledger shows independently started agents alongside Work by status; a Ghost-backed agent belongs to its Work detail, not another row. Open or start one agent at a time. Returning from the agent restores the project ledger position and its trigger. Starting an agent replaces the launch page with the new record in history. The folder and worktree choice precede the instruction; the model stays beside send and unlisted records are under 「이어서 하기」.
+- **Unscoped agents**: the project directory links to a separate unscoped roster. Wide screens still split up to three panes (⌘-click, 「옆에 열기」, or drag onto a pane's right side) with draggable borders. On phones the roster has no composer, and the agent or launch is its own screen. Each row shows its state, title, waiting question and time.
   Terminals are optional, owner-only and on demand, never opened by an agent and not persisted
   across a Host restart. Changes views read without staging or editing files.
 - **Collaboration**: a `delegate` result reads as a 위임 event line (Ghost · title), and a
@@ -279,7 +268,7 @@ carrier's work conversation streaming live. Editing and cancelling stay on the f
 맡긴 일 page. The panel opens by growing its width so the conversation eases aside while its
 content slides in from the edge, and closes the same way in reverse (over the conversation it
 slides). Direct conversations kept from before stay reachable as 이전 대화. An empty
-conversation shows the Ghost's name and starters only; its portrait is already in view.
+conversation's starters use the same column width as the decision card and composer.
 Host wakes (reports, child results, decision answers, schedules, verdicts) render as quiet
 event lines, never as the owner's bubble. The host writes them for the receiving Ghost; the
 transcript reads them for the owner (`src/components/wake.ts`): one Korean line, the Ghost's

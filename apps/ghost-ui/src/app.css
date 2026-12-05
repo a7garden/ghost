@@ -471,7 +471,7 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 .chat-error > svg { flex: none; color: var(--ghost-danger-ink); }
 .chat-error > span { min-width: 0; flex: 1; padding-block: 4px; overflow-wrap: anywhere; }
 .ghost-conversation__transcript-content:has(.chat-empty:only-child) { display: grid; min-height: 100%; align-content: end; }
-.chat-empty { width: min(100%, 36rem); padding-block: var(--ghost-space-4); }
+.chat-empty { padding-block: var(--ghost-space-4); }
 .chat-empty h2 { margin: 0 0 var(--ghost-space-4); color: var(--ghost-ink); font-size: var(--text-heading); font-weight: 650; letter-spacing: -.025em; }
 .chat-empty__starters { display: grid; border-block-end: 1px solid var(--ghost-line); }
 .chat-empty__starters button { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 16px; padding: 9px 4px; border: 0; border-block-start: 1px solid var(--ghost-line); color: var(--ghost-ink2); background: none; font: 500 var(--text-ui)/1.5 var(--font-sans); text-align: start; cursor: pointer; }

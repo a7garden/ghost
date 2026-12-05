@@ -22,15 +22,17 @@ export function projectAgents(
   works: ReadonlyMap<string, Pick<Work, 'scopeId'>>, scopes: readonly Scope[],
 ): ProjectAgent[] {
   const known = new Set(scopes.map(scope => scope.id));
-  const listed = new Set(agents.map(agent => agent.sessionId));
-  const rows: ProjectAgent[] = agents.map(agent => ({
+  const ownerEntries = agents.filter(agent => !sessions.get(agent.sessionId)?.workId);
+  const listed = new Set(ownerEntries.map(agent => agent.sessionId));
+  const rows: ProjectAgent[] = ownerEntries.map(agent => ({
     sessionId: agent.sessionId,
     scopeId: agent.scopeId && known.has(agent.scopeId) ? agent.scopeId : null,
     ghostId: sessions.get(agent.sessionId)?.ghostId ?? null,
     listed: true,
   }));
-  const ghostSessions = [...sessions.values()].filter(session => session.ghostId && !listed.has(session.id)).sort((a, b) => b.updatedAt - a.updatedAt);
-  for (const session of ghostSessions) rows.push({ sessionId: session.id, scopeId: sessionProject(session, works, scopes), ghostId: session.ghostId, listed: false });
+  const linked = [...sessions.values()].filter(session => (session.workId || session.ghostId) && !listed.has(session.id))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  for (const session of linked) rows.push({ sessionId: session.id, scopeId: sessionProject(session, works, scopes), ghostId: session.ghostId, listed: false });
   return rows;
 }
 

@@ -18,8 +18,8 @@ for (const width of [1440, 390]) {
   test.describe(`${width}px 작업대`, () => {
     const phone = width === 390;
     test.use({ viewport: { width, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone });
-    test('starts an agent from one instruction, lists it under the project and returns to it after a reload', async ({ page }) => {
-      const { scopeId } = readRunState();
+    test('starts an unscoped agent, keeps its attention state and restores the view after reload', async ({ page }) => {
+      const scopeId = null;
       const coding = await mockCodingSessions(page);
       const { service } = await mockWorkbench(page, coding.creates);
       service.addAgent({ version: 0, sessionId: sampleSession.id, scopeId });
@@ -61,7 +61,7 @@ for (const width of [1440, 390]) {
       await coding.showApproval();
       const rows = await list();
       const row = rows.getByRole('listitem').filter({ hasText: sampleSession.title });
-      const pending = page.getByRole('complementary', { name: '작업대 탐색' }).getByRole('button', { name: '확인 필요 · 도구 실행 확인 · 답변 대기 · 비행 기록' });
+      const pending = page.getByRole('complementary', { name: '작업대 탐색' }).getByRole('button', { name: '확인 필요 · 도구 실행 확인 · 답변 대기 · 프로젝트 없음' });
       await expect(row.locator('.workbench-state')).toHaveAttribute('data-state', 'attention');
       await expect(row.locator('.workbench-agent-question')).toBeVisible();
       await pending.click();
@@ -128,6 +128,30 @@ for (const width of [1440, 390]) {
       }
       if (evidence) await page.screenshot({ path: join(evidence, `workbench-${width}.png`), animations: 'disabled', caret: 'hide' });
     });
+
+    test('keeps a directly started agent in project conversations, not delegated Work', async ({ page }) => {
+      const { scopeId } = readRunState();
+      const coding = await mockCodingSessions(page);
+      const { service } = await mockWorkbench(page, coding.creates);
+      service.addAgent({ version: 0, sessionId: sampleSession.id, scopeId });
+      await coding.showApproval();
+      await openScreen(page, { name: 'project agent', route: () => `/coding/${scopeId}`, waits: () => [sampleSession.title] }, 'light');
+      await expect(page).toHaveURL(url => url.hash === `#/scopes/${scopeId}`);
+      const tabs = page.getByRole('navigation', { name: '프로젝트 내용' });
+      const earlier = page.getByRole('region', { name: '이전 세션' }).getByRole('button', { name: new RegExp(sampleSession.title) });
+      await expect(earlier).toBeVisible();
+      await tabs.getByRole('button', { name: '맡긴 일', exact: true }).click();
+      await expect(page).toHaveURL(url => url.hash === `#/scopes/${scopeId}?view=work`);
+      await expect(page.getByText(sampleSession.title, { exact: true })).toBeHidden();
+      await expect(page.getByRole('link', { name: '에이전트에 지시' })).toHaveCount(0);
+      await tabs.getByRole('button', { name: '대화', exact: true }).click();
+      await earlier.click();
+      await expect(agentPane(page, sampleSession.title).getByRole('region', { name: '도구 실행 확인' })).toBeVisible();
+      expect(coding.answers).toHaveLength(0);
+      expect(coding.creates).toHaveLength(0);
+      await page.reload();
+      await expect(agentPane(page, sampleSession.title)).toBeVisible();
+    });
   });
 }
 
@@ -160,12 +184,12 @@ test('확인 필요가 여럿이면 주제를 골라 열고, 열었다고 저절
     await fetch('/api/coding/sessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cwd: '/nowhere' }) });
     await fetch('/api/coding/sessions/new-1', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state: 'waiting', pendingDialog: dialog }) });
   }, approval);
-  service.addAgent({ version: 1, sessionId: 'new-1', scopeId: null });
-  service.focus({ version: 2, scopeId: null });
+  service.addAgent({ version: service.read().version, sessionId: 'new-1', scopeId: null });
+  service.focus({ version: service.read().version, scopeId: null });
   await coding.patch({ state: 'failed' });
   await page.goto(`${readRunState().baseUrl}/#/coding/-`);
   await page.reload();
-  await expect(rail(page).getByRole('heading', { name: '프로젝트 없음' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/coding\/-$/);
   const review = rail(page).getByRole('button', { name: '확인 필요 2' });
   await expect(review).toBeVisible();
   await review.click();
@@ -187,6 +211,7 @@ test('확인 필요가 여럿이면 주제를 골라 열고, 열었다고 저절
   expect(coding.answers).toEqual([]);
   expect(coding.prompts).toEqual([]);
   expect(coding.aborts).toBe(0);
+  await page.goBack();
   await expect(review).toBeVisible();
 });
 
@@ -196,15 +221,12 @@ test('switches projects from the sidebar and lists a newly created project witho
   const { baseUrl, scopeId } = readRunState();
   const { token } = JSON.parse(readFileSync(join(process.env.GHOST_VISUAL_RUN_ROOT!, 'primary/host/host.json'), 'utf8')) as { token: string };
   service.addAgent({ version: 0, sessionId: sampleSession.id, scopeId });
-  await openScreen(page, { name: 'workbench project', route: () => '/coding', waits: () => [sampleSession.title] }, 'light');
+  await openScreen(page, { name: 'project work ledger', route: () => `/scopes/${scopeId}?view=work`, waits: () => ['git 변경'] }, 'light');
   const projects = sidebar(page);
   await expect(projects.getByRole('button', { name: '비행 기록', exact: true })).toHaveCount(1);
-  await expect(rail(page).getByRole('link', { name: '비행 기록' })).toHaveAttribute('href', `#/scopes/${scopeId}`);
-  await expect(rail(page).getByRole('link', { name: '프로젝트 설정' })).toHaveAttribute('href', `#/scopes/${scopeId}?view=settings`);
-  await expect(rail(page).getByRole('button', { name: 'git 변경' })).toBeVisible();
-  for (const name of ['오케스트레이션', '하네스 가져오기', '새 프로젝트', '프로젝트 목록']) {
-    await expect(rail(page).getByText(name, { exact: true })).toHaveCount(0);
-  }
+  await expect(page.getByRole('heading', { name: '비행 기록', level: 1 })).toBeVisible();
+  await expect(rail(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'git 변경' })).toBeVisible();
   await projects.getByRole('button', { name: '새 프로젝트', exact: true }).click();
   await expect(page).toHaveURL(url => url.hash === '#/scopes?new=1');
   await page.getByRole('textbox', { name: '프로젝트 이름' }).fill('새 작업대 프로젝트');
@@ -216,12 +238,14 @@ test('switches projects from the sidebar and lists a newly created project witho
   try {
     await expect(page).toHaveURL(url => url.hash === `#/scopes/${newId}`);
     await expect(projects.getByRole('button', { name: '코딩', exact: true })).toHaveCount(0);
-    await page.getByRole('link', { name: '새 작업대 프로젝트 코딩 세션' }).click();
-    await expect(page).toHaveURL(url => url.hash === `#/coding/${newId}`);
-    await expect(rail(page).getByRole('link', { name: '새 작업대 프로젝트' })).toBeVisible();
-    await expect(rail(page).getByTitle(sampleSession.title, { exact: true })).toHaveCount(0);
-    await expect.poll(() => service.read().focus?.scopeId).toBe(newId);
+    await page.getByRole('navigation', { name: '프로젝트 내용' }).getByRole('button', { name: '맡긴 일', exact: true }).click();
+    await expect(page).toHaveURL(url => url.hash === `#/scopes/${newId}?view=work`);
+    await expect(page.getByRole('heading', { name: '새 작업대 프로젝트', level: 1 })).toBeVisible();
+    await expect(page.getByText('맡긴 일이 없습니다.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: new RegExp(sampleSession.title) })).toHaveCount(0);
     await projects.getByRole('button', { name: '비행 기록', exact: true }).click();
+    await expect(page).toHaveURL(url => url.hash.split('?')[0] === `#/scopes/${scopeId}`);
+    await page.getByRole('region', { name: '이전 세션' }).getByRole('button', { name: new RegExp(sampleSession.title) }).click();
     await expect(agentPane(page, sampleSession.title)).toBeVisible();
   } finally {
     const cleanup = await request.post(`${baseUrl}/api/commands`, {
@@ -233,7 +257,7 @@ test('switches projects from the sidebar and lists a newly created project witho
 });
 
 test('folds agents idle for days and lists them on request', async ({ page }) => {
-  const { scopeId } = readRunState();
+  const scopeId = null;
   const coding = await mockCodingSessions(page);
   const { service } = await mockWorkbench(page, [{ cwd: tmpdir() }]);
   service.addAgent({ version: 0, sessionId: sampleSession.id, scopeId });
@@ -251,7 +275,7 @@ test('folds agents idle for days and lists them on request', async ({ page }) =>
 });
 
 test('right-click renames an agent in place or deletes it from the list', async ({ page }) => {
-  const { scopeId } = readRunState();
+  const scopeId = null;
   const coding = await mockCodingSessions(page);
   const { service } = await mockWorkbench(page);
   service.addAgent({ version: 0, sessionId: sampleSession.id, scopeId });
@@ -277,7 +301,8 @@ test('a Ghost’s agent shows with its face and can be opened without listing it
     ? route.fulfill({ json: [sampleSession, ghostSession] }) : route.fallback());
   const { service } = await mockWorkbench(page);
   await openScreen(page, { name: 'workbench ghost', route: () => '/coding', waits: () => ['새 에이전트'] }, 'light');
-  await sidebar(page).getByRole('button', { name: '프로젝트 없음', exact: true }).click();
+  await sidebar(page).getByRole('link', { name: '프로젝트', exact: true }).click();
+  await page.getByRole('link', { name: '프로젝트 없는 에이전트' }).click();
   await expect(page).toHaveURL(/#\/coding\/-$/);
   const row = page.getByRole('list', { name: '에이전트' }).getByRole('listitem').filter({ hasText: ghostSession.title });
   await expect(row.locator('.workbench-ghost')).toBeVisible();
@@ -287,16 +312,24 @@ test('a Ghost’s agent shows with its face and can be opened without listing it
 });
 
 test('split panes in the same folder keep independent shells and scrollback', async ({ page }) => {
-  const { scopeId, fixedNow } = readRunState();
+  const { fixedNow } = readRunState();
   const folder = join(process.env.GHOST_VISUAL_RUN_ROOT!, 'primary', 'projects');
   const coding = await mockCodingSessions(page);
   await coding.patch({ cwd: folder, state: 'idle', updatedAt: fixedNow });
   const { service } = await mockWorkbench(page, coding.creates);
-  service.addAgent({ version: 0, sessionId: sampleSession.id, scopeId });
-  await openScreen(page, { name: 'parallel shells', route: () => `/coding/${scopeId}`, waits: () => [sampleSession.title] }, 'light');
+  service.addAgent({ version: 0, sessionId: sampleSession.id, scopeId: null });
+  await openScreen(page, { name: 'parallel shells', route: () => '/coding/-', waits: () => [sampleSession.title] }, 'light');
+  const version = service.read().version;
+  await page.evaluate(async ({ cwd, version }) => {
+    const headers = { 'content-type': 'application/json' };
+    const response = await fetch('/api/coding/sessions', { method: 'POST', headers, body: JSON.stringify({ cwd }) });
+    const { id: sessionId } = await response.json();
+    await fetch('/api/workbench/agents', { method: 'POST', headers, body: JSON.stringify({ version, sessionId, scopeId: null }) });
+  }, { cwd: folder, version });
+  await page.reload();
   const right = agentPane(page, sampleSession.title);
-  const left = page.getByRole('region', { name: '새 에이전트', exact: true });
-  await rail(page).getByRole('button', { name: '새 에이전트', exact: true }).click();
+  const left = agentPane(page, '새 작업 트리');
+  await expect(left).toBeVisible();
   await rail(page).getByTitle(sampleSession.title, { exact: true }).click({ modifiers: ['ControlOrMeta'] });
   const toggle = (pane: typeof left) => pane.getByRole('button', { name: '터미널', exact: true });
   const leftShell = left.locator('section.workbench-terminal');

@@ -1,18 +1,60 @@
 import { tmpdir } from 'node:os';
 import { expect, test } from '@playwright/test';
-import type { CodingRun, WorkDetail } from '@ghost/contract';
+import type { CodingRun, State, WorkDetail } from '@ghost/contract';
 import { mockCodingSessions, sampleSession } from './coding-session-mock';
 import { openScreen } from './visual';
 import { readRunState } from './run-state';
 import { mockWorkbench } from './workbench-mock';
 
-test('keeps old coding history readable and opens an embedded run in the workbench', async ({ page, hasTouch }) => {
+test('a project opens a coding agent prompt without choosing a Ghost', async ({ page }) => {
   const coding = await mockCodingSessions(page);
-  await coding.patch({ repo: tmpdir(), cwd: tmpdir() });
   await mockWorkbench(page, coding.creates);
   await openScreen(page, {
-    name: 'work coding runs', route: state => `/work/${state.workDoneId}`, waits: () => [],
+    name: 'project coding conversation', route: state => `/scopes/${state.scopeId}`, waits: () => ['새 에이전트'],
+  }, 'light');
+  await expect(page.getByPlaceholder('새 에이전트에게 지시')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: '대화할 Ghost' })).toHaveCount(0);
+  await page.locator('[data-workspace-pane]').click({ button: 'right', position: { x: 12, y: 12 } });
+  await page.getByRole('menuitem', { name: /^아래쪽에 패널 열기/ }).click();
+  await expect(page.getByRole('separator', { name: '패널 높이' })).toBeVisible();
+  await expect(page.getByPlaceholder('새 에이전트에게 지시')).toHaveCount(2);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const projectBar = page.locator('.project-bar');
+  const settings = projectBar.getByRole('button', { name: '프로젝트 설정', exact: true });
+  const conversationTab = projectBar.getByRole('button', { name: '대화', exact: true });
+  const folders = page.getByRole('region', { name: '기본 정보' });
+  await settings.click();
+  await expect(folders).toBeVisible();
+  await expect(folders.getByText('프로젝트 작업 폴더', { exact: true })).toBeVisible();
+  await conversationTab.click();
+  await expect(page.getByPlaceholder('새 에이전트에게 지시')).toHaveCount(2);
+  await page.locator('[data-workspace-pane][data-focused]').getByRole('button', { name: /^작업 폴더:/ }).click();
+  const menu = page.getByRole('dialog', { name: '작업 폴더', exact: true });
+  await menu.getByRole('button', { name: '프로젝트 작업 폴더 관리', exact: true }).click();
+  await folders.getByRole('button', { name: '폴더 추가', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: '프로젝트 작업 폴더', exact: true });
+  await expect(picker).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeHidden();
+  await conversationTab.click();
+  await expect(page.getByRole('separator', { name: '패널 높이' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: '대화할 Ghost' })).toHaveCount(0);
+});
+
+test('opens the project agent from its Ghost’s Work without duplicating it or moving its scope', async ({ page }) => {
+  const seed = readRunState();
+  const coding = await mockCodingSessions(page);
+  await coding.patch({ repo: tmpdir(), cwd: tmpdir(), workId: seed.workDoneId, ghostId: seed.defaultGhostId });
+  const { service } = await mockWorkbench(page, coding.creates);
+  service.addAgent({ version: 0, sessionId: sampleSession.id, scopeId: null });
+  await openScreen(page, {
+    name: 'project work agent', route: state => `/scopes/${state.scopeId}?view=work`, waits: () => ['주간 보고 초안'],
     prepare: async page => {
+      await page.route('**/api/state', async route => {
+        const response = await route.fetch();
+        const state: State = await response.json();
+        await route.fulfill({ response, json: { ...state, works: state.works.map(work => work.id === seed.workDoneId ? { ...work, scopeId: seed.scopeId } : work) } });
+      });
       const state = readRunState();
       await page.route(`**/api/works/${state.workDoneId}`, async route => {
         const response = await route.fetch();
@@ -25,24 +67,31 @@ test('keeps old coding history readable and opens an embedded run in the workben
         const current: CodingRun = {
           ...old, id: 'embedded-run', agent: 'ghost', session: `ghost:${sampleSession.id}`, pane: null, terminalId: null, state: 'working',
         };
-        await route.fulfill({ response, json: { ...detail, codingRuns: [old, current] } });
+        await route.fulfill({ response, json: { ...detail, work: { ...detail.work, scopeId: state.scopeId }, codingRuns: [old, current] } });
       });
     },
   }, 'light');
-  if (hasTouch) await page.locator('summary').filter({ has: page.getByRole('heading', { name: /^코딩/ }) }).click();
-  const old = page.getByRole('listitem').filter({ has: page.getByText('omp · fix/login', { exact: true }) });
+  await expect(page.getByRole('heading', { name: '작업 기록' })).toBeVisible();
+  await expect(page.getByRole('link', { name: new RegExp(sampleSession.title) })).toHaveCount(0);
+  await page.getByRole('button', { name: /주간 보고 초안/ }).click();
+  const runs = page.getByRole('region', { name: '에이전트 실행' });
+  const old = runs.getByRole('listitem').filter({ has: page.getByText('omp · fix/login', { exact: true }) });
   await expect(old).toBeVisible();
   await expect(old).toContainText('완료');
   await expect(old.getByRole('link')).toHaveCount(0);
-  await page.getByRole('link', { name: '코딩 세션 열기', exact: true }).click();
-  await expect(page).toHaveURL(url => url.hash === `#/coding/-?session=${sampleSession.id}`);
+  await runs.getByRole('link', { name: '에이전트 열기', exact: true }).click();
+  await expect(page).toHaveURL(url => url.hash === `#/coding/${seed.scopeId}?session=${sampleSession.id}`);
   const agent = page.getByRole('region', { name: `에이전트: ${sampleSession.title}`, exact: true });
   await expect(agent).toBeVisible();
+  await expect(page.getByRole('complementary', { name: '작업대 탐색' })).toHaveCount(0);
+  await expect.poll(() => service.read().focus).toEqual({ scopeId: seed.scopeId, sessionId: sampleSession.id });
+  await page.goBack();
+  await expect(runs.getByRole('link', { name: '에이전트 열기' })).toBeVisible();
 });
 
 test('reviews staged and unstaged changes under the selected file without losing the file list', async ({ page }) => {
   const paths = ['src/header.ts', 'src/footer.ts'];
-  await openScreen(page, { name: 'project changes', route: state => `/coding/${state.scopeId}`, waits: () => ['git 변경'], prepare: async page => {
+  await openScreen(page, { name: 'project changes', route: state => `/scopes/${state.scopeId}?view=work`, waits: () => ['git 변경'], prepare: async page => {
     await page.route('**/api/workbench/changes?*', route => {
       const path = new URL(route.request().url()).searchParams.get('path');
       return route.fulfill({ json: path ? { path, staged: `+staged ${path}`, unstaged: `+local ${path}`, truncated: false } :

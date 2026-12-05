@@ -76,10 +76,10 @@ function BasicRows({ scope }: { scope: Scope }) {
     <div className="project-row__control">{control}</div>
   </div>;
   return <section className="project-rows" aria-label="기본 정보">
+    {row('paths', '프로젝트 작업 폴더', <FolderList label="프로젝트 작업 폴더" showLabel={false} values={scope.paths} onChange={paths => void save('paths', { paths })}/>)}
     {row('state', '상태', <select className="infra-select" aria-label="상태" value={scope.state} onChange={event => void save('state', { state: event.target.value as Scope['state'] })}>
       <option value="active">진행</option><option value="paused">멈춤</option>
     </select>)}
-    {row('paths', '읽을 폴더', <FolderList label="읽을 폴더" showLabel={false} values={scope.paths} onChange={paths => void save('paths', { paths })}/>)}
     {row('vault', '문서 금고', <FolderField label="문서 금고 경로" showLabel={false} optional value={scope.vaultPath ?? ''} onChange={path => void save('vault', { vaultPath: path || null })}/>)}
     {row('attachments', '함께 읽을 자료', <ReferenceDocs scope={scope} onSave={refs => save('attachments', { attachments: refs })}/>)}
     {error && <InlineError>{error}</InlineError>}

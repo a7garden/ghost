@@ -15,11 +15,10 @@
   background: conic-gradient(from 0deg, transparent 0 40%, color-mix(in srgb, var(--ghost-signal) 35%, transparent) 70%, var(--ghost-signal) 100%);
   animation: ghost-spin 1.8s linear infinite;
 }
-.presence[data-presence="attention"] .presence__ring { background: var(--ghost-amber); }
 .presence__notch {
-  position: absolute; z-index: 2; top: -3px; right: -3px;
-  width: max(7px, 24%); height: max(7px, 24%); border-radius: 50%;
-  background: var(--ghost-amber); box-shadow: 0 0 0 2px var(--ghost-canvas);
+  position: absolute; z-index: 2; top: 1px; right: 1px;
+  width: max(5px, 18%); height: max(5px, 18%); border-radius: 50%;
+  background: var(--ghost-amber); box-shadow: 0 0 0 1px var(--ghost-canvas);
 }
 
 /* State glyph ---------------------------------------------------------- */
