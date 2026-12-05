@@ -67,6 +67,11 @@ PC 통합 검증(2026-11-10): 전용 임시 창에서 Host 도구 → 효과 원
 
 Ghost별 모델·대체 모델·스킬·도구는 아래 "Ghost 팀 상시 작업 설정"을 따른다. 기본 모델은 MiniMax `MiniMax-M3.1-Flash`이다. 기억은 2.7.0부터 Host 내장이며, Oxibrain `pc-infra`의 Ghost 기록은 각 Ghost의 `/team/<ghostId>/oxibrain.md`로 옮겼다.
 
+### 프로젝트 대화와 맡긴 일 분리, 3.2.15 운영 반영 — 2026-12-06
+
+- [v3.2.15](https://github.com/a7garden/ghost/releases/tag/v3.2.15)(`b5b723e`). 프로젝트의 직접 Pi 대화와 Ghost에 맡긴 일을 분리하고 프로젝트 목표 탭을 제거했다. 전체 목표 화면은 유지한다.
+- 자체 업데이트 `3.2.14-1321499` → `3.2.15-b5b723e`. 단일 리스너, health, runtime ready, 기존 Ghost·프로젝트·대화·맡긴 일·기기 ID 보존과 운영 웹의 프로젝트 탭을 확인했다. 백업: `pre-3.2.15-b5b723e-1796487908448`. 업데이트 API의 `lastResult`는 직전 버전 설치를 계속 표시했다. 설치된 Mac 창은 다른 Space에 있어 직접 조작하지 않았다.
+
 ### 브라우저 로그인 인계, 3.2.11 운영 반영 — 2026-12-05
 
 - [v3.2.11](https://github.com/a7garden/ghost/releases/tag/v3.2.11)(`bf943a7`). Mac·iPhone의 브라우저 패널에서 소유자가 처리하는 동안 Ghost의 브라우저 명령을 막는다. 답변 후 같은 Chrome 탭에서 새 요소 참조로 이어간다. 사설망 차단과 금고 정책은 그대로다.
