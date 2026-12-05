@@ -5,6 +5,7 @@ import { usePaneWidth } from '../ui/adaptive';
 import type { Decision, Notification, State } from '@ghost/contract';
 import { reviewOf } from '@ghost/contract';
 import { glyphLabel, PresenceAvatar, StateGlyph, type GlyphState } from '../components/agent';
+import { nameWorkReferences } from '../components/refs';
 import { useHost } from '../host/context';
 import { uiTerms } from '../uiText';
 import { DecisionCard, autoSettleText, deadlineText, resolvedText } from './Decision';
@@ -315,10 +316,11 @@ export function InboxView({ state, navigate, focusDecisionId }: {
         const processed = item.kind === 'decision' && linked !== undefined && linked.state !== 'pending';
         const glyph: GlyphState | null = item.kind === 'work_done' ? 'done' : item.kind === 'work_failed' ? 'failed' : null;
         const isUnread = item.readAt === null;
+        const preview = processed ? null : message && item.body ? nameWorkReferences(item.body, state.works) : item.body;
         return <LedgerRow key={item.id} kind="notification" unread={isUnread}
           mark={glyph ? <StateGlyph state={glyph}/> : item.ghostId ? <PresenceAvatar ghostId={item.ghostId} state="idle" size={22}/> : <MessageCircle size={15} aria-hidden="true"/>}
           head={message && ghost ? ghost : item.title} meta={[message ? null : ghost, projectName(scope), processed ? '처리됨' : glyph ? glyphLabel[glyph] : null]}
-          preview={processed ? null : item.body} time={relativeTime(item.createdAt, now)}
+          preview={preview} time={relativeTime(item.createdAt, now)}
           onOpen={isUnread || notificationRoute(item, state) ? () => openNotification(item) : undefined}/>;
       })}</ul>
       {moreNotifications > 0 && <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setNotificationLimit(limit => limit + NOTIFICATION_PAGE)}>

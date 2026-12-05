@@ -50,6 +50,7 @@ export function CommandPalette({
   const dialogRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const restoreFocusRef = useRef<HTMLElement | null>(null)
+  const selectionRef = useRef<CommandItem | null>(null)
   const previousOpenRef = useRef(false)
   const listId = useId()
 
@@ -121,8 +122,8 @@ export function CommandPalette({
 
   const run = (item: CommandItem) => {
     if (item.disabled) return
+    selectionRef.current = item
     setOpen(false)
-    item.onSelect()
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -170,6 +171,10 @@ export function CommandPalette({
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           if (restoreFocusRef.current?.isConnected) restoreFocusRef.current.focus()
+          // Mount the destination after the palette's focus trap has closed.
+          const selection = selectionRef.current
+          selectionRef.current = null
+          selection?.onSelect()
         }}
       >
         <DialogPrimitive.Title className="sr-only">{strings.ariaLabel}</DialogPrimitive.Title>

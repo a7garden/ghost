@@ -105,7 +105,7 @@ export function decisionCommand(decision: Decision, outcome: 'approve' | 'deny' 
 const actionLabels: Record<Decision['kind'], { approve: string; deny: string }> = {
   approve_effect: { approve: '실행 승인', deny: '실행 안 함' },
   question: { approve: '승인', deny: '거부' },
-  accept_result: { approve: '결과 확인', deny: '수정 요청' },
+  accept_result: { approve: '결과 수용', deny: '수정 요청' },
   document_review: { approve: '저장 승인', deny: '거부' },
   reconcile_effect: { approve: '네, 됐어요', deny: '아니요, 안 됐어요' },
 };

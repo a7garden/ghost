@@ -2,9 +2,6 @@ import { expect, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { readRunState, type VisualRunState } from './run-state';
 
-/** Freeze the browser clock at seed completion; suppress live values only in captures. */
-const RUN_ID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i;
-
 /** Motion and geometry fixed by the visual harness. */
 const STABILITY_CSS = `
   /* Keep the project path chip independent of TMPDIR. */
@@ -56,9 +53,6 @@ export async function openScreen(page: Page, screen: Screen, theme: Theme): Prom
 }
 
 export async function screenshot(page: Page, name: string): Promise<void> {
-  await page.locator('.feed__body').filter({ hasText: RUN_ID }).evaluateAll((rows, runId) => {
-    for (const row of rows) row.setAttribute('data-visual-text', row.textContent!.replace(runId, '작업 ID'));
-  }, RUN_ID);
   // The work's isolated checkout has a new temporary directory on each run.
   await page.locator('.work-aside__environment').filter({ hasText: /ghost-visual-regression-[^/]+\/primary\/projects/ })
     .evaluateAll(rows => { for (const row of rows) row.setAttribute('data-visual-text', '이 Mac · /Projects/ghost'); });

@@ -1,4 +1,5 @@
 import type { Element, ElementContent, Root } from 'hast';
+import type { Work } from '@ghost/contract';
 
 /**
  * A machine reference inside prose: an entity id (or the abbreviated head of one), a content
@@ -13,6 +14,16 @@ const ABBREVIATED = '[0-9a-f]{8}(?:-[0-9a-f]{4}){0,3}-?(?:…|\\.{3})';
 /** Candidates only; a digest also needs a digit and a letter, so plain numbers and words stay text. */
 const REF = new RegExp(`(\\()?\\b(${UUID}\\b|${ABBREVIATED}|[0-9a-f]{7,64}\\b)(\\))?`, 'gi');
 const WHOLE = new RegExp(`^(?:${UUID}|${ABBREVIATED}|[0-9a-f]{7,64})$`, 'i');
+const PREVIEW_TOKEN = new RegExp(`\\b(?:https?://[^\\s<>()]+|(${UUID})\\b)`, 'gi');
+
+/** Plain-text previews name known Work without adding controls inside the notification row. */
+export function nameWorkReferences(text: string, works: readonly Pick<Work, 'id' | 'title'>[]): string {
+  return text.replace(PREVIEW_TOKEN, (token, id: string | undefined) => {
+    if (!id) return token;
+    const key = id.toLowerCase();
+    return works.find(work => work.id === key)?.title ?? token;
+  });
+}
 
 function refOf(value: string): Ref | null {
   const lower = value.toLowerCase();

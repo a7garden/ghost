@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { MessageBody } from './MessageBody';
-import { splitRefs } from './refs';
+import { nameWorkReferences, splitRefs } from './refs';
 
 const ID = '1adb45a3-1d86-815b-b3b7-506d74f7f64f';
 
@@ -10,6 +10,14 @@ it('takes an id out of prose, with its own parentheses but never a lone bracket'
   expect(splitRefs(`상자 스크립트 (${ID}) — done`)).toEqual(['상자 스크립트 ', { kind: 'id', value: ID }, ' — done']);
   expect(splitRefs(`(see ${ID})`)).toEqual(['(see ', { kind: 'id', value: ID }, ')']);
   expect(splitRefs(`Work ${ID.toUpperCase()}이 완료`)).toEqual(['Work ', { kind: 'id', value: ID }, '이 완료']);
+});
+
+it('names known work in a plain preview without changing URLs, other identifiers or punctuation', () => {
+  const unknown = 'aa03f8c2-70bc-4a06-b50e-000000000000';
+  const url = `https://example.test/work/${ID}`;
+  const text = `결과(${ID.toUpperCase()})와 대화(${unknown}), 그리고 작업 ${ID}. 링크(${url}).`;
+  expect(nameWorkReferences(text, [{ id: ID, title: '주간 보고 초안' }]))
+    .toBe(`결과(주간 보고 초안)와 대화(${unknown}), 그리고 작업 주간 보고 초안. 링크(${url}).`);
 });
 
 it('recognizes the shortened heads Ghosts write, but not hex-looking words', () => {

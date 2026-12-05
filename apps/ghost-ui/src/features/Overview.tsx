@@ -84,7 +84,7 @@ export function Overview({ state, navigate }: { state: State; navigate(path: str
   const messagesBand = messages.length > 0 && <section className="home__band" aria-labelledby="home-messages">
     <header className="home__band-head"><h2 id="home-messages" className="section-title">읽지 않은 메시지</h2></header>
     {error && <InlineError>{error}</InlineError>}
-    <ul className="feed">{messages.map(item => <NotificationRow key={item.id} item={item} ghostName={names.get(item.ghostId ?? '') ?? item.title} now={now}
+    <ul className="feed">{messages.map(item => <NotificationRow key={item.id} item={item} ghostName={names.get(item.ghostId ?? '') ?? item.title} now={now} works={state.works}
       onOpen={() => {
         const destination = notificationRoute(item, state);
         if (!destination) return;
