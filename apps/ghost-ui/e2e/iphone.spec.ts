@@ -8,7 +8,7 @@ import { mockCodingSessions, sampleSession } from './coding-session-mock';
 import { mockWorkbench } from './workbench-mock';
 
 const screens: Screen[] = [
-  { name: 'home', route: () => '/', waits: () => ['진행 중', '최근 끝난 일'] },
+  { name: 'main-chat', route: () => '/', waits: () => [] },
   { name: 'inbox', route: () => '/inbox', waits: () => ['어떤 항목부터 조사할까요?'] },
   { name: 'work', route: () => '/work', waits: () => ['회의 메모 요약', '끝난 일'] },
   { name: 'workspace', route: () => '/workspace', waits: () => ['프로젝트'] },
@@ -99,7 +99,7 @@ test('work, goals and mail stay under the conversation tab and return focus to t
 
 test('opens an embedded coding session when the owner taps its native notification', async ({ page }) => {
   const id = `session:${sampleSession.id}:turn:1:waiting`;
-  await openScreen(page, { name: 'coding session notification', route: () => '/', waits: () => ['최근 끝난 일'], prepare: async page => {
+  await openScreen(page, { name: 'coding session notification', route: () => '/', waits: () => [], prepare: async page => {
     await mockIPhone(page);
     const coding = await mockCodingSessions(page);
     await coding.patch({ repo: tmpdir(), cwd: tmpdir() });
@@ -133,7 +133,7 @@ test('opens an embedded coding session when the owner taps its native notificati
 test('opens decisions and completed Work from native notifications missing from the snapshot', async ({ page }) => {
   const seed = readRunState();
   let notices: Notification[] = [];
-  await openScreen(page, { name: 'older notification taps', route: () => '/', waits: () => ['최근 끝난 일'], prepare: async page => {
+  await openScreen(page, { name: 'older notification taps', route: () => '/', waits: () => [], prepare: async page => {
     await mockIPhone(page);
     await page.route('**/api/state', async route => {
       const response = await route.fetch();
@@ -258,17 +258,6 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(assign).toBeFocused();
       }
       await screenshot(page, `${screen.name}-${theme}-iphone.png`);
-      if (screen.name === 'home') {
-        await page.setViewportSize({ width: 320, height: 568 });
-        const preview = page.locator('.waiting-line');
-        await expect(page.locator('#handoff-message')).toBeInViewport();
-        await preview.getByRole('button', { name: /나머지/ }).tap();
-        await expect(page).toHaveURL(/#\/inbox$/);
-        await page.getByRole('navigation', { name: '주요 화면' }).getByRole('button', { name: '홈', exact: true }).tap();
-        await preview.getByRole('list').getByRole('button').tap();
-        await expect(page).toHaveURL(/#\/inbox\?decision=/);
-        await expect(page.locator('.queue__card .decision')).toBeVisible();
-      }
       if (screen.name === 'settings') {
         await page.setViewportSize({ width: 320, height: 640 });
         await page.getByRole('searchbox', { name: '설정 찾기' }).fill('승인과');

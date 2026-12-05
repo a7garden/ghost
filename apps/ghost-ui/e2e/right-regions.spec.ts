@@ -22,22 +22,15 @@ test('the thread becomes the only chat surface when docked columns no longer fit
   await expect(row).toBeFocused();
 });
 
-test('the home review and composer stay inside their column beside recent activity', async ({ page }) => {
-  const { baseUrl, questionDecisionId } = readRunState();
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(`${baseUrl}/#/`);
-  const review = page.getByRole('region', { name: '확인 필요', exact: true });
-  const activity = page.getByRole('complementary', { name: '최근 활동' });
-  await expect(review).toBeVisible();
-  await expect(activity).toBeVisible();
-  await expect.poll(async () => {
-    const composer = await page.locator('.home .handoff').boundingBox();
-    const rail = await activity.boundingBox();
-    return composer && rail ? rail.x - composer.x - composer.width : -1;
-  }).toBeGreaterThan(0);
-  await page.setViewportSize(sidebarCrowdsContent);
-  await review.getByRole('button', { name: /어떤 항목부터 조사할까요/ }).click();
-  await expect(page).toHaveURL(`${baseUrl}/#/inbox?decision=${questionDecisionId}`);
+test('the root opens the main Ghost conversation without a Home destination', async ({ page }) => {
+  const { baseUrl, defaultGhostId } = readRunState();
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`${baseUrl}/#/`);
+    await expect(page).toHaveURL(`${baseUrl}/#/ghosts/${defaultGhostId}`);
+    await expect(page.locator('.chat-composer textarea')).toBeVisible();
+    await expect(page.getByRole('button', { name: '홈', exact: true })).toHaveCount(0);
+  }
 });
 
 test('inbox moves the current decision to a full view when the sidebar leaves too little space', async ({ page }) => {

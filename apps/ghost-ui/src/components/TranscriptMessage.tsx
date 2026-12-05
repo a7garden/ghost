@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
+import { Check, ChevronRight, CircleAlert, CircleDashed } from 'lucide-react';
 import type { Live } from '@ghost/contract';
 import { OutcomeLine, PresenceAvatar } from './agent';
 import { ConversationMessage } from '../ui'
@@ -49,27 +50,50 @@ export function trailSummary(names: readonly string[], live: boolean): string {
   return `${kinds.slice(0, SUMMARY_KINDS).join(' · ')}${rest > 0 ? ` 외 ${rest}개` : ''}${live ? ' 중' : ''}`;
 }
 
-/**
- * Consecutive calls read as one sentence. The opened rows keep tool names, states and exact output.
- */
-export function ToolTrail({ results, running = [] }: { results: Message[]; running?: LiveTool[] }) {
-  const failed = results.filter(message => message.tool?.isError).length;
-  const done = results.length ? trailSummary(results.map(message => message.tool?.name ?? '도구'), false) : '';
+function ToolStep({ name, command, output, state }: {
+  name: string; command?: string; output: string; state: 'done' | 'error' | 'live';
+}) {
+  const Icon = state === 'error' ? CircleAlert : state === 'done' ? Check : CircleDashed;
+  const label = toolLabels[name as GhostTool] ?? name;
+  const status = state === 'error' ? '실패' : state === 'done' ? '완료' : '실행 중';
+  const head = <>
+    <Icon size={14} aria-hidden="true"/>
+    <span className="trail__step-name">{label}</span>
+    <span className="trail__step-state">{status}</span>
+  </>;
+  return <li data-state={state}>
+    {command || output ? <details>
+      <summary className="trail__step">{head}<ChevronRight className="trail__chevron" size={14} aria-hidden="true"/></summary>
+      <div className="trail__receipt">
+        {command && <div><p>명령</p><pre tabIndex={0}>{command}</pre></div>}
+        {output && <div><p>{state === 'live' ? '지금까지의 출력' : '도구 출력'}</p><pre tabIndex={0}>{output}</pre></div>}
+      </div>
+    </details> : <div className="trail__step">{head}</div>}
+  </li>;
+}
+
+/** One summary for the group, one disclosure per call. Keep tool evidence separate from Ghost prose. */
+export function ToolTrail({ results, running = [], commands }: {
+  results: Message[]; running?: LiveTool[]; commands?: ReadonlyMap<string, string>;
+}) {
+  let failed = 0;
+  const done = trailSummary(results.map(message => {
+    if (message.tool?.isError) failed++;
+    return message.tool?.name ?? '도구';
+  }), false);
   const current = running.length ? trailSummary(running.map(tool => tool.name), true) : '';
   return <details className="trail" data-kind="trail" data-live={running.length > 0 || undefined}>
     <summary className="trail__summary">
       <span className="trail__count">{done}{done && current && ' · '}{current && <span className="trail__current">{current}</span>}</span>
       {failed > 0 && <span className="trail__failed">실패 {failed}</span>}
+      <ChevronRight className="trail__chevron" size={14} aria-hidden="true"/>
     </summary>
     <ol className="trail__steps">
-      {results.map(message => <li key={message.id} data-error={message.tool?.isError || undefined}>
-        <span className="trail__step-name">{message.tool?.name ?? '도구 기록'}{message.tool?.isError && <em>실패</em>}</span>
-        {message.text && <pre>{message.text}</pre>}
-      </li>)}
-      {running.map(tool => <li key={tool.callId} data-live>
-        <span className="trail__step-name">{tool.name}<em>실행 중</em></span>
-        {tool.output && <pre>{tool.output}</pre>}
-      </li>)}
+      {results.map(message => <ToolStep key={message.id} name={message.tool?.name ?? '도구 기록'}
+        command={message.tool && message.tool.name === 'bash' ? commands?.get(message.tool.callId) : undefined}
+        output={message.text} state={message.tool?.isError ? 'error' : 'done'}/>)}
+      {running.map(tool => <ToolStep key={tool.callId} name={tool.name}
+        command={tool.name === 'bash' ? commands?.get(tool.callId) : undefined} output={tool.output} state="live"/>)}
     </ol>
   </details>;
 }
@@ -218,8 +242,8 @@ export interface TranscriptExtra {
 }
 
 /**
- * Each turn reads as speech followed by one group of actions. Within the group, tools, thread starts
- * and outcomes follow their recorded order. A new owner turn or host wake ends the preceding group.
+ * Speech, tool evidence and results follow their recorded order. Consecutive actions read
+ * as a group; a new message or host wake ends the preceding group.
  * With `runLabel`, the Ghost's name also heads each run of its rows in a work conversation.
  */
 export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote, onReuse, runLabel, delivered, continuation }: {
@@ -234,18 +258,20 @@ export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote
   let activity: ReactNode[] = [];
   let tools: Message[] = [];
   let turn = 'start';
+  let group = 0;
+  let commands: Map<string, string> | undefined;
   let folding: string | undefined;
   let inRun = false;
   const flushTools = (running?: LiveTool[]) => {
     const first = tools[0];
     if (!first && !running?.length) return;
-    activity.push(<ToolTrail key={first ? `${first.conversationId}:${first.id}` : 'live-tools'} results={tools} running={running}/>);
+    activity.push(<ToolTrail key={first?.tool?.callId ?? first?.id ?? running?.[0]?.callId} results={tools} running={running} commands={commands}/>);
     tools = [];
   };
   const flushActivity = () => {
     flushTools();
     if (activity.length === 0) return;
-    rows.push(<div key={`activity:${turn}`} className="transcript-activity" data-kind="activity">{activity}</div>);
+    rows.push(<div key={`activity:${turn}:${group++}`} className="transcript-activity" data-kind="activity">{activity}</div>);
     activity = [];
   };
   const flushBefore = (at: number) => {
@@ -260,6 +286,15 @@ export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote
   for (let index = 0; index < messages.length; index++) {
     const message = messages[index];
     flushBefore(message.createdAt);
+    for (const call of message.toolCalls) {
+      if (call.name !== 'bash' || !call.args) continue;
+      // Only the recorded shell command is evidence here. Never render arbitrary argument
+      // previews from provider, vault or connector tools, or try to repair truncated JSON.
+      try {
+        const args = JSON.parse(call.args);
+        if (typeof args?.command === 'string') (commands ??= new Map()).set(call.callId, args.command);
+      } catch { /* The Host bounds previews; the receipt can still show its recorded output. */ }
+    }
     if (silent(message)) continue;
     const key = `${message.conversationId}:${message.id}`;
     const outcome = wakeOutcome(message);
@@ -274,6 +309,7 @@ export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote
     if (message.role === 'user' || message.role === 'note') {
       flushActivity();
       turn = key;
+      group = 0;
       inRun = false;
       if ((message.role === 'note' || hostWake(message)) && wakeRepeatsReply(messages, index)) continue;
     } else {
@@ -286,7 +322,10 @@ export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote
     if (message.role === 'tool' && message.tool?.name === 'delegate') {
       flushTools();
       activity.push(node);
-    } else rows.push(node);
+    } else {
+      flushActivity();
+      rows.push(node);
+    }
   }
   flushBefore(Infinity);
   if (continuation?.outgoing?.length) {
@@ -298,8 +337,12 @@ export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote
   if (continuation?.live?.running) {
     const { live, ghostId, ghostName } = continuation;
     if (!inRun && runLabel) rows.push(<GhostRunLabel key="live-speaker" name={runLabel}/>);
-    rows.push(<StreamingReply key="live-reply" live={live} ghostId={ghostId} ghostName={ghostName}/>);
+    if (!live.partial) rows.push(<StreamingReply key="live-reply" live={live} ghostId={ghostId} ghostName={ghostName}/>);
     flushTools(live.tools);
+    if (live.partial) {
+      flushActivity();
+      rows.push(<StreamingReply key="live-reply" live={live} ghostId={ghostId} ghostName={ghostName}/>);
+    }
   }
   flushActivity();
   return <>{rows}</>;

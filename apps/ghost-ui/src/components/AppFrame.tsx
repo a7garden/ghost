@@ -1,11 +1,13 @@
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Ellipsis, Home, Inbox, Menu, MessageCircle, PanelLeft, PanelsTopLeft, Search, Settings } from 'lucide-react';
+import { Ellipsis, Inbox, Menu, MessageCircle, PanelLeft, PanelsTopLeft, Search, Settings } from 'lucide-react';
 import { CommandPalette, Dialog, DialogContent, DialogTitle, Popover, PopoverContent, PopoverTrigger, TitleBar, type CommandItem } from '../ui';
 import { useCompact } from '../ui/adaptive';
 import { routeLabels } from '../uiText';
 import { shortcut } from '../ui/keys';
 
 export const CompactTitleSlot = createContext<HTMLDivElement | null>(null);
+export const ChatIdentitySlot = createContext<HTMLDivElement | null>(null);
+export const ChatNavigationSlot = createContext<HTMLSpanElement | null>(null);
 const SIDEBAR_KEY = 'ghost.sidebar';
 
 /**
@@ -41,6 +43,8 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
   const focusedCoding = compact && section === 'coding' && hideDock;
   const focusedChat = compact && section === 'ghosts';
   const [titleSlot, setTitleSlot] = useState<HTMLDivElement | null>(null);
+  const [identitySlot, setIdentitySlot] = useState<HTMLDivElement | null>(null);
+  const [chatNavigationSlot, setChatNavigationSlot] = useState<HTMLSpanElement | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [preference, setPreference] = useState<'shown' | 'hidden' | null>(() => {
     try { const stored = localStorage.getItem(SIDEBAR_KEY); return stored === 'hidden' || stored === 'shown' ? stored : null; } catch { return null; }
@@ -67,26 +71,28 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
     <Search aria-hidden="true"/><span className="shell-search__label">검색</span><kbd>{shortcut('K')}</kbd>
   </button>;
   const destinations = [
-    { id: 'home', path: '/', label: routeLabels.home, icon: Home, sections: ['home'] },
     { id: 'conversations', path: '/conversations', label: routeLabels.conversations, icon: MessageCircle, sections: ['conversations', 'workspace', 'ghosts', 'scopes', 'work', 'goals', 'mail'] },
     { id: 'inbox', path: '/inbox', label: routeLabels.inbox, icon: Inbox, sections: ['inbox'] },
   ];
   const settings = !desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label={routeLabels.settings} title={routeLabels.settings}
     aria-current={section === 'settings' ? 'page' : undefined} onClick={() => navigate('/settings')}><Settings aria-hidden="true"/></button>;
-  const right = <span className="shell-actions">{duty}{search}{settings}</span>;
+  const right = <div className="shell-actions" data-chat-actions={!compact && section === 'ghosts' || undefined}>
+    {section !== 'ghosts' && island}{search}{settings}{duty}{!compact && section === 'ghosts' && <div className="chat-wide-tools" ref={setTitleSlot}/>}
+  </div>;
   const sidebarToggle = <button type="button" className="shell-icon-button max-[56rem]:hidden" aria-label={sidebarHidden ? '사이드바 펼치기' : '사이드바 접기'}
     aria-expanded={!sidebarHidden} title={`${sidebarHidden ? '사이드바 펼치기' : '사이드바 접기'} · ${shortcut('\\')}`} onClick={toggleSidebar}><PanelLeft aria-hidden="true"/></button>;
   const left = <>{!detached && <div className="shell-rail-tools">
     {desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label="전체 메뉴" onClick={() => setMenuOpen(true)}><Menu aria-hidden="true"/></button>}
     {sidebarToggle}
     {!sidebarHidden && <span className="shell-wordmark" aria-hidden="true">Ghost</span>}
-  </div>}{location}</>;
-  return <div className="shell" data-sidebar={detached || sidebarHidden ? 'hidden' : undefined} data-home={section === 'home' || undefined} data-fill={fill || undefined}>
+  </div>}{location}{!compact && section === 'ghosts' && <span ref={setChatNavigationSlot}/>}</>;
+  const identity = section === 'scopes' || !compact && section === 'ghosts' ? <div ref={setIdentitySlot} className="chat-title-identity"/> : null;
+  return <div className="shell" data-sidebar={detached || sidebarHidden ? 'hidden' : undefined} data-fill={fill || undefined}>
     {desktop
-      ? <TitleBar aria-label="Ghost" macOSInset={macOSInset} left={left} center={island} right={right}/>
+      ? <TitleBar aria-label="Ghost" macOSInset={macOSInset} left={left} center={identity} right={right}/>
       : <header className="ghost-titlebar shell-header" data-focused-coding={focusedCoding || undefined} data-focused-chat={focusedChat || undefined}>
         <div className="ghost-titlebar__slot ghost-titlebar__slot--left">{left}</div>
-        <div className="ghost-titlebar__slot ghost-titlebar__slot--center">{focusedChat ? <div ref={setTitleSlot} className="chat-title-tools"/> : island}</div>
+        <div className="ghost-titlebar__slot ghost-titlebar__slot--center">{focusedChat ? <div ref={setTitleSlot} className="chat-title-tools"/> : identity}</div>
         <div className="ghost-titlebar__slot ghost-titlebar__slot--right">{focusedCoding || focusedChat
           ? <Popover open={toolsOpen} onOpenChange={setToolsOpen}>
             <PopoverTrigger asChild><button type="button" className="shell-icon-button" aria-label="작업실 메뉴"><Ellipsis aria-hidden="true"/></button></PopoverTrigger>
@@ -105,7 +111,11 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
     <div className="shell-body">
       {!detached && <aside className="shell-sidebar" aria-label="작업실 탐색">{sidebar}</aside>}
       <main id="main-content" tabIndex={-1} className="shell-sheet" data-fill={fill || undefined}>
-        <CompactTitleSlot.Provider value={titleSlot}>{children}</CompactTitleSlot.Provider>
+        <CompactTitleSlot.Provider value={titleSlot}>
+          <ChatIdentitySlot.Provider value={identitySlot}>
+            <ChatNavigationSlot.Provider value={chatNavigationSlot}>{children}</ChatNavigationSlot.Provider>
+          </ChatIdentitySlot.Provider>
+        </CompactTitleSlot.Provider>
       </main>
     </div>
     {!desktop && <nav className="compact-dock" aria-label="주요 화면" data-hidden={hideDock || undefined}>

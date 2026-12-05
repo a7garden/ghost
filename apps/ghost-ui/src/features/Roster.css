@@ -56,12 +56,10 @@
   .ghost-sidebar .ghost-navigation-group__label { padding-block: 8px 4px; font-size: var(--text-caption); }
   .ghost-sidebar .sidebar-group-action { margin-block-start: 4px; }
   .ghost-sidebar .sidebar-ghosts > .ghost-navigation-group__items:not(:empty) { gap: 0; }
-  .sidebar-main { padding-block: 6px 4px; }
   .ghost-sidebar .presence-row__main { min-height: var(--ghost-touch-target); padding-block: var(--ghost-space-1); }
   @media (min-width: 56rem) and (pointer: fine) {
     .ghost-sidebar .presence-row__main { min-height: var(--ghost-control-height); padding-block: 2px; }
   }
-  .ghost-sidebar .sidebar-add-ghost { color: var(--ghost-ink3); }
   .ghost-sidebar .presence-row__main[data-dimmed] .dot-avatar { filter: grayscale(.85); opacity: .6; }
   .ghost-sidebar .presence-row__name { color: var(--ghost-ink); font-weight: 560; }
   .ghost-sidebar .sidebar-count { font-size: var(--text-caption); }

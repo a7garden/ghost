@@ -70,9 +70,6 @@
 }
 .island:hover { box-shadow: var(--shadow-raised); }
 .island:active { transform: scale(.97); }
-.island__faces { display: inline-flex; padding-left: 2px; }
-.island__faces > .dot-avatar + .dot-avatar { margin-left: -5px; }
-.island__faces .dot-avatar { border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ghost-surface); background-color: var(--ghost-inset); }
 .island__count { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
 .island__count > i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .island__count[data-tone="amber"] { color: var(--ghost-amber-ink); }

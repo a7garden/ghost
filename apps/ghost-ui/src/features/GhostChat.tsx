@@ -1,12 +1,15 @@
-import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CompactTitleSlot } from '../components/AppFrame';
-import { ArrowRight, CircleAlert, GitBranch, MessageSquare, Monitor, PencilLine, Phone, X } from 'lucide-react';
+import { ChatIdentitySlot, ChatNavigationSlot, CompactTitleSlot } from '../components/AppFrame';
+import { ArrowRight, CircleAlert, GitBranch, History, ListFilter, MessageSquare, Monitor, PencilLine, X } from 'lucide-react';
 import { Button, Conversation, Popover, PopoverContent, PopoverTrigger, Row, SkeletonChat } from '../ui'
 import { TERMINAL_WORK_STATES, type Conversation as ConversationRow, type Ghost, type GhostTool, type Message, type State, type Work } from '@ghost/contract';
 import { GhostProfile } from '../components/GhostProfile';
+import { DutySwitch } from '../components/DutySwitch';
 import { projectGhostActivity } from '../components/AgentStatus';
 import { OpenWorkProvider, StateGlyph, ThreadCard, workGlyph } from '../components/agent';
+import { ActivityIsland } from '../components/agent/ActivityIsland';
+import { glyphLabel } from '../components/agent/StateGlyph';
 import { Transcript, type TranscriptExtra } from '../components/TranscriptMessage';
 import { OutgoingMessage } from '../components/OutgoingMessage';
 import { quoteForReply } from '../components/MessageMenu';
@@ -100,8 +103,16 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
   const returnThreadId = useRef<string | null>(null);
   const previousPane = useRef<'thread' | 'browser' | null>(null);
   const titleSlot = useContext(CompactTitleSlot);
-  const toolsSlot = toolsHost !== undefined ? toolsHost : compact ? titleSlot : null;
+  const toolsSlot = toolsHost !== undefined ? toolsHost : titleSlot;
   const showHead = !compact && toolsHost === undefined;
+  const identitySlot = useContext(ChatIdentitySlot);
+  const navigationSlot = useContext(ChatNavigationSlot);
+  const centeredIdentity = showHead && identitySlot;
+  const [dockOpen, setDockOpen] = useState(false);
+  const [attentionOnly, setAttentionOnly] = useState(false);
+  const dockTrigger = useRef<HTMLButtonElement>(null);
+  const dockId = useId();
+  const closeDock = () => { setDockOpen(false); dockTrigger.current?.focus(); };
   const now = useNow();
   const conversations = state.conversations
     .filter(conversation => conversation.ghostId === ghost.id && conversation.kind === 'direct')
@@ -276,8 +287,9 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
     }) : [];
 
   const callBlocked = calls ? callStartBlock(ghost, calls.occupied) : null;
-  const callLabel = callBlocked ? `전화 — ${callBlocked}` : '전화';
-  const profile = <GhostProfile ghostID={ghost.id} name={ghost.name} summary={profileSummary(ghost.persona)} presence={presence}
+  const profilePresence = workspacePane && presence === 'attention' && pending.some(decision => decision.kind !== 'accept_result') ? 'idle' : presence;
+  const profile = <GhostProfile ghostID={ghost.id} name={ghost.name} showName={Boolean(centeredIdentity)} summary={profileSummary(ghost.persona)} presence={profilePresence}
+      onCall={calls && !callBlocked && !readOnly && projectId === null ? trigger => calls.start(ghost, trigger) : undefined}
       activity={{ model: projectGhostActivity(ghost, {
         ...state, decisions: pending, works, conversations: projectId === null
           ? conversations.filter(row => row.scopeId == null) : currentConversation ? [currentConversation] : [],
@@ -286,20 +298,30 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
       onManage={readOnly ? undefined : () => navigate(`/settings?tab=team&ghost=${encodeURIComponent(ghost.id)}`)}
       design={readOnly ? undefined : <GhostDesignEditor ghostId={ghost.id}/>}
       isMain={ghost.isDefault}/>
+  const threadWorks = works.filter(work => !work.parentId && (projectId !== null || work.ghostId === ghost.id
+    || conversations.some(conversation => conversation.id === work.originConversationId)));
+  const hasActivityDock = showHead && !!titleSlot && width >= 800;
+  const showDock = hasActivityDock && dockOpen && !activePane && !panelId;
+  const activities = showDock && !attentionOnly ? threadWorks
+    .filter(work => TERMINAL_WORK_STATES.includes(work.state))
+    .sort((a, b) => b.updatedAt - a.updatedAt) : [];
+  const today = new Date(now).toDateString();
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const canOpenBrowser = Boolean(conversationId && ((browserCapable && browserSession) || liveHandoff || paneOpen));
+  const history = !workspacePane && <DirectConversations ghost={ghost} state={state} conversations={conversations} currentId={conversationId} projectId={projectId} now={now}
+    onOpen={id => navigate(id === ghost.directConversationId ? ghostPath : `${ghostPath}?conversation=${encodeURIComponent(id)}`)}
+    onStart={id => navigate(`/scopes/${encodeURIComponent(id)}?ghost=${encodeURIComponent(ghost.id)}&newChat=1`)}/>;
+  const agenda = !readOnly && <GhostAgenda ghost={ghost} state={state} navigate={navigate} conversationId={projectId === null ? undefined : conversationId ?? undefined}/>;
   const tools = <div className="chat-tools" role="group" aria-label="대화 도구">
-    {!showHead && profile}
+    {(!showHead || titleSlot && !centeredIdentity) && profile}
     {workspacePane && <span className="chat-tools__receiver" title={ghost.name}>{ghost.name}</span>}
-    {calls && !readOnly && projectId === null && <button type="button" className="chat-tool chat-call" aria-disabled={Boolean(callBlocked)} aria-label={callLabel} title={callLabel}
-      onClick={event => { if (!callBlocked) calls.start(ghost, event.currentTarget); }}><Phone aria-hidden="true"/></button>}
-    {!workspacePane && <DirectConversations ghost={ghost} state={state} conversations={conversations} currentId={conversationId} projectId={projectId} now={now}
-      onOpen={id => navigate(id === ghost.directConversationId ? ghostPath : `${ghostPath}?conversation=${encodeURIComponent(id)}`)}
-      onStart={id => navigate(`/scopes/${encodeURIComponent(id)}?ghost=${encodeURIComponent(ghost.id)}&newChat=1`)}/>}
+    {!navigationSlot && history}
     {workspacePane && <a href={`#${chatPath}`} className="chat-tool" aria-label="Ghost에서 이 대화 열기" title="Ghost에서 이 대화 열기"><MessageSquare aria-hidden="true"/></a>}
-    <Threads works={works.filter(work => !work.parentId && (projectId !== null || work.ghostId === ghost.id
-      || conversations.some(conversation => conversation.id === work.originConversationId)))} waiting={waiting} now={now}
-      onOpenWork={openThread} onOpenAll={() => navigate(workPath)}/>
-    {!readOnly && <GhostAgenda ghost={ghost} state={state} navigate={navigate} conversationId={projectId === null ? undefined : conversationId ?? undefined}/>}
-    {conversationId && ((browserCapable && browserSession) || liveHandoff || paneOpen) &&
+    {!hasActivityDock && <Threads works={threadWorks} waiting={waiting} now={now}
+      onOpenWork={openThread} onOpenAll={() => navigate(workPath)}/>}
+    {!hasActivityDock && agenda}
+    {canOpenBrowser &&
       <button type="button" className="chat-tool chat-browser" aria-pressed={paneOpen} data-live={browserSession || liveHandoff ? '' : undefined}
         aria-label="브라우저 화면" title="브라우저 화면" onClick={paneOpen ? closeBrowser : openBrowser}>
         <Monitor aria-hidden="true"/>
@@ -310,11 +332,19 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
     attachments={entry.command.attachments ?? []} state={entry.state} note={note}
     onRetry={() => outbox.retry(entry.requestId)} onDiscard={() => takeBack(entry.requestId)}/>);
   return <OpenWorkProvider value={openThread}><div ref={layout} className="chat-layout" data-thread={threadId ? '' : undefined}
+    data-direct={projectId === null && !workspacePane || undefined}
+    data-titlebar-tools={showHead && !!titleSlot || undefined}
+    data-activity-space={showHead && width >= 800 && !activePane && !panelId || undefined}
     data-thread-overlay={threadOverlay || undefined} data-overlay={overlay ? activePane : undefined}>
-    {toolsSlot && !threadId && !overlay && createPortal(tools, toolsSlot)}
+    {centeredIdentity && createPortal(profile, centeredIdentity)}
+    {navigationSlot && history && createPortal(history, navigationSlot)}
+    {toolsSlot && !threadId && !overlay && createPortal(<>{tools}{showHead && width < 800 && <ActivityIsland state={state} navigate={navigate}/>}{showHead && width >= 800 && !activePane &&
+      <button type="button" className="chat-tool chat-activity-toggle" ref={dockTrigger}
+        aria-label="활동" title="활동" aria-expanded={showDock} aria-controls={showDock ? dockId : undefined}
+        onClick={() => setDockOpen(open => !open)}><History aria-hidden="true"/></button>}</>, toolsSlot)}
     <Conversation label={`${ghost.name}와 대화`} transcriptLabel={uiTerms.conversationHistory} jumpToLatestLabel="최신 메시지"
       scrollKey={`${page.messages.length}:${outbox.rows.length}:${live?.running ? 1 : 0}:${live?.partial ? 1 : 0}`} followKey={followKey}
-      header={showHead ? <div className="chat-head" data-presence={presence}>
+      header={showHead && !titleSlot ? <div className="chat-head" data-presence={presence}>
         {profile}
         <div className="chat-head__identity">
           <h1 className="chat-head__name" title={ghost.name}>{ghost.name}</h1>
@@ -324,7 +354,8 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
       </div> : null}
       composer={readOnly ? <p className="chat-readonly" role="status">{readOnly}</p> : <>
         <BrowserPaneContext.Provider value={liveHandoff ? { conversationId: liveHandoff.conversationId, open: openBrowser } : null}>
-          <ChatDecisions state={state} navigate={navigate} decisions={activeHandoff ? decisions.filter(decision => decision.id !== activeHandoff.id) : decisions} onOpenWork={openThread}/>
+          <ChatDecisions state={state} navigate={navigate} decisions={decisions.filter(decision => decision.kind !== 'accept_result' && decision.id !== activeHandoff?.id)}
+            onOpenWork={openThread} quietOpen={Boolean(workspacePane)}/>
         </BrowserPaneContext.Provider>
         <ChatComposer ghost={ghost} conversationId={conversationId} running={running} busy={busy} draft={draft} setDraft={setDraft}
           recoveredMessage={recoveredMessage} setRecoveredMessage={setRecoveredMessage} inputRef={inputRef} initialScopeIds={initialScopeIds} project={project}
@@ -352,6 +383,44 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
           await client.send({ type: 'message.send', conversationId: message.conversationId, text }, requestId);
         } : undefined}/>
     </Conversation>
+    {showDock && <aside id={dockId} className="chat-dock" aria-label="활동"
+      onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); closeDock(); } }}>
+      <header className="chat-dock__head">
+        <h2>활동</h2>
+        <div className="chat-tools"><DutySwitch state={state}/>{agenda}
+          <button type="button" className="chat-tool" aria-label="확인 필요만 보기" title="확인 필요만 보기" aria-pressed={attentionOnly}
+            onClick={() => setAttentionOnly(value => !value)}><ListFilter aria-hidden="true"/></button>
+        </div>
+      </header>
+      <a className="ghost-row chat-dock__all-work" data-size="menu" href="#/work">전체 맡긴 일<ArrowRight size={13} className="ml-auto" aria-hidden="true"/></a>
+      <div className="chat-dock__body">
+        <ActivityIsland state={state} navigate={path => { setDockOpen(false); navigate(path); }} inline attentionOnly={attentionOnly}/>
+        {activities.length > 0 && <h3 className="chat-dock__history">이 대화의 기록</h3>}
+        {!attentionOnly && activities.length === 0 && <p>이 대화에서 끝난 일이 없습니다.</p>}
+        {activities.map((work, index) => {
+          const date = new Date(work.updatedAt);
+          const day = date.toDateString();
+          const previous = activities[index - 1];
+          const label = day === today ? '오늘' : day === yesterday.toDateString() ? '어제' : date.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' });
+          const status = workGlyph(work.state, waiting.has(work.id));
+          return <Fragment key={work.id}>
+            {(!previous || new Date(previous.updatedAt).toDateString() !== day) && <h3>{label}</h3>}
+            <button type="button" className="chat-dock__entry" onClick={() => {
+              setDockOpen(false);
+              returnFocus.current = dockTrigger.current;
+              openThread(work.id);
+            }}>
+              <span className="chat-dock__copy">
+                <strong>{work.title}</strong>
+                <small><span data-attention={status === 'attention' || status === 'blocked' || undefined}>{glyphLabel[status]}</span>
+                  {' · '}{work.result?.summary || work.brief}</small>
+              </span>
+              <span className="chat-dock__glyph"><StateGlyph state={status} size={16}/></span>
+            </button>
+          </Fragment>;
+        })}
+      </div>
+    </aside>}
     {paneOpen && conversationId && <aside className="browser-pane" aria-label="브라우저 화면" tabIndex={-1} onKeyDown={event => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
       if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;

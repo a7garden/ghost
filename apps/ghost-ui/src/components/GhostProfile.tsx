@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { ChevronRight, ListTodo, Palette, Settings2, X } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+import { ChevronRight, ListTodo, Palette, Phone, Settings2, X } from 'lucide-react';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '../ui'
 import { DotAvatar } from './DotAvatar';
 import { AgentActivityList, type AgentActivityProps } from './AgentStatus';
@@ -11,10 +11,12 @@ import { uiTerms } from '../uiText';
 export interface GhostProfileProps {
   ghostID: string;
   name: string;
+  showName?: boolean;
   summary?: string;
   /** Extra line under the name, for example the public conversation label. */
   note?: string;
   activity: AgentActivityProps;
+  onCall?: (trigger: HTMLButtonElement) => void;
   onOpenWork?: () => void;
   onManage?: () => void;
   /** Editor for the Ghost's look (꾸미기); opens in its own dialog with room for the preview. */
@@ -25,13 +27,15 @@ export interface GhostProfileProps {
 }
 
 /** The Ghost's portrait at the head of its conversation; it opens the Ghost's profile. */
-export function GhostProfile({ ghostID, name, summary, note, activity, onOpenWork, onManage, design, isMain = false, presence }: GhostProfileProps) {
+export function GhostProfile({ ghostID, name, showName = false, summary, note, activity, onCall, onOpenWork, onManage, design, isMain = false, presence }: GhostProfileProps) {
   const [open, setOpen] = useState(false);
   const [designing, setDesigning] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const go = (action: () => void) => () => { setOpen(false); action(); };
   const openDesign = go(() => setDesigning(true));
   const hasActivity = activity.model.observations.length > 0;
   const rows = [
+    onCall && { key: 'call', icon: Phone, label: '전화', action: go(() => { if (trigger.current) onCall(trigger.current); }) },
     design != null && { key: 'design', icon: Palette, label: '꾸미기', action: openDesign },
     onOpenWork && { key: 'work', icon: ListTodo, label: '맡긴 일', action: go(onOpenWork) },
     onManage && { key: 'manage', icon: Settings2, label: uiTerms.ghostSettings, action: go(onManage) },
@@ -40,8 +44,9 @@ export function GhostProfile({ ghostID, name, summary, note, activity, onOpenWor
   return <div className="flex flex-col items-center gap-1">
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={`${name} 프로필 ${open ? '닫기' : '열기'}`} title={`${name} 프로필`} className="chat-tool profile-trigger">
+        <button ref={trigger} type="button" aria-label={`${name} 프로필 ${open ? '닫기' : '열기'}`} title={`${name} 프로필`} className="chat-tool profile-trigger">
           <PresenceAvatar ghostId={ghostID} state={presence} size={22}/>
+          {showName && <span className="chat-title-identity__name">{name}</span>}
         </button>
       </PopoverTrigger>
       <PopoverContent side="bottom" align="center" aria-label={`${name} 프로필`}

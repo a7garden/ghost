@@ -209,7 +209,7 @@ export function Activities({ navigate, scopeId }: { navigate(path: string): void
       </div>
     </Modal>}
     {pausing && <Modal title="활동 일시정지" onClose={() => pending === '' && setPausing(null)}>
-      <p className="m-0">자동 실행을 멈춥니다. 지금 실행 중인 맡긴 일도 함께 중지할까요?</p>
+      <p className="m-0">자동 실행을 멈춥니다. 지금 실행 중인 일도 함께 중지할까요?</p>
       {error && <div className="mt-3"><InlineError>{error}</InlineError></div>}
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="outline" type="button" disabled={pending !== ''} onClick={() => setPausing(null)}>취소</Button>
@@ -220,7 +220,7 @@ export function Activities({ navigate, scopeId }: { navigate(path: string): void
       </div>
     </Modal>}
     {stopping && <Modal title="자동 활동 모두 멈추기" onClose={() => pending === '' && setStopping(false)}>
-      <p className="m-0">켜져 있는 자동 활동은 앞으로 자동으로 실행되지 않고, 지금 진행 중인 맡긴 일은 취소됩니다. 활동마다 재개할 수 있습니다.</p>
+      <p className="m-0">켜져 있는 자동 활동은 앞으로 자동으로 실행되지 않고, 지금 진행 중인 일은 취소됩니다. 활동마다 재개할 수 있습니다.</p>
       {error && <div className="mt-3"><InlineError>{error}</InlineError></div>}
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="outline" type="button" disabled={pending !== ''} onClick={() => setStopping(false)}>취소</Button>

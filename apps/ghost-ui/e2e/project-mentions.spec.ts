@@ -174,14 +174,14 @@ for (const viewport of [
       await expect(chip).toHaveCount(0);
     });
 
-    test('home and Work composers share project suggestions', async ({ page }) => {
-      const state = await openScreen(page, { name: 'home', route: () => '/', waits: () => ['진행 중'], prepare }, 'light');
-      const input = page.locator('#handoff-message');
+    test('chat and Work composers share project suggestions', async ({ page }) => {
+      const state = await openScreen(page, { name: 'main chat', route: () => '/', waits: () => [], prepare }, 'light');
+      const input = page.locator('.chat-composer textarea');
       await input.fill('#');
       await page.getByRole('option', { name: '비행 기록', exact: true }).click();
       await expect(page.getByRole('button', { name: '비행 기록 프로젝트 빼기' })).toBeVisible();
-      await page.getByRole('radio', { name: '맡기기', exact: true }).click();
       await input.fill('계획을 세워줘');
+      await page.getByRole('button', { name: '일로 맡기기', exact: true }).click();
       let sent: Record<string, unknown> | undefined;
       await page.route('**/api/commands', async route => {
         const body = route.request().postDataJSON();
@@ -190,8 +190,7 @@ for (const viewport of [
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, result: { workId: state.workDoneId } }) });
       });
       await page.getByRole('button', { name: '일 맡기기', exact: true }).click();
-      await expect(page).toHaveURL(new RegExp(`/work/${state.workDoneId}`));
-      expect(sent).toMatchObject({ type: 'work.create', brief: '계획을 세워줘', scopeId: state.scopeId });
+      await expect.poll(() => sent).toMatchObject({ type: 'work.create', brief: '계획을 세워줘', scopeId: state.scopeId });
       await page.goto(`${state.baseUrl}/#/work`);
       await page.getByRole('button', { name: '일 맡기기', exact: true }).click();
       const dispatch = page.getByRole('form', { name: '일 맡기기', exact: true });
@@ -275,7 +274,7 @@ for (const viewport of [
     });
 
     test('the companion conversation uses the same project chips', async ({ page }) => {
-      const state = await openScreen(page, { name: 'home', route: () => '/', waits: () => ['진행 중'], prepare }, 'light');
+      const state = await openScreen(page, { name: 'main chat', route: () => '/', waits: () => [], prepare }, 'light');
       await page.goto(`${state.baseUrl}/overlay.html`);
       const input = page.locator('#input');
       await expect(input).toBeEnabled();

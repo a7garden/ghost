@@ -34,7 +34,6 @@
   .chat-decisions .decision__response { gap: 8px; }
   .chat-decisions .decision__answer-hint { display: none; }
 
-    .chat-layout:not(:has(> .thread-panel, > .browser-pane)):has(.chat-decisions :is(.decision, .deck__ack:not(:empty), [role='alert'])) {
   .chat-decisions__row {
     display: flex; flex: none; min-width: 0; min-height: 44px; align-items: center; gap: 8px;
     padding: 8px 6px; border: 0; border-block-start: 1px solid var(--ghost-line);

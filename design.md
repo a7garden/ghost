@@ -1,37 +1,36 @@
 # Ghost Design System
 
-The console's application rules live in [Ghost UI decisions](apps/ghost-ui/DESIGN.md).
-The 2026-11-07 redesign replaces the Docket console and the 2026-11-04 dashboard.
+Ghost is a workspace for talking to a persistent Ghost, handing off work, and checking what actually happened. Keep navigation quiet, the current task legible, and evidence close to the action. [Screen behavior and engineering contracts](apps/ghost-ui/DESIGN.md) · [Native iPhone shell](apps/ghost-ios/DESIGN.md)
 
-## Product and hierarchy
+## Layout
 
-Every Ghost is an independently identifiable durable agent with Pi Durable built in. One is
-the default entry point; durability is not a special property of the default Ghost.
+- **Window:** one continuous title bar and navigation surface; one opaque reading surface. On desktop the rail is 248px and the toolbar is 46px. A hairline and the reading surface’s leading top corner mark the join. No double frame around the sidebar and content. Preserve the real macOS window controls and drag area.
+- **Navigation:** projects and Ghosts are different lists. Quiet headings, compact rows, one neutral selection fill. The name stays primary unless a decision is waiting; a secondary line appears only when it changes what the owner does. Search is a single anchored control that opens a separate palette.
+- **Entry:** launch directly into the fixed main Ghost conversation. There is no separate Home feed; owner decisions and unread notices live in 확인할 일.
+- **Settings:** a searchable directory and a reading column, not two more floating sheets. Selection uses neutral fill and weight; state icons retain their meaning. On a phone the index and detail are separate screens.
+- **Right panes:** a browser session or Work thread has a named header and its own scroll. Keep the conversation present while both fit. On narrower layouts show the selected detail and return the reader to its trigger. Separate working conversations belong to the existing project splits, each with its own draft; opening a tool receipt must not open a terminal or change the selected pane.
+- **Activity:** the history button opens an inset panel at the trailing edge of wide Ghost chat. Workspace-wide pending decisions and live work appear above this conversation’s finished Work, grouped by local day. The filter shows only items needing attention. Keep duty and scheduling inside Activity, previous conversations in leading navigation, and calling in the current Ghost’s centered profile. The right toolbar keeps search and Activity; add the browser control only when a session is available.
+  Keep the reading column centered when closed. When open, float the panel in the existing gutter if it fits; otherwise shift the reading column only enough to clear it.
+  Keep the entire Work ledger reachable from Activity even when no work is running. Start with one message draft; `일로 맡기기` converts it without submitting, and only `일 맡기기` creates Work.
 
-Home is where the owner hands work off and settles what waits on them: an addressed
-hand-off composer, the decision deck, live Work as lanes and recently finished Work. The
-sidebar keeps 홈 · 확인할 일 · 맡긴 일, every Ghost with its live presence, projects and
-settings. The title bar carries the location, the activity island and command search.
-Page headings identify the destination without promotional subtitles.
+## Tokens
 
-## Tokens and presentation
+[`apps/ghost-ui/src/ui/theme.css`](apps/ghost-ui/src/ui/theme.css) is the source of truth. Do not add a parallel feature palette.
 
-[`apps/ghost-ui/src/ui/theme.css`](apps/ghost-ui/src/ui/theme.css) is the source of truth for typography, spacing, corners, and both themes. Don't add a parallel feature palette. Component styles live in the `components` cascade layer.
-
-- **Surfaces:** page for window and navigation, canvas for reading, surface for grouped controls, raised for overlays. Use weight, spacing and a hairline before adding another card.
-- **Type:** UI controls use `--text-ui` (13px), supporting text `--text-caption` (12px). Keep prose and commands distinct; use the shared sans and mono stacks. Let names and titles carry the hierarchy.
-- **State:** blue for activity, amber for owner attention, red for errors, green for accepted results. Pair colour with a word or glyph. Selection uses neutral fill and weight; keyboard focus has its own visible outline. Respect reduced motion.
-
-## Row density
-
-| Surface | Minimum | Contents |
+| Role | Light | Dark |
 | --- | --- | --- |
-| Wide, fine-pointer Ghost navigation and split settings roster | 32px (`--ghost-control-height`) | Portrait, name, main mark and actionable status. In settings show paused or retired status; keep normal availability in the detail and accessible description. |
-| Phone conversation roster, standalone settings roster, and touch navigation | 44px (`--ghost-touch-target`) | Use the full row as the target. Waiting questions or blocked Work lead in conversation lists, with the Ghost, time or live Work count for context. |
+| Window and navigation · `--ghost-page` | `#f1f1f1` | `#232323` |
+| Reading plane · `--ghost-canvas` | `#fafafa` | `#181818` |
+| Tool evidence and grouped controls · `--ghost-surface` | `#ffffff` | `#222222` |
+| Raised controls · `--ghost-raised` | `#ffffff` | `#2b2b2b` |
+| Composer · `--ghost-composer-fill` | `#ffffff` | `#2b2b2b` |
+| Text / inverse primary · `--ghost-ink`, `--ghost-primary` | `#1a1a1a` | `#ededed` |
+| Owner’s direct message · `--ghost-owner-message` | `#e4edf8` | `#303e50` |
 
-Use minimums, not fixed heights. Let a waiting title use a second line and preserve the full accessible name when the visual name truncates. Add space between groups rather than padding every row.
-
-## State is part of the design
+- **Type:** platform sans first, Pretendard fallback, 13px controls, 12px supporting text, 15px conversation. Use 12px monospace for commands and output. Use size and weight before adding a container or another label.
+- **Shape:** 4px spacing step. Rows and tool receipts use the 10px control corner. The desktop reading join uses 16px; the composer uses 24px on compact screens and 28px on desktop home and direct chat. Use continuous corners where supported, with a regular radius as the fallback. Reserve full pills for controls and compact markers.
+- **Material:** only floating controls, the search palette and the desktop composer use translucent neutral fill, an 18px backdrop blur, and a thin inner highlight. The reading plane, logs and list rows are opaque or flat. Blur is progressive enhancement: unsupported browsers, reduced transparency, high contrast, and forced colors retain solid surfaces and visible boundaries. No gradients or colored glow on the window frame.
+- **State:** blue for activity, amber for owner attention, red for errors, green for accepted results. Distinguish states with words or glyphs as well as color. Selection uses neutral fill and weight; keyboard focus has its own outline. The primary button reverses with the theme rather than turning blue.
 
 ## Row density
 
@@ -42,23 +41,13 @@ Use minimums, not fixed heights. Let a waiting title use a second line and prese
 
 Use these as minimums, not fixed heights. Let a waiting title use a second line, keep the same alignment across a roster, and preserve the full accessible name when the visual name truncates. Add space between groups rather than padding every row. Keep identity and selection readable without turning rows into cards or shrinking the touch target.
 
-- Connected means a recent successful Host snapshot, not merely live configuration.
-- Work state comes from the host ledger. Execution completion remains separate from
-  acceptance; a Work with a pending decision reads as 확인 필요 whatever its step.
-- Saved credentials are configuration, not proof of provider execution.
-- Failure preserves the last readable state with a warning; failed settings changes are
-  never replayed automatically.
+## Conversation and evidence
 
-## Screen map
+- **Direct Ghost:** persistent identity at the head, owner messages tagged visually by the quiet blue bubble, Ghost prose on the reading plane. Render files, interactive responses and Work outcomes where they arrive. Keep this separate from project/coding sessions and their parallel panes.
+- **Tool activity:** one line for consecutive calls; expand to named rows with `실행 중`, `완료` or `실패`. Expand a row to inspect the recorded shell command when available and the literal result. `완료` means the call returned; the recorded output tells the user what the action did. Never infer elapsed time, fabricate a missing input, or show generic connector arguments. Keep evidence in transcript order, distinct from the Ghost’s final prose. Approval belongs in the visible decision surface, never inside a disclosure.
+- **Desktop companion:** a floating avatar is an entry to the same Ghost, not a new conversation or executor. Keep the face and its work count small; expand a single action list above it with pending decisions first. Clicking a result opens the actual destination. Avatar settings preview the same character without creating a separate chat. The native overlay remains distinct from the development web UI.
 
-| Destination | Primary purpose |
-| --- | --- |
-| 홈 | A desk: the decision queue with its evidence leads, beside a compact hand-off bar and live and recent Work |
-| 확인할 일 | Every decision waiting on the owner as a queue beside the selected decision's evidence (recommended answer, hand to the main, put off), what the main is deciding, news and settled decisions |
-| 맡긴 일 | One ledger grouped 확인 필요 · 진행 중 · 끝난 일; detail reads the result first, then the instruction, with delegation, environment and run history in a rail only when they exist |
-| Conversation | Continuous transcript, tool trails, anchored composer, scoped model choice |
-| 프로젝트 | One project as a place: one bar (name, who carries it, folder, tabs, 일 맡기기), then 대화 · 맡긴 일 (what waits on the owner first) · 문서 (index beside the open document) · 목표, with 자동 활동 · 승인 규칙 · 성과와 비용 · 변경 기록 kept under 설정 |
-| 목표 | Team and per-project directions with their 이정표 lines, grouped by project |
-| 설정 | Ghost settings, models, devices, schedules, host, display, desktop avatar (Mac app) |
+## References
 
-Follow `docs/pdc-adoption.md` for the user document plane.
+- [VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md), linked from [Leo’s X post](https://x.com/double_burger_2/status/2127968732035354991): used for the document format and as a catalog. Its [Apple](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/apple/DESIGN.md) and [OpenAI](https://github.com/VoltAgent/awesome-design-md/blob/main/design-md/openai/DESIGN.md) files analyze their websites, not macOS or Codex. The catalog did not contain a Codex desktop `DESIGN.md`; neither website document is copied into Ghost.
+- The local `codex-clone/docs/DESIGN.md` records values extracted from a September 2026 Codex app build. Live Codex desktop inspection in December 2026 supplies the interaction reference: neutral chrome, restrained curvature, tool summary → command → output, and separate Dot, floating Mini and side-pane surfaces. These are references, not Ghost product names.

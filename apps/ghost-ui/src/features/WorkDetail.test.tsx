@@ -127,7 +127,7 @@ describe('work conversation stream', () => {
     expect(markup.indexOf('data-kind="speaker"')).toBeGreaterThan(markup.indexOf('보고서를 써 줘'));
     expect(markup.indexOf('data-kind="speaker"')).toBeLessThan(markup.indexOf('data-kind="trail"'));
     expect(renderToStaticMarkup(createElement(Transcript, { messages: rows, speaker }))).not.toContain('data-kind="speaker"');
-    expect(markup.indexOf('초안을 썼습니다.')).toBeLessThan(markup.indexOf('data-kind="activity"'));
+    expect(markup.indexOf('data-kind="activity"')).toBeLessThan(markup.indexOf('초안을 썼습니다.'));
     expect(markup.indexOf('data-kind="activity"')).toBeLessThan(markup.indexOf('출처를 더해 줘'));
   });
 
@@ -145,12 +145,28 @@ describe('work conversation stream', () => {
     expect(markup).toContain('class="trail__failed"');
   });
 
-  it('keeps a long tool name and tool output inside the trail\'s wrapping step, not on the summary line', () => {
+  it('keeps a tool’s long name and literal output in its own disclosure', () => {
     const name = 'mcp__ghost__delegate_work_with_a_very_long_identifier_that_never_breaks';
-    const markup = renderToStaticMarkup(createElement(ToolTrail, { results: [tool('m2', name, `curl https://example.com/${'a'.repeat(200)}`)] }));
-    expect(markup).not.toContain('trail__chip');
-    expect(markup).toContain(`<span class="trail__step-name">${name}</span>`);
-    expect(markup).toMatch(/<pre>curl https:\/\/example\.com\/a{200}<\/pre>/);
+    const markup = renderToStaticMarkup(createElement(ToolTrail, { results: [tool('m2', name, `<${'a'.repeat(200)}>`)] }));
+    expect(markup).toMatch(new RegExp(`<summary[^>]*>.*${name}.*</summary><div[^>]*>.*<pre[^>]*>&lt;a{200}&gt;</pre>`));
+  });
+
+  it('pairs a recorded shell command with its own result, not other or unavailable arguments', () => {
+    const call = (callId: string, name: string, args: string) => ({ callId, name, args });
+    const messages = [
+      message('m1', 'assistant', '확인합니다.', { toolCalls: [
+        call('m2', 'bash', '{"command":"printf probe"}'),
+        call('m3', 'bash', '{"command":"incomplete'),
+        call('m4', 'connection_request', '{"command":"PRIVATE_SENTINEL"}'),
+      ] }),
+      tool('m2', 'bash', 'exit 0\n[stdout]\nprobe'),
+      tool('m3', 'bash', 'exit 1', true),
+      tool('m4', 'connection_request', '연결 응답'),
+      message('m5', 'assistant', '기록을 확인했습니다.'),
+    ];
+    const markup = renderToStaticMarkup(createElement(Transcript, { messages, speaker }));
+    expect(markup).toMatch(/확인합니다\..*<pre[^>]*>printf probe<\/pre>.*<pre[^>]*>exit 0\n\[stdout\]\nprobe<\/pre>.*실패.*<pre[^>]*>exit 1<\/pre>.*<pre[^>]*>연결 응답<\/pre>.*기록을 확인했습니다\./s);
+    expect(markup).not.toMatch(/incomplete|PRIVATE_SENTINEL/);
   });
 });
 

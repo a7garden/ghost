@@ -172,7 +172,7 @@ for (const theme of ['light', 'dark'] as const) {
         Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
         Object.defineProperty(window, '__TAURI_INTERNALS__', { value: { invoke: async (command: string) => command === 'companion_enabled' ? false : undefined } });
       });
-      await openScreen(page, { name: 'tauri', route: () => '/', waits: () => ['진행 중', '최근 끝난 일'] }, theme);
+      await openScreen(page, { name: 'tauri', route: () => '/', waits: () => [] }, theme);
       await expect(page.locator('html')).toHaveAttribute('data-desktop-shell', '');
       expect(await page.locator('header[data-tauri-drag-region]').evaluate(element => getComputedStyle(element).getPropertyValue('--ghost-titlebar-macos-inset').trim())).toBe('80px');
       await capture(page, 'tauri-home', theme, info.project.name);
@@ -299,37 +299,8 @@ for (const theme of ['light', 'dark'] as const) {
       await capture(page, 'command-palette', theme, info.project.name);
     });
     test('proactive conversation notifications', async ({ page }, info) => {
-      const state = await openScreen(page, { name: 'message', route: () => '/', waits: () => ['읽지 않은 메시지'], prepare: mockMessageNotification }, theme);
-      const activity = page.getByRole('complementary', { name: '최근 활동', exact: true });
-      const news = activity.getByRole('button', { name: /도우미 아침에 확인한 자료를 정리했어요/ });
-      await expect(news.locator('.dot-avatar')).toBeVisible();
-      await capture(page, 'message-home', theme, info.project.name);
-      const send = page.getByRole('button', { name: '보내기', exact: true });
-      await expect(send).toHaveText('보내기');
-      const attachment = page.waitForEvent('filechooser');
-      await page.getByRole('button', { name: '사진·파일 첨부', exact: true }).click();
-      expect((await attachment).isMultiple()).toBe(true);
-      const draft = page.getByLabel('도우미에게 메시지', { exact: true });
-      const draftBounds = (await draft.boundingBox())!;
-      const activityBounds = (await activity.boundingBox())!;
-      if (info.project.name === 'iphone') {
-        expect(activityBounds.y).toBeGreaterThan(draftBounds.y + draftBounds.height);
-        await page.setViewportSize({ width: 320, height: 844 });
-        const [buttonRight, labelRight, iconRight] = await send.evaluate(button =>
-          [button, ...button.children].map(element => element.getBoundingClientRect().right));
-        expect(Math.max(labelRight!, iconRight!)).toBeLessThan(buttonRight!);
-        await page.setViewportSize({ width: 390, height: 844 });
-      } else {
-        expect(activityBounds.x).toBeGreaterThan(draftBounds.x + draftBounds.width);
-        await draft.fill('초안은 창 너비와 함께 바뀌지 않아야 합니다.');
-        await page.setViewportSize({ width: 720, height: 900 });
-        await expect(draft).toHaveValue('초안은 창 너비와 함께 바뀌지 않아야 합니다.');
-        expect((await activity.boundingBox())!.y).toBeGreaterThan((await send.boundingBox())!.y);
-        await page.setViewportSize({ width: 1440, height: 900 });
-      }
-      await news.click();
-      await expect(page).toHaveURL(`${state.baseUrl}/#/ghosts/${state.defaultGhostId}?conversation=${state.conversationA}`);
-      await page.goto(`${state.baseUrl}/#/inbox`);
+      const state = await openScreen(page, { name: 'message', route: () => '/inbox?news=1', waits: () => ['소식'], prepare: mockMessageNotification }, theme);
+      await expect(page.getByRole('heading', { name: '소식', exact: true })).toBeFocused();
       await expect(page.getByText('아침에 확인한 자료를 정리했어요.', { exact: false })).toBeVisible();
       await capture(page, 'message-inbox', theme, info.project.name);
       await page.getByRole('button', { name: /도우미 아침에 확인한 자료를 정리했어요/ }).click();

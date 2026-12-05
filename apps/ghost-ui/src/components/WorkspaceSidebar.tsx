@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, type RefObject } from 'react';
-import { Box, Compass, Folder, Home, Inbox, LayoutList, Mail, Plus, Settings2 } from 'lucide-react';
+import { Folder, Inbox, Plus, Settings2 } from 'lucide-react';
 import { Navigation, NavigationGroup, NavigationItem, ScrollRail } from '../ui';
 import type { Ghost, Scope, State } from '@ghost/contract';
-import { ghostPresence, idlePresence, liveWork, visibleGhosts } from '../features/ghostState';
+import { ghostPresence, idlePresence, visibleGhosts } from '../features/ghostState';
 import type { Attention } from '../features/WorkbenchAttention';
 import { AttentionMark } from '../features/WorkbenchPane';
 import { ghostAddPath } from '../features/ghostRoutes';
@@ -14,9 +14,8 @@ import type { HostStatus } from '../features/hostStatus';
 import '../features/Roster.css';
 
 /**
- * Destinations stay put; Ghosts and projects scroll beneath the sticky labels. The main Ghost leads on its own,
- * then the installed Ghosts under one 「Ghost」 label whose + installs another, then 「프로젝트」 whose + adds one.
- * A project belongs to no Ghost: each is listed once, whatever Ghosts work in it.
+ * Primary destinations stay put; the Ghost roster and project list scroll independently of the footer.
+ * The main Ghost leads the roster. Projects belong to no Ghost and appear only once.
  */
 export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, projectSignals, attentionCount, status, navigate, openGhost }: {
   state: State | null;
@@ -34,13 +33,6 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
   const hostStatusId = useId();
   const scopes = state?.scopes ?? [];
   const digests = state ? scopeDigests(state) : undefined;
-  let live = 0;
-  const counts = new Map<string, number>();
-  for (const work of state?.works ?? []) {
-    if (!liveWork(work)) continue;
-    live++;
-    counts.set(work.ghostId, (counts.get(work.ghostId) ?? 0) + 1);
-  }
   const hostTrouble = status.state !== 'connected' && !status.quiet;
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -58,7 +50,6 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
 
   const row = (ghost: Ghost) => {
     const now = presence.get(ghost.id)!;
-    const working = counts.get(ghost.id) ?? 0;
     const open = () => openGhost(ghost.id);
     return <RosterGhostMenu key={ghost.id} ghost={ghost} onOpen={open} navigate={navigate}>
       <button type="button" className="presence-row__main" data-tone={now.state}
@@ -70,10 +61,8 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
         <PresenceAvatar ghostId={ghost.id} state={now.state} size={26}/>
         <span className="presence-row__copy">
           <span className="presence-row__name"><span className="truncate">{ghost.name}</span>{ghost.isDefault && installed.length > 0 && <span className="presence-row__main-mark">메인</span>}</span>
-          {now.line ? <span className="presence-row__line" data-tone={now.state}>{now.line}</span>
-            : ghost.state === 'paused' && <span className="presence-row__line">일시 중지</span>}
+          {ghost.state === 'paused' && <span className="presence-row__line">일시 중지</span>}
         </span>
-        {working > 0 && <span className="sidebar-count"><span className="sr-only">맡긴 일 진행 중 </span>{working}</span>}
       </button>
     </RosterGhostMenu>;
   };
@@ -81,45 +70,29 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
   return <>
     <Navigation label="작업실" className="ghost-sidebar min-h-0 flex-1">
       <div className="sidebar-primary">
-        <NavigationItem current={section === 'home'} onClick={() => navigate('/')}>
-          <Home/><span className="flex-1">{routeLabels.home}</span>
-        </NavigationItem>
         <NavigationItem current={section === 'inbox'} onClick={() => navigate('/inbox')}>
           <Inbox/><span className="flex-1">{uiTerms.inbox}</span>
           {attentionCount > 0 && <span className="sidebar-count" data-tone="amber"><span className="sr-only">확인 필요 </span>{attentionCount}</span>}
-        </NavigationItem>
-        <NavigationItem current={section === 'work'} onClick={() => navigate('/work')}>
-          <LayoutList/><span className="flex-1">{uiTerms.work}</span>
-          {live > 0 && <span className="sidebar-count"><span className="sr-only">진행 중 </span>{live}</span>}
         </NavigationItem>
       </div>
       <div className="sidebar-scroll-frame">
         <div ref={scrollRef} className="sidebar-scroll">
           <div ref={contentRef}>
-            {main && <div className="sidebar-main">{row(main)}</div>}
-            {state && <SidebarProjectGroup navigate={navigate} showDirectory>
-              <SidebarProjectList scopes={scopes} digests={digests} coding={section === 'coding'} selectedScope={selectedScope}
-                signals={projectSignals} showUnscoped navigate={navigate}/>
-            </SidebarProjectGroup>}
             {state && <NavigationGroup label={routeLabels.ghosts} className="sidebar-ghosts"
-              action={installed.length > 0 && <button type="button" className="sidebar-group-action" aria-label="Ghost 추가" title="Ghost 추가"
+              action={<button type="button" className="sidebar-group-action" aria-label="Ghost 추가" title="Ghost 추가"
                 onClick={() => navigate(ghostAddPath)}><Plus size={14} aria-hidden="true"/></button>}>
+              {main && row(main)}
               {installed.map(row)}
-              {installed.length === 0 && <NavigationItem className="sidebar-add-ghost" onClick={() => navigate(ghostAddPath)}>
-                <Plus/><span>Ghost 추가</span>
-              </NavigationItem>}
+            </NavigationGroup>}
+            {state && <NavigationGroup label={routeLabels.scopes} labelHref="#/scopes"
+              action={<button type="button" className="sidebar-group-action" aria-label="새 프로젝트" title="새 프로젝트"
+                onClick={() => navigate('/scopes?new=1')}><Plus size={14} aria-hidden="true"/></button>}>
+              <SidebarProjectList scopes={scopes} digests={digests} selectedScope={selectedScope}
+                signals={projectSignals} quietSelection={section === 'scopes'} navigate={navigate}/>
             </NavigationGroup>}
           </div>
         </div>
         <ScrollRail viewportRef={scrollRef} contentRef={contentRef}/>
-      </div>
-      <div className="sidebar-tools">
-        <NavigationItem current={section === 'mail'} onClick={() => navigate('/mail')}>
-          <Mail/><span>{routeLabels.mail}</span>
-        </NavigationItem>
-        <NavigationItem current={section === 'goals'} onClick={() => navigate('/goals')}>
-          <Compass/><span>{uiTerms.goals}</span>
-        </NavigationItem>
       </div>
     </Navigation>
     <div className="sidebar-foot">

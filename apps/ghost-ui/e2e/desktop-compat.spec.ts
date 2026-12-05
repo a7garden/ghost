@@ -3,8 +3,8 @@ import { openScreen } from './visual';
 import { mockRichConversation } from './iphone-fixtures';
 
 test('workspace route does not duplicate the desktop sidebar', async ({ page }) => {
-  await openScreen(page, { name: 'workspace', route: () => '/workspace', waits: () => ['진행 중', '최근 끝난 일'] }, 'light');
-  await expect(page).toHaveURL(/#\/$/);
+  const state = await openScreen(page, { name: 'workspace', route: () => '/workspace', waits: () => [] }, 'light');
+  await expect(page).toHaveURL(`${state.baseUrl}/#/ghosts/${state.defaultGhostId}`);
   await expect(page.locator('.workspace-page')).toHaveCount(0);
   await expect(page.locator('.shell-sidebar')).toBeVisible();
 });
@@ -28,7 +28,7 @@ test('a narrow Tauri Mac window retains desktop chrome and the original menu', a
   expect((await page.getByRole('dialog').boundingBox())!.width).toBeLessThan(400);
   await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).click();
   await page.evaluate(() => { location.hash = '/workspace'; });
-  await expect(page).toHaveURL(/#\/$/);
+  await expect(page).toHaveURL(/#\/ghosts\/[^/?]+$/);
   await expect(page.locator('.workspace-page')).toHaveCount(0);
 });
 
@@ -40,7 +40,8 @@ test('Tauri titlebar descendants drag without stealing control clicks', async ({
     } };
     Object.defineProperty(window, '__TAURI_INTERNALS__', { value: bridge });
   });
-  await openScreen(page, { name: 'home', route: () => '/', waits: () => [] }, 'light');
+  const state = await openScreen(page, { name: 'main chat', route: () => '/', waits: () => [] }, 'light');
+  await expect(page).toHaveURL(`${state.baseUrl}/#/ghosts/${state.defaultGhostId}`);
   const drags = () => page.evaluate(() => {
     const bridge = window.__TAURI_INTERNALS__;
     return bridge && 'drags' in bridge ? bridge.drags : null;

@@ -223,9 +223,19 @@ export function ChatComposer({ ghost, conversationId, running, busy, draft, setD
               onChange={event => setLaterAt(event.target.value ? new Date(event.target.value).getTime() : null)}/></label>
         </div>
       </div> : undefined}
-      leading={<ComposerPlus disabled={!conversationId || sending} actions={actions} onBlocked={setBlocked}/>}
+      leading={<>
+        <ComposerPlus disabled={!conversationId || sending} actions={actions.filter(action => action.id !== 'work')} onBlocked={setBlocked}/>
+        {project && conversationId && <div className="chat-composer__project" role="group" aria-label="이 대화의 프로젝트">
+          <a href={`#/scopes/${encodeURIComponent(project.id)}?conversation=${encodeURIComponent(conversationId)}`} title={project.name}>
+            <Folder size={13} aria-hidden="true"/><span>{project.name}</span>
+          </a>
+        </div>}
+      </>}
       footer={confirmation ? <span className="composer-confirmation" role="status">{confirmation}</span> : hint && <span className="composer-hint" role="status">{hint}</span>}
       trailing={<>
+        {conversationId && mode === 'talk' && draft.trim() && <button type="button" className="composer-chip"
+          disabled={sending || hasFiles} title={hasFiles ? '첨부를 빼면 일로 맡길 수 있습니다' : undefined}
+          onClick={() => switchMode('work')}>일로 맡기기</button>}
         {conversationId && mode !== 'work' && <ModelPicker className="chat-composer__model" conversationId={conversationId} disabled={sending || busy}/>}
         {running && <button type="button" className="chat-stop" aria-label="응답 취소" title="응답 취소" onClick={onStop}><Square aria-hidden="true"/></button>}
       </>}/>

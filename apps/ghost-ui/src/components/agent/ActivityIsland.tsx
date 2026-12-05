@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { Activity, ArrowRight } from 'lucide-react';
 import type { State } from '@ghost/contract';
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui';
-import { ghostPresence, liveWorks, pendingDecisions, toneFor } from '../../features/ghostState';
+import { liveWorks, pendingDecisions } from '../../features/ghostState';
 import { relativeTime, useNow } from '../../features/time';
 import { decisionChip, decisionHeading } from '../../features/decisionText';
 import { uiTerms } from '../../uiText';
-import { DotAvatar } from '../DotAvatar';
 import { StateGlyph, type GlyphState } from './StateGlyph';
 
 type Entry = { id: string; glyph: GlyphState; title: string; meta: string; at: number; go(): void };
@@ -15,7 +14,9 @@ type Entry = { id: string; glyph: GlyphState; title: string; meta: string; at: n
  * The workspace's pulse in the title bar: who is working and what waits on the owner.
  * Silent when nothing moves; opens into every live item across Ghosts.
  */
-export function ActivityIsland({ state, navigate }: { state: State; navigate(path: string): void }) {
+export function ActivityIsland({ state, navigate, inline = false, attentionOnly = false, countDecisions = true }: {
+  state: State; navigate(path: string): void; inline?: boolean; attentionOnly?: boolean; countDecisions?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const now = useNow();
   const names = new Map(state.ghosts.map(ghost => [ghost.id, ghost.name]));
@@ -23,7 +24,6 @@ export function ActivityIsland({ state, navigate }: { state: State; navigate(pat
   const waitingWorks = new Set(decisions.map(decision => decision.workId).filter(Boolean));
   const works = liveWorks(state).filter(work => !waitingWorks.has(work.id));
   const talking = state.conversations.filter(conversation => conversation.kind === 'direct' && conversation.busy);
-  const active = state.ghosts.map(ghost => ({ ghost, presence: ghostPresence(ghost, state) })).filter(item => item.presence.state !== 'idle');
   const moving = works.filter(work => work.state !== 'blocked').length + talking.length;
   const blocked = works.filter(work => work.state === 'blocked').length;
   const asks = (countDecisions ? decisions.length : 0) + blocked;
@@ -57,30 +57,32 @@ export function ActivityIsland({ state, navigate }: { state: State; navigate(pat
   const asksDetail = blocked ? countDecisions ? `결정 ${decisions.length} · 막힌 일 ${blocked}` : `막힌 일 ${blocked}` : '';
   const summary = [asks ? `확인 필요 ${asks}${asksDetail ? ` (${asksDetail})` : ''}` : '', moving ? `진행 중 ${moving}` : ''].filter(Boolean).join(', ');
 
+  const groups = <>
+    {attention.length > 0 && <IslandGroup title="확인 필요" entries={attention} now={now}
+      more={{ label: uiTerms.inbox, go: go('/inbox') }}/>}
+    {!attentionOnly && running.length > 0 && <IslandGroup title="진행 중" entries={running} now={now}
+      more={inline ? undefined : { label: uiTerms.work, go: go('/work') }}/>}
+  </>;
+  if (inline) return <section className="chat-dock__workspace" aria-label="작업실 현황">{live}{groups}</section>;
   return <>{live}<Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      <button type="button" className="island" data-attention={asks > 0 || undefined} aria-label={`활동: ${summary}`} title={summary}>
-        <span className="island__faces" aria-hidden="true">
-          {active.slice(0, 3).map(({ ghost }) => <DotAvatar key={ghost.id} profileId={ghost.id} tone={toneFor(ghost.id)} size={18}/>)}
-        </span>
+      <button type="button" className="island" data-attention={asks > 0 || undefined} aria-label={`작업실 현황: ${summary}`} title={`작업실 현황 · ${summary}`}>
+        <Activity size={16} aria-hidden="true"/>
         {asks > 0 && <span className="island__count" data-tone="amber"><i aria-hidden="true"/>{asks}</span>}
         {moving > 0 && <span className="island__count" data-tone="signal"><i aria-hidden="true"/>{moving}</span>}
       </button>
     </PopoverTrigger>
-    <PopoverContent side="bottom" align="center" sideOffset={8} aria-label="활동" className="island-panel w-[min(380px,calc(100vw-16px))] p-1.5">
-      {attention.length > 0 && <IslandGroup title="확인 필요" entries={attention} now={now}
-        more={{ label: uiTerms.inbox, go: go('/inbox') }}/>}
-      {running.length > 0 && <IslandGroup title="진행 중" entries={running} now={now}
-        more={{ label: uiTerms.work, go: go('/work') }}/>}
+    <PopoverContent side="bottom" align="center" sideOffset={8} aria-label="작업실 현황" className="island-panel w-[min(380px,calc(100vw-16px))] p-1.5">
+      {groups}
     </PopoverContent>
   </Popover></>;
 }
 
-function IslandGroup({ title, entries, now, more }: { title: string; entries: Entry[]; now: number; more: { label: string; go(): void } }) {
+function IslandGroup({ title, entries, now, more }: { title: string; entries: Entry[]; now: number; more?: { label: string; go(): void } }) {
   return <section className="island-panel__group">
     <header className="island-panel__head">
       <h2>{title}</h2>
-      <button type="button" onClick={more.go}>{more.label}<ArrowRight size={12} aria-hidden="true"/></button>
+      {more && <button type="button" onClick={more.go}>{more.label}<ArrowRight size={12} aria-hidden="true"/></button>}
     </header>
     <ul>{entries.slice(0, 6).map(entry => <li key={entry.id}>
       <button type="button" className="island-panel__row" onClick={entry.go}>

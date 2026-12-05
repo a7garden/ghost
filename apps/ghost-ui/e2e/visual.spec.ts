@@ -9,7 +9,7 @@ import { mockStateDecisions, mockVaultApi, visualSecureDecisionId, visualHandoff
  */
 
 const screens: Screen[] = [
-  { name: 'home', route: () => '/', waits: () => ['진행 중', '최근 끝난 일'] },
+  { name: 'main-chat', route: () => '/', waits: () => [] },
   { name: 'inbox', route: () => '/inbox', waits: () => ['어떤 항목부터 조사할까요?', '회의 메모 요약'] },
   { name: 'work', route: () => '/work', waits: () => ['회의 메모 요약', '끝난 일'] },
   { name: 'work-detail', route: state => `/work/${encodeURIComponent(state.workDoneId)}`, waits: () => ['주간 보고 초안'] },

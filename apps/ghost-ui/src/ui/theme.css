@@ -5,23 +5,23 @@
  */
 :root {
   color-scheme: light;
-  --ghost-ink: #141518;
+  --ghost-ink: #1a1a1a;
   /* Text tiers keep WCAG AA (4.5:1) on page, canvas and surface; ink4 is decoration only. */
   --ghost-ink2: color-mix(in srgb, var(--ghost-ink) 74%, transparent);
   --ghost-ink3: color-mix(in srgb, var(--ghost-ink) 61%, transparent);
   --ghost-ink4: color-mix(in srgb, var(--ghost-ink) 22%, transparent);
-  --ghost-page: #f3f3f1;
-  --ghost-canvas: #fafaf9;
+  --ghost-page: #f1f1f1;
+  --ghost-canvas: #fafafa;
   --ghost-surface: #ffffff;
   --ghost-raised: #ffffff;
-  --ghost-inset: #f0f0ee;
+  --ghost-inset: #efefef;
   --ghost-hover: color-mix(in srgb, var(--ghost-ink) 4.5%, transparent);
   --ghost-hover2: color-mix(in srgb, var(--ghost-ink) 7.5%, transparent);
   --ghost-line: color-mix(in srgb, var(--ghost-ink) 7%, transparent);
   --ghost-line-strong: color-mix(in srgb, var(--ghost-ink) 12%, transparent);
   --ghost-field: #ffffff;
   --ghost-stripe: color-mix(in srgb, var(--ghost-ink) 7%, transparent);
-  --ghost-stripe-bg: #efefed;
+  --ghost-stripe-bg: #efefef;
 
   /* Agent state. Each has a solid mark, readable ink and a quiet tint. */
   --ghost-signal: #3d5cf5;
@@ -41,8 +41,19 @@
   --ghost-accent: var(--ghost-signal);
   --ghost-accent-ink: var(--ghost-signal-ink);
   --ghost-accent-tint: var(--ghost-signal-tint);
-  --ghost-primary: #141518;
+  --ghost-primary: #1a1a1a;
   --ghost-primary-ink: #ffffff;
+
+  --ghost-composer-fill: #ffffff;
+  --ghost-material-edge: rgb(255 255 255 / .85);
+  --ghost-material-depth: 0 2px 8px rgb(0 0 0 / .06), 0 14px 36px -18px rgb(0 0 0 / .16);
+  --ghost-material-shadow: inset 0 1px var(--ghost-material-edge), 0 0 0 1px var(--ghost-line-strong), var(--ghost-material-depth);
+  --ghost-material-blur: blur(18px);
+  --ghost-material-opacity: 86%;
+  --ghost-composer-opacity: 93%;
+  --ghost-window-corner: 16px;
+  --ghost-conversation-measure: 42rem;
+  --ghost-owner-message: #e4edf8;
 
   --ghost-space-1: 4px;
   --ghost-space-2: 8px;
@@ -82,16 +93,20 @@
 }
 .dark {
   color-scheme: dark;
-  --ghost-ink: #ececee;
+  --ghost-ink: #ededed;
   --ghost-ink2: color-mix(in srgb, var(--ghost-ink) 70%, transparent);
   --ghost-ink3: color-mix(in srgb, var(--ghost-ink) 53%, transparent);
-  --ghost-page: #0c0c0e;
-  --ghost-canvas: #121214;
-  --ghost-surface: #18181b;
-  --ghost-raised: #1e1e22;
-  --ghost-inset: #0e0e10;
-  --ghost-field: #18181b;
-  --ghost-stripe-bg: #161618;
+  --ghost-page: #232323;
+  --ghost-canvas: #181818;
+  --ghost-surface: #222222;
+  --ghost-raised: #2b2b2b;
+  --ghost-inset: #151515;
+  --ghost-field: #222222;
+  --ghost-stripe-bg: #202020;
+  --ghost-composer-fill: #2b2b2b;
+  --ghost-material-edge: rgb(255 255 255 / .12);
+  --ghost-material-depth: 0 2px 8px rgb(0 0 0 / .12), 0 14px 36px -18px rgb(0 0 0 / .5);
+  --ghost-owner-message: #303e50;
   --ghost-line: color-mix(in srgb, var(--ghost-ink) 8%, transparent);
   --ghost-line-strong: color-mix(in srgb, var(--ghost-ink) 13%, transparent);
   --ghost-signal: #7088ff;
@@ -106,12 +121,16 @@
   --ghost-danger: #ff6a62;
   --ghost-danger-ink: #ff8a83;
   --ghost-danger-tint: color-mix(in srgb, #ff6a62 14%, transparent);
-  --ghost-primary: #ececee;
-  --ghost-primary-ink: #0c0c0e;
+  --ghost-primary: #ededed;
+  --ghost-primary-ink: #181818;
   --ghost-shadow-btn: 0 0 0 1px var(--ghost-line-strong);
   --ghost-shadow-card: 0 0 0 1px var(--ghost-line);
   --ghost-shadow-raised: 0 0 0 1px var(--ghost-line-strong), 0 16px 40px -18px rgba(0, 0, 0, .7);
   --ghost-shadow-overlay: 0 0 0 1px var(--ghost-line-strong), 0 28px 64px -20px rgba(0, 0, 0, .8);
+}
+/* Unknown media features must not disable glass in older WebKit. Opt out on a positive preference. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root { --ghost-material-blur: none; --ghost-material-opacity: 100%; --ghost-composer-opacity: 100%; }
 }
 @custom-variant dark (&:where(.dark, .dark *));
 @theme inline {
@@ -163,7 +182,7 @@
   --shadow-inset-field: var(--ghost-shadow-inset-field);
 }
 @theme static {
-  --font-sans: 'Inter Variable', 'Pretendard Variable', Inter, Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Segoe UI', sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Pretendard Variable', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   --text-micro: 11px;
   --text-micro--line-height: 1.35;
@@ -190,7 +209,7 @@
   --radius-card: 14px;
   --radius-lg: 16px;
   --radius-xl: 20px;
-  --radius-composer: 22px;
+  --radius-composer: 24px;
   --radius-pill: 9999px;
   --duration-fast: 140ms;
   --duration-base: 220ms;
@@ -204,7 +223,6 @@ body {
   background: var(--ghost-page);
   color: var(--ghost-ink);
   font-family: var(--font-sans);
-  font-feature-settings: 'cv11', 'ss01', 'ss03';
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }

@@ -36,11 +36,12 @@ function isLaterKey(event: KeyboardEvent<HTMLElement>) {
     && !(event.target as Element).closest('input, textarea, select, [contenteditable]');
 }
 
-export function InboxView({ state, navigate, focusDecisionId }: {
+export function InboxView({ state, navigate, focusDecisionId, focusNews = false }: {
   state: State;
   navigate(path: string, options?: { replace?: boolean }): void;
   /** The decision shown in the evidence pane (wide) or on its own screen. */
   focusDecisionId: string | null;
+  focusNews?: boolean;
 }) {
   const { client } = useHost();
   const page = useRef<HTMLDivElement>(null);
@@ -55,6 +56,7 @@ export function InboxView({ state, navigate, focusDecisionId }: {
   const [allSettled, setAllSettled] = useState(false);
   const [notificationLimit, setNotificationLimit] = useState(NOTIFICATION_PAGE);
   const queueHeading = useRef<HTMLHeadingElement>(null);
+  const newsHeading = useRef<HTMLHeadingElement>(null);
 
   const ghostName = (id: string | null) => state.ghosts.find(ghost => ghost.id === id)?.name ?? 'Ghost';
   const projectName = (id: string | null) => id === null ? null : state.scopes.find(scope => scope.id === id)?.name ?? '삭제된 프로젝트';
@@ -100,8 +102,8 @@ export function InboxView({ state, navigate, focusDecisionId }: {
 
   const firstId = upNow[0]?.id;
   useEffect(() => {
-    if (wide && !focusDecisionId && firstId) navigate(decisionPath(firstId), { replace: true });
-  }, [wide, focusDecisionId, firstId, navigate]);
+    if (wide && !focusNews && !focusDecisionId && firstId) navigate(decisionPath(firstId), { replace: true });
+  }, [wide, focusNews, focusDecisionId, firstId, navigate]);
 
   // The shell resets its own scroller on navigation. Save the queue's position on its history entry.
   useLayoutEffect(() => {
@@ -116,6 +118,11 @@ export function InboxView({ state, navigate, focusDecisionId }: {
     if (main) main.scrollTop = saved.scroll;
     (document.getElementById(`inbox-row-${saved.row}`) ?? queueHeading.current)?.focus({ preventScroll: true });
   }, [wide, focusDecisionId]);
+  useEffect(() => {
+    if (!focusNews || notifications.length === 0) return;
+    newsHeading.current?.scrollIntoView({ block: 'start' });
+    newsHeading.current?.focus({ preventScroll: true });
+  }, [focusNews, notifications.length > 0]);
 
   const leaveDetail = () => {
     if ((history.state as InboxHistory | null)?.inboxFromQueue) history.back();
@@ -305,7 +312,7 @@ export function InboxView({ state, navigate, focusDecisionId }: {
 
     {notifications.length > 0 && <section className="inbox__group" aria-labelledby="inbox-news">
       <div className="inbox__group-head">
-        <h2 id="inbox-news" className="section-title">소식</h2>
+        <h2 ref={newsHeading} tabIndex={-1} id="inbox-news" className="section-title">소식</h2>
         {unread && <Button variant="ghost" size="sm" onClick={() => markRead(state.notifications.filter(item => item.readAt === null).map(item => item.id))}>모두 읽음</Button>}
       </div>
       <ul className="inbox__rows">{shownNotifications.map(item => {

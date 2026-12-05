@@ -17,21 +17,14 @@ own light/dark theme; source Markdown editing lives in `src/editor`.
 The desktop shell and process supervision belong to `apps/ghost-desktop`.
 
 `src/components/AppFrame.tsx` draws one reading surface beside the Ghost roster.
-Hairlines, rather than an outer rounded card, separate navigation from the destination.
+On desktop the sidebar and title bar share one flat window tone. A hairline and one
+rounded leading corner mark the reading surface; neither column floats as a card.
 
-- Sidebar: 홈 · 확인할 일 (pending decisions, amber count) · 맡긴 일 (live count), then
-  Ghosts as presence rows — portrait in its state ring, name, and a one-line "now" (the
-  question waiting on the owner, the Work in progress, or 응답 중) and its live Work count.
-  A row only opens the Ghost's conversation; there are no per-Ghost submenus, so the
-  roster stays a glanceable list — in two groups: **고정** (the default Ghost plus the owner's
-  pins, set from a row's context menu) and the **Ghost pool**, folded from its own header,
-  which sticks while scrolling; a folded pool still admits the Ghosts that need the owner or
-  hold the conversation on screen, and an expanded pool past eight rows grows a filter.
-  프로젝트 with 새 프로젝트. 메일 · 목표 share a fixed tool row below the roster;
-  설정 remains below it and reports host trouble only when disconnected. The primary
-  destinations stay put. Only the roster and projects scroll under sticky group labels, with
-  a ScrollRail marking Ghosts that are working or need the owner. Opening a Ghost from
-  elsewhere brings its row into view.
+- Sidebar: 홈 and 확인할 일 stay at the top. Only pending decisions get a count.
+  One Ghost roster starts with the main Ghost, then installed Ghosts; the avatar indicates
+  activity or attention without repeating the work title or count. Ghost and project groups
+  each have one add button. The roster and projects scroll; 설정 stays in the footer and shows
+  connection trouble. 메일 and 목표 remain available through command search and the mobile workroom.
 - Title bar: back/forward (`⌘[` `⌘]`, positions kept in history state) and the page's trail on
   the left — section, then the thing inside it, then the open thread and the threads it was
   delegated from (`src/features/crumbs.ts`); every step above the page goes up to it. Below
@@ -46,15 +39,11 @@ Earlier designs (Docket console, dashboard of 2026-11-04, the first app-owned sh
 history: [redesign report](../../docs/dashboard-redesign-2026-11-04.md),
 [review surface design](../../docs/ghost-conversation-review-surfaces.md).
 
-## Visual language — 2026-11-07
+## Visual language
 
-Surfaces are neutral and layered (page → sheet → card → raised), separated by soft
-shadows rather than borders. Color is reserved for agent state, each with a mark, an
-ink and a tint in `src/ui/theme.css`: signal blue for a Ghost actually working, amber for
-anything waiting on the owner, red for failure, green for an accepted result. Inter and
-JetBrains Mono remain; mono marks tool names, commands and times. Hangul falls through to
-Pretendard Variable (2026-11-09), which matches Inter's metrics and keeps the 450–650 weight
-steps on every platform. Shortcut keys share one look: a canvas key on a hairline, mono 11px.
+See the [Ghost design system](../../design.md#tokens) for the implemented palette,
+type stack, depth and curvature. Working, waiting, failed and accepted retain
+distinct shapes, readable ink and a tint. Shortcut keys use a hairline and 11px mono.
 
 Text tiers meet WCAG AA: ink2/ink3 are 74%/61% ink in light and 70%/53% in dark, so
 secondary and meta text keep 4.5:1 on page, canvas and surface; ink4 is decoration only.
@@ -90,7 +79,7 @@ Shapes chosen per record (2026-11-26):
 Bespoke redraw of the landing screens around what the owner does: settle what waits, watch what moves, hand off.
 
 - **One row grammar** for decisions, Work, notices and documents: state glyph or face, title over a meta line (Ghost · project · state), a right-aligned time or value. Hairlines between rows, a frame only around a group, the selected row a hover fill with a 2px rule in its state colour. A single item is never its own card.
-- **홈** puts waiting decisions above the outgoing draft only when there are decisions. The activity rail stays on the right when there is room and follows the draft on narrow screens: 읽지 않은 메시지, 진행 중, 최근 끝난 일. A quiet workspace centres one composer. The mode and receiving Ghost sit above the draft; attachment, model and the named submit action sit below it. The sidebar and Home decision list mark selection with row fill and type weight, not a state-coloured rule.
+- **첫 화면** opens the fixed main Ghost conversation. There is no separate Home or duplicate compose surface.
 - **확인할 일** pairs the queue with the selected decision's evidence (`?decision=`, first row selected by default on wide screens, the next selected after one settles). The recommended answer shows on the selected, hovered or focused row. 소식 and 처리한 결정 sit below as quiet groups. Phones open a decision as its own screen and Back restores the queue's scroll and focus.
 - **맡긴 일** is one ledger: 확인 필요, 진행 중, 끝난 일 (14 days, 더 보기). Ghost filter is inline text; `?ghost=` still works. Detail leads with the verdict, summary and files for a finished Work and with progress and waiting decisions for a live one; the instruction follows as a quiet block. The right rail (위임, 실행 환경, 실행 기록) renders only with content.
 - **프로젝트** opens the project or its next delegated Work from the directory. Direct coding agents start and resume under 대화. Each Ghost's delegated run stays with its Work; the project's 맡긴 일 does not repeat direct coding sessions. Project goals remain in the global 목표 view, not a project tab. The project name sits in the title bar. Right-click a panel (touch: 더 보기), or use `⌘⌥\` / `⌘⌥⇧\` (non-Mac: `Ctrl+Alt+\` / `Ctrl+Alt+Shift+\`) to open an empty coding pane to the right or below. On narrow screens only the focused pane is visible, and the menu can switch panes without changing the layout. 문서 keeps its index beside the open document on wide screens and uses a separate detail on phones.
@@ -114,7 +103,7 @@ Bespoke redraw of the landing screens around what the owner does: settle what wa
 
 ### Trailing areas
 
-- **Supporting context** (Home activity, Work metadata): keep it beside the main task only while there is room and content; below it on narrow screens. No close control for a permanent part of the page.
+- **Supporting context** (Work metadata): keep it beside the main task only while there is room and content; below it on narrow screens. No close control for a permanent part of the page.
 - **Parallel work** (coding splits): every pane can be the active one. Keep names, close controls, local tools, scrolling and drafts with their own pane. Focus must not move, dismiss or resize another pane’s tools.
 - **Selected detail** (Inbox, Mail, project documents, orchestration inspector): show the current subject and the actions that affect it beside the evidence. On narrow screens, keep the evidence and action together and preserve the list position when returning.
 - **Temporary detail** (coding changes, conversation threads or browser): name the source in the header, keep close in the header, and return to the originating control. Use an overlay only if the detail needs the focus or width; a required decision must not disappear just because the side area no longer fits.
@@ -161,10 +150,10 @@ Built for supervising agents instead of reusing generic cards and badges
 
 Feature-level compositions:
 
-- **Hand-off composer** (home): a recipient token and a 대화/맡기기 switch inside the
-  composer. 맡기기 unfolds 완료 기준 and 기한 in place and sends `work.create`; nothing
-  becomes a 맡긴 일 unless the owner chose it. Like the conversation composer it has the
-  + menu bottom-left (files) and the model beside send.
+- **Hand-off composer** (home): write one draft to the selected Ghost. Once there is text,
+  일로 맡기기 converts that draft in place, preserving the text and revealing optional 완료 기준
+  and 기한. Only the explicit 일 맡기기 submit sends `work.create`; sending a normal message
+  does not assign work.
 - **Decision queue** (home, 확인할 일, conversations): one question or consequence,
   its evidence, then a separate response area. No decorative stack, nested panels,
   amber ring or recommendation pills. The pending kind remains visible in the
@@ -203,11 +192,10 @@ Feature-level compositions:
   use the same component in place. Secure inputs still submit only to the vault route.
 - **Work cancellation** (`src/components/ConfirmDialog.tsx`): the dialog states the consequence,
   names the action on the confirmation button and shows a failed cancellation in place.
-- **Tool trail** (conversations): consecutive tool results fold into one line that says
-  what was done (파일 읽기 3번 · 명령 실행), with the tool chips beside it on wide screens only;
-  opening it shows each call's output on a thread. Live tools tick in at the end; the
-  composer edge carries a travelling signal while the Ghost responds: a comet on the edge,
-  a soft glow behind it and a faint steady ring.
+- **Tool trail** (conversations): consecutive tools fold to one readable summary
+  (파일 읽기 3번 · 명령 실행). Expand it for individual calls and statuses, then expand
+  a call for literal output and the recorded shell command, when present. Live tools
+  stay in the transcript and the composer still signals an active turn.
 - **Project agents**: project Work is the one entry. The project ledger shows independently started agents alongside Work by status; a Ghost-backed agent belongs to its Work detail, not another row. Open or start one agent at a time. Returning from the agent restores the project ledger position and its trigger. Starting an agent replaces the launch page with the new record in history. The folder and worktree choice precede the instruction; the model stays beside send and unlisted records are under 「이어서 하기」.
 - **Unscoped agents**: the project directory links to a separate unscoped roster. Wide screens still split up to three panes (⌘-click, 「옆에 열기」, or drag onto a pane's right side) with draggable borders. On phones the roster has no composer, and the agent or launch is its own screen. Each row shows its state, title, waiting question and time.
   Terminals are optional, owner-only and on demand, never opened by an agent and not persisted
@@ -253,8 +241,8 @@ signaling through a gentle opacity pulse instead of rotation.
 ## Conversation — 2026-11-07
 
 Each Ghost keeps one durable conversation, like Dots: there is no "new conversation" action.
-On desktop the Ghost's portrait floats over the transcript. On phones the back button,
-title, profile, threads, browser (when available) and agenda share the title bar.
+On desktop the Ghost's portrait and name lead the conversation header. On phones the
+back button, title, profile, threads, browser (when available) and agenda share the title bar.
 No controls or fade cover the first message. Work the conversation spins off
 appears as **thread cards** at the moment it started, kept live (state glyph, carrier,
 lifecycle); a card waiting on the owner is answered from the decision deck above the composer.
@@ -284,12 +272,12 @@ the newest word. Assistant text reads at 15px/1.7; tables are quiet cards with r
 hairlines. Sending a message always follows the latest turn; only the owner's own
 scrolling (wheel, touch, pointer, keys) stops following, never a layout shift.
 The dock holds the auto-growing composer (its running edge circles all four sides). Bottom
-left is **+**: its actions unfold upward one after another (사진·파일 첨부, 일로 맡기기, 나중에
-보내기) while the + turns into ×. Files also arrive by drop or paste; each uploads at once
+left is **+**: its actions unfold upward (사진·파일 첨부, 나중에 보내기). Files also arrive
+by drop or paste; each uploads at once
 (`POST /api/artifacts`) and waits above the text as a thumbnail or file card, then goes with
-`message.send`. 일로 맡기기 puts a 맡기기 token over the text with 완료 기준 and 기한 and sends
-or a chosen time and sends `schedule.create`. Typing `/` as the whole draft offers the same
-actions by keyboard (Korean words match too); `@` lists the Ghosts and hands the message to
+`message.send`. A written draft can convert through 일로 맡기기 and return to a message
+without deleting its text. 나중에 보내기 opens the time picker and submits `schedule.create`.
+Typing `/` offers compose actions (Korean words match too); `@` lists the Ghosts and hands the message to
 the chosen one as a 맡긴 일 addressed to it, reported back into this conversation. The model
 chip names the model; its provider is the tooltip. Model choice, cancel and send sit bottom right.
 Suggestions populate and focus the draft. Conversation
