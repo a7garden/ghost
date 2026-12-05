@@ -700,6 +700,32 @@ describe("API server", () => {
     expect((await get(`/api/artifacts/${"z".repeat(64)}`, OWNER_TOKEN)).status).toBe(404);
   });
 
+  test("completed Work search finds literal title matches outside the snapshot", async () => {
+    const created = parse(CommandResponse, await (await runCommand({
+      type: "work.create", ghostId: alphaId, title: "Archive proof 100%_done", brief: "b",
+    }, OWNER_TOKEN)).json());
+    if (!created.ok || typeof created.result.workId !== "string") throw new Error("Work fixture was not created");
+    const live = ledger.work(created.result.workId);
+    const rows = Array.from({ length: 201 }, (_, index) => {
+      const id = randomUUID();
+      const at = index + 1;
+      return { ...live, id, rootId: id, conversationId: null, state: "done" as const,
+        title: index === 0 ? live.title : "Archive proof 100xxdone", updatedAt: at, endedAt: at };
+    });
+    ledger.tx(() => { for (const row of rows) ledger.putWork(row); });
+    try {
+      const saved = parse(State, await (await get("/api/state", deviceToken)).json());
+      expect(saved.works.some(work => work.id === rows[0]!.id)).toBe(false);
+      const query = `/api/works?${new URLSearchParams({ q: " archive proof 100%_DONE " })}`;
+      expect((await get(query)).status).toBe(401);
+      const result = await get(query, deviceToken);
+      expect(result.status).toBe(200);
+      expect(await result.json()).toEqual([{ id: rows[0]!.id, title: live.title }]);
+    } finally {
+      ledger.tx(() => { for (const row of rows) ledger.db.query("DELETE FROM works WHERE id = ?").run(row.id); });
+    }
+  });
+
   test("avatar images are visible to devices", async () => {
     const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
     const image = `data:image/png;base64,${Buffer.from(png).toString("base64")}`;

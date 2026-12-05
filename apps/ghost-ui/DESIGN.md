@@ -35,7 +35,7 @@ Hairlines, rather than an outer rounded card, separate navigation from the desti
   delegated from (`src/features/crumbs.ts`); every step above the page goes up to it. Below
   760px only back and the page remain. The activity island sits in the center, command search
   (`⌘K`) on the right; it also hands off work, creates a Ghost or project and finds pending
-  decisions and live Work by title. Shortcut labels follow the platform (`src/ui/keys.ts`):
+  decisions and both live and completed Work by title. Shortcut labels follow the platform (`src/ui/keys.ts`):
   Ctrl on Windows, where Alt+←/→ also walk history. Below 56rem the sidebar opens from the title bar menu.
 
 Theme follows the `.dark` class on `<html>`.

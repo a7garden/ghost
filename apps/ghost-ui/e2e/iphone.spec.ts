@@ -16,6 +16,24 @@ const screens: Screen[] = [
   { name: 'devices', route: () => '/settings?tab=devices', waits: () => ['나의 iPhone', '확인 요청', '알림 허용'], prepare: mockIPhone },
 ];
 
+test('compact workspace menu aligns action labels with icons and shows the duty state', async ({ page }) => {
+  await openScreen(page, { name: 'mobile chat', route: seed => `/ghosts/${seed.defaultGhostId}`, waits: () => [], prepare: mockIPhone }, 'light');
+  await page.setViewportSize({ width: 320, height: 690 });
+  await page.getByRole('button', { name: '작업실 메뉴', exact: true }).tap();
+  const menu = page.getByRole('dialog', { name: '작업실 메뉴' });
+  for (const label of ['근무 중', '작업실', '명령 검색', '설정']) {
+    const row = menu.getByRole('button', { name: label, exact: true });
+    const text = row.getByText(label, { exact: true });
+    await expect(text).toBeVisible();
+    const [icon, title, button] = await Promise.all([row.locator('svg').boundingBox(), text.boundingBox(), row.boundingBox()]);
+    expect(button!.height).toBeGreaterThanOrEqual(44);
+    expect(icon!.x + icon!.width).toBeLessThan(title!.x);
+    expect(Math.abs(icon!.y + icon!.height / 2 - title!.y - title!.height / 2)).toBeLessThan(2);
+  }
+  await menu.getByRole('button', { name: '명령 검색', exact: true }).tap();
+  await expect(page.getByRole('combobox', { name: /맡긴 일, 확인할 일 검색/ })).toBeFocused();
+});
+
 test('opens either Ghost from the mobile roster and keeps the legacy workspace action', async ({ page }) => {
   const state = await openScreen(page, { name: 'mobile conversations', route: () => '/', waits: () => [], prepare: mockIPhone }, 'light');
   const dock = page.getByRole('navigation', { name: '주요 화면' });

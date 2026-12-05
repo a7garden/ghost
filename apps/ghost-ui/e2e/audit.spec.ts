@@ -149,6 +149,17 @@ test('the roster shows the lone main Ghost unbadged with Ghost 추가 beside it'
   }
 });
 
+test('command search opens the completed work result by title', async ({ page }) => {
+  const state = await openScreen(page, { name: 'project', route: seed => `/scopes/${seed.scopeId}`, waits: () => ['비행 기록'] }, 'light');
+  await page.getByRole('button', { name: '명령 검색', exact: true }).click();
+  const search = page.getByRole('combobox', { name: /맡긴 일, 확인할 일 검색/ });
+  await search.fill('주간 보고 초안');
+  await expect(page.getByRole('option', { name: '주간 보고 초안', exact: true })).toBeVisible();
+  await search.press('Enter');
+  await expect(page).toHaveURL(`${state.baseUrl}/#/work/${state.workDoneId}`);
+  await expect(page.getByRole('heading', { name: '작업 결과', exact: true })).toBeVisible();
+});
+
 for (const theme of ['light', 'dark'] as const) {
   test.describe(theme, () => {
     test.use({ colorScheme: theme });

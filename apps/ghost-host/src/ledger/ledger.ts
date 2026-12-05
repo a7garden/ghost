@@ -589,6 +589,15 @@ export class Ledger {
     ).map(toWork);
   }
 
+  searchCompletedWorks(query: string): Pick<Work, "id" | "title">[] {
+    if (!query) return [];
+    return this.db.query<Pick<Work, "id" | "title">, [string]>(
+      `SELECT id, title FROM works
+       WHERE state = 'done' AND instr(lower(title), lower(?1)) > 0
+       ORDER BY lower(title) = lower(?1) DESC, updated_at DESC, id DESC LIMIT 30`,
+    ).all(query);
+  }
+
   /** Settled Work, including delegated results, for bounded memory-consolidation admission. */
   worksSettledSince(since: number, limit = 40): Work[] {
     return (

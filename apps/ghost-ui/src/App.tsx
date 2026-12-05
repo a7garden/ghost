@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BriefcaseBusiness, ChartColumn, CircleAlert, Clock3, Gauge, History, Import, KeyRound, Layers, ListChecks, Mic, MonitorSmartphone, PlugZap, RefreshCw, Repeat2, Smartphone, Bot, Users, Wifi, Workflow, Wrench } from 'lucide-react';
 import { DutySwitch } from './components/DutySwitch';
 import { DutySettings } from './features/DutySettings';
@@ -263,7 +263,7 @@ function Shell() {
 
   const go = (target: string) => () => navigate(target);
   const ghostName = (id: string) => ghosts.find(ghost => ghost.id === id)?.name ?? 'Ghost';
-  // Searchable by title: what waits on the owner opens in 확인할 일, live Work opens its own page.
+  // Pending decisions and live Work are already in the snapshot; completed Work is searched on demand.
   const decisionItems: CommandItem[] = state ? waitingDecisions(state).map(decision => ({
     id: `decision:${decision.id}`, label: decisionHeading(decision, state), group: uiTerms.inbox,
     description: ghostName(decision.ghostId), keywords: [ghostName(decision.ghostId)],
@@ -275,6 +275,11 @@ function Shell() {
     description: `${ghostName(work.ghostId)} · ${glyphLabel[workGlyph(work.state, waitingWorks.has(work.id))]}`, keywords: [ghostName(work.ghostId)],
     onSelect: go(`/work/${encodeURIComponent(work.id)}`),
   })) : [];
+  const searchCompletedWork = useCallback(async (query: string, signal: AbortSignal): Promise<CommandItem[]> =>
+    (await client.searchCompletedWorks(query, signal)).map(work => ({
+      id: `work:${work.id}`, label: work.title, group: '끝난 일',
+      onSelect: () => navigateRef.current(`/work/${encodeURIComponent(work.id)}`),
+    })), [client]);
   const commandItems: CommandItem[] = state ? [
     { id: 'new-work', label: '일 맡기기', group: '실행', onSelect: go('/work?new=1') },
     { id: 'new-ghost', label: 'Ghost 추가', group: '실행', onSelect: go(ghostAddPath) },
@@ -367,7 +372,8 @@ function Shell() {
             onBack={historyNav.back} onForward={historyNav.forward} navigate={navigate}/>}
           island={state && <ActivityIsland state={state} navigate={navigate}/>}
           duty={state && <DutySwitch state={state}/>}
-          callTray={callTray} sidebar={compact ? null : sidebar} fill={ownsGeometry} commands={commandItems} paletteOpen={paletteOpen} onPaletteOpenChange={setPaletteOpen}>
+          callTray={callTray} sidebar={compact ? null : sidebar} fill={ownsGeometry} commands={commandItems}
+          searchCommands={searchCompletedWork} paletteOpen={paletteOpen} onPaletteOpenChange={setPaletteOpen}>
           {windowError && <Banner variant="warning" className="shrink-0">{windowError}</Banner>}
           {/* Connection banners stay in view while the sheet scrolls (`.connection-banner`). */}
           {!(section === 'settings' && params.get('tab') === 'host' && state) && (status.state === 'offline' || (compact && status.state === 'reconnecting' && !status.quiet)) && <div className="connection-banner">

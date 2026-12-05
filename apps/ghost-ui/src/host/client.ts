@@ -11,6 +11,7 @@ import type {
   Command,
   CommandOf,
   GhostPackageCatalog,
+  CompletedWorkMatch,
   CodingDialogAnswer,
   CodingEvent,
   CodingItem,
@@ -487,6 +488,10 @@ export class HostClient {
 
   work(id: string): Promise<WorkDetail> {
     return this.json(`/api/works/${encodeURIComponent(id)}`);
+  }
+
+  searchCompletedWorks(query: string, signal: AbortSignal): Promise<CompletedWorkMatch[]> {
+    return this.json(`/api/works?${new URLSearchParams({ q: query })}`, { signal });
   }
 
   /** One Ghost's Host memory: the visible files and recent consolidation runs. */

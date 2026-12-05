@@ -11,7 +11,7 @@ const SIDEBAR_KEY = 'ghost.sidebar';
 /**
  * The window keeps location and live activity above a roster and a single reading surface.
  */
-export function AppFrame({ desktop, detached, macOSInset, location, island, duty, callTray, sidebar, fill, commands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, hideDock, children }: {
+export function AppFrame({ desktop, detached, macOSInset, location, island, duty, callTray, sidebar, fill, commands, searchCommands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, hideDock, children }: {
   /** Inside the Tauri window: draw the draggable title bar above everything. */
   desktop: boolean;
   detached?: boolean;
@@ -27,6 +27,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
   /** The page owns its height and scrolling (conversations, settings). */
   fill: boolean;
   commands: CommandItem[];
+  searchCommands(query: string, signal: AbortSignal): Promise<CommandItem[]>;
   paletteOpen: boolean;
   onPaletteOpenChange(open: boolean): void;
   section: string;
@@ -89,12 +90,14 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
         <div className="ghost-titlebar__slot ghost-titlebar__slot--right">{focusedCoding || focusedChat
           ? <Popover open={toolsOpen} onOpenChange={setToolsOpen}>
             <PopoverTrigger asChild><button type="button" className="shell-icon-button" aria-label="작업실 메뉴"><Ellipsis aria-hidden="true"/></button></PopoverTrigger>
-            <PopoverContent aria-label="작업실 메뉴" className="coding-shell-menu">
+            <PopoverContent aria-label="작업실 메뉴">
               {focusedChat && island}
-              {duty}
-              {focusedChat && <button type="button" onClick={() => { setToolsOpen(false); navigate('/workspace'); }}><PanelsTopLeft/>작업실</button>}
-              <button type="button" onClick={() => { setToolsOpen(false); onPaletteOpenChange(true); }}><Search/>명령 검색</button>
-              <button type="button" onClick={() => { setToolsOpen(false); navigate('/settings'); }}><Settings/>설정</button>
+              <div className="workspace-menu__rows">
+                {duty}
+                {focusedChat && <button type="button" onClick={() => { setToolsOpen(false); navigate('/workspace'); }}><PanelsTopLeft aria-hidden="true"/><span>작업실</span></button>}
+                <button type="button" onClick={() => { setToolsOpen(false); onPaletteOpenChange(true); }}><Search aria-hidden="true"/><span>명령 검색</span></button>
+                <button type="button" onClick={() => { setToolsOpen(false); navigate('/settings'); }}><Settings aria-hidden="true"/><span>설정</span></button>
+              </div>
             </PopoverContent>
           </Popover> : right}</div>
       </header>}
@@ -121,7 +124,9 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
         <div className="flex max-h-[86dvh] flex-col">{sidebar}</div>
       </DialogContent>
     </Dialog>}
-    <CommandPalette items={commands} open={paletteOpen} onOpenChange={onPaletteOpenChange}
-      strings={{ ariaLabel: '명령', searchPlaceholder: 'Ghost, 화면, 맡긴 일, 확인할 일 검색…', emptyTitle: '일치하는 항목이 없습니다', emptyHint: '다른 이름이나 단어로 검색해 주세요.', closeLabel: '닫기' }}/>
+    <CommandPalette items={commands} search={searchCommands} open={paletteOpen} onOpenChange={onPaletteOpenChange}
+      strings={{ ariaLabel: '명령', searchPlaceholder: 'Ghost, 화면, 맡긴 일, 확인할 일 검색…', emptyTitle: '일치하는 항목이 없습니다',
+        emptyHint: '다른 이름이나 단어로 검색해 주세요.', closeLabel: '닫기',
+        searching: '끝난 일 검색 중…', searchFailed: '끝난 일을 검색하지 못했습니다.' }}/>
   </div>;
 }

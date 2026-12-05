@@ -137,6 +137,9 @@ export const State = Type.Object({
 });
 export type State = Static<typeof State>;
 
+/** GET /api/works?q=… — bounded title matches from the completed Work archive. */
+export type CompletedWorkMatch = Pick<Work, "id" | "title">;
+
 /** GET /api/conversations/:id */
 export const ConversationPage = Type.Object({
   conversation: Conversation,

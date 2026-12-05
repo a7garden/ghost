@@ -22,10 +22,13 @@ export interface CommandPaletteStrings {
   emptyTitle: string
   emptyHint: string
   closeLabel: string
+  searching: string
+  searchFailed: string
 }
 
 export interface CommandPaletteProps {
   items: CommandItem[]
+  search?: (query: string, signal: AbortSignal) => Promise<CommandItem[]>
   strings: CommandPaletteStrings
   open?: boolean
   onOpenChange?: (open: boolean) => void
@@ -36,6 +39,7 @@ export interface CommandPaletteProps {
 
 export function CommandPalette({
   items,
+  search,
   strings,
   open: controlledOpen,
   onOpenChange,
@@ -44,6 +48,7 @@ export function CommandPalette({
 }: CommandPaletteProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const [query, setQuery] = useState("")
+  const [remote, setRemote] = useState<{ query: string; items: CommandItem[] | null }>()
   const [activeItemId, setActiveItemId] = useState<string | null>(null)
   const isControlled = controlledOpen !== undefined
   const open = isControlled ? controlledOpen : uncontrolledOpen
@@ -59,15 +64,35 @@ export function CommandPalette({
     onOpenChange?.(nextOpen)
   }
 
+  const searchQuery = open && search ? query.trim() : ""
+  const currentRemote = searchQuery && remote?.query === searchQuery ? remote : undefined
+  const searchStatus = !searchQuery ? null : !currentRemote ? strings.searching
+    : currentRemote.items === null ? strings.searchFailed : null
+
+  useEffect(() => {
+    if (!searchQuery || !search) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      void search(searchQuery, controller.signal).then(
+        matches => { if (!controller.signal.aborted) setRemote({ query: searchQuery, items: matches }) },
+        () => { if (!controller.signal.aborted) setRemote({ query: searchQuery, items: null }) },
+      )
+    }, 150)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [search, searchQuery])
+
   const filteredItems = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase()
     if (!normalized) return items
-    return items.filter((item) =>
+    const local = items.filter((item) =>
       [item.label, item.group, item.description, ...(item.keywords ?? [])]
-        .filter((value): value is string => Boolean(value))
-        .some((value) => value.toLocaleLowerCase().includes(normalized))
+        .some((value) => value?.toLocaleLowerCase().includes(normalized))
     )
-  }, [items, query])
+    const matches = currentRemote?.items
+    if (!matches?.length) return local
+    const ids = new Set(local.map(item => item.id))
+    return [...local, ...matches.filter(item => !ids.has(item.id))]
+  }, [items, query, currentRemote])
 
   const enabledIndexes = useMemo(
     () => filteredItems.flatMap((item, index) => item.disabled ? [] : [index]),
@@ -205,7 +230,7 @@ export function CommandPalette({
           </button>
         </div>
         <div id={listId} className="ghost-command-palette__list" role="listbox" aria-label={strings.ariaLabel}>
-          {filteredItems.length === 0 ? (
+          {filteredItems.length === 0 && !searchStatus ? (
             <div className="ghost-command-palette__empty">
               <strong>{strings.emptyTitle}</strong>
               <span>{strings.emptyHint}</span>
@@ -240,6 +265,7 @@ export function CommandPalette({
             )
           })}
         </div>
+        {searchStatus && <div className="ghost-command-palette__empty" role="status">{searchStatus}</div>}
       </DialogPrimitive.Content>
         </DialogPrimitive.Overlay>
       </DialogPrimitive.Portal>

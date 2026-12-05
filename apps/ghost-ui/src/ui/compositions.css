@@ -121,8 +121,8 @@
 .shell-actions { display: flex; flex: none; align-items: center; gap: 6px; }
 .shell-search kbd { padding: 3px 6px; }
 @media (max-width: 40rem) {
-  .shell-search { width: 30px; justify-content: center; padding: 0; }
-  .shell-search__label, .shell-search kbd { display: none; }
+  .shell-actions .shell-search { width: 30px; justify-content: center; padding: 0; }
+  .shell-actions .shell-search__label, .shell-actions .shell-search kbd { display: none; }
 }
 @media (min-width: 56rem) {
   .shell-search:not([data-duty]) { width: 30px; justify-content: center; padding: 0; border-color: transparent; background: none; }

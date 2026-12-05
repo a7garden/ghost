@@ -812,6 +812,10 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
       }
     }
 
+    if (pathname === "/api/works" && request.method === "GET") {
+      return json(core.ledger.searchCompletedWorks(url.searchParams.get("q")?.trim() ?? ""));
+    }
+
     const work = /^\/api\/works\/([^/]+)$/.exec(pathname);
     if (work !== null && request.method === "GET") {
       try {
