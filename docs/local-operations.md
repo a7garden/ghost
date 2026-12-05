@@ -9,6 +9,14 @@
 | iPhone | 페어링한 기기가 Host의 공개 origin(`publicOrigin`, TLS 리버스 프록시)으로 직접 접속한다. 별도 Gateway는 없다. |
 | 웹 | `https://ghost.a7garden.com`. Cloudflare Access(이메일 인증코드, `a7garden@icloud.com`만 허용, 세션 7일)가 로그인을 받고, Mac Studio의 LaunchAgent `com.a7.ghost-cloudflare`(cloudflared, 원격 관리 터널 `ghost`)가 `127.0.0.1:62062`로 전달한다. Host는 `config.json`의 `cloudflareAccess`로 Access JWT를 다시 검사하고 통과한 요청만 소유자로 받는다. |
 
+## 워크트리와 브랜치 정리
+
+1. 정본 체크아웃은 `~/Workspace/Projects/ghost`의 `main`이다. `git worktree list --porcelain`으로 연결 상태를, `git branch --merged main`으로 병합 여부를 확인한다.
+2. 작업자가 만든 임시 개발 워크트리는 검증한 커밋이 `main`에 들어가고 원격에 푸시된 뒤 정리한다. `git status --short --ignored=matching`으로 미커밋 변경, 미추적 산출물, 무시된 파일을 확인한다. 보존할 내용이 없을 때만 `git worktree remove`, `git branch -d` 순서로 정리한다. 미병합 브랜치, 다른 작업자의 워크트리와 변경 사항은 보존한다.
+3. 상태 루트의 `worktrees/`와 `coding-sessions/` 아래는 각각 [맡긴 일](architecture.md#engine)과 [내장 코딩 세션](coding-execution.md#시작과-복구)의 작업 경로다. `main`에 병합됐거나 Git 상태가 깨끗하다는 이유만으로 제거하지 않는다. 원격 브랜치 삭제도 로컬 정리와 분리한다.
+
+정리 후보를 찾을 때는 `git worktree prune --dry-run --verbose`와 `git remote prune --dry-run <remote>`를 쓴다. 전자는 사라진 워크트리의 등록 정보, 후자는 원격에서 이미 사라진 브랜치의 로컬 추적 참조를 확인한다.
+
 ## 개발 변경의 자동 운영 반영
 
 소유자 상시 승인(2026-11-07): 검증한 Ghost 구현 변경은 별도 확인을 묻지 않고 같은 작업에서 운영 앱까지 반영한다. 빌드만 하거나 “운영 미반영” 상태로 개발 작업을 끝내지 않는다. 런타임에 영향 없는 문서 수정만 배포 대상에서 제외한다. 2026-11-10부터 반영은 GitHub Release와 Host 자체 업데이트로 한다.
@@ -21,6 +29,8 @@
 6. 새 Host가 세 번 연속 뜨지 못하면 launcher가 저장 형식 지문이 같은 경우에만 이전 릴리스로 되돌리고 `rolled_back`을 남긴다. 지문이 다르면 `failed`로 남기고 되돌리지 않는다. 데이터 복원·파괴적 마이그레이션·secrets 복원은 별도 승인이 필요하다. 수동으로 되돌릴 때는 `current`를 이전 릴리스로 바꾸고 `launchctl kickstart -k gui/$(id -u)/com.a7.ghost`. 버전·백업·검증 결과를 이 문서에 기록한다.
 
 브랜치 푸시가 실패해도 Release를 올릴 수 있으면 운영 반영은 진행한다. 푸시 실패를 숨기거나 완료로 간주하지 않고 미전송 커밋과 원격 차단 사유를 따로 보고한다. GitHub에 Release를 올릴 수 없으면 `dist/release/<version>/`에 검증한 묶음을 보존하고 차단 사유를 보고한다.
+
+설치 전에는 운영 프로세스 경로·리스너·상태 루트를 확인한다. 운영 루트에 두 번째 Host를 띄우거나 진행 중인 대화와 실행을 끊지 않는다. 설치된 앱 창에 현재 Space에서 접근할 수 없다면 강제로 앞으로 가져오지 않는다. 안전하게 설치한 뒤 Owner API와 제공된 UI까지 확인하고, 네이티브 앱 조작을 확인하지 못했다고 따로 보고한다.
 
 ### 브라우저·메일·문자 연결
 
