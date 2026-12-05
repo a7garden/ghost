@@ -67,6 +67,12 @@ PC 통합 검증(2026-11-10): 전용 임시 창에서 Host 도구 → 효과 원
 
 Ghost별 모델·대체 모델·스킬·도구는 아래 "Ghost 팀 상시 작업 설정"을 따른다. 기본 모델은 MiniMax `MiniMax-M3.1-Flash`이다. 기억은 2.7.0부터 Host 내장이며, Oxibrain `pc-infra`의 Ghost 기록은 각 Ghost의 `/team/<ghostId>/oxibrain.md`로 옮겼다.
 
+### 브라우저 로그인 인계, 3.2.11 운영 반영 — 2026-12-05
+
+- [v3.2.11](https://github.com/a7garden/ghost/releases/tag/v3.2.11)(`bf943a7`). Mac·iPhone의 브라우저 패널에서 소유자가 처리하는 동안 Ghost의 브라우저 명령을 막는다. 답변 후 같은 Chrome 탭에서 새 요소 참조로 이어간다. 사설망 차단과 금고 정책은 그대로다.
+- 실제 Chrome에서 입력권 차단·지연 입력 거부·양식 보존을 확인했다. 릴리스 검사 Host 1,614개·UI 457개·Mac 셸 35개, 타입 검사, 서명·아카이브 검증을 통과했다.
+- 자체 업데이트 `3.2.10-850460d` → `3.2.11-bf943a7`, `lastResult.outcome=installed`, runtime ready 및 기존 Ghost·대화·맡긴 일·페어링 기기 보존을 확인했다. 백업은 `pre-3.2.11-bf943a7-1796444777975`다.
+
 ### Host 재시작 뒤 터미널 작업 이어가기, 3.2.3 운영 반영 — 2026-12-03
 
 - [v3.2.3](https://github.com/a7garden/ghost/releases/tag/v3.2.3)(`4009f8c`). Host가 재시작돼도 이미 연 셸과 실행 중인 명령은 살아 있다. 작업대에서 「터미널」을 다시 열면 같은 셸과 남아 있는 출력으로 돌아간다. Mac 재부팅이나 터미널 프로세스 자체가 종료된 경우는 복구하지 않는다.
