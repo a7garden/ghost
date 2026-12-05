@@ -19,69 +19,66 @@
 .shell-sheet[data-fill] > * { min-height: 0; flex-shrink: 0; }
 .shell-sheet[data-fill] > :last-child { flex: 1; }
 @media (min-width: 56rem) {
-  .shell .ghost-titlebar { height: 46px; background: var(--ghost-canvas); }
+  .shell {
+    --shell-rail-width: 232px;
+    --shell-frame-gap: 8px;
+    --shell-panel-radius: 22px;
+    --shell-frame: #eaeaea;
+    --shell-rail: #f5f5f5;
+    --shell-canvas: #fdfdfd;
+    --shell-edge: rgb(255 255 255 / .82);
+    --shell-panel-shadow: 0 0 0 1px rgb(0 0 0 / .07), 0 3px 12px rgb(0 0 0 / .045);
+    background: var(--shell-frame);
+  }
+  .dark .shell {
+    --shell-frame: #101010;
+    --shell-rail: #242424;
+    --shell-canvas: #191919;
+    --shell-edge: rgb(255 255 255 / .10);
+    --shell-panel-shadow: 0 0 0 1px rgb(255 255 255 / .08), 0 3px 12px rgb(0 0 0 / .22);
+  }
+  .shell .ghost-titlebar { height: 46px; background: transparent; }
   .shell:not([data-sidebar='hidden']) .ghost-titlebar {
-    --shell-rail-span: calc(var(--shell-rail-width) - 16px - var(--ghost-titlebar-macos-inset, 0px));
+    --shell-rail-span: calc(var(--shell-rail-width) + var(--shell-frame-gap) - 16px - var(--ghost-titlebar-macos-inset, 0px));
     grid-template-columns: minmax(var(--shell-rail-span), 1fr) auto minmax(max-content, 1fr);
-    /* The native traffic lights and the rail controls sit on the sidebar's surface. */
-    background: linear-gradient(to right, var(--ghost-page) calc(var(--shell-rail-width) - 1px),
-      var(--ghost-line) calc(var(--shell-rail-width) - 1px) var(--shell-rail-width), var(--ghost-canvas) var(--shell-rail-width));
   }
   .shell:not([data-sidebar='hidden']) .shell-rail-tools {
     display: flex; flex: 0 0 var(--shell-rail-span); align-self: stretch; align-items: center; gap: 8px;
   }
   .shell-wordmark { display: inline; color: var(--ghost-ink); font: 650 var(--text-ui)/1 var(--font-sans); }
-  .shell-sidebar { display: flex; border-inline-end: 1px solid var(--ghost-line); }
+  .shell-body { gap: var(--shell-frame-gap); padding: 0 var(--shell-frame-gap) var(--shell-frame-gap); }
+  .shell-sidebar, .shell-sheet {
+    border-radius: var(--shell-panel-radius);
+    corner-shape: superellipse(1.25);
+    box-shadow: inset 0 1px var(--shell-edge), var(--shell-panel-shadow);
+  }
+  .shell-sidebar {
+    --sidebar-heading-background: var(--shell-rail);
+    display: flex; overflow: hidden; padding-block-start: 8px; background: var(--shell-rail);
+  }
+  .shell-sheet { --ghost-canvas: var(--shell-canvas); }
+  .shell-sidebar :is(.ghost-navigation-item, .presence-row__main) { border-radius: var(--radius-pill); }
+  .shell .shell-actions {
+    gap: 2px; padding-inline: 3px; border-radius: var(--radius-pill);
+    background: var(--shell-rail); box-shadow: inset 0 1px var(--shell-edge), var(--shell-panel-shadow);
+  }
+  .shell-actions :is(.shell-icon-button, .shell-search) { border-radius: var(--radius-pill); }
   .shell[data-home] .shell-sheet:not([data-fill]) { padding-block-end: 24px; }
 }
-/* Frosted chrome belongs to the desktop shell; the reading and editing surfaces stay solid. */
+/* Keep translucency on floating controls, rather than tinting the workspace itself. */
 @media (min-width: 56rem) and (not (prefers-reduced-transparency: reduce)) and (not (prefers-contrast: more)) and (not (forced-colors: active)) {
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .shell {
-      --glass-rail: color-mix(in srgb, var(--ghost-page) 45%, transparent);
-      --glass-bar: color-mix(in srgb, var(--ghost-canvas) 72%, transparent);
-      --glass-input: color-mix(in srgb, var(--ghost-surface) 57%, transparent);
-      --glass-edge: rgb(255 255 255 / .75);
-      --glass-light: rgb(120 143 185 / .25);
-      --glass-lower-light: rgb(149 159 184 / .25);
-      background:
-        radial-gradient(ellipse at 4% 8%, var(--glass-light), transparent 58%),
-        radial-gradient(ellipse at 67% 104%, var(--glass-lower-light), transparent 49%),
-        var(--ghost-page);
-    }
-    .dark .shell {
-      --glass-edge: rgb(255 255 255 / .16);
-      --glass-light: rgb(116 143 184 / .25);
-      --glass-lower-light: rgb(104 123 169 / .25);
-    }
-    .shell .ghost-titlebar,
-    .shell-sidebar {
-      -webkit-backdrop-filter: blur(20px) saturate(135%);
-      backdrop-filter: blur(20px) saturate(135%);
-    }
-    .shell .ghost-titlebar {
-      background: var(--glass-bar);
-      box-shadow: inset 0 -1px var(--ghost-line);
-    }
-    .shell:not([data-sidebar='hidden']) .ghost-titlebar {
-      background: linear-gradient(to right, var(--glass-rail) calc(var(--shell-rail-width) - 1px),
-        var(--ghost-line) calc(var(--shell-rail-width) - 1px) var(--shell-rail-width), var(--glass-bar) var(--shell-rail-width));
-    }
-    .shell-sidebar { background: var(--glass-rail); box-shadow: inset -1px 0 var(--glass-edge); }
-    .shell-sidebar .sidebar-scroll .ghost-navigation-group__head {
-      background: transparent;
-      -webkit-backdrop-filter: blur(16px);
-      backdrop-filter: blur(16px);
-    }
-    .shell[data-home] .shell-sheet { background: var(--glass-bar); }
+    .shell .shell-actions { background: color-mix(in srgb, var(--shell-rail) 78%, transparent); }
     .shell :is(.home .handoff, .chat-composer) .ghost-composer__surface {
-      background: linear-gradient(165deg, color-mix(in srgb, var(--glass-edge) 45%, transparent), transparent 55%), var(--glass-input);
-      box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow-raised);
-      -webkit-backdrop-filter: blur(20px) saturate(145%);
-      backdrop-filter: blur(20px) saturate(145%);
+      background: color-mix(in srgb, var(--ghost-surface) 78%, transparent);
+      box-shadow: inset 0 1px var(--shell-edge), var(--shadow-raised);
     }
     .shell :is(.home .handoff, .chat-composer) .ghost-composer__surface:focus-within {
-      box-shadow: inset 0 1px 0 var(--glass-edge), 0 0 0 1px var(--ghost-ink4), var(--shadow-raised);
+      box-shadow: inset 0 1px var(--shell-edge), 0 0 0 1px var(--ghost-ink4), var(--shadow-raised);
+    }
+    .shell :is(.shell-actions, :is(.home .handoff, .chat-composer) .ghost-composer__surface) {
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
     }
   }
 }
@@ -185,7 +182,7 @@
 }
 .sidebar-scroll[data-more-below] { --sidebar-fade: 40px; }
 .sidebar-scroll { scroll-padding-block: 44px 40px; }
-.sidebar-scroll .ghost-navigation-group__head { position: sticky; top: 0; z-index: 3; margin-inline: -10px; padding-inline: 10px; background: var(--ghost-page); }
+.sidebar-scroll .ghost-navigation-group__head { position: sticky; top: 0; z-index: 3; margin-inline: -10px; padding-inline: 10px; background: var(--sidebar-heading-background, var(--ghost-page)); }
 .sidebar-scroll-frame > .ghost-rail { top: 8px; right: 0; bottom: 8px; }
 .sidebar-scroll-frame:hover > .ghost-rail { opacity: .7; }
 .sidebar-primary { display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; margin-bottom: 2px; border-bottom: 1px solid var(--ghost-line); }
@@ -383,7 +380,7 @@
 .chat-composer__model { min-width: 0; }
 .chat-composer :is(.composer-plus__trigger, .chat-stop, .chat-composer__model, .ghost-composer__send):focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
 @media (min-width: 56rem) and (pointer: fine) {
-  .chat-composer { --composer-action-radius: var(--radius-pill); --radius-composer: 26px; }
+  .chat-composer { --composer-action-radius: var(--radius-pill); --radius-composer: 28px; }
 }
 @media (pointer: coarse) { .chat-composer { --composer-action-size: 44px; } }
 
