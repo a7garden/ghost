@@ -389,23 +389,28 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
       return next;
     });
   }
-  const terminalToggle = (id: string) => {
+  const terminalToggle = (id: string, iconOnly = false) => {
     const cwd = folderOf(id);
     const slot = terminalSlot(id);
     const isOpen = terminalRequests.has(slot);
-    return <Button variant="ghost" size="sm" type="button" aria-label="터미널" title="터미널"
+    if (iconOnly && !cwd && !isOpen) return null;
+    return <Button variant="ghost" size={iconOnly ? 'icon' : 'sm'} type="button" aria-label="터미널" title="터미널"
+      className={iconOnly ? 'aria-pressed:bg-hover-2 aria-pressed:text-ink' : undefined}
       aria-pressed={isOpen} disabled={!cwd && !isOpen}
       onClick={event => toggleTerminal(slot, !isOpen && cwd ? { cwd, trigger: event.currentTarget } : undefined)}>
-      <SquareTerminal aria-hidden="true"/><span>터미널</span>
+      <SquareTerminal aria-hidden="true"/>{!iconOnly && <span>터미널</span>}
     </Button>;
   };
   const renderTerminal = (id: string) => {
     const slot = terminalSlot(id);
     const request = terminalRequests.get(slot);
     if (!request) return null;
-    return <WorkbenchTerminal key={slot} cwd={request.cwd} slot={slot} onHide={() => {
-      if (request.trigger.isConnected && request.trigger.getAttribute('aria-pressed') === 'true') request.trigger.focus();
+    return <WorkbenchTerminal key={slot} cwd={request.cwd} slot={slot} focusHide={compact && inProject && id === LAUNCH} onHide={() => {
       toggleTerminal(slot);
+      // On phones the composer (and its trigger) is covered until the terminal closes.
+      requestAnimationFrame(() => {
+        if (request.trigger.isConnected && request.trigger.getAttribute('aria-pressed') === 'false') request.trigger.focus({ preventScroll: true });
+      });
     }}/>;
   };
 
@@ -446,6 +451,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   const paneBody = (id: string) => id === LAUNCH
     // A launch pad belongs to its project: folder and model picks never carry over to another one.
     ? <AgentLaunch key={selected ?? 'none'} folders={launchFolders} busyFolders={busyFolders} earlier={earlier} disabled={!state} onLaunch={launch} onResume={resume}
+      terminal={inProject ? terminalToggle(id, true) : undefined}
       onManageFolders={inProject && selected ? () => navigate(`/scopes/${encodeURIComponent(selected)}?view=settings`) : undefined}/>
     : <CodingSession id={id} onUpdate={observer} changesRevision={value => setChangeRevisions(all => all[id] === value ? all : { ...all, [id]: value })}/>;
 
@@ -465,6 +471,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   const scopeOf = (id: string) => rows.find(candidate => candidate.sessionId === id)?.scopeId ?? selected;
 
   const paneHead = (id: string, index: number) => {
+    if (inProject && id === LAUNCH) return null;
     const closePane = !single && (layout.panes.length > 1 || id === LAUNCH && projectRows.length > 0)
       ? () => setLayout(current => close(current, index)) : undefined;
     const active = !single && layout.panes.length > 1 && index === layout.active;

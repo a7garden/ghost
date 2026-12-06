@@ -22,10 +22,11 @@ async function encodeImage({ file, name, type }: LocalImage): Promise<PromptImag
   return { data, mimeType: type, name: name.slice(0, 200) };
 }
 
-export function CodingSessionComposer({ state, disabled, stopping, onPrompt, onAbort, placeholder = '코딩 지시를 입력하세요', model }: {
+export function CodingSessionComposer({ state, disabled, stopping, onPrompt, onAbort, placeholder = '코딩 지시를 입력하세요', leadingTools, model }: {
   state: CodingSession['state']; disabled: boolean; stopping: boolean;
   onPrompt(prompt: CodingPrompt): Promise<{ disposition: 'started' | 'queued' }>; onAbort(): void;
   placeholder?: string;
+  leadingTools?: ReactNode;
   /** Beside send: the model chip. */
   model?: ReactNode;
 }) {
@@ -113,6 +114,7 @@ export function CodingSessionComposer({ state, disabled, stopping, onPrompt, onA
           event.currentTarget.value = '';
         }}/>
         <Button type="button" variant="ghost" size="icon" disabled={disabled || pending} aria-label="이미지 첨부" title="이미지 첨부" onClick={() => attaching.current?.click()}><Paperclip aria-hidden="true"/></Button>
+        {leadingTools}
       </>}
       trailing={<>
         {model}

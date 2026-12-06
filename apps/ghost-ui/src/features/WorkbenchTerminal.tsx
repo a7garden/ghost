@@ -7,7 +7,7 @@ import { directoryName } from './CodingModel';
 import { TerminalPane } from './TerminalPane';
 
 /** The owner's shell for a pane. Hiding detaches the view; 종료 ends the shell. */
-export function WorkbenchTerminal({ cwd, slot, onHide }: { cwd: string; slot: string; onHide(): void }) {
+export function WorkbenchTerminal({ cwd, slot, onHide, focusHide }: { cwd: string; slot: string; onHide(): void; focusHide?: boolean }) {
   const { client } = useHost();
   const [id, setId] = useState<string | null>(null);
   const [exited, setExited] = useState(false);
@@ -38,7 +38,7 @@ export function WorkbenchTerminal({ cwd, slot, onHide }: { cwd: string; slot: st
     <header>
       <h2 title={cwd}>터미널 <small>{directoryName(cwd)}</small></h2>
       {exited && <Button variant="ghost" size="sm" type="button" onClick={() => setAttempt(value => value + 1)}>다시 열기</Button>}
-      <Button variant="ghost" size="icon" type="button" aria-label="터미널 숨기기" title="숨기기" onClick={onHide}><ChevronDown aria-hidden="true"/></Button>
+      <Button variant="ghost" size="icon" type="button" aria-label="터미널 숨기기" title="숨기기" autoFocus={focusHide} onClick={onHide}><ChevronDown aria-hidden="true"/></Button>
       <Button variant="ghost" size="icon" type="button" aria-label="터미널 종료" title="종료" disabled={!id} onClick={() => void end()}><X aria-hidden="true"/></Button>
     </header>
     <div className="workbench-terminal__body">

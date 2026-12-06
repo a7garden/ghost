@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Box, Check, ChevronDown, Folder, FolderOpen } from 'lucide-react';
 import type { CodingPrompt, CodingSession } from '@ghost/contract';
 import { FolderPicker } from '../components/FolderPicker';
@@ -19,7 +19,7 @@ const workModes = [{ value: 'direct', label: '폴더에서 작업' }, { value: '
 /**
  * Keep the working location and isolation choice visible before the first instruction.
  */
-export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume, disabled, onManageFolders }: {
+export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume, disabled, onManageFolders, terminal }: {
   folders: readonly string[];
   /** Folders another live agent works in directly: a new agent there starts in its own worktree by default. */
   busyFolders: ReadonlySet<string>;
@@ -28,6 +28,7 @@ export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume,
   onResume(session: CodingSession): void;
   disabled?: boolean;
   onManageFolders?(): void;
+  terminal?: ReactNode;
 }) {
   // Until the owner picks, the project's first folder (which may arrive after the pane opens).
   const [picked, setFolder] = useState<string | null | undefined>(undefined);
@@ -47,7 +48,7 @@ export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume,
           onValueChange={mode => setWorktree(mode === 'worktree')}/>}
       </div>
       <CodingSessionComposer state="idle" disabled={Boolean(disabled)} stopping={false} onAbort={() => {}} placeholder="새 에이전트에게 지시"
-        model={<CodingModelChip value={choice} onChange={setChoice}/>}
+        leadingTools={terminal} model={<CodingModelChip value={choice} onChange={setChoice}/>}
         onPrompt={prompt => onLaunch({ prompt, place: { folder, worktree }, choice })}/>
     </div>
     {earlier.length > 0 && <section className="agent-launch__earlier" aria-label="이전 세션">

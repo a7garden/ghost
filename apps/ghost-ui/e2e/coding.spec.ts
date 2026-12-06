@@ -19,10 +19,12 @@ test('project connection errors align with the tabs and can be retried', async (
   await expect(alert).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   for (const width of [1663, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    const bar = (await page.locator('.project-bar__top').boundingBox())!;
-    const row = (await alert.boundingBox())!;
-    expect(row.x).toBeCloseTo(bar.x, 0);
-    expect(row.width).toBeCloseTo(bar.width, 0);
+    await expect(async () => {
+      const bar = (await page.locator('.project-bar__top').boundingBox())!;
+      const row = (await alert.boundingBox())!;
+      expect(row.x).toBeCloseTo(bar.x, 0);
+      expect(row.width).toBeCloseTo(bar.width, 0);
+    }).toPass({ timeout: 5000 });
     await page.screenshot({ path: info.outputPath(`project-error-${width}.png`) });
   }
   await page.unroute(unavailable);
@@ -35,7 +37,7 @@ test('a project opens a coding agent prompt without choosing a Ghost', async ({ 
   const coding = await mockCodingSessions(page);
   await mockWorkbench(page, coding.creates);
   await openScreen(page, {
-    name: 'project coding conversation', route: state => `/scopes/${state.scopeId}`, waits: () => ['새 에이전트'],
+    name: 'project coding conversation', route: state => `/scopes/${state.scopeId}`, waits: () => ['비행 기록'],
   }, 'light');
   await expect(page.getByPlaceholder('새 에이전트에게 지시')).toBeVisible();
   await expect(page.getByRole('combobox', { name: '대화할 Ghost' })).toHaveCount(0);
@@ -43,6 +45,8 @@ test('a project opens a coding agent prompt without choosing a Ghost', async ({ 
   await page.getByRole('menuitem', { name: /^아래쪽에 패널 열기/ }).click();
   await expect(page.getByRole('separator', { name: '패널 높이' })).toBeVisible();
   await expect(page.getByPlaceholder('새 에이전트에게 지시')).toHaveCount(2);
+  await expect(page.locator('.project-workspace__pane-head')).toHaveCount(2);
+  await expect(page.getByRole('heading', { name: '새 에이전트', exact: true })).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const projectBar = page.locator('.project-bar');
   const settings = projectBar.getByRole('button', { name: '프로젝트 설정', exact: true });
@@ -65,6 +69,47 @@ test('a project opens a coding agent prompt without choosing a Ghost', async ({ 
   await expect(page.getByRole('separator', { name: '패널 높이' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: '대화할 Ghost' })).toHaveCount(0);
 });
+
+for (const width of [1440, 390]) {
+  test.describe(`project launch at ${width}px`, () => {
+    const phone = width === 390;
+    test.use({ viewport: { width, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone });
+
+    test('opens the terminal from the composer and returns to the draft', async ({ page }, info) => {
+      await openScreen(page, { name: 'projects', route: () => '/scopes', waits: () => ['비행 기록'] }, 'dark');
+      await page.locator('.project-directory').getByRole('button', { name: '비행 기록', exact: true }).click();
+      const pane = page.locator('[data-workspace-pane]');
+      const draft = pane.getByPlaceholder('새 에이전트에게 지시');
+      const terminal = pane.getByRole('region', { name: '터미널', exact: true });
+      const toggle = pane.locator('.ghost-composer').getByRole('button', { name: '터미널', exact: true });
+      const hide = terminal.getByRole('button', { name: '터미널 숨기기' });
+      await expect(draft).toBeVisible();
+      await expect(pane.getByRole('heading', { name: '새 에이전트', exact: true })).toHaveCount(0);
+      await expect(terminal).toHaveCount(0);
+      await expect(toggle).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: info.outputPath(`project-launch-${width}.png`), animations: 'disabled' });
+      await draft.fill('보내지 않은 지시');
+      if (phone) {
+        const box = (await toggle.boundingBox())!;
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        await toggle.tap();
+        await expect(draft).toBeHidden();
+        await expect(hide).toBeFocused();
+      } else {
+        await toggle.press('Enter');
+        await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+        await expect(draft).toBeVisible();
+      }
+      await expect(terminal.getByRole('textbox', { name: '터미널 입력' })).toBeVisible();
+      if (phone) await hide.tap();
+      else await hide.press('Enter');
+      await expect(terminal).toHaveCount(0);
+      await expect(toggle).toBeFocused();
+      await expect(draft).toHaveValue('보내지 않은 지시');
+    });
+  });
+}
 
 test('opens the project agent from its Ghost’s Work without duplicating it or moving its scope', async ({ page }) => {
   const seed = readRunState();
