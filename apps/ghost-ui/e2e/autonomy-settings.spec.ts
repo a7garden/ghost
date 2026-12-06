@@ -120,7 +120,7 @@ test.describe('Connection and activity edits', () => {
   });
 
   test('offers only Work-capable tools including documents, browser and vault', async ({ page }) => {
-    const ghostId = String((await send(page, { type: 'ghost.create', name: 'Capability Ghost', persona: '',
+    const ghostId = String((await send(page, { type: 'ghost.create', name: 'Capability Ghost', persona: '자동 활동의 도구 범위를 검증합니다.',
       tools: ['read', 'browser_open', 'vault_list', 'document_read', 'activity_propose', 'work_create'] })).ghostId);
     ghosts.push(ghostId);
     await page.goto(`${readRunState('activities').baseUrl}/#/settings?tab=activities`);
@@ -150,7 +150,7 @@ test.describe('Connection and activity edits', () => {
   });
 
   test('browses the Mac working folder without leaving the activity rule', async ({ page }) => {
-    const ghostId = String((await send(page, { type: 'ghost.create', name: 'Folder capability Ghost', persona: '',
+    const ghostId = String((await send(page, { type: 'ghost.create', name: 'Folder capability Ghost', persona: '자동 활동의 작업 폴더를 검증합니다.',
       tools: ['read'], hostExecution: true })).ghostId);
     ghosts.push(ghostId);
     await page.goto(`${readRunState('activities').baseUrl}/#/settings?tab=activities`);
@@ -239,7 +239,7 @@ test.describe('Connection and activity edits', () => {
       const connectionId = String((await send(page, { type: 'connection.upsert', name: 'Archive source account',
         credential: 'synthetic-archive-token', config: { kind: 'gitea', baseUrl: `http://127.0.0.1:${address.port}/api/v1` } })).connectionId);
       connections.push(connectionId);
-      const ghostId = String((await send(page, { type: 'ghost.create', name: 'Archive Ghost', persona: '', tools: ['read'] })).ghostId);
+      const ghostId = String((await send(page, { type: 'ghost.create', name: 'Archive Ghost', persona: '자동 활동의 실행 기록을 검증합니다.', tools: ['read'] })).ghostId);
       ghosts.push(ghostId);
       const config = { ...activityConfig(ghostId, {
         kind: 'pull_request', connectionId, repository: 'garden/ghost', baseBranch: null, labels: [],
@@ -313,7 +313,7 @@ test.describe('Connection and activity edits', () => {
     { kind: 'every' as const, seconds: 7 * 86400 + 1, startAt: Date.UTC(2099, 1, 3, 14, 25, 37, 123) },
     { kind: 'at' as const, at: Date.UTC(2099, 1, 3, 14, 25, 37, 123) },
   ]) test(`name-only ${spec.kind} edit preserves exact cadence, next occurrence and limits`, async ({ page }) => {
-    const ghostId = String((await send(page, { type: 'ghost.create', name: 'Precise schedule Ghost', persona: '', tools: ['read'] })).ghostId);
+    const ghostId = String((await send(page, { type: 'ghost.create', name: 'Precise schedule Ghost', persona: '자동 활동의 일정 정밀도를 검증합니다.', tools: ['read'] })).ghostId);
     ghosts.push(ghostId);
     const config = activityConfig(ghostId, { kind: 'schedule', spec });
     const activityId = String((await send(page, { type: 'activity.create', config })).activityId);
@@ -352,7 +352,7 @@ test.describe('Connection and activity edits', () => {
       const connectionId = String((await send(page, { type: 'connection.upsert', name: 'Cursor account', credential: 'synthetic-source-secret',
         config: { kind: 'gitea', baseUrl: `http://127.0.0.1:${address.port}/api/v1` } })).connectionId);
       connections.push(connectionId);
-      const ghostId = String((await send(page, { type: 'ghost.create', name: 'Cursor Ghost', persona: '', tools: ['read'] })).ghostId);
+      const ghostId = String((await send(page, { type: 'ghost.create', name: 'Cursor Ghost', persona: '자동 활동의 이어받기 위치를 검증합니다.', tools: ['read'] })).ghostId);
       ghosts.push(ghostId);
       const config = activityConfig(ghostId, { kind: 'pull_request', connectionId, repository: 'garden/ghost',
         baseBranch: 'release', labels: ['review'], includeDrafts: false, includeExisting: false, pollSeconds: 90 });

@@ -12,7 +12,7 @@ const screens: Screen[] = [
   { name: 'inbox', route: () => '/inbox', waits: () => ['어떤 항목부터 조사할까요?'] },
   { name: 'work', route: () => '/work', waits: () => ['회의 메모 요약', '끝난 일'] },
   { name: 'workspace', route: () => '/workspace', waits: () => ['프로젝트'] },
-  { name: 'settings', route: () => '/settings', waits: () => ['기기', '반복 작업'] },
+  { name: 'settings', route: () => '/settings', waits: () => ['기기', '자동화'] },
   { name: 'devices', route: () => '/settings?tab=devices', waits: () => ['나의 iPhone', '확인 요청', '알림 허용'], prepare: mockIPhone },
 ];
 
@@ -226,7 +226,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
       const back = page.getByRole('navigation', { name: '위치' }).getByRole('button', { name: '뒤로', exact: true });
-      if (screen.name === 'devices') {
+      if (screen.name === 'devices' || screen.name === 'work') {
         await expect(back).toBeEnabled();
         await expect(page.getByRole('button', { name: '‹ 설정', exact: true })).toHaveCount(0);
       } else await expect(back).toHaveCount(0);
@@ -241,13 +241,12 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(page).toHaveURL(/\/work\?ghost=/);
         await expect(researcher).toHaveAttribute('aria-pressed', 'true');
         await expect(page.locator('.work-board').getByText('회의 메모 요약', { exact: true })).toHaveCount(0);
-        const dispatch = page.getByRole('form', { name: '일 맡기기', exact: true });
-        await expect(dispatch).toBeVisible();
         await assignee.getByRole('button', { name: '모든 Ghost', exact: true }).tap();
         await expect(page.getByRole('heading', { name: '확인 필요', exact: true })).toBeVisible();
         await expect(page.locator('.work-board').getByText('회의 메모 요약', { exact: true })).toBeVisible();
-        await dispatch.getByRole('button', { name: '취소', exact: true }).tap();
+        await expect(page.getByRole('link', { name: '성과와 비용', exact: true })).toBeVisible();
         await assign.tap();
+        const dispatch = page.getByRole('form', { name: '일 맡기기', exact: true });
         await expect(dispatch.getByRole('combobox', { name: '맡길 Ghost', exact: true })).toBeVisible();
         await expect(page.getByRole('dialog', { name: '일 맡기기', exact: true })).toHaveCount(0);
         const dispatchBounds = (await dispatch.boundingBox())!;
@@ -261,14 +260,15 @@ for (const theme of ['light', 'dark'] as const) {
       await screenshot(page, `${screen.name}-${theme}-iphone.png`);
       if (screen.name === 'settings') {
         await page.setViewportSize({ width: 320, height: 640 });
-        await page.getByRole('searchbox', { name: '설정 찾기' }).fill('승인과');
+        await page.getByRole('searchbox', { name: '설정 찾기' }).fill('승인 규칙');
         await expect(page.locator('.settings-index-row')).toHaveCount(1);
-        await page.getByRole('button', { name: '승인과 언어' }).tap();
-        await expect(page.getByRole('heading', { level: 1, name: '승인과 언어' })).toBeVisible();
+        await page.getByRole('button', { name: '승인 규칙', exact: true }).tap();
+        await expect(page.getByRole('heading', { level: 1, name: '승인', exact: true })).toBeVisible();
+        await expect(page.getByRole('link', { name: '승인 규칙', exact: true })).toHaveAttribute('aria-current', 'page');
         await back.tap();
         const search = page.getByRole('searchbox', { name: '설정 찾기' });
-        await expect(search).toHaveValue('승인과');
-        await expect(page.getByRole('button', { name: '승인과 언어', exact: true })).toBeFocused();
+        await expect(search).toHaveValue('승인 규칙');
+        await expect(page.getByRole('button', { name: '승인 규칙', exact: true })).toBeFocused();
         await search.fill('Ghost');
         await page.getByRole('button', { name: 'Ghost', exact: true }).tap();
         const roster = page.getByRole('list', { name: '설정할 Ghost' });

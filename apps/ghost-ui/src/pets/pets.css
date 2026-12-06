@@ -44,7 +44,6 @@
 
   /* Keep the three painted windows; the current theme gets the same rule as a selected row. */
   .appearance { gap: var(--ghost-space-4); }
-  .appearance > .theme-picker { gap: 8px; }
   .appearance .theme-picker__choice {
     gap: 6px;
     padding: 6px;
@@ -66,10 +65,4 @@
   .appearance .theme-picker__choice[aria-checked="true"] .theme-picker__window { box-shadow: inset 0 0 0 1px var(--ghost-line-strong); }
   .appearance .theme-picker__choice:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: 2px; }
   .appearance .theme-picker__choice:focus-visible .theme-picker__window { box-shadow: inset 0 0 0 1px var(--ghost-line); }
-  .appearance > .appearance__toggle {
-    min-height: 48px;
-    padding: 6px 10px;
-    font-size: 15px;
-    font-weight: 560;
-  }
 }

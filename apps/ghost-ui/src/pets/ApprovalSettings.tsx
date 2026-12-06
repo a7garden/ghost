@@ -28,18 +28,10 @@ export function withGhostRule(policy: ApprovalPolicy, ghostId: string, automatic
   return { ...policy, ghosts };
 }
 
-/**
- * 「승인과 언어」: the language everything the owner reads is written in, how long a reversible
- * decision waits before its recommendation goes ahead, whether the main Ghost may decide those,
- * and which Ghosts always wait for the owner.
- */
-export function ApprovalSettings() {
+function useSettingsSave() {
   const { store, client } = useHost();
   const { state } = useHostState(store);
   const settings = state?.settings;
-  const policy: ApprovalPolicy = settings?.approvals ?? DEFAULT_APPROVAL_POLICY;
-  const language = settings?.ownerLanguage ?? DEFAULT_OWNER_LANGUAGE;
-  const ghosts = (state?.ghosts ?? []).filter(ghost => ghost.state !== 'retired');
   const [pending, setPending] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const save = (patch: { ownerLanguage?: string; approvals?: ApprovalPolicy }, done: string) => {
     setPending(true); setError(''); setNotice('');
@@ -48,17 +40,30 @@ export function ApprovalSettings() {
       .catch(reason => setError(reason instanceof Error ? reason.message : '설정을 저장하지 못했습니다.'))
       .finally(() => setPending(false));
   };
-  const languageOptions = ownerLanguages.some(option => option.value === language) ? ownerLanguages : [...ownerLanguages, { value: language, label: language }];
+  const feedback = error ? <InlineError>{error}</InlineError>
+    : notice && <p className="m-0 flex items-start gap-1.5 text-caption text-success" role="status"><Check size={14} className="mt-0.5 flex-none"/>{notice}</p>;
+  return { state, settings, pending, save, feedback };
+}
 
-  return <section className="settings-ledger ghost-widget-grid">
-    <SettingsGroup title="언어" className="settings-ledger__group ghost-widget--compact">
-      <SettingsRow className="settings-ledger__wide-value" label="받아 볼 언어" description="답변, 질문, 승인 요청, 결과 보고에 적용됩니다.">
-        <SelectField label="받아 볼 언어" className="settings-ledger__select" value={language} disabled={pending || !settings}
-          onValueChange={value => save({ ownerLanguage: value }, '언어를 저장했습니다. 다음 답부터 적용됩니다.')} options={languageOptions}/>
-      </SettingsRow>
-    </SettingsGroup>
+export function OwnerLanguageSettings() {
+  const { settings, pending, save, feedback } = useSettingsSave();
+  const language = settings?.ownerLanguage ?? DEFAULT_OWNER_LANGUAGE;
+  const options = ownerLanguages.some(option => option.value === language) ? ownerLanguages : [...ownerLanguages, { value: language, label: language }];
+  return <SettingsGroup title="언어" className="settings-ledger__group">
+    <SettingsRow className="settings-ledger__wide-value" label="받아 볼 언어" description="답변, 질문, 승인 요청, 결과 보고에 적용됩니다.">
+      <SelectField label="받아 볼 언어" className="settings-ledger__select" value={language} disabled={pending || !settings}
+        onValueChange={value => save({ ownerLanguage: value }, '언어를 저장했습니다. 다음 답부터 적용됩니다.')} options={options}/>
+    </SettingsRow>
+    {feedback}
+  </SettingsGroup>;
+}
 
-    <SettingsGroup title="자동 승인" className="settings-ledger__group ghost-widget--compact" description="결제, 카드 입력, 메일·댓글 발송, 삭제는 직접 승인해야 합니다.">
+export function ApprovalSettings() {
+  const { state, settings, pending, save, feedback } = useSettingsSave();
+  const policy: ApprovalPolicy = settings?.approvals ?? DEFAULT_APPROVAL_POLICY;
+  const ghosts = (state?.ghosts ?? []).filter(ghost => ghost.state !== 'retired');
+  return <section className="settings-ledger">
+    <SettingsGroup title={<span className="sr-only">자동 승인</span>} className="settings-ledger__group" description="결제, 카드 입력, 메일·댓글 발송, 삭제는 직접 승인해야 합니다.">
       <SettingsRow className="settings-ledger__wide-value" label="답이 없을 때" description="추천안이 있는 질문이나 되돌릴 수 있는 요청을 추천대로 진행합니다.">
         <SelectField label="답이 없을 때" className="settings-ledger__select" value={String(policy.autoMinutes)} disabled={pending || !settings}
           onValueChange={value => save({ approvals: { ...policy, autoMinutes: Number(value) } }, '자동 진행 시간을 저장했습니다.')}
@@ -86,7 +91,6 @@ export function ApprovalSettings() {
       </div>
     </SettingsGroup>}
 
-    {error && <InlineError>{error}</InlineError>}
-    {notice && <p className="m-0 flex items-start gap-1.5 text-caption text-success" role="status"><Check size={14} className="mt-0.5 flex-none"/>{notice}</p>}
+    {feedback}
   </section>;
 }

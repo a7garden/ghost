@@ -558,7 +558,6 @@ details[open] > :is(.trail__summary, summary.trail__step) > .trail__chevron { tr
 @media (prefers-reduced-motion: reduce) { .chat-thinking > span:not(.presence), .reasoning[data-live] .reasoning__label { animation: none; color: var(--ghost-ink2); background: none; } }
 
 /* 설정 → 화면: themes as little windows painted in their own palette ------------ */
-.appearance { display: grid; gap: 20px; max-width: 560px; }
 .theme-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .theme-picker__choice { display: grid; gap: 10px; justify-items: center; padding: 0; border: 0; background: none; color: var(--ghost-ink2); font: 500 var(--text-ui)/1.3 var(--font-sans); cursor: pointer; }
 .theme-picker__window {
@@ -579,7 +578,6 @@ details[open] > :is(.trail__summary, summary.trail__step) > .trail__chevron { tr
 .theme-picker__choice[aria-checked="true"] .theme-picker__window { box-shadow: 0 0 0 2px var(--ghost-canvas), 0 0 0 4px var(--ghost-signal); }
 .theme-picker__choice:focus-visible { outline: none; }
 .theme-picker__choice:focus-visible .theme-picker__window { box-shadow: 0 0 0 2px var(--ghost-canvas), 0 0 0 4px var(--ghost-ink3); }
-.appearance__toggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border-radius: var(--radius-card); background: var(--ghost-surface); box-shadow: var(--shadow-card); color: var(--ghost-ink); font-size: var(--text-ui); font-weight: 500; cursor: pointer; }
 
 /* Work detail */
 .work-detail { --work-gap: 32px; display: grid; align-content: start; gap: var(--work-gap); }

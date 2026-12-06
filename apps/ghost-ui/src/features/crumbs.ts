@@ -1,16 +1,10 @@
 import type { State, Work } from '@ghost/contract';
 import { routeLabels, uiTerms } from '../uiText';
 import { ghostAddPath } from './ghostRoutes';
+import { isSettingsId, settingsPages, settingsParent } from '../pets/settingsNavigation';
 
 /** One step of where a page sits; `path` is null for the page itself. */
 export interface Crumb { label: string; path: string | null }
-
-const settingsTabs: Record<string, string> = {
-  team: 'Ghost', models: '모델', approvals: '승인과 언어', duty: '근무 시간', update: '업데이트', vault: '금고', devices: '기기', schedules: uiTerms.schedules,
-  activities: uiTerms.activities, connections: uiTerms.connections,
-  slots: uiTerms.modelCombos, limits: uiTerms.limits, mcp: uiTerms.mcp, rules: uiTerms.rules, history: uiTerms.configHistory, metrics: uiTerms.metrics,
-  host: uiTerms.connectionStatus, coding: routeLabels.coding, voice: '음성', desktop: '데스크톱 아바타', appearance: '화면',
-};
 
 /** A Work and the Works above it, root first. Stops at a missing or cyclic parent. */
 function lineage(state: State, workId: string): Work[] {
@@ -49,7 +43,9 @@ export function crumbsFor(route: string, state: State | null): Crumb[] {
     case 'goals':
       return [{ label: uiTerms.goals, path: null }];
     case 'work': {
-      if (!id) return [{ label: uiTerms.work, path: null }];
+      if (!id) return params.get('view') === 'metrics'
+        ? [{ label: uiTerms.work, path: '/work' }, { label: uiTerms.metrics, path: null }]
+        : [{ label: uiTerms.work, path: null }];
       const chain = state ? lineage(state, id) : [];
       if (!chain.length) return [{ label: uiTerms.work, path: null }];
       return [
@@ -87,10 +83,10 @@ export function crumbsFor(route: string, state: State | null): Crumb[] {
       if (id === 'orchestration') return [{ label: uiTerms.settings, path: '/settings' }, { label: uiTerms.orchestration, path: null }];
       const tab = params.get('tab');
       const ghost = tab === 'team' && params.get('ghost') ? state?.ghosts.find(item => item.id === params.get('ghost')) : undefined;
-      if (!tab || !settingsTabs[tab]) return [{ label: uiTerms.settings, path: null }];
+      if (!isSettingsId(tab)) return [{ label: uiTerms.settings, path: null }];
       return [
         { label: uiTerms.settings, path: '/settings' },
-        { label: settingsTabs[tab]!, path: ghost ? `/settings?tab=${tab}` : null },
+        { label: settingsPages[settingsParent(tab)].label, path: ghost ? `/settings?tab=${tab}` : null },
         ...(ghost ? [{ label: ghost.name, path: null }] : []),
       ];
     }

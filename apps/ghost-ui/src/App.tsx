@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BriefcaseBusiness, ChartColumn, CircleAlert, Clock3, Gauge, History, Import, KeyRound, Layers, ListChecks, Mic, MonitorSmartphone, PlugZap, RefreshCw, Repeat2, Smartphone, Bot, Users, Wifi, Workflow, Wrench } from 'lucide-react';
+import { CircleAlert } from 'lucide-react';
 import { DutySwitch } from './components/DutySwitch';
 import { DutySettings } from './features/DutySettings';
 import { Banner, Button, EmptyState, ScrollRails, SkeletonChat, SkeletonRows, type CommandItem } from './ui';
@@ -9,7 +9,8 @@ import { crumbsFor } from './features/crumbs';
 import { useHistoryNav } from './features/historyNav';
 import { ActivityIsland, glyphLabel, workGlyph } from './components/agent';
 import { PortraitAppearances } from './components/DotAvatar';
-import { Settings, type SettingsSection } from './pets/Settings';
+import { Settings } from './pets/Settings';
+import { connectionStatusPath, legacySettingsDestination, orchestrationPath, settingsGroups, settingsPages, settingsPath, workMetricsPath } from './pets/settingsNavigation';
 import { AvatarProvider } from './pets/AvatarProvider';
 import { usePreferences } from './pets/preferences';
 import type { Notification } from '@ghost/contract';
@@ -25,7 +26,7 @@ import { GhostChat } from './features/GhostChat';
 import { CallProvider } from './features/call/CallProvider';
 import { VoiceSettings } from './features/call/VoiceSettings';
 import { Conversations } from './features/Conversations';
-import { WorkView } from './features/WorkViews';
+import { WorkMetrics, WorkView } from './features/WorkViews';
 import { Goals } from './features/goals/Goals';
 import { WorkDetail } from './features/WorkDetail';
 import { InboxView } from './features/Inbox';
@@ -63,7 +64,6 @@ import { LimitSettings } from './features/LimitSettings';
 import { McpSettings } from './features/McpSettings';
 import { PolicySettings } from './features/PolicySettings';
 import { ConfigHistory } from './features/ConfigHistory';
-import { ScopeMetrics } from './features/ScopeMetrics';
 import './ui/mobile.css';
 
 // Tauri 웹뷰는 모든 내비게이션에 __TAURI_INTERNALS__를 주입한다. 데스크톱 창에서만 끌 수 있는 타이틀바를 그린다.
@@ -219,7 +219,13 @@ function Shell() {
   const [path, query = ''] = route.split('?');
   const params = new URLSearchParams(query);
   const section = path.split('/')[1]?.split('?')[0] || 'home';
-  const orchestrationOpen = path === '/settings/orchestration';
+  const settingsTab = params.get('tab');
+  const orchestrationOpen = path === orchestrationPath;
+  const legacySettings = path === '/settings' ? legacySettingsDestination(settingsTab) : undefined;
+  const workMetricsOpen = path === '/work' && params.get('view') === 'metrics';
+  useEffect(() => {
+    if (legacySettings && currentRoute() === route) navigateRef.current(legacySettings, { replace: true });
+  }, [legacySettings, route]);
   useEffect(() => {
     if (section !== 'workspace' || currentRoute() !== route) return;
     const next = compact ? `/conversations${query ? `?${query}` : ''}` : '/';
@@ -309,52 +315,43 @@ function Shell() {
     ...state.scopes.map(space => ({ id: `space:${space.id}`, label: space.name, group: '프로젝트', onSelect: () => navigate(`/scopes/${space.id}`) })),
     ...decisionItems,
     ...workItems,
-    { id: 'team', label: uiTerms.ghostSettings, group: '설정', onSelect: go('/settings?tab=team') },
-    { id: 'duty', label: '근무 시간', group: '설정', onSelect: go('/settings?tab=duty') },
-    { id: 'vault', label: '금고', group: '설정', onSelect: go('/settings?tab=vault') },
-    { id: 'devices', label: '기기', group: '설정', onSelect: go('/settings?tab=devices') },
-    { id: 'schedules', label: uiTerms.schedules, group: '설정', onSelect: go('/settings?tab=schedules') },
-    { id: 'activities', label: uiTerms.activities, group: '설정', onSelect: go('/settings?tab=activities') },
-    { id: 'connections', label: uiTerms.connections, group: '설정', onSelect: go('/settings?tab=connections') },
-    { id: 'voice', label: '음성', group: '설정', onSelect: go('/settings?tab=voice') },
-    ...[{ id: 'rules', label: uiTerms.rules }, { id: 'history', label: uiTerms.configHistory }, { id: 'limits', label: uiTerms.limits }, { id: 'metrics', label: uiTerms.metrics }, { id: 'slots', label: uiTerms.modelCombos }, { id: 'mcp', label: uiTerms.mcp }].map(item => ({ ...item, group: uiTerms.advanced, onSelect: go(`/settings?tab=${item.id}`) })),
-    { id: 'host', label: uiTerms.connectionStatus, group: '설정', onSelect: go('/settings?tab=host') },
-    { id: 'update', label: '업데이트', group: '설정', onSelect: go('/settings?tab=update') },
-    { id: 'orchestration', label: uiTerms.orchestration, group: uiTerms.settings, onSelect: go('/settings/orchestration') },
-    { id: 'import-harness', label: uiTerms.importHarness, group: uiTerms.settings, onSelect: go('/settings/orchestration?import=1') },
-    { id: 'settings', label: uiTerms.settings, group: '설정', onSelect: go('/settings') },
+    ...settingsGroups.flatMap(group => group.ids.map(id => ({ id, label: id === 'team' ? uiTerms.ghostSettings : settingsPages[id].label,
+      keywords: settingsPages[id].keywords ? [settingsPages[id].keywords] : undefined,
+      group: group.folded ? uiTerms.advanced : uiTerms.settings, onSelect: go(settingsPath(id)) }))),
+    ...(['duty', 'schedules', 'rules', 'slots', 'host', ...(desktopShell ? ['desktop' as const] : [])] as const).map(id => ({
+      id, label: settingsPages[id].label, group: uiTerms.settings, onSelect: go(settingsPath(id)),
+    })),
+    { id: 'metrics', label: uiTerms.metrics, group: uiTerms.work, onSelect: go(workMetricsPath) },
+    { id: 'import-harness', label: uiTerms.importHarness, group: uiTerms.advanced, onSelect: go(`${orchestrationPath}?import=1`) },
+    { id: 'settings', label: uiTerms.settings, group: uiTerms.settings, onSelect: go('/settings') },
   ] : [];
 
   // The Ghost's look is the one source of portrait color and variation; the pets draw from it through DotAvatar.
   const portraits = Object.fromEntries(ghosts.map(ghost => [ghost.id, { body: ghost.look.body, shape: ghost.look.shape, face: ghost.look.face, mark: ghost.look.mark }]));
 
-  const settingsSections: SettingsSection[] = [
-    { id: 'team', label: 'Ghost', icon: Users, content: <GhostSettings onChat={switchGhost}
-      onSelect={id => navigate(`/settings?tab=team&ghost=${encodeURIComponent(id)}`)}
-      selectedGhostId={params.get('ghost') ?? undefined}/> },
-    { id: 'duty', label: '근무 시간', icon: BriefcaseBusiness, content: <DutySettings/> },
-    { id: 'vault', label: '금고', icon: KeyRound, content: <VaultView/> },
-    { id: 'devices', label: '기기', icon: Smartphone, content: <MobilePairing/> },
-    { id: 'schedules', label: uiTerms.schedules, icon: Clock3, content: <Schedules/> },
-    { id: 'activities', label: uiTerms.activities, icon: Repeat2, content: <Activities navigate={navigate}/> },
-    { id: 'connections', label: uiTerms.connections, icon: PlugZap, content: <Connections navigate={navigate} connect={params.get('connect') === 'mail' ? 'mail' : undefined}/> },
-    { id: 'slots', label: uiTerms.modelCombos, icon: Layers, content: <SlotSettings/> },
-    { id: 'limits', label: uiTerms.limits, icon: Gauge, content: <LimitSettings/> },
-    { id: 'mcp', label: uiTerms.mcp, icon: Wrench, content: <McpSettings/> },
-    { id: 'rules', label: uiTerms.rules, icon: ListChecks, content: <PolicySettings/> },
-    { id: 'history', label: uiTerms.configHistory, icon: History, content: <ConfigHistory/> },
-    { id: 'metrics', label: uiTerms.metrics, icon: ChartColumn, content: <ScopeMetrics/> },
-    { id: 'host', label: uiTerms.connectionStatus, icon: Wifi, content: <HostView/> },
-    { id: 'coding', label: '코딩', icon: Bot, content: <PiConfigSettings/> },
-    { id: 'orchestration', label: uiTerms.orchestration, icon: Workflow, path: '/settings/orchestration' },
-    { id: 'import-harness', label: uiTerms.importHarness, icon: Import, path: '/settings/orchestration?import=1' },
-    { id: 'voice', label: '음성', icon: Mic, content: <VoiceSettings/> },
-    { id: 'update', label: '업데이트', icon: RefreshCw, content: <UpdateSettings monitor={update}/> },
-    ...(desktopShell ? [{ id: 'desktop', label: '데스크톱 아바타', icon: MonitorSmartphone, content: <>
+  const settingsPagesContent: React.ComponentProps<typeof Settings>['pages'] = {
+    team: <GhostSettings onChat={switchGhost} onSelect={id => navigate(`/settings?tab=team&ghost=${encodeURIComponent(id)}`)}
+      selectedGhostId={params.get('ghost') ?? undefined}/>,
+    duty: <DutySettings/>,
+    vault: <VaultView/>,
+    devices: <MobilePairing/>,
+    schedules: <Schedules/>,
+    activities: <Activities navigate={navigate}/>,
+    connections: <Connections navigate={navigate} connect={params.get('connect') === 'mail' ? 'mail' : undefined}/>,
+    slots: <SlotSettings/>,
+    limits: <LimitSettings/>,
+    mcp: <McpSettings/>,
+    rules: <PolicySettings/>,
+    history: <ConfigHistory/>,
+    host: <HostView/>,
+    coding: <PiConfigSettings/>,
+    voice: <VoiceSettings/>,
+    update: <UpdateSettings monitor={update}/>,
+    desktop: desktopShell ? <>
       {desktopError && <Banner variant="warning" className="mb-4">{desktopError}</Banner>}
       <DesktopAvatarSettings/>
-    </> }] : []),
-  ];
+    </> : undefined,
+  };
 
   const ghostNotFound = <EmptyState icon={<CircleAlert/>} title="이 Ghost를 찾을 수 없습니다" action={<Button variant="outline" onClick={() => navigate('/')}>메인 대화로</Button>}/>;
   const knownSections: Record<string, true> = { home: true, conversations: true, ghosts: true, scopes: true, inbox: true, work: true, mail: true, goals: true, coding: true, settings: true, workspace: true };
@@ -376,7 +373,7 @@ function Shell() {
         <AppFrame desktop={desktopShell} macOSInset={desktopMac ? 80 : 0}
           section={section} attentionCount={attentionCount} navigate={navigate}
           detached={Boolean(workspaceWindow)}
-          hideDock={Boolean(workspaceWindow) || orchestrationOpen || codingDetail || section === 'ghosts' || (section === 'work' && Boolean(path.split('/')[2])) || (section === 'settings' && params.has('tab'))}
+          hideDock={Boolean(workspaceWindow) || orchestrationOpen || codingDetail || section === 'ghosts' || (section === 'work' && (workMetricsOpen || Boolean(path.split('/')[2]))) || (section === 'settings' && params.has('tab'))}
           location={workspaceWindow && (section !== 'scopes' || selectedScope !== workspaceWindow.scopeId || params.has('view'))
             ? <Button variant="ghost" size="sm" onClick={() => {
               void returnWorkspaceWindow(workspaceWindow.scopeId, workspaceWindow.tabId).catch(reason => setWindowError(String(reason)));
@@ -385,7 +382,7 @@ function Shell() {
             compactBack={orchestrationOpen ? '/settings'
               : section === 'settings' && params.has('tab') ? (params.get('tab') === 'team' && params.has('ghost') ? '/settings?tab=team' : '/settings')
               : section === 'ghosts' ? crumbsFor(route, state).at(-2)?.path ?? '/conversations'
-              : section === 'work' ? (path.split('/')[2] ? '/work' : '/conversations')
+              : section === 'work' ? (workMetricsOpen || path.split('/')[2] ? '/work' : '/conversations')
               : section === 'goals' || section === 'mail' ? '/conversations'
               : codingDetail ? codingBack
               : section === 'scopes' && selectedScope ? '/conversations' : undefined}
@@ -396,23 +393,28 @@ function Shell() {
           searchCommands={searchCompletedWork} paletteOpen={paletteOpen} onPaletteOpenChange={setPaletteOpen}>
           {windowError && <Banner variant="warning" className="shrink-0">{windowError}</Banner>}
           {/* Connection banners stay in view while the sheet scrolls (`.connection-banner`). */}
-          {!(section === 'settings' && params.get('tab') === 'host' && state) && (status.state === 'offline' || (compact && status.state === 'reconnecting' && !status.quiet)) && <div className="connection-banner">
+          {!(section === 'settings' && settingsTab === 'host') && (status.state === 'offline' || (compact && status.state === 'reconnecting' && !status.quiet)) && <div className="connection-banner">
             {status.state === 'offline' ? <Banner variant="danger" action={<Button variant="outline" onClick={() => store.refresh()}>다시 연결</Button>}>
-              {state ? '호스트와 연결이 끊겼습니다.' : '호스트에 연결할 수 없습니다.'}
+              {state ? '호스트와 연결이 끊겼습니다.' : '호스트에 연결할 수 없습니다.'}{' '}
+              <a className="underline" href={`#${connectionStatusPath}`}>{uiTerms.connectionStatus}</a>
             </Banner>
               /* iPhone has no sidebar badge: the banner slot carries 재연결 중… once the silent window ends. */
               : <Banner variant="warning">{status.label}</Banner>}
           </div>}
           <UpdatePrompt monitor={update} navigate={navigate}/>
           {runtimeDown && state && section !== 'home' && section !== 'coding' && !(section === 'settings' && (params.get('tab') === 'models' || params.get('tab') === 'host')) && <Banner variant="warning" className="mb-4" action={<Button variant="outline" onClick={() => navigate('/settings?tab=models')}>모델 설정</Button>}>{`Ghost가 지금 대화를 실행할 수 없습니다. ${state.runtime.detail}`}</Banner>}
-          {!state ? loadingView : <>
+          {section === 'settings' && !orchestrationOpen && !legacySettings && (state || settingsTab === 'host') &&
+            <Settings tab={settingsTab} navigate={navigate} preferences={preferences} updatePreferences={updatePreferences}
+              storageError={storageError} pages={settingsPagesContent} monitor={update}/>}
+          {!state && !(section === 'settings' && settingsTab === 'host') && loadingView}
+          {state && <>
             {section === 'conversations' && (compact || !mainChatPath) && <Conversations state={state} navigate={navigate} openGhost={switchGhost}/>}
             {section === 'inbox' && <InboxView state={state} navigate={navigate} focusDecisionId={params.get('decision')} focusNews={params.get('news') === '1'}/>}
             {section === 'mail' && <MailView navigate={navigate}/>}
-            {orchestrationOpen && <Orchestration importRequested={params.get('import') === '1'} onImportOpened={() => navigate('/settings/orchestration', { replace: true })}/>}
+            {orchestrationOpen && <Orchestration importRequested={params.get('import') === '1'} onImportOpened={() => navigate(orchestrationPath, { replace: true })}/>}
             {!codingProjectId && workbench}
             {section === 'goals' && <Goals state={state} navigate={navigate}/>}
-            {section === 'work' && (path.split('/')[2]
+            {section === 'work' && (workMetricsOpen ? <WorkMetrics/> : path.split('/')[2]
               ? <WorkDetail state={state} workId={decodeURIComponent(path.split('/')[2])} navigate={navigate}/>
               : <WorkView state={state} navigate={navigate} filterGhostId={params.get('ghost')} createRequested={params.get('new') === '1'} onCreateClosed={clearCreateRequest}/>)}
             {section === 'ghosts' && (ghostCatalog
@@ -452,7 +454,7 @@ function Shell() {
                 history.replaceState(history.state, '', `#${next}`);
                 setRoute(next);
               }}/>}
-            {section === 'settings' && !orchestrationOpen && <Settings route={route} navigate={navigate} preferences={preferences} updatePreferences={updatePreferences} storageError={storageError} sections={settingsSections}/>}
+
             {(!knownSections[section] || (section === 'coding' && !codingOpen)) && <EmptyState icon={<CircleAlert/>} title="이 화면을 찾을 수 없습니다" description="주소가 이동했거나 잘못되었을 수 있습니다."
               action={<Button variant="outline" onClick={() => navigate('/')}>메인 대화로</Button>}/>}
           </>}
