@@ -77,6 +77,11 @@ PC 통합 검증(2026-11-10): 전용 임시 창에서 Host 도구 → 효과 원
 
 Ghost별 모델·대체 모델·스킬·도구는 아래 "Ghost 팀 상시 작업 설정"을 따른다. 기본 모델은 MiniMax `MiniMax-M3.1-Flash`이다. 기억은 2.7.0부터 Host 내장이며, Oxibrain `pc-infra`의 Ghost 기록은 각 Ghost의 `/team/<ghostId>/oxibrain.md`로 옮겼다.
 
+### 코딩 세션의 브라우저와 Mac 제어, 3.2.19 — 2026-12-06
+
+- [v3.2.19](https://github.com/a7garden/ghost/releases/tag/v3.2.19) 설치 후 기존 소유자 코딩 세션의 도구 목록에서 브라우저 19개·데스크톱 15개를 확인했다. 운영 `scout`·`reviewer`는 관찰만, `worker`는 허용된 입력까지 할 수 있다. 관련 Host 테스트 177개, 작업대 화면 테스트 4개와 [릴리스 검사](https://github.com/a7garden/ghost/actions/runs/47641960728)를 통과했다.
+- `3.2.18-7acbb01` → `3.2.19-3d0e919`. 설치본 서명·단일 리스너·runtime ready 및 기존 Ghost 32개·프로젝트 13개·맡긴 일 204개·대화 743개·기기 1개의 ID 보존을 확인했다. 백업: `pre-3.2.19-3d0e919-1796556763457`. 업데이트 API는 직전 설치 결과를 표시해 실행 경로와 버전으로 확인했다. 운영 Mac 창은 다른 Space에 있어 조작하지 않았다.
+
 ### 목록 선택과 위젯 카드, 3.2.18 운영 반영 — 2026-12-06
 
 - [v3.2.18](https://github.com/a7garden/ghost/releases/tag/v3.2.18)(`7acbb01`). 프로젝트·설정을 카드로 묶고, 목록 선택은 행 배경으로 표시한다. 운영 웹에서 프로젝트 카드 13개, 우클릭 메뉴, 설정 그룹 10개를 확인했다. UI 단위 465개, 화면 비교 52개 및 [릴리스 검사](https://github.com/a7garden/ghost/actions/runs/47591409032) 통과. Mac 배포 묶음의 SHA-256·Developer ID 서명·공증·Gatekeeper 검증 통과.
