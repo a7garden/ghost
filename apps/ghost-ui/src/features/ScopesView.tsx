@@ -214,8 +214,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
       setHandoff(null);
       requestAnimationFrame(() => handoff?.trigger.focus());
     };
-    const tabs = [{ id: 'conversation', label: '대화' }, { id: 'work', label: '맡긴 일' },
-      { id: 'documents', label: '문서' }];
+    const tabs = [{ id: 'conversation', label: '대화' }, { id: 'work', label: '맡긴 일' }];
     const editor = editorPageId !== undefined && <Suspense fallback={<section className="doc-pane" aria-label="문서">
       {!wide && <div className="doc-pane__bar"><Button variant="ghost" size="sm" onClick={closeEditor}>문서 목록</Button></div>}
       <SkeletonText label="편집기를 불러오는 중…" lines={6}/>

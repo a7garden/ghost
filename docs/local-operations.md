@@ -86,6 +86,13 @@ Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` �
 3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
 4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
 
+### 직접 대화의 도구를 필요할 때 로드, 3.2.22 — 2026-12-06
+
+- [v3.2.22](https://github.com/a7garden/ghost/releases/tag/v3.2.22)(`1cc7736`). 직접 대화는 `tool_search`로 시작하고 찾은 도구 정의는 그 턴에만 보낸다. 새 권한이나 승인을 요구하지 않으며 기존 권한·승인과 코딩 세션은 바꾸지 않았다. 큐에 쌓인 다음 턴, Host 재개 중 찾은 내장 도구 보존, 프로젝트 밖 도구 숨김을 검사했다.
+- 격리 Host의 동일 `gpt-6.2-sol`·`high` 전후 실행에서 JSON 추론 정답을 유지하고 첫 도구 정의는 57개에서 1개, 전체 토큰은 19,509에서 4,952로 줄었다. 1회 알림은 양쪽 모두 정확한 시각에 한 건을 만들었고 전체 토큰은 58,339에서 29,534로 줄었다(캐시를 제외한 새 입력 20,346 → 19,591, 도구 검색 3회 추가). 두 과제 모두 1회씩 비교했다.
+- Host 1,627 통과·46 생략, UI 465 통과, Mac 셸 35 통과, 타입 검사 통과. 로컬 릴리스의 Developer ID 서명과 Host 묶음의 GitHub SHA-256 일치를 확인했다. 로컬 공증 자격이 없어 함께 빌드한 Mac 셸은 공증하지 않았고, 설치된 셸을 교체하지 않았다.
+- 운영 `3.2.21-436ab08` → `3.2.22-1cc7736`, `lastResult=installed`. 백업 `pre-3.2.22-1cc7736-1796568614875`, 단일 62062 리스너·서명·runtime ready·제공 UI HTTP 200, 기존 Ghost 32개·대화 746개·맡긴 일 205개 ID 보존을 확인했다.
+
 ### 프로젝트 세션 헤더를 본문 폭에 맞춤, 3.2.21 — 2026-12-06
 
 - [v3.2.21](https://github.com/a7garden/ghost/releases/tag/v3.2.21)(`436ab08`). 전체 폭의 색 띠와 구분선을 없애고 세션 제목·도구를 대화 본문과 입력창 폭에 맞췄다. 운영 청계의 같은 세션을 1664px 브라우저에서 읽기 전용으로 열어 헤더 폭이 1415px에서 본문·입력창과 같은 672px로 바뀐 것을 확인했다. 터치에서는 한 패널의 메뉴를 프로젝트 탭 줄로 옮겼다. UI 단위 465개, 화면 비교 52개, 관련 브라우저 검사 40개, [릴리스 검사](https://github.com/a7garden/ghost/actions/runs/47653784878)와 묶음의 SHA-256·서명·공증·Gatekeeper 검증이 통과했다.
