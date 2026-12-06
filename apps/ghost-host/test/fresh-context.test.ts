@@ -556,6 +556,30 @@ test("direct chat loads one requested tool, then drops it before a queued owner 
   } finally { release.resolve(); await f.close(); }
 });
 
+test("direct chat adds only the discovered tool's procedure and leaves the persona intact", async () => {
+  const f = await fixture(undefined, core => createToolSet({ core, sandbox, documents: null, memory: null, skills: null }));
+  const cid = f.ghost.directConversationId;
+  const prompts: string[] = [];
+  const remember = (context: Parameters<typeof getCurrentSystemPrompt>[0]) => { prompts.push(getCurrentSystemPrompt(context)); };
+  try {
+    f.faux.setResponses([
+      context => { remember(context.messages); return fauxAssistantMessage(fauxToolCall("tool_search", { query: "present_ui" }), { stopReason: "toolUse" }); },
+      context => { remember(context.messages); return fauxAssistantMessage("Ready to present"); },
+      context => { remember(context.messages); return fauxAssistantMessage("Plain answer"); },
+    ]);
+    const first = message(f.engine, cid, m => m.text === "Ready to present");
+    await f.engine.submit(cid, { text: "Find the chart tool", origin: "owner", requestId: "find-presentation" });
+    await first;
+    const last = message(f.engine, cid, m => m.text === "Plain answer");
+    await f.engine.submit(cid, { text: "Answer without a chart", origin: "owner", requestId: "plain-after-presentation" });
+    await last;
+    expect(prompts).toHaveLength(3);
+    for (const prompt of prompts) expect(prompt).toContain("Be exact.");
+    expect(prompts.map(prompt => prompt.includes("Designing an interface."))).toEqual([false, true, false]);
+    expect(prompts.every(prompt => !prompt.includes("call plan_next once"))).toBe(true);
+  } finally { await f.close(); }
+});
+
 test("a direct turn retains a discovered builtin when the Host reopens it", async () => {
   const f = await fixture(undefined, core => createToolSet({ core, sandbox, documents: null, memory: null, skills: null }));
   const entered = Promise.withResolvers<void>();

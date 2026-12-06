@@ -219,6 +219,11 @@ class HostEngine implements Engine, MemoryEngine {
           const setup = await this.sectionSetup(conversationId, false);
           return setup && this.contextFor(setup);
         } },
+        { key: "ghost_tools", render: async ({ conversationId, agent }) => {
+          if (!this.tools.toolInstructionsFor || !agent.tools.some(tool => tool.name !== "tool_search")) return;
+          const setup = await this.sectionSetup(conversationId, false);
+          if (setup?.conversation.kind === "direct") return this.tools.toolInstructionsFor(setup.conversation, setup.ghost, new Set(agent.tools.map(tool => tool.name)));
+        } },
       ],
       hooks: [hook(GenerationTask, {
         afterResponse: async (message, api) => {
