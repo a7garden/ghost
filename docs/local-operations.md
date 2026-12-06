@@ -86,6 +86,13 @@ Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` �
 3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
 4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
 
+### 직접 대화 기본 지침 경량화, 3.2.25 — 2026-12-07
+
+- 기본 지침에서 깨움·도구 운용 절차를 분리했다(`ee65ef13`). 직접 대화의 `ghost_tools` 구획은 실제 제공된 도구가 필요한 절차만 싣는다. 페르소나, 권한·승인, 깨움과 코딩 세션은 그대로다.
+- 격리 Host에서 `gpt-6.2-sol`·`high`로 전후 각 3회 검증했다. 총 토큰 중앙값: JSON 추론 4,940 → 1,506(기존 Pi 측정 1,502), 1회 알림 예약 19,180 → 4,069. 정답과 정확한 예약 시각을 양쪽 모두 3/3 확인했다. Host 검사 1,628 통과·46 생략, 타입 검사 통과.
+- `v3.2.23`·`v3.2.24`의 주석 태그는 Actions의 로컬 태그 재작성과 이후 fetch가 충돌했다. 다시 쓰지 않았다. 변경을 포함한 [v3.2.25](https://github.com/a7garden/ghost/releases/tag/v3.2.25)(`3f339f9`, [CI 성공](https://github.com/a7garden/ghost/actions/runs/47664771582))의 Mac 묶음 해시·서명·공증 티켓·Gatekeeper를 확인했다.
+- 운영 `3.2.22-1cc7736` → `3.2.25-3f339f9`, `lastResult=installed`, 백업 `pre-3.2.25-3f339f9-1796571032605`. 단일 리스너, runtime ready, 설치 바이너리의 변경 문구, 제공 UI HTTP 200, 기존 Ghost 32개·대화 746개·맡긴 일 385개(보관 포함) ID 보존을 확인했다.
+
 ### 직접 대화의 도구를 필요할 때 로드, 3.2.22 — 2026-12-06
 
 - [v3.2.22](https://github.com/a7garden/ghost/releases/tag/v3.2.22)(`1cc7736`). 직접 대화는 `tool_search`로 시작하고 찾은 도구 정의는 그 턴에만 보낸다. 새 권한이나 승인을 요구하지 않으며 기존 권한·승인과 코딩 세션은 바꾸지 않았다. 큐에 쌓인 다음 턴, Host 재개 중 찾은 내장 도구 보존, 프로젝트 밖 도구 숨김을 검사했다.
