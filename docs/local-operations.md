@@ -77,6 +77,11 @@ PC 통합 검증(2026-11-10): 전용 임시 창에서 Host 도구 → 효과 원
 
 Ghost별 모델·대체 모델·스킬·도구는 아래 "Ghost 팀 상시 작업 설정"을 따른다. 기본 모델은 MiniMax `MiniMax-M3.1-Flash`이다. 기억은 2.7.0부터 Host 내장이며, Oxibrain `pc-infra`의 Ghost 기록은 각 Ghost의 `/team/<ghostId>/oxibrain.md`로 옮겼다.
 
+### 목록 선택과 위젯 카드, 3.2.18 운영 반영 — 2026-12-06
+
+- [v3.2.18](https://github.com/a7garden/ghost/releases/tag/v3.2.18)(`7acbb01`). 프로젝트·설정을 카드로 묶고, 목록 선택은 행 배경으로 표시한다. 운영 웹에서 프로젝트 카드 13개, 우클릭 메뉴, 설정 그룹 10개를 확인했다. UI 단위 465개, 화면 비교 52개 및 [릴리스 검사](https://github.com/a7garden/ghost/actions/runs/47591409032) 통과. Mac 배포 묶음의 SHA-256·Developer ID 서명·공증·Gatekeeper 검증 통과.
+- `3.2.17-ec82922` → `3.2.18-7acbb01`. 운영 리스너 1개, 실행 경로와 runtime ready, 기존 Ghost 32개·프로젝트 13개·대화 738개·맡긴 일 203개·기기 1개의 ID 보존 확인. 백업: `pre-3.2.18-7acbb01-1796520485304`. 업데이트 API의 `lastResult`는 직전 설치를 표시했다. Mac 창은 다른 Space에 있어 강제로 열지 않았고, iPhone 조작은 브라우저에서 검증했다.
+
 ### Pi 하네스, 3.2.17 운영 반영 — 2026-12-06
 
 - [v3.2.17](https://github.com/a7garden/ghost/releases/tag/v3.2.17)(`ec82922`). 내장 코딩 세션은 Pi 기본 도구 네 가지로 시작하고, 결정 검토와 자동 활동은 해당 역할의 지시를 받는다. 관련 테스트 145개와 Host·계약 타입 검사를 통과했다.
