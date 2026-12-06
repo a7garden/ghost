@@ -54,13 +54,13 @@ export function ProjectSettings({ scope, part, onPart, navigate, onDeleted }: {
     {part === 'history' && <ConfigHistory scopeId={scope.id}/>}
   </div>;
   return <div className="project-settings">
-    <BasicRows scope={scope}/>
+    <BasicRows scope={scope} onOpenDocuments={() => onPart('documents')}/>
     <Machinery scope={scope} onPart={onPart}/>
     <DeleteProject scope={scope} onDeleted={onDeleted}/>
   </div>;
 }
 
-function BasicRows({ scope }: { scope: Scope }) {
+function BasicRows({ scope, onOpenDocuments }: { scope: Scope; onOpenDocuments(): void }) {
   const { client } = useHost();
   const [saved, setSaved] = useState<string | null>(null), [error, setError] = useState('');
   const timer = useRef<number | undefined>(undefined);
@@ -81,7 +81,10 @@ function BasicRows({ scope }: { scope: Scope }) {
     {row('state', '상태', <select className="infra-select" aria-label="상태" value={scope.state} onChange={event => void save('state', { state: event.target.value as Scope['state'] })}>
       <option value="active">진행</option><option value="paused">멈춤</option>
     </select>)}
-    {row('vault', '문서 금고', <FolderField label="문서 금고 경로" showLabel={false} optional value={scope.vaultPath ?? ''} onChange={path => void save('vault', { vaultPath: path || null })}/>)}
+    {row('vault', '문서 금고', <>
+      <FolderField label="문서 금고 경로" showLabel={false} optional value={scope.vaultPath ?? ''} onChange={path => void save('vault', { vaultPath: path || null })}/>
+      {scope.vaultPath && <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={onOpenDocuments}>문서 열기</Button>}
+    </>)}
     {row('attachments', '함께 읽을 자료', <ReferenceDocs scope={scope} onSave={refs => save('attachments', { attachments: refs })}/>)}
     {error && <InlineError>{error}</InlineError>}
   </section>;

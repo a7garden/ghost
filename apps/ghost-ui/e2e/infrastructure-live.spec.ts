@@ -81,16 +81,21 @@ test('scope, document, slot, MCP, policy and conflict-aware history use the real
   // The test Host has no browser to attach, so the project conversation's session poll answers 503; that is the Host saying "none", not a UI error.
   page.on('console', message => { if (message.type() === 'error' && !(conflictExpected && message.text().includes('409')) && !message.location().url.endsWith('/api/browser/sessions')) errors.push(message.text()); });
   await page.goto(`${host.baseUrl}/#/scopes`);
-  const createdId = String((await command(page, { type: 'scope.create', name: 'UI 검증 프로젝트', paths: [host.root], vaultPath: host.vault })).scopeId);
+  const createdId = String((await command(page, { type: 'scope.create', name: 'UI 검증 프로젝트', paths: [host.root] })).scopeId);
   await page.goto(`${host.baseUrl}/#/scopes/${createdId}`);
   const projectTabs = page.getByRole('navigation', { name: '프로젝트 내용', exact: true });
-  await expect(projectTabs).toBeVisible();
+  await expect(projectTabs.getByRole('button')).toHaveText(['대화', '맡긴 일']);
+  await page.getByRole('button', { name: '프로젝트 설정', exact: true }).click();
+  await expect(page.getByRole('button', { name: '문서 금고 경로: 선택 안 함', exact: true })).toBeVisible();
+  const openDocuments = page.getByRole('button', { name: '문서 열기', exact: true });
+  await expect(openDocuments).toHaveCount(0);
+  await command(page, { type: 'scope.update', scopeId: createdId, vaultPath: host.vault });
   let state = await snapshot(page);
   const scope = state.scopes.find(item => item.name === 'UI 검증 프로젝트')!;
   expect(scope.paths).toEqual([host.root]);
   expect(scope.vaultPath).toBe(host.vault);
   await command(page, { type: 'document.save', scopeId: scope.id, pageId: null, expectedHash: null, title: '검증 문서', body: '# 검증\n\n소유자가 남긴 문서입니다.', profile: 'pdc-markdown/1' });
-  await projectTabs.getByRole('button', { name: '문서', exact: true }).click();
+  await openDocuments.click();
   await page.reload();
   const documentRow = page.getByRole('button', { name: '검증 문서', exact: true });
   const split = await page.evaluate(() => matchMedia('(min-width: 56rem)').matches);
