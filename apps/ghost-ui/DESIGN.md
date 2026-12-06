@@ -364,7 +364,7 @@ There is no avatar library: stored sprite avatars stay selectable in 꾸미기, 
 
 ## Phone navigation
 
-대화 keeps 작업실 next to Ghost search, above the roster. 작업실 opens 맡긴 일, 목표
+The bottom dock links 홈, 대화 and 확인할 일. 대화 keeps 작업실 next to Ghost search, above the roster. 작업실 opens 맡긴 일, 목표
 and 메일 directly and lists projects before Ghosts. On the Work board, the assignee
 picker shares the state and create row; on the mail list, account and mailbox share one row.
 The settings index groups destinations and searches their visible titles. A selected

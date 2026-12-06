@@ -8,7 +8,8 @@ import { mockCodingSessions, sampleSession } from './coding-session-mock';
 import { mockWorkbench } from './workbench-mock';
 
 const screens: Screen[] = [
-  { name: 'main-chat', route: () => '/', waits: () => [] },
+  { name: 'home', route: () => '/', waits: () => ['위젯 편집'] },
+  { name: 'main-chat', route: state => `/ghosts/${encodeURIComponent(state.defaultGhostId)}`, waits: () => [] },
   { name: 'inbox', route: () => '/inbox', waits: () => ['어떤 항목부터 조사할까요?'] },
   { name: 'work', route: () => '/work', waits: () => ['회의 메모 요약', '끝난 일'] },
   { name: 'workspace', route: () => '/workspace', waits: () => ['프로젝트'] },
@@ -226,7 +227,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
       const back = page.getByRole('navigation', { name: '위치' }).getByRole('button', { name: '뒤로', exact: true });
-      if (screen.name === 'devices' || screen.name === 'work') {
+      if (screen.name === 'devices' || screen.name === 'work' || screen.name === 'main-chat') {
         await expect(back).toBeEnabled();
         await expect(page.getByRole('button', { name: '‹ 설정', exact: true })).toHaveCount(0);
       } else await expect(back).toHaveCount(0);

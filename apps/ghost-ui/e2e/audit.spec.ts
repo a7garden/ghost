@@ -202,7 +202,7 @@ test('the roster shows the lone main Ghost unbadged with Ghost 추가 beside it'
   const height = (await main.boundingBox())!.height;
   expect(height).toBeGreaterThanOrEqual(phone ? 44 : 32);
   expect(height).toBeLessThan(phone ? 56 : 44);
-  await expect(roster.getByRole('button', { name: 'Ghost 추가', exact: true })).toBeVisible();
+  await expect(roster.getByRole(phone ? 'link' : 'button', { name: 'Ghost 추가', exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('single-main-sidebar.png'), animations: 'disabled', caret: 'hide' });
   if (info.project.name === 'desktop') {
     await main.click({ button: 'right' });
