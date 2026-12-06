@@ -79,6 +79,7 @@
   .shell-sidebar { display: none; }
   .compact-dock { display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 7px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); background: var(--ghost-canvas); border-top: 1px solid var(--ghost-line); }
   .compact-dock[data-hidden], &[data-keyboard="open"] .compact-dock, .shell:has(.cm-editor) .compact-dock { display: none; }
+  .shell:is([data-section='home'], [data-section='inbox']) :is(.compact-dock, .shell-header) { background: var(--ghost-page); border-top: 0; }
   .compact-dock button { position: relative; display: flex; min-height: 49px; align-items: center; justify-content: center; flex-direction: column; gap: 4px; border: 0; border-radius: var(--radius-chip); background: none; color: var(--ghost-ink3); font-size: var(--text-caption); font-weight: 500; cursor: pointer; }
   .compact-dock button[aria-current] { color: var(--ghost-ink); font-weight: 650; }
   .compact-dock button[aria-current]::before { content: ''; position: absolute; top: -8px; width: 28px; height: 2px; background: currentColor; }
@@ -88,7 +89,6 @@
   .compact-dock__icon { position: relative; }
   .compact-dock__badge { position: absolute; left: 15px; top: -5px; min-width: 16px; padding: 2px 4px; border-radius: 10px; background: var(--ghost-amber-tint); color: var(--ghost-amber-ink); font-size: var(--text-micro); font-weight: 650; line-height: 1.1; }
   .ghost-conversation__dock {
-    --composer-glow-blur: 5px;
     padding: 6px max(var(--ghost-space-3), env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(var(--ghost-space-3), env(safe-area-inset-left));
   }
   &[data-keyboard="open"] .ghost-conversation__dock { padding-bottom: 8px; }
@@ -169,7 +169,6 @@
   body [data-slot="checkbox"]:is([data-state="checked"], [data-state="indeterminate"])::before { background: var(--ghost-primary); border-color: var(--ghost-primary); }
   body [data-slot="checkbox-indicator"] { position: relative; z-index: 1; }
   .ghost-composer__footer-actions > [data-slot="button"]:not([data-labeled]) { width: 44px; height: 44px; }
-  :root[data-keyboard="open"] .ghost-composer { --composer-glow-blur: 3px; }
   :root[data-keyboard="open"] .ghost-composer__textarea {
     max-height: max(44px, calc(var(--ghost-visible-height, 100dvh) * var(--composer-draft-share, .25)));
   }

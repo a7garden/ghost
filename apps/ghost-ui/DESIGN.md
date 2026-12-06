@@ -17,8 +17,9 @@ own light/dark theme; source Markdown editing lives in `src/editor`.
 The desktop shell and process supervision belong to `apps/ghost-desktop`.
 
 `src/components/AppFrame.tsx` draws one reading surface beside the Ghost roster.
-On desktop the sidebar and title bar share one flat window tone. A hairline and one
-rounded leading corner mark the reading surface; neither column floats as a card.
+On desktop the sidebar and title bar share one flat window tone. Home and 확인할 일
+use that same backdrop, with independent borderless glass panels. Other reading
+surfaces keep their existing join with the sidebar.
 
 - Sidebar: 홈 and 확인할 일 stay at the top. Only pending decisions get a count.
   One Ghost roster starts with the main Ghost, then installed Ghosts; the avatar indicates
@@ -79,11 +80,11 @@ Shapes chosen per record (2026-11-26):
 Bespoke redraw of the landing screens around what the owner does: settle what waits, watch what moves, hand off.
 
 - **One row grammar** for decisions, Work, notices and documents: state glyph or face, title over a meta line (Ghost · project · state), a right-aligned time or value. Select the whole row with a quiet fill and stronger title, never a leading stripe. Keep the keyboard focus outline separate. Independent sections sit on rounded widget surfaces with space between; repeated rows share their section.
-- **첫 화면** opens the fixed main Ghost conversation. There is no separate Home or duplicate compose surface.
-- **확인할 일** pairs the queue with the selected decision's evidence (`?decision=`, first row selected by default on wide screens, the next selected after one settles). The recommended answer shows on the selected, hovered or focused row. 소식 and 처리한 결정 sit below as quiet groups. Phones open a decision as its own screen and Back restores the queue's scroll and focus.
+- **홈** (`#/`) shows 확인할 일, 맡긴 일, 프로젝트 and 소식 in a responsive widget grid. 위젯 편집 exposes reorder (drag or buttons), two widths on the grid, hide/add and 기본 배치. Layout saves on this device only; smaller screens reflow in the same reading order. The docked composer sends plain messages to the existing main Ghost conversation and opens it; the transcript/outbox owns send, retry and failure. Files and advanced compose actions stay in the conversation. Unsent Home text survives navigation within the open app.
+- **확인할 일** (`#/inbox`) shows one actionable decision with its evidence and actions at every width. Previous/next, arrow keys and a horizontal swipe turn the card without acting on it; resolving advances to another pending card. `?decision=` preserves the exact target, even when it is gone, and flipping replaces that entry so Back returns to the entry screen. 나중에 is local only; deferred decisions, 메인에게 맡김, 소식 and 처리한 결정 remain below. No outcome, permission or bulk recommendation eligibility changed.
 - **맡긴 일** is one ledger: 확인 필요, 진행 중, 끝난 일 (14 days, 더 보기). Ghost filter is inline text; `?ghost=` still works. Detail leads with the verdict, summary and files for a finished Work and with progress and waiting decisions for a live one; the instruction follows as a quiet block. The right rail (위임, 실행 환경, 실행 기록) renders only with content.
 - **프로젝트** opens the project or its next delegated Work from the directory. Direct coding agents start and resume under 대화. The launch composer has no second title bar; its terminal action sits beside attachments. An open session puts its name and tools on the same reading column as the transcript and composer, without a separate filled strip. The status and branch sit below its name. On touch, the panel menu for a single coding pane sits in the project tab bar; split panes keep their own label and menu. Each Ghost's delegated run stays with its Work; the project's 맡긴 일 does not repeat direct coding sessions. Project goals remain in the global 목표 view, not a project tab. The project name sits in the title bar. Right-click a panel (touch: 더 보기), or use `⌘⌥\` / `⌘⌥⇧\` (non-Mac: `Ctrl+Alt+\` / `Ctrl+Alt+Shift+\`) to open an empty coding pane to the right or below. On narrow screens only the focused pane is visible, and the menu can switch panes without changing the layout. 문서 keeps its index beside the open document on wide screens and uses a separate detail on phones.
-- Heading counts and duplicate group labels are removed; counts live on the sidebar and the activity island only.
+- Counts live on the sidebar and activity island, with a pending count on the Home review widget and a position on the decision pager.
 
 ## Screen structure, round 2 — 2026-11-27
 
@@ -105,7 +106,7 @@ Bespoke redraw of the landing screens around what the owner does: settle what wa
 
 - **Supporting context** (Work metadata): keep it beside the main task only while there is room and content; below it on narrow screens. No close control for a permanent part of the page.
 - **Parallel work** (coding splits): every pane can be the active one. Keep names, close controls, local tools, scrolling and drafts with their own pane. Focus must not move, dismiss or resize another pane’s tools.
-- **Selected detail** (Inbox, Mail, project documents, orchestration inspector): show the current subject and the actions that affect it beside the evidence. On narrow screens, keep the evidence and action together and preserve the list position when returning.
+- **Selected detail** (Mail, project documents, orchestration inspector): show the current subject and the actions that affect it beside the evidence. On narrow screens, keep the evidence and action together and preserve the list position when returning.
 - **Temporary detail** (coding changes, conversation threads or browser): name the source in the header, keep close in the header, and return to the originating control. Use an overlay only if the detail needs the focus or width; a required decision must not disappear just because the side area no longer fits.
 
 ## Agent components

@@ -35,6 +35,7 @@ export function crumbsFor(route: string, state: State | null): Crumb[] {
   const id = rawId ? decodeURIComponent(rawId) : null;
   switch (section) {
     case '':
+    case 'home':
       return [{ label: routeLabels.home, path: null }];
     case 'conversations':
       return [{ label: routeLabels.conversations, path: null }];

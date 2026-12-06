@@ -1,9 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import type { Decision, Ghost, State } from '@ghost/contract';
 import { HostProvider } from '../host/context';
-import * as adaptive from '../ui/adaptive';
 import { InboxView } from './Inbox';
 
 const decision = (patch: Partial<Decision>): Decision => ({
@@ -26,38 +25,34 @@ const state = {
 
 const render = (focus: string | null = null) => renderToStaticMarkup(createElement(HostProvider, null, createElement(InboxView, { state, navigate() {}, focusDecisionId: focus })));
 
-it('lists what waits as rows with quick actions, and keeps what the main is deciding apart', () => {
+it('shows one actionable card, progress, and a separate ledger for the main Ghost', () => {
   const markup = render();
-  expect(markup).toContain('「A」');
+  expect(markup).toContain('data-recommended="true"');
   expect(markup).toContain('제품 검토');
-  expect(markup).toContain('메인에게');
+  expect(markup).toContain('메인에게 맡기기');
   expect(markup).toContain('나중에');
   expect(markup).toContain('어느 쪽으로 할까요?');
-  expect(markup).toContain('메일 보내기 승인');
+  expect(markup).not.toContain('메일 보내기 승인');
+  expect(markup).toContain('2건 중 1번째');
   expect(markup).toContain('data-inbox-kind="handed-over"');
-  expect(markup).not.toContain('자세한 근거');
-});
-
-it('opens a deep link in the compact detail screen, apart from the queue', () => {
-  const markup = render('quick');
-  expect(markup).toContain('id="queue-card-quick"');
   expect(markup).toContain('자세한 근거');
-  expect(markup).not.toContain('data-inbox-kind="handed-over"');
 });
 
-it('does not substitute an actionable pending decision for a stale desktop deep link', () => {
-  const pane = vi.spyOn(adaptive, 'usePaneWidth').mockReturnValue(900);
-  try {
-    const markup = render('missing');
-    expect(markup).toContain('이 결정을 확인할 수 없습니다.');
-    expect(markup).toContain('어느 쪽으로 할까요?');
-    expect(markup).not.toContain('자세한 근거');
-  } finally {
-    pane.mockRestore();
-  }
+it('opens the exact deep-linked decision instead of the first card', () => {
+  const markup = render('owner');
+  expect(markup).toContain('id="queue-card-owner"');
+  expect(markup).toContain('2건 중 2번째');
+  expect(markup).not.toContain('id="queue-card-quick"');
 });
 
-it('shows the deadline on a folded row and keeps results out of the bulk recommendation', () => {
+it('does not substitute an actionable pending decision for a stale deep link', () => {
+  const markup = render('missing');
+  expect(markup).toContain('이 결정을 확인할 수 없습니다.');
+  expect(markup).toContain('확인할 일로 돌아가기');
+  expect(markup).not.toContain('data-deck-card');
+});
+
+it('shows the automatic deadline and keeps results out of the bulk recommendation', () => {
   const due = {
     ...state,
     decisions: [
@@ -67,10 +62,9 @@ it('shows the deadline on a folded row and keeps results out of the bulk recomme
     ],
   } as unknown as State;
   const markup = renderToStaticMarkup(createElement(HostProvider, null, createElement(InboxView, { state: due, navigate() {}, focusDecisionId: null })));
-  expect(markup).toContain('마감 12분');
-  expect(markup.match(/마감 \d/g)).toHaveLength(1);
+  expect(markup).toContain('답이 없으면 12분 뒤');
   expect(markup).toContain('추천대로 처리 1');
-  expect(markup).toContain('결과 확인: R');
+  expect(markup).not.toContain('결과 확인: R');
 });
 
 it('keeps an old decision notice without asking again after it was processed', () => {

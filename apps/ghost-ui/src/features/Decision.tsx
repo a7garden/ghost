@@ -1,5 +1,5 @@
 import { haptic } from '../host/shell';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowRight, ArrowUp, ArrowUpRight, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleHelp, FileText, Flag, KeyRound,
   ListChecks, Lock, MousePointerClick, type LucideIcon } from 'lucide-react';
 import { Button, Checkbox, FormField, InlineError, Input } from '../ui'
@@ -175,14 +175,14 @@ export function resolvedText(kind: Decision['kind'], outcome: 'approve' | 'deny'
  * One decision: the question or consequence first, evidence underneath, and a
  * separate response area that stays reachable while long evidence scrolls.
  */
-export function DecisionCard({ decision, ghostName, workTitle, onResolved, onOpenWork, autoFocus = false, headerAction }: {
+export function DecisionCard({ decision, ghostName, projectName, workTitle, onResolved, onOpenWork, autoFocus = false }: {
   decision: Decision;
   ghostName: string;
+  projectName?: string | null;
   workTitle?: string;
   onResolved(outcome: 'approve' | 'deny' | 'answer'): void;
   onOpenWork?(workId: string): void;
   autoFocus?: boolean;
-  headerAction?: ReactNode;
 }) {
   const { client } = useHost();
   const now = useNow();
@@ -287,12 +287,13 @@ export function DecisionCard({ decision, ghostName, workTitle, onResolved, onOpe
       <KindMark decision={decision}/>
       <DotAvatar profileId={decision.ghostId} tone={toneFor(decision.ghostId)} size={20}/>
       <span className="decision__who">{ghostName}</span>
+      {projectName && <span className="decision__who">{projectName}</span>}
       <time className="decision__time tabular">{relativeTime(decision.createdAt, now)}</time>
       {decision.workId && onOpenWork && <button type="button" className="decision__work" onClick={() => onOpenWork(decision.workId!)}>
         <span className="truncate">{workTitle && workTitle !== heading ? workTitle : uiTerms.work}</span><ArrowUpRight size={13} aria-hidden="true"/>
       </button>}
     </div>
-    {headerAction ? <div className="decision__title-row">{title}{headerAction}</div> : title}
+    {title}
     </header>
     <div className="decision__body">
     {showDetail && <div className="decision__detail decision__detail--md"><MessageBody text={detail}/></div>}

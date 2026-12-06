@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type RefObject } from 'react';
-import { Folder, Inbox, Plus, Settings2 } from 'lucide-react';
+import { Folder, House, Inbox, Plus, Settings2 } from 'lucide-react';
 import { Navigation, NavigationGroup, NavigationItem, ScrollRail } from '../ui';
 import type { Ghost, Scope, State } from '@ghost/contract';
 import { ghostPresence, idlePresence, visibleGhosts } from '../features/ghostState';
@@ -71,6 +71,9 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
   return <>
     <Navigation label="작업실" className="ghost-sidebar min-h-0 flex-1">
       <div className="sidebar-primary">
+        <NavigationItem current={section === 'home'} onClick={() => navigate('/')}>
+          <House/><span className="flex-1">{routeLabels.home}</span>
+        </NavigationItem>
         <NavigationItem current={section === 'inbox'} onClick={() => navigate('/inbox')}>
           <Inbox/><span className="flex-1">{uiTerms.inbox}</span>
           {attentionCount > 0 && <span className="sidebar-count" data-tone="amber"><span className="sr-only">확인 필요 </span>{attentionCount}</span>}

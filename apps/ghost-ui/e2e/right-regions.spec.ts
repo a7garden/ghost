@@ -22,40 +22,19 @@ test('the thread becomes the only chat surface when docked columns no longer fit
   await expect(row).toBeFocused();
 });
 
-test('the root opens the main Ghost conversation without a Home destination', async ({ page }) => {
-  const { baseUrl, defaultGhostId } = readRunState();
-  for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 800 });
-    await page.goto(`${baseUrl}/#/`);
-    await expect(page).toHaveURL(`${baseUrl}/#/ghosts/${defaultGhostId}`);
-    await expect(page.locator('.chat-composer textarea')).toBeVisible();
-    await expect(page.getByRole('button', { name: '홈', exact: true })).toHaveCount(0);
-  }
-});
-
-test('inbox moves the current decision to a full view when the sidebar leaves too little space', async ({ page }) => {
+test('a deep-linked decision keeps its evidence and answer when the sidebar narrows the page', async ({ page }) => {
   const { baseUrl, questionDecisionId } = readRunState();
   await page.setViewportSize(wide);
   await page.goto(`${baseUrl}/#/inbox?decision=${questionDecisionId}`);
-  const evidence = page.getByRole('region', { name: '결정 상세' });
-  await expect(evidence.getByRole('button', { name: '나중에', exact: true })).toBeVisible();
-  const title = evidence.getByRole('heading', { name: /어떤 항목부터 조사할까요/ });
-  const later = evidence.getByRole('button', { name: '나중에', exact: true });
-  await expect.poll(async () => {
-    const question = await title.boundingBox();
-    const button = await later.boundingBox();
-    return question && button ? Math.abs(question.y - button.y) : Number.POSITIVE_INFINITY;
-  }).toBeLessThan(2);
-  await expect(page.getByRole('heading', { name: '확인 필요', exact: true })).toBeVisible();
+  const deck = page.getByRole('region', { name: '확인 필요' });
+  await expect(deck.getByRole('article', { name: '어떤 항목부터 조사할까요?' })).toBeVisible();
+  await deck.getByText('직접 답하기', { exact: true }).click();
+  const field = deck.getByRole('textbox', { name: '답변' });
+  await field.fill('직접 쓴 응답 초안');
   await page.setViewportSize(sidebarCrowdsContent);
-  await expect(page.getByRole('heading', { name: '확인 필요', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /속도 지표/ })).toBeVisible();
-  await page.getByRole('button', { name: '확인할 일 목록으로' }).click();
-  const row = page.getByRole('main').getByRole('button', { name: /어떤 항목부터 조사할까요.*연구원/ });
-  await row.click();
-  await expect(page.getByRole('button', { name: /속도 지표/ })).toBeVisible();
-  await page.getByRole('button', { name: '확인할 일 목록으로' }).click();
-  await expect(row).toBeFocused();
+  await expect(field).toHaveValue('직접 쓴 응답 초안');
+  await expect(deck.getByRole('article')).toHaveCount(1);
+  await expect(deck.getByRole('button', { name: '다음 결정' })).toBeVisible();
 });
 
 test('the document keeps a draft when changing between split and full-width reading', async ({ page }) => {

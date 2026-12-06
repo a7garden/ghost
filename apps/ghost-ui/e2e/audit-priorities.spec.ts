@@ -41,9 +41,9 @@ test('dismissing work cancellation restores focus without settling the result', 
 test('home and inbox previews name the work without exposing its UUID', async ({ page }) => {
   const { baseUrl, workDoneId } = readRunState();
   await page.goto(baseUrl);
-  for (const region of ['읽지 않은 메시지', '소식']) {
-    if (region === '소식') await page.goto(`${baseUrl}/#/inbox`);
-    const preview = page.getByRole('region', { name: region }).getByRole('button', { name: /도우미 보고 확인했어요/ });
+  for (const screen of ['home', 'inbox']) {
+    if (screen === 'inbox') await page.getByRole('region', { name: '소식' }).getByRole('link', { name: '소식' }).click();
+    const preview = page.getByRole('region', { name: '소식' }).getByText(/보고 확인했어요/);
     await expect(preview).toContainText('결과(주간 보고 초안)는 맡긴 일에서 볼 수 있어요.');
     await expect(preview).not.toContainText(workDoneId);
   }

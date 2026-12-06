@@ -397,7 +397,7 @@ for (const theme of ['light', 'dark'] as const) {
       const state = await openScreen(page, { name: 'decisions', route: () => '/inbox', waits: () => ['어떤 항목부터 조사할까요?'], prepare: mockStateDecisions }, theme);
       for (const [name, id] of [['question', state.questionDecisionId], ['secure', visualSecureDecisionId], ['handoff', visualHandoffDecisionId]]) {
         await page.goto(`${state.baseUrl}/#/inbox?decision=${id}`);
-        await expect(page.locator('.queue__card .decision')).toBeInViewport({ ratio: 1 });
+        await expect(page.locator('.inbox__evidence .decision')).toBeInViewport({ ratio: 1 });
         await capture(page, `decision-${name}`, theme, info.project.name);
       }
       await page.goto(`${state.baseUrl}/#/work/${state.workLiveId}`);
@@ -424,7 +424,7 @@ for (const theme of ['light', 'dark'] as const) {
       } }, theme);
       for (const kind of ids) {
         await page.goto(`${state.baseUrl}/#/inbox?decision=audit-${kind}`);
-        await expect(page.locator(`.queue__card [data-decision-kind="${kind}"]`)).toBeInViewport({ ratio: 1 });
+        await expect(page.locator(`.inbox__evidence [data-decision-kind="${kind}"]`)).toBeInViewport({ ratio: 1 });
         await capture(page, `decision-${kind}`, theme, info.project.name);
       }
     });

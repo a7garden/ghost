@@ -9,8 +9,9 @@ import { mockStateDecisions, mockVaultApi, visualSecureDecisionId, visualHandoff
  */
 
 const screens: Screen[] = [
-  { name: 'main-chat', route: () => '/', waits: () => [] },
-  { name: 'inbox', route: () => '/inbox', waits: () => ['어떤 항목부터 조사할까요?', '회의 메모 요약'] },
+  { name: 'home', route: () => '/', waits: () => ['위젯 편집', '어떤 항목부터 조사할까요?'] },
+  { name: 'main-chat', route: state => `/ghosts/${encodeURIComponent(state.defaultGhostId)}`, waits: () => [] },
+  { name: 'inbox', route: () => '/inbox', waits: () => ['어떤 항목부터 조사할까요?'] },
   { name: 'work', route: () => '/work', waits: () => ['회의 메모 요약', '끝난 일'] },
   { name: 'work-detail', route: state => `/work/${encodeURIComponent(state.workDoneId)}`, waits: () => ['주간 보고 초안'] },
   { name: 'conversation', route: state => `/ghosts/${encodeURIComponent(state.defaultGhostId)}`, waits: () => ['맡긴 일에서 볼 수 있어요'] },

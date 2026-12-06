@@ -1,22 +1,20 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { ChevronLeft, MessageCircle, Undo2 } from 'lucide-react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, MessageCircle, Undo2 } from 'lucide-react';
 import { Banner, Button, Checkbox, InlineError, Page, PageHeader } from '../ui';
-import { usePaneWidth } from '../ui/adaptive';
 import type { Decision, Notification, State } from '@ghost/contract';
 import { reviewOf } from '@ghost/contract';
 import { glyphLabel, PresenceAvatar, StateGlyph, type GlyphState } from '../components/agent';
 import { nameWorkReferences } from '../components/refs';
 import { useHost } from '../host/context';
 import { uiTerms } from '../uiText';
-import { DecisionCard, autoSettleText, deadlineText, resolvedText } from './Decision';
-import { decisionChip, decisionHeading, decisionTone } from './decisionText';
+import { DecisionCard, deadlineText, resolvedText } from './Decision';
+import { decisionChip, decisionHeading } from './decisionText';
 import { canHandOver, deferDecision, handedOver, ownerOrder, pruneLater, recommendedLabel, recommendedResolution, undeferDecision, useLater } from './decisionQueue';
 import { pendingDecisions } from './ghostState';
 import { relativeTime, useNow } from './time';
 import { notificationRoute } from './notificationRoute';
 import { decisionScopeId } from './scopeState';
 import './Inbox.css';
-import './inbox-mobile.css';
 
 const SETTLED_PREVIEW = 8;
 const NOTIFICATION_PAGE = 20;
@@ -25,27 +23,24 @@ const settledLabel: Record<Decision['state'], string> = { pending: '', approved:
 
 const decisionPath = (id: string) => `/inbox?decision=${encodeURIComponent(id)}`;
 
-type InboxHistory = {
-  inboxQueue?: { scroll: number; row: string };
-  inboxFromQueue?: boolean;
-};
-
-function isLaterKey(event: KeyboardEvent<HTMLElement>) {
-  return !event.defaultPrevented && event.code === 'KeyL' && !event.repeat && !event.nativeEvent.isComposing
+function deckKey(event: KeyboardEvent<HTMLElement>) {
+  return !event.defaultPrevented && !event.repeat && !event.nativeEvent.isComposing
     && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
-    && !(event.target as Element).closest('input, textarea, select, [contenteditable]');
+    && !(event.target as Element).closest('input, textarea, select, [contenteditable], .decision__report-text');
 }
 
 export function InboxView({ state, navigate, focusDecisionId, focusNews = false }: {
   state: State;
   navigate(path: string, options?: { replace?: boolean }): void;
-  /** The decision shown in the evidence pane (wide) or on its own screen. */
+  /** Notification and command links keep their exact target, even when it is no longer actionable. */
   focusDecisionId: string | null;
   focusNews?: boolean;
 }) {
   const { client } = useHost();
-  const page = useRef<HTMLDivElement>(null);
-  const wide = usePaneWidth(page) >= 700;
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const swipe = useRef<{ pointer: number; x: number; y: number } | null>(null);
+  const focusHeading = useRef(false);
   const now = useNow();
   const later = useLater();
   const [error, setError] = useState('');
@@ -53,9 +48,11 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
   const [handled, setHandled] = useState<ReadonlySet<string>>(() => new Set());
   const [batch, setBatch] = useState<Set<string> | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
+  const [delegating, setDelegating] = useState<string | null>(null);
   const [allSettled, setAllSettled] = useState(false);
   const [notificationLimit, setNotificationLimit] = useState(NOTIFICATION_PAGE);
   const queueHeading = useRef<HTMLHeadingElement>(null);
+  const batchHeading = useRef<HTMLHeadingElement>(null);
   const newsHeading = useRef<HTMLHeadingElement>(null);
 
   const ghostName = (id: string | null) => state.ghosts.find(ghost => ghost.id === id)?.name ?? 'Ghost';
@@ -67,12 +64,13 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
   const deferred = ordered.filter(decision => later[decision.id] !== undefined);
   const withMain = state.decisions.filter(handedOver).sort((a, b) => a.createdAt - b.createdAt);
   const quick = ordered.filter(decision => recommendedResolution(decision));
-  const selected = focusDecisionId !== null ? ordered.find(decision => decision.id === focusDecisionId) : wide ? upNow[0] : undefined;
-  const detailScreen = !wide && focusDecisionId !== null;
+  const selected = focusDecisionId === null ? upNow[0] : ordered.find(decision => decision.id === focusDecisionId);
   const focused = state.decisions.find(decision => decision.id === focusDecisionId);
-  const unavailable = focusDecisionId === null ? null
-    : !focused ? '이 결정을 확인할 수 없습니다.' : focused.state !== 'pending' ? '이미 처리된 결정입니다.'
-    : handedOver(focused) ? '메인에게 맡긴 결정입니다.' : null;
+  const unavailable = focusDecisionId === null || selected ? null
+    : !focused ? '이 결정을 확인할 수 없습니다.' : handedOver(focused) ? '메인에게 맡긴 결정입니다.' : '이미 처리된 결정입니다.';
+  const isDeferred = Boolean(selected && later[selected.id] !== undefined);
+  const deck = isDeferred ? deferred : upNow;
+  const index = selected ? deck.findIndex(decision => decision.id === selected.id) : -1;
 
   const settled = state.decisions.filter(decision => decision.state !== 'pending')
     .sort((a, b) => (b.resolvedAt ?? b.createdAt) - (a.resolvedAt ?? a.createdAt));
@@ -100,62 +98,37 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
     return () => clearTimeout(timer);
   }, [ack]);
 
-  const firstId = upNow[0]?.id;
   useEffect(() => {
-    if (wide && !focusNews && !focusDecisionId && firstId) navigate(decisionPath(firstId), { replace: true });
-  }, [wide, focusNews, focusDecisionId, firstId, navigate]);
-
-  // The shell resets its own scroller on navigation. Save the queue's position on its history entry.
-  useLayoutEffect(() => {
-    if (wide) return;
-    const main = document.getElementById('main-content');
-    if (focusDecisionId !== null) {
-      if (main) main.scrollTop = 0;
-      return;
-    }
-    const saved = (history.state as InboxHistory | null)?.inboxQueue;
-    if (!saved) return;
-    if (main) main.scrollTop = saved.scroll;
-    (document.getElementById(`inbox-row-${saved.row}`) ?? queueHeading.current)?.focus({ preventScroll: true });
-  }, [wide, focusDecisionId]);
+    if (!focusHeading.current) return;
+    if (!selected) queueHeading.current?.focus({ preventScroll: true });
+    focusHeading.current = false;
+  }, [selected?.id, focusDecisionId]);
+  const batchOpen = batch !== null;
+  useEffect(() => { if (batchOpen) batchHeading.current?.focus(); }, [batchOpen]);
   useEffect(() => {
     if (!focusNews || notifications.length === 0) return;
     newsHeading.current?.scrollIntoView({ block: 'start' });
     newsHeading.current?.focus({ preventScroll: true });
   }, [focusNews, notifications.length > 0]);
 
-  const leaveDetail = () => {
-    if ((history.state as InboxHistory | null)?.inboxFromQueue) history.back();
-    else navigate('/inbox', { replace: true });
-  };
-  const selectWide = (id: string | null) => {
-    const main = document.getElementById('main-content');
-    const scroll = main?.scrollTop ?? 0;
+  const select = (id?: string) => {
+    focusHeading.current = true;
+    setError('');
     navigate(id ? decisionPath(id) : '/inbox', { replace: true });
-    if (main) main.scrollTop = scroll;
   };
-  const openDecision = (id: string) => {
-    if (wide) {
-      if (focusDecisionId === id) document.querySelector<HTMLElement>('.inbox__evidence .decision')?.focus({ preventScroll: true });
-      else selectWide(id);
-      return;
-    }
-    const scroll = document.getElementById('main-content')?.scrollTop ?? 0;
-    history.replaceState({ ...history.state, inboxQueue: { scroll, row: id } }, '');
-    navigate(decisionPath(id));
-    history.replaceState({ ...history.state, inboxFromQueue: true }, '');
+  const flip = (delta: number) => {
+    const adjacent = index >= 0 ? deck[index + delta] : undefined;
+    if (adjacent) select(adjacent.id);
   };
-
   const advance = (removed: ReadonlySet<string>) => {
     if (!selected || !removed.has(selected.id)) return;
-    // A slow reply must not navigate back to Inbox or over a newer selection.
+    // A slow reply must not navigate back to this screen or over a newer selection.
     const [path, search] = location.hash.slice(1).split('?');
-    if (path !== '/inbox' || new URLSearchParams(search).get('decision') !== focusDecisionId) return;
-    if (!wide) { leaveDetail(); return; }
-    const at = ordered.indexOf(selected);
-    const next = ordered.slice(at + 1).find(decision => later[decision.id] === undefined && !removed.has(decision.id))
-      ?? upNow.find(decision => !removed.has(decision.id));
-    selectWide(next?.id ?? null);
+    const params = new URLSearchParams(search);
+    if (!alive.current || path !== '/inbox' || params.get('decision') !== focusDecisionId || (params.get('news') === '1') !== focusNews) return;
+    const remains = (decision: Decision) => !removed.has(decision.id);
+    const next = deck.slice(index + 1).find(remains) ?? deck.find(remains) ?? upNow.find(remains);
+    select(next?.id);
   };
   const complete = (ids: string[], message: string) => {
     setAck(message);
@@ -183,24 +156,19 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
     undeferDecision(decision.id);
     return resolution.outcome;
   };
-  const quickResolve = (decision: Decision) => {
-    setError('');
-    void resolveRecommended(decision).then(outcome => {
-      if (outcome) complete([decision.id], `${resolvedText(decision.kind, outcome)} · ${decisionHeading(decision, state)}`);
-    })
-      .catch(fail('결정을 전달하지 못했습니다. 다시 시도해 주세요.'));
-  };
   const handOver = (decision: Decision) => {
-    setError('');
+    if (delegating) return;
+    setDelegating(decision.id); setError('');
     void client.send({ type: 'decision.delegate', decisionId: decision.id })
       .then(() => {
         undeferDecision(decision.id);
         complete([decision.id], `메인 Ghost에게 맡겼습니다 · ${decisionHeading(decision, state)}`);
       })
-      .catch(fail('메인 Ghost에게 맡기지 못했습니다.'));
+      .catch(fail('메인 Ghost에게 맡기지 못했습니다.'))
+      .finally(() => setDelegating(null));
   };
   const runBatch = async () => {
-    if (!batch) return;
+    if (!batch || batchBusy) return;
     setBatchBusy(true); setError('');
     const chosen = quick.filter(decision => batch.has(decision.id));
     const done: string[] = [];
@@ -212,14 +180,10 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
       } catch { failed.push(decisionHeading(decision, state)); }
     }
     setBatchBusy(false); setBatch(null);
-    complete(done, `추천대로 ${done.length}건 처리했습니다`);
+    queueHeading.current?.focus({ preventScroll: true });
+    if (done.length) complete(done, `추천대로 ${done.length}건 처리했습니다`);
     if (failed.length) setError(`처리하지 못한 결정: ${failed.join(', ')}`);
   };
-
-  const row = (decision: Decision, place: 'now' | 'later') => <QueueRow key={decision.id} decision={decision} state={state} now={now}
-    ghostName={ghostName(decision.ghostId)} project={decisionProject(decision)} selected={selected?.id === decision.id} place={place}
-    onOpen={() => openDecision(decision.id)} onRecommended={() => quickResolve(decision)} onHandOver={() => handOver(decision)}
-    onLater={() => putOff(decision)} onNow={() => undeferDecision(decision.id)}/>;
 
   const settledRow = (decision: Decision) => {
     const by = reviewOf(decision.proposal)?.resolvedBy;
@@ -232,77 +196,87 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
       onOpen={decision.workId ? () => navigate(`/work/${encodeURIComponent(decision.workId!)}`) : undefined}/>;
   };
 
-  const selectedCanDefer = selected !== undefined && later[selected.id] === undefined;
-  const deferFromEvidence = (event: KeyboardEvent<HTMLElement>) => {
-    if (!selectedCanDefer || !isLaterKey(event)) return;
-    event.preventDefault();
-    putOff(selected);
-  };
-  const defer = selectedCanDefer && <Button variant="ghost" size="sm" aria-keyshortcuts="L" title="나중에 (L)"
-    onClick={() => putOff(selected)}>나중에</Button>;
-  const evidence = selected && <div key={selected.id} id={`queue-card-${selected.id}`} className="queue__card">
-    <DecisionCard decision={selected} ghostName={ghostName(selected.ghostId)}
-      headerAction={wide ? defer : undefined}
-      workTitle={state.works.find(work => work.id === selected.workId)?.title} autoFocus
-      onOpenWork={id => navigate(`/work/${encodeURIComponent(id)}`)}
-      onResolved={outcome => complete([selected.id], `${resolvedText(selected.kind, outcome)} · ${decisionHeading(selected, state)}`)}/>
-  </div>;
-
-  if (detailScreen) return <Page ref={page} className="inbox inbox--detail" onKeyDown={deferFromEvidence}>
-    <div className="inbox__detail-nav">
-      <Button variant="ghost" size="sm" aria-label="확인할 일 목록으로" onClick={leaveDetail}><ChevronLeft aria-hidden="true"/>목록</Button>
-      {defer}
-    </div>
-    {error && <InlineError>{error}</InlineError>}
-    {evidence
-      ? <div className="inbox__evidence">{evidence}</div>
-      : <Banner variant="info">{unavailable ?? '이 결정을 확인할 수 없습니다.'}</Banner>}
-  </Page>;
-
-  const acknowledgement = <p className="inbox__ack" role="status" aria-live="polite" title={ack || undefined}>{ack}</p>;
-  return <Page ref={page} className="inbox">
+  return <Page width="reading" className="inbox">
     <PageHeader title={uiTerms.inbox}/>
-    {error && <InlineError>{error}</InlineError>}
-    {unavailable && <Banner variant="info">{unavailable}</Banner>}
-
-    <div className="inbox__triage" data-split={wide && Boolean(selected || ack) || undefined}>
-      <div className="inbox__queue">
-        <section className="inbox__group inbox__group--current" aria-labelledby="queue-now">
-          <div className="inbox__group-head">
-            <h2 id="queue-now" className="section-title" ref={queueHeading} tabIndex={-1}>확인 필요</h2>
-            {quick.length > 0 && !batch && <Button size="sm" variant="outline"
-              onClick={() => setBatch(new Set(quick.map(decision => decision.id)))}>추천대로 처리 {quick.length}</Button>}
-          </div>
-          {batch && <section className="queue-batch" aria-labelledby="queue-batch-title">
-            <h3 id="queue-batch-title" className="section-title">추천대로 처리</h3>
-            <p className="queue-batch__note">되돌릴 수 있는 결정만 모였습니다. 보내기 · 결제 · 삭제는 여기 들어오지 않습니다.</p>
-            <ul className="queue-batch__list">{quick.map(decision => <li key={decision.id}>
-              <Checkbox checked={batch.has(decision.id)} disabled={batchBusy} aria-label={decisionHeading(decision, state)}
-                onCheckedChange={checked => setBatch(current => { const next = new Set(current); if (checked) next.add(decision.id); else next.delete(decision.id); return next; })}/>
-              <span className="queue-batch__title">{decisionHeading(decision, state)}</span>
-              <span className="queue-batch__answer">{recommendedLabel(decision)}</span>
-            </li>)}</ul>
-            <div className="queue-batch__actions">
-              <Button variant="ghost" disabled={batchBusy} onClick={() => setBatch(null)}>취소</Button>
-              <Button disabled={batchBusy || batch.size === 0} onClick={() => void runBatch()}>{batchBusy ? '처리 중…' : `${batch.size}건 처리`}</Button>
-            </div>
-          </section>}
-          {upNow.length > 0 ? <ul className="inbox__rows inbox__rows--queue">{upNow.map(decision => row(decision, 'now'))}</ul>
-            : <p className="inbox__empty">{deferred.length ? '미뤄 둔 결정만 남았습니다.' : '확인을 기다리는 결정이 없습니다.'}</p>}
-        </section>
-        {deferred.length > 0 && <section className="inbox__group" aria-labelledby="queue-later">
-          <h2 id="queue-later" className="section-title">나중에</h2>
-          <ul className="inbox__rows inbox__rows--queue">{deferred.map(decision => row(decision, 'later'))}</ul>
-        </section>}
-        {!wide && acknowledgement}
+    <section className="inbox__deck ghost-glass-panel" aria-labelledby="queue-now"
+      onKeyDown={event => {
+        if (batch || delegating || !selected || !deckKey(event)) return;
+        if (event.code === 'KeyL' && !isDeferred) { event.preventDefault(); putOff(selected); }
+        else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          const delta = event.key === 'ArrowLeft' ? -1 : 1;
+          if (deck[index + delta]) { event.preventDefault(); flip(delta); }
+        }
+      }}>
+      <header className="inbox__deck-head">
+        <h2 id="queue-now" className="section-title" ref={queueHeading} tabIndex={-1}>{isDeferred ? '나중에' : '확인 필요'}</h2>
+        {selected && <nav className="inbox__pager" aria-label="결정 넘기기">
+          <Button variant="ghost" size="icon" aria-label="이전 결정" title="이전 결정" disabled={index <= 0 || Boolean(batch || delegating)} onClick={() => flip(-1)}><ChevronLeft aria-hidden="true"/></Button>
+          <span role="status"><span className="sr-only">{`${deck.length}건 중 ${index + 1}번째`}</span><span aria-hidden="true">{index + 1} / {deck.length}</span></span>
+          <Button variant="ghost" size="icon" aria-label="다음 결정" title="다음 결정" disabled={index + 1 >= deck.length || Boolean(batch || delegating)} onClick={() => flip(1)}><ChevronRight aria-hidden="true"/></Button>
+        </nav>}
+      </header>
+      <p className="inbox__ack" role="status">{ack}</p>
+      {error && <InlineError>{error}</InlineError>}
+      {unavailable ? <div className="inbox__empty">
+        <Banner variant="info">{unavailable}</Banner>
+        <Button variant="ghost" size="sm" onClick={() => select()}>확인할 일로 돌아가기</Button>
+      </div> : !selected && <p className="inbox__empty">{deferred.length ? '미뤄 둔 결정만 남았습니다.' : '확인을 기다리는 결정이 없습니다.'}</p>}
+      {selected && <div key={selected.id} id={`queue-card-${selected.id}`} className="inbox__evidence" data-deck-card
+        hidden={Boolean(batch)} inert={delegating === selected.id}
+        onPointerDown={event => {
+          swipe.current = null;
+          if (!event.isPrimary || event.pointerType !== 'touch' || event.clientX < 24 || event.clientX > window.innerWidth - 24 ||
+            (event.target as Element).closest('button, a, input, textarea, select, summary, [contenteditable], [data-editing]')) return;
+          swipe.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY };
+        }} onPointerCancel={() => { swipe.current = null; }}
+        onPointerUp={event => {
+          const start = swipe.current;
+          swipe.current = null;
+          if (start?.pointer !== event.pointerId) return;
+          const dx = event.clientX - start.x, dy = event.clientY - start.y;
+          if (Math.abs(dx) >= 64 && Math.abs(dx) > Math.abs(dy) * 1.6) flip(dx < 0 ? 1 : -1);
+        }}>
+        <DecisionCard decision={selected} ghostName={ghostName(selected.ghostId)}
+          projectName={decisionProject(selected)} workTitle={state.works.find(work => work.id === selected.workId)?.title}
+          autoFocus={focusDecisionId !== null && !focusNews}
+          onOpenWork={id => navigate(`/work/${encodeURIComponent(id)}`)}
+          onResolved={outcome => complete([selected.id], `${resolvedText(selected.kind, outcome)} · ${decisionHeading(selected, state)}`)}/>
+      </div>}
+      <div className="inbox__deck-tools">
+        {quick.length > 0 && !batch && !unavailable && <Button size="sm" variant="ghost" disabled={Boolean(delegating)}
+          onClick={() => setBatch(new Set(quick.map(decision => decision.id)))}>추천대로 처리 {quick.length}</Button>}
+        {selected && !batch && <div className="inbox__deck-side">
+          {canHandOver(selected, state) && <Button size="sm" variant="ghost" disabled={Boolean(batch || delegating)}
+            onClick={() => handOver(selected)}>{delegating === selected.id ? '맡기는 중…' : '메인에게 맡기기'}</Button>}
+          {isDeferred ? <Button size="sm" variant="ghost" disabled={Boolean(batch || delegating)} onClick={() => undeferDecision(selected.id)}><Undo2 aria-hidden="true"/>지금 보기</Button>
+            : <Button size="sm" variant="ghost" disabled={Boolean(batch || delegating)} aria-keyshortcuts="L" title="나중에 (L)" onClick={() => putOff(selected)}>나중에</Button>}
+        </div>}
       </div>
-      {wide && <section className="inbox__evidence" aria-label="결정 상세" onKeyDown={deferFromEvidence}>
-        {acknowledgement}
-        {evidence}
+      {batch && <section className="queue-batch" aria-labelledby="queue-batch-title">
+        <h3 id="queue-batch-title" className="section-title" ref={batchHeading} tabIndex={-1}>추천대로 처리</h3>
+        <p className="queue-batch__note">되돌릴 수 있는 결정만 모였습니다. 보내기 · 결제 · 삭제는 여기 들어오지 않습니다.</p>
+        <ul className="queue-batch__list">{quick.map(decision => <li key={decision.id}>
+          <Checkbox checked={batch.has(decision.id)} disabled={batchBusy} aria-label={decisionHeading(decision, state)}
+            onCheckedChange={checked => setBatch(current => { const next = new Set(current); if (checked) next.add(decision.id); else next.delete(decision.id); return next; })}/>
+          <span className="queue-batch__title">{decisionHeading(decision, state)}</span>
+          <span className="queue-batch__answer">{recommendedLabel(decision)}</span>
+        </li>)}</ul>
+        <div className="queue-batch__actions">
+          <Button variant="ghost" disabled={batchBusy} onClick={() => { setBatch(null); queueHeading.current?.focus(); }}>취소</Button>
+          <Button disabled={batchBusy || !quick.some(decision => batch.has(decision.id))} onClick={() => void runBatch()}>{batchBusy ? '처리 중…' : `${quick.filter(decision => batch.has(decision.id)).length}건 처리`}</Button>
+        </div>
       </section>}
-    </div>
+    </section>
 
-    {withMain.length > 0 && <section className="inbox__group" aria-labelledby="queue-main">
+    {deferred.length > 0 && <section className="inbox__group ghost-glass-panel" aria-labelledby="queue-later">
+      <h2 id="queue-later" className="section-title">나중에</h2>
+      <ul className="inbox__rows">{deferred.map(decision => <LedgerRow key={decision.id} kind="deferred" head={decisionHeading(decision, state)}
+        mark={<PresenceAvatar ghostId={decision.ghostId} state="idle" size={22}/>}
+        meta={[ghostName(decision.ghostId), decisionProject(decision), decisionChip(decision)]}
+        time={deadlineText(decision, now) ?? relativeTime(decision.createdAt, now)} onOpen={() => select(decision.id)}/>)}</ul>
+    </section>}
+
+    {withMain.length > 0 && <section className="inbox__group ghost-glass-panel" aria-labelledby="queue-main">
       <h2 id="queue-main" className="section-title">메인에게 맡김</h2>
       <ul className="inbox__rows">{withMain.map(decision => <LedgerRow key={decision.id} kind="handed-over"
         mark={<StateGlyph state="waiting" accessibleLabel="메인 판단 중"/>} head={decisionHeading(decision, state)}
@@ -310,7 +284,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
         time={relativeTime(reviewOf(decision.proposal)?.delegatedAt ?? decision.createdAt, now)}/>)}</ul>
     </section>}
 
-    {notifications.length > 0 && <section className="inbox__group" aria-labelledby="inbox-news">
+    {notifications.length > 0 && <section className="inbox__group ghost-glass-panel" aria-labelledby="inbox-news">
       <div className="inbox__group-head">
         <h2 ref={newsHeading} tabIndex={-1} id="inbox-news" className="section-title">소식</h2>
         {unread && <Button variant="ghost" size="sm" onClick={() => markRead(state.notifications.filter(item => item.readAt === null).map(item => item.id))}>모두 읽음</Button>}
@@ -334,12 +308,12 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
         {Math.min(moreNotifications, NOTIFICATION_PAGE)}건 더 보기</Button>}
     </section>}
 
-    {recentSettled && <section className="inbox__group" aria-labelledby="queue-recent">
+    {recentSettled && <section className="inbox__group ghost-glass-panel" aria-labelledby="queue-recent">
       <h2 id="queue-recent" className="section-title">최근 처리한 결정</h2>
       <ul className="inbox__rows">{settledRow(recentSettled)}</ul>
     </section>}
 
-    {historyRows.length > 0 && <details className="inbox__history">
+    {historyRows.length > 0 && <details className="inbox__history ghost-glass-panel">
       <summary className="section-title">처리한 결정</summary>
       <ul className="inbox__rows">{shownSettled.map(settledRow)}</ul>
       {historyRows.length > SETTLED_PREVIEW && <Button variant="ghost" size="sm" aria-expanded={allSettled} onClick={() => setAllSettled(value => !value)}>
@@ -350,7 +324,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
 
 /** The same leading mark, title, metadata and trailing value across the secondary groups. */
 function LedgerRow({ kind, mark, head, meta, preview, time, unread, onOpen }: {
-  kind: 'settled' | 'handed-over' | 'notification'; mark: ReactNode; head: string; meta: (string | null)[];
+  kind: 'settled' | 'handed-over' | 'notification' | 'deferred'; mark: ReactNode; head: string; meta: (string | null)[];
   preview?: string | null; time: string; unread?: boolean; onOpen?: () => void;
 }) {
   const metadata = meta.filter(Boolean).join(' · ');
@@ -368,90 +342,5 @@ function LedgerRow({ kind, mark, head, meta, preview, time, unread, onOpen }: {
     {kind === 'handed-over'
       ? <div className="inbox-row" data-inbox-kind={kind}>{content}</div>
       : <button type="button" className="inbox-row disabled:pointer-events-none" data-inbox-kind={kind} disabled={!onOpen} onClick={onOpen}>{content}</button>}
-  </li>;
-}
-
-/** How far a finger drags left to put a decision off, and how far the row follows. */
-const SWIPE_AT = 72;
-const SWIPE_MAX = 112;
-
-function QueueRow({ decision, state, now, ghostName, project, selected, place, onOpen, onRecommended, onHandOver, onLater, onNow }: {
-  decision: Decision; state: State; now: number; ghostName: string; project: string | null; selected: boolean; place: 'now' | 'later';
-  onOpen(): void; onRecommended(): void; onHandOver(): void; onLater(): void; onNow(): void;
-}) {
-  const recommended = recommendedLabel(decision);
-  const note = reviewOf(decision.proposal)?.mainNote;
-  const deadline = deadlineText(decision, now);
-  const tone = decisionTone(decision);
-  const canPutOff = place === 'now';
-  const [shift, setShift] = useState(0);
-  const drag = useRef<{ pointer: number; x: number; y: number; dx: number; horizontal: boolean } | null>(null);
-  const swiped = useRef(false);
-
-  // A touch drag that starts sideways moves the row; one that starts up or down is left to the page's scroll (touch-action: pan-y).
-  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    swiped.current = false;
-    if (!canPutOff || event.pointerType === 'mouse' || !event.isPrimary) return;
-    drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, horizontal: false };
-  };
-  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const current = drag.current;
-    if (!current || current.pointer !== event.pointerId) return;
-    const dx = event.clientX - current.x;
-    const dy = event.clientY - current.y;
-    if (!current.horizontal) {
-      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { drag.current = null; return; }
-      if (dx > -10 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-      current.horizontal = true;
-      event.currentTarget.setPointerCapture(event.pointerId);
-    }
-    current.dx = Math.max(-SWIPE_MAX, Math.min(0, dx));
-    setShift(current.dx);
-  };
-  const endDrag = (commit: boolean) => {
-    const current = drag.current;
-    drag.current = null;
-    if (!current?.horizontal) return;
-    // The press that ends a swipe is not a tap on the row or its buttons.
-    swiped.current = true;
-    setShift(0);
-    if (commit && current.dx <= -SWIPE_AT) onLater();
-  };
-  // Move focus to the next row before the deferred row leaves this group.
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!canPutOff || !isLaterKey(event)) return;
-    event.preventDefault();
-    const item = event.currentTarget.closest('li');
-    const next = (item?.nextElementSibling ?? item?.previousElementSibling)?.querySelector<HTMLElement>('.inbox__pick');
-    (next ?? document.getElementById('queue-now'))?.focus();
-    onLater();
-  };
-
-  return <li className="inbox__item" data-selected={selected || undefined}>
-    {shift < 0 && <span className="inbox__swipe" data-ready={shift <= -SWIPE_AT || undefined} aria-hidden="true">나중에</span>}
-    <div className="inbox__row" data-swipe={canPutOff || undefined} data-swiping={shift < 0 || undefined}
-      style={shift < 0 ? { transform: `translateX(${shift}px)` } : undefined}
-      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => endDrag(true)} onPointerCancel={() => endDrag(false)}
-      onClickCapture={event => { if (swiped.current) { swiped.current = false; event.preventDefault(); event.stopPropagation(); } }}
-      onKeyDown={onKeyDown}>
-      <button id={`inbox-row-${decision.id}`} type="button" className="inbox-row inbox__pick" aria-current={selected || undefined}
-        aria-controls={selected ? `queue-card-${decision.id}` : undefined} aria-keyshortcuts={canPutOff ? 'L' : undefined} onClick={onOpen}>
-        <span className="inbox-row__mark"><PresenceAvatar ghostId={decision.ghostId} state={tone === 'urgent' ? 'attention' : 'idle'} size={22}/></span>
-        <span className="inbox-row__copy">
-          <span className="inbox-row__title">{decisionHeading(decision, state)}</span>
-          <span className="inbox-row__meta">{[ghostName, project, decisionChip(decision)].filter(Boolean).join(' · ')}<time dateTime={new Date(decision.createdAt).toISOString()}> · {relativeTime(decision.createdAt, now)}</time></span>
-          {note && <span className="inbox-row__preview">메인: {note}</span>}
-        </span>
-        {deadline && <span className="inbox-row__value inbox__deadline" title={autoSettleText(decision, now) ?? undefined}>{deadline}</span>}
-      </button>
-      {canPutOff
-        ? !selected && <Button className="inbox__later" size="sm" variant="ghost" title="나중에 (L)" aria-keyshortcuts="L" onClick={onLater}>나중에</Button>
-        : <Button className="inbox__later" size="sm" variant="ghost" onClick={onNow}><Undo2 aria-hidden="true"/>지금 보기</Button>}
-      <div className="inbox__actions">
-        {recommended && <button type="button" className="inbox__recommended" title={`추천대로 처리: ${recommended}`}
-          onClick={onRecommended}>추천: {recommended}</button>}
-        {canHandOver(decision, state) && <Button size="sm" variant="ghost" title="메인 Ghost가 대신 정합니다" onClick={onHandOver}>메인에게</Button>}
-      </div>
-    </div>
   </li>;
 }

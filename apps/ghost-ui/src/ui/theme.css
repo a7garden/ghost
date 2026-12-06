@@ -51,6 +51,7 @@
   --ghost-material-blur: blur(18px);
   --ghost-material-opacity: 86%;
   --ghost-composer-opacity: 93%;
+  --ghost-panel-radius: 20px;
   --ghost-window-corner: 16px;
   --ghost-conversation-measure: 42rem;
   --ghost-owner-message: #e4edf8;
@@ -209,7 +210,7 @@
   --radius-card: 14px;
   --radius-lg: 16px;
   --radius-xl: 20px;
-  --radius-composer: 24px;
+  --radius-composer: 14px;
   --radius-pill: 9999px;
   --duration-fast: 140ms;
   --duration-base: 220ms;

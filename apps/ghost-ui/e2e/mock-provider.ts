@@ -48,14 +48,19 @@ function textOf(content: unknown): string {
 }
 
 /** What the mock should answer, from the last transcript entry. */
-function replyFor(messages: ChatMessage[], seeding: boolean): MockReply {
+function replyFor(messages: ChatMessage[], seeding: boolean, tools: ReadonlySet<string>): MockReply {
   const last = messages[messages.length - 1];
   const lastText = textOf(last?.content);
-  if (last?.role === 'tool') return { kind: 'text', withThinking: false, text: AFTER_QUESTION };
+  const ask = { kind: 'tool', name: 'ask_owner', args: { question: QUESTION, options: QUESTION_OPTIONS } } as const;
+  if (last?.role === 'tool') {
+    const called = (messages.at(-2) as { tool_calls?: { function?: { name?: string } }[] } | undefined)?.tool_calls?.[0]?.function?.name;
+    if (called === 'tool_search' && tools.has('ask_owner')) return ask;
+    return { kind: 'text', withThinking: false, text: AFTER_QUESTION };
+  }
   if (lastText.startsWith('Work "')) return { kind: 'text', withThinking: false, text: afterReport(/\(([0-9a-f-]{36})\)/.exec(lastText)?.[1] ?? '') };
   if (!seeding && lastText.startsWith(AUTONOMOUS_WAKE)) return { kind: 'text', withThinking: false, text: QUIET_REPLY };
   if (lastText.includes('MEDIC-COMPLETE')) return { kind: 'tool', name: 'complete', args: { summary: COMPLETE_SUMMARY, artifacts: [] } };
-  if (lastText.includes('MEDIC-QUESTION')) return { kind: 'tool', name: 'ask_owner', args: { question: QUESTION, options: QUESTION_OPTIONS } };
+  if (lastText.includes('MEDIC-QUESTION')) return tools.has('ask_owner') ? ask : { kind: 'tool', name: 'tool_search', args: { query: 'ask_owner' } };
   if (lastText.includes('좋아. 중요한 항목은 따로 모아서')) {
     return { kind: 'text', withThinking: true, text: '중요한 항목을 모아 보고서 초안을 준비할게요.' };
   }
@@ -105,12 +110,15 @@ export function startMockProvider(isSeeding: () => boolean): Promise<MockProvide
     request.on('data', piece => body.push(piece));
     request.on('end', () => {
       let messages: ChatMessage[] = [];
+      const tools = new Set<string>();
       try {
-        messages = (JSON.parse(Buffer.concat(body).toString('utf8')) as { messages?: ChatMessage[] }).messages ?? [];
+        const request = JSON.parse(Buffer.concat(body).toString('utf8')) as { messages?: ChatMessage[]; tools?: { function: { name: string } }[] };
+        messages = request.messages ?? [];
+        for (const tool of request.tools ?? []) tools.add(tool.function.name);
       } catch {
         // An unreadable body gets the plain text reply; the host surfaces whatever it decides.
       }
-      void writeStream(response, replyFor(messages, isSeeding())).catch(() => response.destroy());
+      void writeStream(response, replyFor(messages, isSeeding(), tools)).catch(() => response.destroy());
     });
     request.on('error', () => response.destroy());
   });

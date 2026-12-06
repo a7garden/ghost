@@ -29,6 +29,7 @@ import { WorkView } from './features/WorkViews';
 import { Goals } from './features/goals/Goals';
 import { WorkDetail } from './features/WorkDetail';
 import { InboxView } from './features/Inbox';
+import { HomeView } from './features/Home';
 import { HostView } from './features/HostView';
 import { PiConfigSettings } from './features/PiConfig';
 import { Workbench } from './features/Workbench';
@@ -93,6 +94,7 @@ function Shell() {
   useVisibleViewport();
   const compact = useCompact();
   const [route, setRoute] = useState(currentRoute);
+  const [homeDraft, setHomeDraft] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [projectSignals, setProjectSignals] = useState<ReadonlyMap<string | null, Attention | undefined>>();
   const [desktopError, setDesktopError] = useState('');
@@ -134,8 +136,7 @@ function Shell() {
     setRoute(next);
   };
   const navigate = (path: string, options?: { replace?: boolean }) => {
-    const next = path === '/' && mainChatPath ? mainChatPath
-      : compact && path === '/workspace' ? '/conversations'
+    const next = compact && path === '/workspace' ? '/conversations'
       : !compact && path === '/conversations' ? mainChatPath ?? path : path;
     const from = currentRoute();
     resetScroll();
@@ -221,22 +222,19 @@ function Shell() {
   const section = path.split('/')[1]?.split('?')[0] || 'home';
   const orchestrationOpen = path === '/settings/orchestration';
   useEffect(() => {
-    if (section !== 'workspace' || currentRoute() !== route) return;
-    const next = compact ? `/conversations${query ? `?${query}` : ''}` : '/';
+    if (section !== 'workspace' || currentRoute() !== route || (!compact && !state)) return;
+    const next = compact ? `/conversations${query ? `?${query}` : ''}` : mainChatPath ?? '/';
     history.replaceState(history.state, '', `#${next}`);
     setRoute(next);
     document.getElementById('main-content')?.scrollTo(0, 0);
-  }, [compact, query, route, section]);
+  }, [compact, mainChatPath, query, route, section, state]);
 
-  // The root always opens the main Ghost; the phone's explicit roster route stays separate.
+  // Desktop opens the main Ghost from the legacy conversation index; Home itself stays put.
   useEffect(() => {
-    if (currentRoute() !== route) return;
-    const next = section === 'home' ? mainChatPath ?? (state ? '/conversations' : null)
-      : !compact && section === 'conversations' ? mainChatPath : null;
-    if (!next) return;
-    history.replaceState(history.state, '', `#${next}`);
-    setRoute(next);
-  }, [compact, mainChatPath, route, section, state]);
+    if (compact || section !== 'conversations' || !mainChatPath || currentRoute() !== route) return;
+    history.replaceState(history.state, '', `#${mainChatPath}`);
+    setRoute(mainChatPath);
+  }, [compact, mainChatPath, route, section]);
 
   const attentionCount = state ? pendingDecisions(state).length : 0;
   const status = hostStatus(connection, Boolean(state), offlineSince, Date.now());
@@ -276,7 +274,7 @@ function Shell() {
       ...(compact ? [] : [{ label: '에이전트', path: null }])]
     : null;
   const projectOpen = section === 'scopes' && selectedScope !== undefined && !params.has('new') && Boolean(state?.scopes.some(scope => scope.id === selectedScope));
-  const ownsGeometry = section === 'settings' || (section === 'ghosts' && !ghostCatalog && !ghostMaking) || section === 'mail' || section === 'coding' || projectOpen;
+  const ownsGeometry = section === 'home' || section === 'settings' || (section === 'ghosts' && !ghostCatalog && !ghostMaking) || section === 'mail' || section === 'coding' || projectOpen;
 
   const go = (target: string) => () => navigate(target);
   const ghostName = (id: string) => ghosts.find(ghost => ghost.id === id)?.name ?? 'Ghost';
@@ -300,6 +298,7 @@ function Shell() {
   const commandItems: CommandItem[] = state ? [
     { id: 'new-work', label: '일 맡기기', group: '실행', onSelect: go('/work?new=1') },
     { id: 'new-ghost', label: 'Ghost 추가', group: '실행', onSelect: go(ghostAddPath) },
+    { id: 'home', label: routeLabels.home, group: '이동', onSelect: go('/') },
     { id: 'inbox', label: uiTerms.inbox, group: '이동', onSelect: go('/inbox') },
     { id: 'work', label: uiTerms.work, group: '이동', onSelect: go('/work') },
     { id: 'mail', label: '메일', group: '이동', onSelect: go('/mail') },
@@ -356,11 +355,11 @@ function Shell() {
     </> }] : []),
   ];
 
-  const ghostNotFound = <EmptyState icon={<CircleAlert/>} title="이 Ghost를 찾을 수 없습니다" action={<Button variant="outline" onClick={() => navigate('/')}>메인 대화로</Button>}/>;
+  const ghostNotFound = <EmptyState icon={<CircleAlert/>} title="이 Ghost를 찾을 수 없습니다" action={<Button variant="outline" onClick={() => navigate(mainChatPath ?? '/')}>{mainChatPath ? '메인 대화로' : '홈으로'}</Button>}/>;
   const knownSections: Record<string, true> = { home: true, conversations: true, ghosts: true, scopes: true, inbox: true, work: true, mail: true, goals: true, coding: true, settings: true, workspace: true };
 
   const runtimeDown = Boolean(state && !state.runtime.ready);
-  const openingChat = section === 'home' || (section === 'conversations' && !compact) || (section === 'ghosts' && !ghostCatalog && !ghostMaking);
+  const openingChat = (section === 'conversations' && !compact) || (section === 'ghosts' && !ghostCatalog && !ghostMaking);
   const loadingView = state || status.state === 'offline' ? null : openingChat
     ? <SkeletonChat label="대화를 불러오는 중" className="mx-auto max-w-3xl px-6"/>
     : <SkeletonRows label="작업실을 불러오는 중" className="p-6"/>;
@@ -406,6 +405,7 @@ function Shell() {
           <UpdatePrompt monitor={update} navigate={navigate}/>
           {runtimeDown && state && section !== 'home' && section !== 'coding' && !(section === 'settings' && (params.get('tab') === 'models' || params.get('tab') === 'host')) && <Banner variant="warning" className="mb-4" action={<Button variant="outline" onClick={() => navigate('/settings?tab=models')}>모델 설정</Button>}>{`Ghost가 지금 대화를 실행할 수 없습니다. ${state.runtime.detail}`}</Banner>}
           {!state ? loadingView : <>
+            {section === 'home' && <HomeView state={state} main={defaultGhost} mainChatPath={mainChatPath} draft={homeDraft} onDraftChange={setHomeDraft} navigate={navigate}/>}
             {section === 'conversations' && (compact || !mainChatPath) && <Conversations state={state} navigate={navigate} openGhost={switchGhost}/>}
             {section === 'inbox' && <InboxView state={state} navigate={navigate} focusDecisionId={params.get('decision')} focusNews={params.get('news') === '1'}/>}
             {section === 'mail' && <MailView navigate={navigate}/>}
@@ -454,7 +454,7 @@ function Shell() {
               }}/>}
             {section === 'settings' && !orchestrationOpen && <Settings route={route} navigate={navigate} preferences={preferences} updatePreferences={updatePreferences} storageError={storageError} sections={settingsSections}/>}
             {(!knownSections[section] || (section === 'coding' && !codingOpen)) && <EmptyState icon={<CircleAlert/>} title="이 화면을 찾을 수 없습니다" description="주소가 이동했거나 잘못되었을 수 있습니다."
-              action={<Button variant="outline" onClick={() => navigate('/')}>메인 대화로</Button>}/>}
+              action={<Button variant="outline" onClick={() => navigate('/')}>홈으로</Button>}/>}
           </>}
         </AppFrame>
         }</CallProvider>
