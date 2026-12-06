@@ -489,6 +489,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
       actions={agentActions(id)}>{terminalToggle(id)}</PaneHead>;
   };
 
+  const projectErrorStyle = inProject ? 'bg-transparent px-0' : undefined;
   return <div className="workbench" data-project-agent={inProject || undefined} data-compact={compact || undefined} data-rail={!single && railHidden ? 'hidden' : undefined}>
     {!inProject && <h1 className="sr-only">코딩 작업대</h1>}
     {compact ? detail && displayedId && paneHead(displayedId, layout.active) : inProject ? null : railHidden ? <aside className="workbench-strip" aria-label="작업대 탐색">
@@ -505,10 +506,10 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
         aria-current={activeId === LAUNCH ? 'true' : undefined} className="workbench-strip__agent" disabled={!state} onClick={() => newAgent(false)}><Plus aria-hidden="true"/></Button>
     </aside> : <aside className="workbench-rail" aria-label="작업대 탐색">{rail}</aside>}
     <div className="workbench-main">
-      {error && <div className="workbench-error"><InlineError onRetry={!state ? () => reload(value => value + 1) : undefined} retryLabel="다시 불러오기">{error}</InlineError></div>}
+      {error && <div className="workbench-error"><InlineError className={projectErrorStyle} onRetry={!state ? () => reload(value => value + 1) : undefined} retryLabel="다시 불러오기">{error}</InlineError></div>}
       {loading && !state && <p className="workbench-empty" role="status">작업대를 불러오는 중…</p>}
       {loaded && loadingLink && <p className="workbench-error" role="status">에이전트를 여는 중…</p>}
-      {sessionId !== null && sessionLink?.id === sessionId && sessionLink.error && <div className="workbench-error"><InlineError>{sessionLink.error}</InlineError></div>}
+      {sessionId !== null && sessionLink?.id === sessionId && sessionLink.error && <div className="workbench-error"><InlineError className={projectErrorStyle}>{sessionLink.error}</InlineError></div>}
       {roster && state && <aside ref={rosterRef} className="workbench-rail" aria-label="작업대 탐색"
         onScroll={event => { rosterScroll.current.set(selected, event.currentTarget.scrollTop); }}>{rail}</aside>}
       {state && <div ref={panesRef} className="workbench-panes" data-split={!single && layout.panes.length > 1 || undefined}

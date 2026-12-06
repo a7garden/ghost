@@ -1,5 +1,6 @@
 @layer components {
 /* The project stays fixed; destinations and open conversations are distinct tracks. */
+.project { --project-bar-measure: 56rem; }
 .project-bar {
   flex: none;
   container: project-bar / inline-size;
@@ -14,7 +15,7 @@
 .project-bar__top {
   display: flex;
   align-items: center;
-  max-width: 56rem;
+  max-width: var(--project-bar-measure);
   margin-inline: auto;
   gap: 12px;
 }

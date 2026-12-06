@@ -6,6 +6,31 @@ import { openScreen } from './visual';
 import { readRunState } from './run-state';
 import { mockWorkbench } from './workbench-mock';
 
+test('project connection errors align with the tabs and can be retried', async ({ page }, info) => {
+  const coding = await mockCodingSessions(page);
+  await mockWorkbench(page, coding.creates);
+  const unavailable = /\/api\/workbench(?:[/?]|$)/;
+  await page.route(unavailable, route => route.abort());
+  await openScreen(page, {
+    name: 'project connection error', route: state => `/scopes/${state.scopeId}`, waits: () => ['다시 불러오기'],
+  }, 'dark');
+  const retry = page.getByRole('button', { name: '다시 불러오기' });
+  const alert = page.getByRole('alert').filter({ has: retry });
+  await expect(alert).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  for (const width of [1663, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const bar = (await page.locator('.project-bar__top').boundingBox())!;
+    const row = (await alert.boundingBox())!;
+    expect(row.x).toBeCloseTo(bar.x, 0);
+    expect(row.width).toBeCloseTo(bar.width, 0);
+    await page.screenshot({ path: info.outputPath(`project-error-${width}.png`) });
+  }
+  await page.unroute(unavailable);
+  await retry.click();
+  await expect(page.getByPlaceholder('새 에이전트에게 지시')).toBeVisible();
+  await expect(alert).toBeHidden();
+});
+
 test('a project opens a coding agent prompt without choosing a Ghost', async ({ page }) => {
   const coding = await mockCodingSessions(page);
   await mockWorkbench(page, coding.creates);
