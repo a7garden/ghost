@@ -86,6 +86,11 @@ Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` �
 3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
 4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
 
+### 프로젝트 대화의 새 에이전트 행 제거, 3.2.20 — 2026-12-06
+
+- [v3.2.20](https://github.com/a7garden/ghost/releases/tag/v3.2.20)(`83a98c9`). 프로젝트 대화의 「새 에이전트」 제목 줄을 없애고 터미널을 입력창의 첨부 버튼 옆으로 옮겼다. 데스크톱·390px에서 터미널을 닫은 뒤 초안과 버튼 초점이 유지됨을 확인했다. UI 단위 465개와 관련 브라우저 검사 38개, [릴리스 검사](https://github.com/a7garden/ghost/actions/runs/47650571567), 배포 묶음의 SHA-256·Developer ID 서명·공증·Gatekeeper 검증이 통과했다.
+- `3.2.19-3d0e919` → `3.2.20-83a98c9`. 백업 `pre-3.2.20-83a98c9-1796561962361`, 단일 리스너·runtime ready, 기존 Ghost 32개·프로젝트 13개·대화 745개·맡긴 일 205개·기기 1개의 ID 보존을 확인했다. 운영 Host에서 청계 프로젝트를 열어 바뀐 입력창을 확인했다. Mac 앱 창은 다른 Space에 있어 직접 조작하지 않았다.
+
 ### 코딩 세션의 브라우저와 Mac 제어, 3.2.19 — 2026-12-06
 
 - [v3.2.19](https://github.com/a7garden/ghost/releases/tag/v3.2.19) 설치 후 기존 소유자 코딩 세션의 도구 목록에서 브라우저 19개·데스크톱 15개를 확인했다. 운영 `scout`·`reviewer`는 관찰만, `worker`는 허용된 입력까지 할 수 있다. 관련 Host 테스트 177개, 작업대 화면 테스트 4개와 [릴리스 검사](https://github.com/a7garden/ghost/actions/runs/47641960728)를 통과했다.
