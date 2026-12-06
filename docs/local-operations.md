@@ -77,6 +77,15 @@ PC 통합 검증(2026-11-10): 전용 임시 창에서 Host 도구 → 효과 원
 
 Ghost별 모델·대체 모델·스킬·도구는 아래 "Ghost 팀 상시 작업 설정"을 따른다. 기본 모델은 MiniMax `MiniMax-M3.1-Flash`이다. 기억은 2.7.0부터 Host 내장이며, Oxibrain `pc-infra`의 Ghost 기록은 각 Ghost의 `/team/<ghostId>/oxibrain.md`로 옮겼다.
 
+### 같은 웹 주소로 Tailnet에서 접속
+
+Tailnet에 `ghost.a7garden.com` 전용 분할 DNS를 설정하면 그 주소는 전용 `ghost-web` 노드로 연결된다. 이 노드는 HTTPS로 받은 페이지 요청을 기존 `ts.net:8443` 입구로 리디렉션할 뿐이다. 소유자 판정은 기존 `tailscaleIdentity`가 맡는다. 공개 DNS, Cloudflare Access 정책 및 터널은 그대로 유지한다.
+
+1. Mac Studio에서 `go`, `lego` 5, `cf`, `jq`를 준비한다. `cf auth login --no-browser --scopes account:read zone:read dns_records:edit`를 Safari에서 승인하고 `cf zones list --name a7garden.com`으로 운영 계정을 확인한다.
+2. `scripts/tailnet-web/install.sh`를 실행한다. 인증서 상태·노드 상태·로그는 `~/Library/Application Support/Ghost Tailnet Web`(0700)에 둔다. 설치 및 갱신은 `_acme-challenge.ghost.a7garden.com`의 검증 TXT만 변경한다. `com.a7.ghost-tailnet-web-renew`가 매일 인증서를 확인하며, OAuth 승인이 만료되면 다시 승인한다.
+3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
+4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
+
 ### 코딩 세션의 브라우저와 Mac 제어, 3.2.19 — 2026-12-06
 
 - [v3.2.19](https://github.com/a7garden/ghost/releases/tag/v3.2.19) 설치 후 기존 소유자 코딩 세션의 도구 목록에서 브라우저 19개·데스크톱 15개를 확인했다. 운영 `scout`·`reviewer`는 관찰만, `worker`는 허용된 입력까지 할 수 있다. 관련 Host 테스트 177개, 작업대 화면 테스트 4개와 [릴리스 검사](https://github.com/a7garden/ghost/actions/runs/47641960728)를 통과했다.
