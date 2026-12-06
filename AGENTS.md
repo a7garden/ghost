@@ -10,6 +10,8 @@ The iPhone app must support direct conversation, delegation, approval, results a
 
 ## Product scope
 
+When defining or changing instructions for Ghosts or coding roles, use the [Ghost agent guidance](docs/agent-conduct.md#지침을-어디에-둘까) to choose the owning layer. Do not copy global instructions into individual personas.
+
 [The product concept](docs/concept.md) defines Ghost: one app with the fixed main as its default entry, plus installed Ghost extensions the owner can open directly or the main can delegate to. A **package** defines persona, look, tools, skills and model and PC-execution hints; installing one grants no new project or PC authority on its own. Use a skill for a different procedure within the same way of working. See [current goals and scope](docs/current-priorities.md) for acceptance boundaries; dated migration plans are historical evidence.
 
 Use **맡긴 일** for work assigned to Ghost. Keep execution time limits, durable scheduling, work resumption, and completion notifications. There is no personal planner or calendar.
