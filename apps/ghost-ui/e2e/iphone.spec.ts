@@ -186,7 +186,7 @@ test('keeps direct coding outside project Work on iPhone and opens unscoped agen
 });
 
 test('keeps the long chat draft and its actions within the keyboard viewport', async ({ page }) => {
-  await openScreen(page, { name: 'conversation', route: state => `/ghosts/${state.defaultGhostId}`, waits: () => ['맡긴 일에서 볼 수 있어요'], prepare: mockIPhone }, 'light');
+  await openScreen(page, { name: 'conversation', route: state => `/ghosts/${state.researchGhostId}?conversation=${state.conversationB}`, waits: () => [], prepare: mockIPhone }, 'light');
   const composer = page.locator('#message-input');
   const draft = '검토한 내용을 다시 읽습니다.\n'.repeat(30);
   await composer.fill(draft);
@@ -208,6 +208,31 @@ test('keeps the long chat draft and its actions within the keyboard viewport', a
   await expect(dock.locator('.decision')).toBeVisible();
   expect(await dock.getByRole('button', { name: '메시지 보내기', exact: true }).evaluate(button => button.getBoundingClientRect().bottom)).toBeLessThanOrEqual(500);
   await expect(composer).toHaveValue(draft);
+});
+
+test('keeps the Home composer and its send button above the touch keyboard', async ({ page }) => {
+  await openScreen(page, { name: 'home with keyboard', route: () => '/', waits: () => ['위젯 편집'], prepare: mockIPhone }, 'light');
+  const input = page.getByRole('textbox', { name: '도우미에게 메시지' });
+  const draft = '홈에 남겨 둔 메시지입니다.\n'.repeat(24);
+  await input.fill(draft);
+  const keyboardHeight = 440;
+  await page.evaluate(height => {
+    Object.defineProperty(window.visualViewport!, 'height', { configurable: true, value: height });
+    window.visualViewport!.dispatchEvent(new Event('resize'));
+  }, keyboardHeight);
+  await expect(page.locator('html')).toHaveAttribute('data-keyboard', 'open');
+  const dock = page.getByRole('navigation', { name: '주요 화면' });
+  await expect(dock).toBeHidden();
+  const send = page.getByRole('button', { name: '메시지 보내기' });
+  await expect(send).toBeInViewport({ ratio: 1 });
+  expect((await send.boundingBox())!.y + (await send.boundingBox())!.height).toBeLessThanOrEqual(keyboardHeight);
+  await input.blur();
+  await page.evaluate(() => {
+    Object.defineProperty(window.visualViewport!, 'height', { configurable: true, value: 844 });
+    window.visualViewport!.dispatchEvent(new Event('resize'));
+  });
+  await expect(dock).toBeVisible();
+  await expect(input).toHaveValue(draft);
 });
 
 for (const theme of ['light', 'dark'] as const) {
@@ -332,7 +357,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
     });
     test('conversation and touch composer', async ({ page }) => {
-      await openScreen(page, { name: 'conversation', route: state => `/ghosts/${state.defaultGhostId}`, waits: () => ['맡긴 일에서 볼 수 있어요'], prepare: mockIPhone }, theme);
+      await openScreen(page, { name: 'conversation', route: state => `/ghosts/${state.researchGhostId}?conversation=${state.conversationB}`, waits: () => [], prepare: mockIPhone }, theme);
       await expect(page.getByRole('navigation', { name: '주요 화면' })).not.toBeVisible();
       const composer = page.locator('#message-input');
       await composer.fill('함께 확인할 내용');
