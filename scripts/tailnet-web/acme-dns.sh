@@ -2,6 +2,7 @@
 set -eu
 
 export PATH=/opt/homebrew/bin:/usr/bin:/bin
+export CLOUDFLARE_ACCOUNT_ID=7b0997efedebe08ac375388d849878c0
 zone=a7garden.com
 record=_acme-challenge.ghost.a7garden.com
 comment='Ghost Tailnet Web ACME'
@@ -23,7 +24,7 @@ case "$1" in
     cleanup)
         records=$(cf dns records list --zone "$zone" --type TXT --name "$record" --comment "$comment")
         ids=$(printf '%s\n' "$records" | jq -r --arg value "$3" \
-            '(.result // .)[] | select((.content | gsub("^\"|\"$"; "")) == $value) | .id')
+            '(if type == "array" then . else .result end)[] | select((.content | gsub("^\"|\"$"; "")) == $value) | .id')
         for id in $ids; do
             cf dns records delete "$id" --zone "$zone" --force >/dev/null
         done

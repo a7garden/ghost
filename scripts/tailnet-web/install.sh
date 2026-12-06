@@ -41,7 +41,7 @@ set -eu
 umask 077
 export PATH=/opt/homebrew/bin:/usr/bin:/bin
 cd "$(dirname "$0")"
-cert=acme/certificates/ghost.a7garden.com.crt
+cert=acme/certificates/ghost.crt
 before=$(cksum < "$cert")
 lego --config lego.yml
 if [ "$(cksum < "$cert")" != "$before" ]; then
@@ -62,7 +62,10 @@ load_agent() {
       {Label:$name, ProgramArguments:$ARGS.positional, StandardOutPath:$log, StandardErrorPath:$log} + $schedule
     ' -- "$@" | plutil -convert xml1 -o "$plist" -
     if launchctl print "$scope/$label" >/dev/null 2>&1; then
-        launchctl kickstart -k "$scope/$label"
+        # The agents use stable paths; a reinstall only replaces their programs.
+        if [ "$label" = "$job" ]; then
+            launchctl kickstart -k "$scope/$label"
+        fi
     else
         launchctl bootstrap "$scope" "$plist"
     fi
@@ -70,5 +73,5 @@ load_agent() {
 
 load_agent "$job" '{"KeepAlive":true,"ThrottleInterval":15}' \
     "$root/ghost-tailnet-web" -state "$root/tailnet" \
-    -cert "$root/acme/certificates/$domain.crt" -key "$root/acme/certificates/$domain.key"
+    -cert "$root/acme/certificates/ghost.crt" -key "$root/acme/certificates/ghost.key"
 load_agent "$renewal" '{"StartCalendarInterval":{"Hour":4,"Minute":20}}' "$root/renew"

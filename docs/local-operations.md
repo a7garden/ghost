@@ -7,7 +7,7 @@
 | Host | `ghost serve` 한 프로세스. 상태 루트(`~/Library/Application Support/Ghost`)의 단일 writer이고 API·웹 UI·기기 연결을 같은 포트(기본 `127.0.0.1:62062`)에서 제공한다. LaunchAgent `com.a7.ghost`가 `ghost service install`이 만든 `~/.local/share/ghost/bin/ghost-launch`로 띄운다. |
 | Mac 앱 | `~/Applications/Ghost.app`. 상태 루트의 `host.json`을 읽어 실행 중인 Host에 붙기만 한다. Host를 띄우거나 끄지 않는다. `~/.config/ghost/console.json`은 `root`만 읽는다. |
 | iPhone | 페어링한 기기가 Host의 공개 origin(`publicOrigin`, TLS 리버스 프록시)으로 직접 접속한다. 별도 Gateway는 없다. |
-| 웹 | `https://ghost.a7garden.com`. Cloudflare Access(이메일 인증코드, `a7garden@icloud.com`만 허용, 세션 7일)가 로그인을 받고, Mac Studio의 LaunchAgent `com.a7.ghost-cloudflare`(cloudflared, 원격 관리 터널 `ghost`)가 `127.0.0.1:62062`로 전달한다. Host는 `config.json`의 `cloudflareAccess`로 Access JWT를 다시 검사하고 통과한 요청만 소유자로 받는다. |
+| 웹 | `https://ghost.a7garden.com`. [같은 Tailnet](#같은-웹-주소로-tailnet에서-접속)에서는 기존 `ts.net` 로그인 없는 입구로 이동한다. 공개 경로는 Cloudflare Access(이메일 인증코드, `a7garden@icloud.com`만 허용, 세션 7일) → Mac Studio의 `com.a7.ghost-cloudflare` → Host다. Host가 Access JWT를 다시 검사한다. |
 
 ## 워크트리와 브랜치 정리
 
@@ -68,9 +68,9 @@ PC 통합 검증(2026-11-10): 전용 임시 창에서 Host 도구 → 효과 원
 | 실행 파일 | `~/.local/bin/ghost` → `~/.local/share/ghost/current/ghost`(셸 shim) → `Ghost Host.app/Contents/MacOS/ghost`, `current` → `releases/2.11.0-7800802`(GitHub Release `v2.11.0`, Developer ID 서명, 패치한 `agent-browser` 0.41.2·Obscura 0.2.6·Ghost Control 포함, iPhone `Ghost.ipa` 빌드 11 동봉). 업데이트 토큰 `secrets/update-github.json`, 상태 `update/` |
 | 상태 루트 | `~/Library/Application Support/Ghost` (`config.json`: 포트 62062, `publicOrigin` `https://macstudio.tail1d0d8d.ts.net:8443`, `cloudflareAccess`(웹 origin, 아래), Apple container 샌드박스, `reach`(`~/.local/bin/agent-reach`), `browser`(`~/.local/share/ghost/current/agent-browser`, Obscura), `skills.roots` `~/.agents/skills`, `mac.roots` `~/Workspace/Projects` + `mac.watch`(Mac 관리 Ghost, 5분)). 기억 `memory.db`(Host 내장), 금고 `vault/`(0700, key 0600), 브라우저 상태 `browser/` |
 | 기기 origin | `tailscale serve`의 `:8443` → `127.0.0.1:62062` |
-| 웹 origin | `https://ghost.a7garden.com` → Cloudflare Access 앱 `Ghost`(팀 `dawn-hat-3ab7.cloudflareaccess.com`, 정책 `Ghost owner`, IdP `One-time PIN`) → 터널 `ghost`(`765d8841-…`) → `127.0.0.1:62062`. 커넥터 `~/Library/LaunchAgents/com.a7.ghost-cloudflare.plist`, 토큰·로그 `~/Library/Application Support/ghost-cloudflare/`(0700, 토큰 0600). 끄려면 `launchctl bootout gui/$UID/com.a7.ghost-cloudflare` |
-| 기기·웹 로그인 없는 입구 | `config.json`의 `tailscaleIdentity`(`origin` `https://macstudio.tail1d0d8d.ts.net:8443`, `logins` `a7garden@github`, Host 2.30.1부터). Tailscale이 켜진 기기에서 이 주소를 브라우저로 열면 코드 입력 없이 소유자로 들어온다. `ghost.a7garden.com`은 Cloudflare가 Host보다 앞에서 로그인을 요구하므로 계속 이메일 코드이고, Tailscale 없는 기기용이다. 2.30.0 이하는 모르는 키를 거절하므로 되돌릴 때는 `config.json`에서 `tailscaleIdentity`를 먼저 지운다. |
-| 자동 입구 `/go` | `https://ghost.a7garden.com/go`(Host 2.31.1부터). Cloudflare Access 앱 `Ghost go`(경로 `ghost.a7garden.com/go`, 정책 Bypass)만 로그인 없이 열리고, Host가 데이터 없는 정적 페이지를 내준다. 페이지가 `ts.net` origin `/api/health`를 3초 안에 부를 수 있으면 그쪽으로, 아니면 `ghost.a7garden.com/`(Access 로그인)으로 `location.replace` 한다. Bypass를 지우면 `/go`는 다른 경로처럼 로그인을 요구한다. |
+| 공개 웹 경로 | `https://ghost.a7garden.com` → Cloudflare Access 앱 `Ghost`(팀 `dawn-hat-3ab7.cloudflareaccess.com`, 정책 `Ghost owner`, IdP `One-time PIN`) → 터널 `ghost`(`765d8841-…`) → `127.0.0.1:62062`. 커넥터 `~/Library/LaunchAgents/com.a7.ghost-cloudflare.plist`, 토큰·로그 `~/Library/Application Support/ghost-cloudflare/`(0700, 토큰 0600). 끄려면 `launchctl bootout gui/$UID/com.a7.ghost-cloudflare` |
+| 기기·웹 로그인 없는 입구 | `config.json`의 `tailscaleIdentity`(`origin` `https://macstudio.tail1d0d8d.ts.net:8443`, `logins` `a7garden@github`, Host 2.30.1부터). `ts.net` 주소를 직접 열거나 분할 DNS를 쓰는 Tailnet에서 `ghost.a7garden.com`을 열면 허용된 계정은 코드 입력 없이 들어온다. 2.30.0 이하로 되돌릴 때는 `config.json`에서 `tailscaleIdentity`를 먼저 지운다. |
+| 공개 경로의 `/go` | 기존 자동 입구. Cloudflare Access 앱 `Ghost go`(경로 `ghost.a7garden.com/go`, 정책 Bypass)만 로그인 없이 열리고, Host가 데이터 없는 정적 페이지를 내준다. `ts.net`의 `/api/health`가 3초 안에 응답하면 그쪽으로, 아니면 공개 주소의 Access 로그인으로 이동한다. |
 | Mac 앱 | `~/Applications/Ghost.app` 0.2.4(Developer ID 서명, 공증 없음, Host를 거친 자체 업데이트), `console.json`은 `root`만 읽는다(남은 `host_mode` 키는 무시). 데스크톱 아바타 상태·위치는 `~/.config/ghost/companion.json` |
 | 중지됨 | `com.a7.ghost-gateway`(disabled), 구형 worker LaunchAgent, `dev.garden.macfra.agent`(2026-11-08 Ghost `Mac 관리`로 이전, disabled) |
 | 백업 | infra restic이 `ghost backup`(ghost-backup/2)으로 스냅숏을 만든다 |
@@ -79,7 +79,7 @@ Ghost별 모델·대체 모델·스킬·도구는 아래 "Ghost 팀 상시 작�
 
 ### 같은 웹 주소로 Tailnet에서 접속
 
-Tailnet에 `ghost.a7garden.com` 전용 분할 DNS를 설정하면 그 주소는 전용 `ghost-web` 노드로 연결된다. 이 노드는 HTTPS로 받은 페이지 요청을 기존 `ts.net:8443` 입구로 리디렉션할 뿐이다. 소유자 판정은 기존 `tailscaleIdentity`가 맡는다. 공개 DNS, Cloudflare Access 정책 및 터널은 그대로 유지한다.
+Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` 노드(`100.75.85.53`)를 가리킨다. 이 노드는 HTTPS 페이지 요청을 기존 `ts.net:8443` 입구로 리디렉션할 뿐이다. 소유자 판정은 기존 `tailscaleIdentity`가 맡는다. 공개 DNS, Cloudflare Access 정책 및 터널은 그대로 유지한다.
 
 1. Mac Studio에서 `go`, `lego` 5, `cf`, `jq`를 준비한다. `cf auth login --no-browser --scopes account:read zone:read dns_records:edit`를 Safari에서 승인하고 `cf zones list --name a7garden.com`으로 운영 계정을 확인한다.
 2. `scripts/tailnet-web/install.sh`를 실행한다. 인증서 상태·노드 상태·로그는 `~/Library/Application Support/Ghost Tailnet Web`(0700)에 둔다. 설치 및 갱신은 `_acme-challenge.ghost.a7garden.com`의 검증 TXT만 변경한다. `com.a7.ghost-tailnet-web-renew`가 매일 인증서를 확인하며, OAuth 승인이 만료되면 다시 승인한다.
