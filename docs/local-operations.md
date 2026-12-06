@@ -86,6 +86,12 @@ Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` �
 3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
 4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
 
+### 프로젝트 문서 탭 제거, 3.2.25 — 2026-12-07
+
+- [v3.2.25](https://github.com/a7garden/ghost/releases/tag/v3.2.25)(`3f339f9`). 프로젝트 탭은 「대화」「맡긴 일」만 남기고, 연결된 금고의 문서는 「프로젝트 설정 → 문서 금고 → 문서 열기」에서 연다. 기존 문서 주소와 함께 읽을 자료는 그대로다.
+- UI 단위 465개, 관련 브라우저 검사 9개(데스크톱·모바일, 임시로 `tool_search`를 지원하는 모의 제공자 사용), [릴리스 검사](https://github.com/a7garden/ghost/actions/runs/47664771582)를 통과했다. 다운로드한 Host·Mac 셸 묶음의 SHA-256과 서명, Mac 셸의 공증 티켓·Gatekeeper를 확인했다. v3.2.24의 annotated 태그는 Actions checkout 뒤 재조회에 실패했다. 재시도는 기존 태그를 옮기지 않고 새 버전의 lightweight 태그로 했다.
+- 운영 자동 설치: `current` → `releases/3.2.25-3f339f9`, 백업 `pre-3.2.25-3f339f9-1796571032605`, 단일 리스너와 runtime ready. Ghost 32개·프로젝트 13개·대화 746개·맡긴 일 205개 ID와 모든 금고 경로·참고 자료 설정 보존. 확인 시점의 `lastResult`는 이전 업데이트를 가리켰다. 설치된 `Ghost.app`에서 프로젝트 설정을 열고 「문서 열기」로 문서 목록에 들어갔다.
+
 ### 직접 대화의 도구를 필요할 때 로드, 3.2.22 — 2026-12-06
 
 - [v3.2.22](https://github.com/a7garden/ghost/releases/tag/v3.2.22)(`1cc7736`). 직접 대화는 `tool_search`로 시작하고 찾은 도구 정의는 그 턴에만 보낸다. 새 권한이나 승인을 요구하지 않으며 기존 권한·승인과 코딩 세션은 바꾸지 않았다. 큐에 쌓인 다음 턴, Host 재개 중 찾은 내장 도구 보존, 프로젝트 밖 도구 숨김을 검사했다.
