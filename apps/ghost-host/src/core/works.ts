@@ -736,6 +736,7 @@ export class Works {
       // Exhausted revisions stay in the lesson history; a slot retry of a failed verdict is recorded as a revision too.
       if (verdict.outcome === "revise" || next.state === "running") this.ledger.appendReviseHistory(work.id, verdict);
       this.core.decisions.cancelFor(work.id, "accept_result");
+      if (isTerminal(next)) this.core.decisions.withdrawOwnerQuestions(work.id);
       if (next.state === "running") {
         this.ledger.setIdleNudges(work.id, 0);
         this.tellWork(next, [

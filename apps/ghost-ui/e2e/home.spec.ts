@@ -28,6 +28,45 @@ for (const width of [1280, 390]) test(`home opens a single decision and returns 
   await expect.poll(() => home.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0);
 });
 
+for (const width of [1280, 390]) test(`a finished work opens from news, not from the decision deck (${width}px)`, async ({ page }) => {
+  const { baseUrl, workDoneId } = readRunState();
+  await page.setViewportSize({ width, height: 844 });
+  await page.goto(`${baseUrl}/#/`);
+  const home = page.getByRole('main');
+  const decisionCount = home.getByRole('region', { name: '확인할 일', exact: true }).locator('.home-review__count strong');
+  await expect(decisionCount).toHaveText(/^[1-9]\d*$/);
+  const before = await decisionCount.innerText();
+  const news = home.getByRole('region', { name: '소식', exact: true });
+  const completion = news.getByRole('link', { name: /완료.*주간 보고 초안/ });
+  await expect(completion).toHaveAttribute('data-complete', 'true');
+  await completion.click();
+  await expect(page).toHaveURL(`${baseUrl}/#/work/${workDoneId}`);
+  await page.goBack();
+  await expect(decisionCount).toHaveText(before);
+  await news.getByRole('link', { name: '소식', exact: true }).click();
+  const inboxNews = page.getByRole('region', { name: '소식', exact: true });
+  await expect(inboxNews.getByRole('button', { name: /주간 보고 초안.*완료/ })).toHaveAttribute('data-inbox-kind', 'completion');
+  await expect(inboxNews).not.toContainText('결과 확인: 주간 보고 초안');
+  await expect(page.getByRole('region', { name: '확인 필요', exact: true })).not.toContainText('주간 보고 초안');
+});
+
+test('an obsolete conversation question can be closed, but a result cannot', async ({ page }) => {
+  const { baseUrl, questionDecisionId } = readRunState();
+  const commands: unknown[] = [];
+  await page.route('**/api/commands', async route => {
+    const { command } = route.request().postDataJSON();
+    if (command.type !== 'decision.dismiss_question') return route.continue();
+    commands.push(command);
+    await route.fulfill({ json: { ok: true, result: {} } });
+  });
+  await page.goto(`${baseUrl}/#/inbox?decision=${questionDecisionId}`);
+  const deck = page.getByRole('region', { name: '확인 필요', exact: true });
+  await deck.getByRole('button', { name: '답변 없이 닫기' }).click();
+  await expect.poll(() => commands).toEqual([{ type: 'decision.dismiss_question', decisionId: questionDecisionId }]);
+  await expect(deck.getByRole('heading', { name: '회의 메모 요약' })).toBeVisible();
+  await expect(deck.getByRole('button', { name: '답변 없이 닫기' })).toHaveCount(0);
+});
+
 test('moves, resizes, hides and restores widgets across reload', async ({ page }) => {
   await page.goto(`${readRunState().baseUrl}/#/`);
   const grid = page.locator('.home__grid');

@@ -1,4 +1,4 @@
-import { CAPABILITY_GRANT, GOAL_ADOPT, HOST_TOOLS, reviewOf, type CapabilityRequest, type Decision, type DecisionReview, type VaultItem, type Work } from "@ghost/contract";
+import { CAPABILITY_GRANT, GOAL_ADOPT, HOST_TOOLS, isOrdinaryQuestion, reviewOf, type CapabilityRequest, type Decision, type DecisionReview, type VaultItem, type Work } from "@ghost/contract";
 import { updateGhost } from "./commands.ts";
 import type { Core } from "./core.ts";
 import { NoEffect } from "./effects.ts";
@@ -117,6 +117,17 @@ export class Decisions {
     });
   }
 
+  /** Only `ask_owner` uses this limit; structured requests keep their own approval flows. */
+  askOwner(conversationId: string, title: string, detail: string, options: string[], id: string, proposal: Decision["proposal"]) {
+    return this.ledger.tx(() => {
+      const existing = this.ledger.findDecision(id);
+      if (existing) return { decision: existing, alreadyWaiting: false };
+      const pending = this.ledger.pendingDecisions({ conversationId }).find(isOrdinaryQuestion);
+      if (pending) return { decision: pending, alreadyWaiting: true };
+      return { decision: this.ask(conversationId, title, detail, options, id, proposal), alreadyWaiting: false };
+    });
+  }
+
   /** A question from a Ghost. Returns the decision; the answer arrives as a submission. */
   ask(conversationId: string, title: string, detail: string, options: string[], id?: string, proposal: Decision["proposal"] = null): Decision {
     const existing = id ? this.ledger.findDecision(id) : null;
@@ -136,6 +147,28 @@ export class Decisions {
         proposal,
       }),
     );
+  }
+
+  /** Must run inside a ledger transaction. Silently close an obsolete conversation question. */
+  dismissQuestion(id: string) {
+    const decision = this.ledger.decision(id);
+    if (decision.state !== "pending" || decision.workId !== null || !isOrdinaryQuestion(decision) || typeof reviewOf(decision.proposal)?.delegatedAt === "number") {
+      throw conflict("답변 대기 중인 일반 대화 질문만 답변 없이 닫을 수 있습니다.");
+    }
+    this.withdrawQuestion(decision);
+  }
+
+  /** A finished Work is no longer waiting for answers. Leave structured approvals alone. */
+  withdrawOwnerQuestions(workId: string) {
+    for (const decision of this.ledger.pendingDecisions({ workId }).filter(isOrdinaryQuestion)) this.withdrawQuestion(decision);
+  }
+
+  private withdrawQuestion(decision: Decision) {
+    const now = Date.now();
+    this.ledger.putDecision({ ...decision, state: "cancelled", resolvedAt: now });
+    this.ledger.markFollowedUp(decision.id, now);
+    const notice = this.ledger.findNotification(`decision:${decision.id}`);
+    if (notice?.readAt === null) this.ledger.putNotification({ ...notice, readAt: now });
   }
 
   /**

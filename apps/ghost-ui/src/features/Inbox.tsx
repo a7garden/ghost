@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { ChevronLeft, ChevronRight, MessageCircle, Undo2 } from 'lucide-react';
 import { Banner, Button, Checkbox, InlineError, Page, PageHeader } from '../ui';
 import type { Decision, Notification, State } from '@ghost/contract';
-import { reviewOf } from '@ghost/contract';
+import { isOrdinaryQuestion, reviewOf } from '@ghost/contract';
 import { glyphLabel, PresenceAvatar, StateGlyph, type GlyphState } from '../components/agent';
 import { nameWorkReferences } from '../components/refs';
 import { useHost } from '../host/context';
@@ -12,7 +12,7 @@ import { decisionChip, decisionHeading } from './decisionText';
 import { canHandOver, deferDecision, handedOver, ownerOrder, pruneLater, recommendedLabel, recommendedResolution, undeferDecision, useLater } from './decisionQueue';
 import { pendingDecisions } from './ghostState';
 import { relativeTime, useNow } from './time';
-import { notificationRoute } from './notificationRoute';
+import { newsNotifications, notificationRoute } from './notificationRoute';
 import { decisionScopeId } from './scopeState';
 import './Inbox.css';
 
@@ -48,7 +48,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
   const [handled, setHandled] = useState<ReadonlySet<string>>(() => new Set());
   const [batch, setBatch] = useState<Set<string> | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
-  const [delegating, setDelegating] = useState<string | null>(null);
+  const [acting, setActing] = useState<string | null>(null);
   const [allSettled, setAllSettled] = useState(false);
   const [notificationLimit, setNotificationLimit] = useState(NOTIFICATION_PAGE);
   const queueHeading = useRef<HTMLHeadingElement>(null);
@@ -77,10 +77,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
   const recentSettled = ordered.length === 0 ? settled[0] : undefined;
   const historyRows = recentSettled ? settled.slice(1) : settled;
   const shownSettled = allSettled ? historyRows : historyRows.slice(0, SETTLED_PREVIEW);
-  // Pending decisions already have a place above; marking news read includes those hidden duplicates.
-  const pendingIds = new Set(state.decisions.filter(decision => decision.state === 'pending').map(decision => decision.id));
-  const notifications = state.notifications.filter(item => !item.decisionId || !pendingIds.has(item.decisionId))
-    .sort((a, b) => b.createdAt - a.createdAt);
+  const notifications = newsNotifications(state);
   const unread = notifications.some(item => item.readAt === null);
   const shownNotifications = notifications.slice(0, notificationLimit);
   const moreNotifications = notifications.length - shownNotifications.length;
@@ -156,16 +153,17 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
     undeferDecision(decision.id);
     return resolution.outcome;
   };
-  const handOver = (decision: Decision) => {
-    if (delegating) return;
-    setDelegating(decision.id); setError('');
-    void client.send({ type: 'decision.delegate', decisionId: decision.id })
+  const actOnDecision = (decision: Decision, type: 'decision.delegate' | 'decision.dismiss_question') => {
+    if (acting) return;
+    const dismiss = type === 'decision.dismiss_question';
+    setActing(decision.id); setError('');
+    void client.send({ type, decisionId: decision.id })
       .then(() => {
         undeferDecision(decision.id);
-        complete([decision.id], `메인 Ghost에게 맡겼습니다 · ${decisionHeading(decision, state)}`);
+        complete([decision.id], `${dismiss ? '답변 없이 닫았습니다' : '메인 Ghost에게 맡겼습니다'} · ${decisionHeading(decision, state)}`);
       })
-      .catch(fail('메인 Ghost에게 맡기지 못했습니다.'))
-      .finally(() => setDelegating(null));
+      .catch(fail(dismiss ? '질문을 닫지 못했습니다.' : '메인 Ghost에게 맡기지 못했습니다.'))
+      .finally(() => setActing(null));
   };
   const runBatch = async () => {
     if (!batch || batchBusy) return;
@@ -200,7 +198,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
     <PageHeader title={uiTerms.inbox}/>
     <section className="inbox__deck ghost-glass-panel" aria-labelledby="queue-now"
       onKeyDown={event => {
-        if (batch || delegating || !selected || !deckKey(event)) return;
+        if (batch || acting || !selected || !deckKey(event)) return;
         if (event.code === 'KeyL' && !isDeferred) { event.preventDefault(); putOff(selected); }
         else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
           const delta = event.key === 'ArrowLeft' ? -1 : 1;
@@ -210,9 +208,9 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
       <header className="inbox__deck-head">
         <h2 id="queue-now" className="section-title" ref={queueHeading} tabIndex={-1}>{isDeferred ? '나중에' : '확인 필요'}</h2>
         {selected && <nav className="inbox__pager" aria-label="결정 넘기기">
-          <Button variant="ghost" size="icon" aria-label="이전 결정" title="이전 결정" disabled={index <= 0 || Boolean(batch || delegating)} onClick={() => flip(-1)}><ChevronLeft aria-hidden="true"/></Button>
+          <Button variant="ghost" size="icon" aria-label="이전 결정" title="이전 결정" disabled={index <= 0 || Boolean(batch || acting)} onClick={() => flip(-1)}><ChevronLeft aria-hidden="true"/></Button>
           <span role="status"><span className="sr-only">{`${deck.length}건 중 ${index + 1}번째`}</span><span aria-hidden="true">{index + 1} / {deck.length}</span></span>
-          <Button variant="ghost" size="icon" aria-label="다음 결정" title="다음 결정" disabled={index + 1 >= deck.length || Boolean(batch || delegating)} onClick={() => flip(1)}><ChevronRight aria-hidden="true"/></Button>
+          <Button variant="ghost" size="icon" aria-label="다음 결정" title="다음 결정" disabled={index + 1 >= deck.length || Boolean(batch || acting)} onClick={() => flip(1)}><ChevronRight aria-hidden="true"/></Button>
         </nav>}
       </header>
       <p className="inbox__ack" role="status">{ack}</p>
@@ -222,7 +220,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
         <Button variant="ghost" size="sm" onClick={() => select()}>확인할 일로 돌아가기</Button>
       </div> : !selected && <p className="inbox__empty">{deferred.length ? '미뤄 둔 결정만 남았습니다.' : '확인을 기다리는 결정이 없습니다.'}</p>}
       {selected && <div key={selected.id} id={`queue-card-${selected.id}`} className="inbox__evidence" data-deck-card
-        hidden={Boolean(batch)} inert={delegating === selected.id}
+        hidden={Boolean(batch)} inert={acting === selected.id}
         onPointerDown={event => {
           swipe.current = null;
           if (!event.isPrimary || event.pointerType !== 'touch' || event.clientX < 24 || event.clientX > window.innerWidth - 24 ||
@@ -243,13 +241,15 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
           onResolved={outcome => complete([selected.id], `${resolvedText(selected.kind, outcome)} · ${decisionHeading(selected, state)}`)}/>
       </div>}
       <div className="inbox__deck-tools">
-        {quick.length > 0 && !batch && !unavailable && <Button size="sm" variant="ghost" disabled={Boolean(delegating)}
+        {quick.length > 0 && !batch && !unavailable && <Button size="sm" variant="ghost" disabled={Boolean(acting)}
           onClick={() => setBatch(new Set(quick.map(decision => decision.id)))}>추천대로 처리 {quick.length}</Button>}
         {selected && !batch && <div className="inbox__deck-side">
-          {canHandOver(selected, state) && <Button size="sm" variant="ghost" disabled={Boolean(batch || delegating)}
-            onClick={() => handOver(selected)}>{delegating === selected.id ? '맡기는 중…' : '메인에게 맡기기'}</Button>}
-          {isDeferred ? <Button size="sm" variant="ghost" disabled={Boolean(batch || delegating)} onClick={() => undeferDecision(selected.id)}><Undo2 aria-hidden="true"/>지금 보기</Button>
-            : <Button size="sm" variant="ghost" disabled={Boolean(batch || delegating)} aria-keyshortcuts="L" title="나중에 (L)" onClick={() => putOff(selected)}>나중에</Button>}
+          {selected.workId === null && isOrdinaryQuestion(selected) && <Button size="sm" variant="ghost" disabled={Boolean(acting)}
+            onClick={() => actOnDecision(selected, 'decision.dismiss_question')}>답변 없이 닫기</Button>}
+          {canHandOver(selected, state) && <Button size="sm" variant="ghost" disabled={Boolean(acting)}
+            onClick={() => actOnDecision(selected, 'decision.delegate')}>메인에게 맡기기</Button>}
+          {isDeferred ? <Button size="sm" variant="ghost" disabled={Boolean(acting)} onClick={() => undeferDecision(selected.id)}><Undo2 aria-hidden="true"/>지금 보기</Button>
+            : <Button size="sm" variant="ghost" disabled={Boolean(acting)} aria-keyshortcuts="L" title="나중에 (L)" onClick={() => putOff(selected)}>나중에</Button>}
         </div>}
       </div>
       {batch && <section className="queue-batch" aria-labelledby="queue-batch-title">
@@ -298,7 +298,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
         const glyph: GlyphState | null = item.kind === 'work_done' ? 'done' : item.kind === 'work_failed' ? 'failed' : null;
         const isUnread = item.readAt === null;
         const preview = processed ? null : message && item.body ? nameWorkReferences(item.body, state.works) : item.body;
-        return <LedgerRow key={item.id} kind="notification" unread={isUnread}
+        return <LedgerRow key={item.id} kind={glyph === 'done' ? 'completion' : 'notification'} unread={isUnread}
           mark={glyph ? <StateGlyph state={glyph}/> : item.ghostId ? <PresenceAvatar ghostId={item.ghostId} state="idle" size={22}/> : <MessageCircle size={15} aria-hidden="true"/>}
           head={message && ghost ? ghost : item.title} meta={[message ? null : ghost, projectName(scope), processed ? '처리됨' : glyph ? glyphLabel[glyph] : null]}
           preview={preview} time={relativeTime(item.createdAt, now)}
@@ -324,7 +324,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
 
 /** The same leading mark, title, metadata and trailing value across the secondary groups. */
 function LedgerRow({ kind, mark, head, meta, preview, time, unread, onOpen }: {
-  kind: 'settled' | 'handed-over' | 'notification' | 'deferred'; mark: ReactNode; head: string; meta: (string | null)[];
+  kind: 'settled' | 'handed-over' | 'notification' | 'completion' | 'deferred'; mark: ReactNode; head: string; meta: (string | null)[];
   preview?: string | null; time: string; unread?: boolean; onOpen?: () => void;
 }) {
   const metadata = meta.filter(Boolean).join(' · ');

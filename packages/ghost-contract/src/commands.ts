@@ -95,6 +95,8 @@ export const Command = Type.Union([
   }),
   /** The owner hands a reversible decision to the main Ghost to settle now, instead of answering it (2026-11-11). */
   command("decision.delegate", { decisionId: Id }),
+  /** Close a conversation question without answering, approving, or waking the Ghost. */
+  command("decision.dismiss_question", { decisionId: Id }),
 
   // Ghosts
   /**

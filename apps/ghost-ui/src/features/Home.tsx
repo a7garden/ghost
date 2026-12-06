@@ -9,6 +9,7 @@ import { decisionHeading } from './decisionText';
 import { ownerOrder, useLater } from './decisionQueue';
 import { liveWorks, pendingDecisions } from './ghostState';
 import { defaultHomeLayout, HOME_LAYOUT_KEY, moveHomeWidget, readHomeLayout, type HomeWidget, type WidgetId } from './homeLayout';
+import { newsNotifications } from './notificationRoute';
 import { useOutbox } from './outbox';
 import { relativeTime, useNow } from './time';
 import './Home.css';
@@ -61,9 +62,9 @@ export function HomeView({ state, main, mainChatPath, draft, onDraftChange, navi
   const next = pending[0];
   const work = liveWorks(state).slice(0, 2);
   const projects = state.scopes.slice(0, 2);
-  const pendingIds = new Set(state.decisions.filter(decision => decision.state === 'pending').map(decision => decision.id));
-  const news = state.notifications.filter(item => !item.decisionId || !pendingIds.has(item.decisionId))
-    .sort((a, b) => b.createdAt - a.createdAt).slice(0, 2);
+  const notices = newsNotifications(state);
+  const latestCompletion = notices.find(item => item.kind === 'work_done' && item.workId);
+  const news = latestCompletion ? [latestCompletion, ...notices.filter(item => item !== latestCompletion).slice(0, 1)] : notices.slice(0, 2);
   const ghostName = (id: string) => state.ghosts.find(ghost => ghost.id === id)?.name ?? 'Ghost';
   const content: Record<WidgetId, ReactNode> = {
     review: <>
@@ -82,7 +83,9 @@ export function HomeView({ state, main, mainChatPath, draft, onDraftChange, navi
       <li key={item.id}><HomeRow path={`/scopes/${encodeURIComponent(item.id)}`} editing={editing} navigate={navigate}
         title={item.name} meta={item.state === 'paused' ? '일시 중지' : null}/></li>)}</ul> : <p className="home-widget__empty">아직 프로젝트가 없습니다.</p>,
     news: news.length ? <ul className="home-widget__rows">{news.map(item => <li key={item.id}>
-      <HomeRow title={nameWorkReferences(item.title, state.works)} meta={<>{nameWorkReferences(item.body ?? '', state.works) || relativeTime(item.createdAt, now)}</>}/>
+      <HomeRow title={nameWorkReferences(item.title, state.works)} done={item.kind === 'work_done'}
+        path={item.kind === 'work_done' && item.workId ? `/work/${encodeURIComponent(item.workId)}` : undefined} editing={editing} navigate={navigate}
+        meta={nameWorkReferences(item.body ?? '', state.works) || relativeTime(item.createdAt, now)}/>
     </li>)}</ul> : <p className="home-widget__empty">아직 도착한 소식이 없습니다.</p>,
   };
 
@@ -174,12 +177,16 @@ export function HomeView({ state, main, mainChatPath, draft, onDraftChange, navi
   </div>;
 }
 
-function HomeRow({ title, meta, path, editing, navigate }: {
-  title: string; meta?: ReactNode; path?: string; editing?: boolean; navigate?(path: string): void;
+function HomeRow({ title, meta, path, done, editing, navigate }: {
+  title: string; meta?: ReactNode; path?: string; done?: boolean; editing?: boolean; navigate?(path: string): void;
 }) {
-  const content = <><span className="home-widget__row-title">{title}</span>{meta && <span className="home-widget__meta">{meta}</span>}</>;
-  return path && !editing ? <a className="home-widget__row" href={`#${path}`} onClick={event => {
+  const content = <>
+    {done && <span className="home-widget__completion"><StateGlyph state="done" size={13}/>{glyphLabel.done}</span>}
+    <span className="home-widget__row-title">{title}</span>{meta && <span className="home-widget__meta">{meta}</span>}
+  </>;
+  const props = { className: 'home-widget__row', 'data-complete': done || undefined };
+  return path && !editing ? <a {...props} href={`#${path}`} onClick={event => {
     if (!navigate || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault(); navigate(path);
-  }}>{content}</a> : <div className="home-widget__row">{content}</div>;
+  }}>{content}</a> : <div {...props}>{content}</div>;
 }

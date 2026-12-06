@@ -383,6 +383,10 @@ function runSync(core: Core, access: Access, { command }: CommandRequest, contex
       core.decisions.delegate(command.decisionId);
       return {};
 
+    case "decision.dismiss_question":
+      core.decisions.dismissQuestion(command.decisionId);
+      return {};
+
     case "message.send":
     case "message.cancel":
     case "decision.resolve":

@@ -53,6 +53,30 @@ function runSettles(core: Core, conversationId: string) {
   core.activity(conversationId, false, Date.now());
 }
 
+test("only one ordinary owner question waits per conversation without swallowing structured requests", async () => {
+  const { core, ledger, engine, ghost, helper } = setup();
+  const chat = ghost.directConversationId;
+  const ask = (conversationId: string, id: string, title: string) => core.decisions.askOwner(conversationId, title, "", [], id, null);
+  core.decisions.ask(chat, "Enter a credential", "", [], "secure", { secureForm: { kind: "password" } });
+  expect(ask(chat, "first", "Which footage?").alreadyWaiting).toBe(false);
+  expect(ask(chat, "second", "Use a clip or a screenshot?")).toMatchObject({ alreadyWaiting: true, decision: { id: "first", title: "Which footage?" } });
+  expect(ledger.findDecision("second")).toBeNull();
+  expect(ledger.notificationsForState().filter(item => item.decisionId === "first")).toHaveLength(1);
+  expect(ask(helper.directConversationId, "other", "Which footage?").alreadyWaiting).toBe(false);
+  await core.decisions.resolve("first", { outcome: "answer", answer: "A screenshot" });
+  expect(ask(chat, "first", "Which footage?").decision.state).toBe("answered");
+  expect(ask(chat, "next", "Which caption?").alreadyWaiting).toBe(false);
+  const dismiss = (decisionId: string) => execute(core, new Access(owner), { requestId: uuid(), command: { type: "decision.dismiss_question", decisionId } }, { publicOrigin: "http://localhost", documents: null });
+  await expect(dismiss("secure")).rejects.toThrow("일반 대화 질문만");
+  await dismiss("next");
+  await core.idle();
+  expect(ledger.findDecision("secure")?.state).toBe("pending");
+  expect(ledger.findDecision("next")).toMatchObject({ state: "cancelled", answer: null });
+  expect(ledger.findNotification("decision:next")?.readAt).toBeNumber();
+  expect(engine.to(chat).some(entry => entry.requestId === "decision:next")).toBe(false);
+  expect(ask(chat, "new", "Which caption?").alreadyWaiting).toBe(false);
+});
+
 describe("root Work", () => {
   test("starts once, verifies with the owner, and reports to the origin conversation", async () => {
     const { core, ledger, engine, ghost, artifacts } = setup();
@@ -76,8 +100,13 @@ describe("root Work", () => {
     const [decision] = ledger.pendingDecisions({ workId: work.id });
     expect(decision?.kind).toBe("accept_result");
 
+    const optionalQuestion = core.decisions.askOwner(running.conversationId!, "Which format next time?", "", [], "optional", null);
+    expect(optionalQuestion.decision.state).toBe("pending");
+    expect(() => ledger.tx(() => core.decisions.dismissQuestion(optionalQuestion.decision.id))).toThrow("일반 대화 질문만");
+    expect(() => ledger.tx(() => core.decisions.dismissQuestion(decision!.id))).toThrow("일반 대화 질문만");
     await core.decisions.resolve(decision!.id, { outcome: "approve" });
     await core.idle();
+    expect(ledger.findDecision("optional")?.state).toBe("cancelled");
 
     expect(ledger.work(work.id).state).toBe("done");
     const reports = engine.to(ghost.directConversationId).filter((submission) => submission.origin === "report");

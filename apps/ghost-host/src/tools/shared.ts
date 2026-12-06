@@ -304,7 +304,7 @@ export function askOwnerTool(core: Core) {
   return defineTool({
     name: "ask_owner",
     description:
-      "Ask the owner a question; the answer arrives as a new message. Use it when a decision is theirs, not yours. " +
+      "Ask only when the owner's answer is necessary to proceed. Batch related choices into one question; only one ordinary question can wait per conversation. Continue any unblocked work instead of asking again. The answer arrives as a new message. " +
       "The owner reads it on a phone card, in Korean unless they write otherwise: the first line is the question itself in one short plain sentence (it becomes the card's heading); " +
       "the following lines give only the context needed to decide (Markdown lists welcome, no ids, paths, tool names or JSON). " +
       "Each option is one complete, self-explanatory answer of a few words, mutually exclusive. " +
@@ -323,9 +323,11 @@ export function askOwnerTool(core: Core) {
         const options = args.options ?? [];
         if (args.recommended !== undefined && !options.includes(args.recommended)) throw invalid("recommended must be one of options");
         const proposal = args.recommended ? { review: { recommend: "answer", answer: args.recommended, expiresAt: null } } : null;
-        const decision = core.decisions.ask(scope.conversation.id, title, detail, options, idFor(scope.conversation.id, api.callId), proposal);
+        const { decision, alreadyWaiting } = core.decisions.askOwner(scope.conversation.id, title, detail, options, idFor(scope.conversation.id, api.callId), proposal);
         return {
-          output: [{ type: "text", text: `The owner was asked (${decision.id}). Their answer arrives as a message.` }],
+          output: [{ type: "text", text: alreadyWaiting
+            ? `No new card was sent. This conversation already has an unanswered question: ${JSON.stringify(decision.title)}. Do not retry or repeat it. Continue what you can; if a separate issue is blocked, mention it in the conversation.`
+            : `The owner was asked (${decision.id}). Their answer arrives as a message.` }],
         } satisfies ToolExecutionResult;
       } catch (error) {
         return errorResult(error);

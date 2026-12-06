@@ -1,3 +1,12 @@
+import type { Decision } from "./entities.ts";
+
+/** A plain request for an answer, not a structured form, proposal, or approval. */
+export function isOrdinaryQuestion(decision: Decision): boolean {
+  const p = decision.proposal;
+  return decision.kind === 'question' && decision.effectId === null
+    && !p?.secureForm && !p?.browserHandoff && !p?.capability && !p?.goal && !p?.forceOwner;
+}
+
 /**
  * What the Host attaches to a pending decision so nobody waits on it blindly (2026-11-10 owner decision):
  * the recommendation, when it goes ahead without the owner, and — once settled — who settled it.

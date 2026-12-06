@@ -35,6 +35,9 @@
   }
   button.inbox-row { min-height: 44px; cursor: pointer; }
   button.inbox-row:hover { background: var(--ghost-hover); }
+  .inbox-row[data-inbox-kind='completion'] { margin-block: 3px; background: var(--ghost-success-tint); }
+  .inbox-row[data-inbox-kind='completion']:hover { background: color-mix(in srgb, var(--ghost-success-tint), var(--ghost-hover) 25%); }
+  .inbox-row[data-inbox-kind='completion'] .inbox-row__meta { color: var(--ghost-success-ink); }
   .inbox-row__mark { display: grid; place-items: center; min-height: 22px; color: var(--ghost-ink3); }
   .inbox-row__copy { display: grid; min-width: 0; gap: 2px; }
   .inbox-row__title { font-size: var(--text-ui); font-weight: 570; line-height: 1.4; overflow-wrap: anywhere; }
