@@ -104,12 +104,72 @@ test('settings rail search narrows tabs without leaving the open section', async
   await expect(page.getByRole('tab', { name: 'Ghost', exact: true })).toBeVisible();
   await search.press('Escape');
   await expect(page.getByRole('tab', { name: 'Ghost', exact: true })).toBeFocused();
-  // A folded advanced tab surfaces only while it matches; choosing it keeps the fold open after the query clears.
+  // Search reaches nested pages; clearing it restores the selected parent row.
   await search.fill('규칙');
   await page.getByRole('tab', { name: '승인 규칙', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\?tab=rules$/);
   await search.fill('');
-  await expect(page.getByRole('tab', { name: '승인 규칙', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '승인', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: '승인 규칙', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '승인 규칙', exact: true })).toHaveAttribute('aria-current', 'page');
+  await search.fill('오케스트레이션');
+  await expect(page.getByRole('tab', { name: '오케스트레이션', exact: true })).toBeVisible();
+});
+
+test('settings group automation, approvals and model combinations without losing deep links', async ({ page }, info) => {
+  const { baseUrl } = readRunState();
+  await page.goto(`${baseUrl}/#/settings`);
+  const directory = page.getByRole(info.project.name === 'iphone' ? 'region' : 'navigation', { name: '설정 항목', exact: true });
+  const row = info.project.name === 'iphone' ? 'button' : 'tab';
+  const automation = directory.getByRole(row, { name: '자동화', exact: true });
+  await expect(automation).toBeVisible();
+  for (const name of ['근무 시간', '반복 작업', '승인 규칙', '모델 조합', '연결 상태', '성과와 비용', '하네스 가져오기']) {
+    await expect(directory.getByRole(row, { name, exact: true })).toHaveCount(0);
+  }
+  await automation.click();
+  const parts = page.getByRole('navigation', { name: '자동화 세부 설정' });
+  await expect(parts.getByRole('link', { name: '자동 활동', exact: true })).toHaveAttribute('aria-current', 'page');
+  await parts.getByRole('link', { name: '반복 작업', exact: true }).click();
+  await expect(page.getByRole('button', { name: '반복 작업 예약', exact: true })).toBeVisible();
+  await parts.getByRole('link', { name: '근무 시간', exact: true }).click();
+  await expect(page.getByRole('switch', { name: '시간표 사용' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '퇴근하기', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '뒤로', exact: true }).click();
+  await expect(parts.getByRole('link', { name: '반복 작업', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.goto(`${baseUrl}/#/settings?tab=appearance`);
+  await expect(page.getByRole('radiogroup', { name: '테마' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: '받아 볼 언어' })).toBeVisible();
+  await page.goto(`${baseUrl}/#/settings?tab=approvals`);
+  await expect(page.getByRole('combobox', { name: '받아 볼 언어' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '승인 규칙', exact: true })).toBeVisible();
+  await page.goto(`${baseUrl}/#/settings?tab=slots`);
+  await expect(page.getByRole('link', { name: '모델 조합', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('button', { name: '조합 추가' })).toBeVisible();
+});
+
+test('moves global metrics to Work and keeps the former settings link', async ({ page }) => {
+  const { baseUrl } = readRunState();
+  await page.goto(`${baseUrl}/#/work`);
+  await page.getByRole('link', { name: '성과와 비용', exact: true }).click();
+  await expect(page).toHaveURL(/#\/work\?view=metrics$/);
+  await expect(page.getByRole('region', { name: '성과와 비용', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '뒤로', exact: true }).click();
+  await expect(page.getByRole('link', { name: '성과와 비용', exact: true })).toBeVisible();
+  await page.goto(`${baseUrl}/#/settings?tab=metrics`);
+  await expect(page).toHaveURL(/#\/work\?view=metrics$/);
+});
+
+test('connection diagnostics can open without a cached Host state', async ({ page }) => {
+  const { baseUrl } = readRunState();
+  await page.route('**/api/state', route => route.abort());
+  await page.goto(`${baseUrl}/#/work`);
+  const diagnostics = page.getByRole('link', { name: '연결 상태', exact: true });
+  await diagnostics.click();
+  await expect(page.getByRole('region', { name: '연결 상태', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '다시 연결', exact: true })).toHaveCount(1);
+  await page.unroute('**/api/state');
+  await page.getByRole('button', { name: '다시 연결', exact: true }).click();
+  await expect(page.getByRole('region', { name: '연결 상태', exact: true }).getByText('연결됨', { exact: true })).toBeVisible();
 });
 
 test('model settings lead with provider setup when no model can be selected', async ({ page }) => {
@@ -235,6 +295,13 @@ for (const theme of ['light', 'dark'] as const) {
         await openScreen(page, { name: tab, route: () => `/settings?tab=${tab}`, waits: () => [], prepare: async page => {
           await mockIPhone(page);
           if (tab === 'vault') await mockVaultApi(page);
+          if (tab === 'host') {
+            await page.route('**/api/state', async route => {
+              const response = await route.fetch();
+              const state = await response.json() as State;
+              await route.fulfill({ response, json: { ...state, runtime: { ...state.runtime, version: '0.0.0' } } });
+            });
+          }
           if (tab === 'connections') {
             // Never turn this Mac's GitHub CLI sign-in into a visual baseline.
             await page.route('**/api/connect/local', route => route.fulfill({ json: { accounts: [

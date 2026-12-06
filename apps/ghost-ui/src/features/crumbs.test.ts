@@ -39,11 +39,17 @@ it('walks a Work page up to its parents and the board, and degrades for unknown 
 });
 
 it('names every owner settings destination in the compact title bar', () => {
-  for (const [tab, label] of Object.entries({ vault: '금고', activities: '자동 활동', connections: '연결 계정' })) {
+  for (const [tab, label] of Object.entries({ vault: '금고', activities: '자동화', duty: '자동화', rules: '승인', slots: '모델', appearance: '일반', connections: '연결 계정' })) {
     expect(crumbsFor(`/settings?tab=${tab}`, state)).toEqual([
       { label: '설정', path: '/settings' }, { label, path: null },
     ]);
   }
+});
+
+it('places performance and cost under the work board', () => {
+  expect(crumbsFor('/work?view=metrics', state)).toEqual([
+    { label: '맡긴 일', path: '/work' }, { label: '성과와 비용', path: null },
+  ]);
 });
 
 it('places orchestration under Settings, including when opening the import panel', () => {

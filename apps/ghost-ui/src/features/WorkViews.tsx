@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { ChevronDown, Plus } from 'lucide-react';
-import { Button, Input, Page, Popover, PopoverContent, PopoverTrigger } from '../ui';
+import { Button, Input, Page, PageHeader, Popover, PopoverContent, PopoverTrigger } from '../ui';
 import type { Ghost, State, Work } from '@ghost/contract';
 import { LifecycleTrack, StateGlyph, glyphLabel, workGlyph } from '../components/agent';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -10,6 +10,8 @@ import { absoluteTime, relativeTime, useNow } from './time';
 import { useHost } from '../host/context';
 import { blurTouchSearchOnEnter, useCompact } from '../ui/adaptive';
 import { WorkDispatch } from './WorkBrief';
+import { ScopeMetrics } from './ScopeMetrics';
+import { workMetricsPath } from '../pets/settingsNavigation';
 import './Work.css';
 
 const RECENT_FINISHED_MS = 14 * 24 * 60 * 60 * 1_000;
@@ -183,7 +185,10 @@ export function WorkView({ state, navigate, filterGhostId, createRequested = fal
   return <Page className="work-board">
     <header className="work-board__toolbar">
       {!compact && <h1 className="work-board__title">{uiTerms.work}</h1>}
-      {createAction}
+      <div className="work-board__actions">
+        <Button asChild variant="ghost" size="sm"><a href={`#${workMetricsPath}`}>{uiTerms.metrics}</a></Button>
+        {createAction}
+      </div>
     </header>
     {filterGhosts.length > 0 && <div className="work-board__scope">
       <WorkGhostFilter ghosts={filterGhosts} selected={filterGhostId} onPick={pickGhost}/>
@@ -198,6 +203,13 @@ export function WorkView({ state, navigate, filterGhostId, createRequested = fal
       onCreated={id => { closeCreator(); navigate(`/work/${encodeURIComponent(id)}`); }}/>}
     {scoped.length > 0 && <WorkGroups key={filterGhostId} works={scoped} ghosts={state.ghosts} scopes={state.scopes} waiting={waiting} now={now} navigate={navigate} onCancel={setCancelling}/>}
     {cancelling && <CancelWorkDialog work={cancelling} onCancel={() => client.send({ type: 'work.cancel', workId: cancelling.id })} onClose={() => setCancelling(null)}/>}
+  </Page>;
+}
+
+export function WorkMetrics() {
+  return <Page width="reading" className="work-board">
+    <PageHeader title={uiTerms.metrics}/>
+    <ScopeMetrics/>
   </Page>;
 }
 

@@ -30,23 +30,18 @@ export function DutySettings() {
     catch (reason) { setError(reason instanceof Error ? reason.message : '저장하지 못했습니다.'); }
     finally { setPending(false); }
   };
-  const save = (hours: DutyHours | null) => run(() => client.send({ type: 'duty.hours', hours }), hours ? '근무 시간표를 저장했습니다.' : '시간표를 껐습니다. 이제 원버튼으로만 바뀝니다.');
+  const save = (hours: DutyHours | null) => run(() => client.send({ type: 'duty.hours', hours }), hours ? '근무 시간표를 저장했습니다.' : '시간표를 껐습니다.');
   const valid = draft === null || (draft.days.length > 0 && /^\d\d:\d\d$/.test(draft.start) && /^\d\d:\d\d$/.test(draft.end));
   const dirty = JSON.stringify(draft) !== JSON.stringify(duty.hours);
 
   return <section className="settings-ledger duty-settings" aria-label="근무 시간">
-    <div className="settings-verdict">
+    {duty.nextChangeAt !== null && <div className="settings-verdict">
       <span aria-hidden="true"><StateGlyph state={duty.onDuty ? 'done' : 'waiting'} size={20}/></span>
       <div className="settings-verdict__copy" role="status">
-        <strong>{duty.onDuty ? '근무 중' : '퇴근'}</strong>
-        {duty.nextChangeAt !== null && <small>
-          <time dateTime={new Date(duty.nextChangeAt).toISOString()}>{clock(duty.nextChangeAt)}</time>에 {duty.onDuty ? '퇴근' : '출근'}{duty.override ? ' · 수동 전환 종료' : ''}
-        </small>}
+        <strong>{duty.onDuty ? '다음 퇴근' : '다음 출근'} · <time dateTime={new Date(duty.nextChangeAt).toISOString()}>{clock(duty.nextChangeAt)}</time></strong>
+        {duty.override && <small>이 시각에 수동 전환이 끝납니다.</small>}
       </div>
-      <Button variant="outline" type="button" disabled={pending} onClick={() => void run(() => client.send({ type: 'duty.switch', onDuty: !duty.onDuty }), duty.onDuty ? '퇴근했습니다.' : '출근했습니다.')}>
-        {duty.onDuty ? '퇴근하기' : '출근하기'}
-      </Button>
-    </div>
+    </div>}
     {!duty.onDuty && <p className="settings-ledger__note">진행 중인 일은 마저 끝냅니다. 퇴근 중 놓친 예약은 출근할 때 한 번씩 돕니다.</p>}
     <SettingsGroup title="근무 시간표" className="settings-ledger__group">
       <SettingsRow label="시간표 사용" htmlFor="duty-hours-enabled">

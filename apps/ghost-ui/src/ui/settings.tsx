@@ -7,6 +7,8 @@ import "./settings.css"
 export interface SettingsLayoutSection {
   id: string
   label: string
+  keywords?: string
+  searchOnly?: boolean
   icon?: ReactNode
   /** Heading shown above the first section of each run of equal groups. */
   group?: string
@@ -21,6 +23,8 @@ export interface SettingsLayoutSection {
 export interface SettingsLayoutProps {
   sections: SettingsLayoutSection[]
   activeSection: string
+  /** A detail within the active section; also a direct search result. */
+  detailSection?: string
   onSectionChange: (id: string) => void
   children: ReactNode
   title?: string
@@ -61,6 +65,7 @@ export interface SettingsRowProps {
 export function SettingsLayout({
   sections,
   activeSection,
+  detailSection = activeSection,
   onSectionChange,
   children,
   title,
@@ -77,7 +82,7 @@ export function SettingsLayout({
   const panelId = `${instanceId}-panel`
   const settingsRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLElement>(null)
-  const previousSection = useRef(activeSection)
+  const previousSection = useRef(detailSection)
   const tabRefs = useRef(new Map<string, HTMLButtonElement>())
   const [horizontalNavigation, setHorizontalNavigation] = useState(false)
   const [foldedOpen, setFoldedOpen] = useState(false)
@@ -100,22 +105,23 @@ export function SettingsLayout({
   }, [activeSection])
 
   useLayoutEffect(() => {
-    if (previousSection.current === activeSection) return
-    previousSection.current = activeSection
+    if (previousSection.current === detailSection) return
+    previousSection.current = detailSection
     if (contentRef.current) contentRef.current.scrollTop = 0
-  }, [activeSection])
+  }, [detailSection])
 
   const tabId = (sectionId: string) => `${instanceId}-tab-${sectionId}`
-  const selectedSection = sections.find((section) => section.id === activeSection)
-  const foldedVisible = foldedOpen || Boolean(selectedSection?.folded)
+  const foldedActive = Boolean(sections.find((section) => section.id === activeSection)?.folded)
+  const foldedVisible = foldedOpen || foldedActive
   const needle = query.trim().toLocaleLowerCase()
   // The horizontal strip has no room to type in; filtering only runs in the vertical rail.
   const searching = Boolean(searchLabel) && !horizontalNavigation && needle.length > 0
   // Typing never moves the selection: the visible content follows the tab, not the query.
   const shown = searching
-    ? sections.filter((section) => section.label.toLocaleLowerCase().includes(needle))
-    : sections.filter((section) => !section.folded || foldedVisible)
-  const activeVisible = shown.some((section) => section.id === activeSection)
+    ? sections.filter((section) => `${section.label} ${section.keywords ?? ''}`.toLocaleLowerCase().includes(needle))
+    : sections.filter((section) => !section.searchOnly && (!section.folded || foldedVisible))
+  const selectedId = searching && shown.some(section => section.id === detailSection) ? detailSection : activeSection
+  const activeVisible = shown.some((section) => section.id === selectedId)
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, sectionId: string) => {
     const previousKey = horizontalNavigation ? "ArrowLeft" : "ArrowUp"
@@ -139,7 +145,7 @@ export function SettingsLayout({
 
   const focusActiveRailTab = () => {
     const fallback = shown[0] ? tabRefs.current.get(shown[0].id) : undefined
-    ;(tabRefs.current.get(activeSection) ?? fallback)?.focus()
+    ;(tabRefs.current.get(selectedId) ?? fallback)?.focus()
   }
 
   const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -176,7 +182,7 @@ export function SettingsLayout({
             aria-orientation={horizontalNavigation ? "horizontal" : "vertical"}
           >
             {shown.map((section, index) => {
-              const isSelected = activeSection === section.id
+              const isSelected = selectedId === section.id
               const previous = shown[index - 1]
               const startsFold = !searching && Boolean(section.folded) && !previous?.folded
               const statusId = section.status ? `${tabId(section.id)}-status` : undefined
@@ -229,7 +235,7 @@ export function SettingsLayout({
           id={panelId}
           className="ghost-settings__content"
           role="tabpanel"
-          aria-labelledby={!compactDetail && selectedSection ? tabId(selectedSection.id) : undefined}
+          aria-labelledby={!compactDetail && activeVisible ? tabId(selectedId) : undefined}
           aria-label={strings.contentLabel}
           tabIndex={0}
         >
