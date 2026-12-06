@@ -86,6 +86,12 @@ Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` �
 3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
 4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
 
+### 새 에이전트 작업 방식 자동 선택, 3.2.29 — 2026-12-07
+
+- [v3.2.29](https://github.com/a7garden/ghost/releases/tag/v3.2.29)(`5c55853`). 새 에이전트는 작업 폴더와 지시만 받는다. 같은 경로에서 직접 작업 중이거나 답을 기다리는 내장 코딩 세션이 있으면 프로젝트 구분 없이 별도 worktree를 기본으로 고른다. 직접 지정은 폴더 메뉴 안에만 있다.
+- Host 1629 통과·46 생략, UI 468·셸 35 통과, 코딩 세션·작업대 브라우저 19개 통과. 1440px·390px에서 기본 화면과 작업 위치 안내를 확인했다. 격리 Host와 임시 Git 저장소에서 브라우저로 원본 폴더 세션과 별도 worktree 세션을 열고 원본 브랜치와 별도 브랜치를 대조했다. 릴리스 SHA-256·업데이터 서명·Host 서명을 확인했다. 공증은 이번 로컬 게시에서 확인하지 않았고 네이티브 셸은 교체하지 않았다.
+- 운영 `3.2.28-0fe4ff2` → `3.2.29-5c55853`, 백업 `pre-3.2.29-5c55853-1796600806910`. 62062 단일 리스너·새 실행 경로·runtime ready, Ghost 32·대화 747·맡긴 일 스냅샷 204·프로젝트 13·기기 1·코딩 세션 9의 ID를 확인했다. `lastResult`는 이전 릴리스를 가리켰다. 설치된 Mac 앱에서 프로젝트 → 작업 폴더 → 「작업 방식 직접 지정」을 관찰하고 홈으로 돌아왔다. 운영에서 에이전트를 실행하거나 worktree를 만들지 않았다.
+
 ### 완료 소식과 답변 대기 분리, 3.2.28 — 2026-12-07
 
 - [v3.2.28](https://github.com/a7garden/ghost/releases/tag/v3.2.28)(`0fe4ff2`). 홈 「소식」은 최근 완료한 일을 초록 카드로 보여 주고 결과를 바로 연다. 같은 일의 수용 요청은 완료 소식과 중복해서 표시하지 않는다. 한 대화에 일반 질문 하나만 새로 대기할 수 있고, 이미 필요 없어진 일반 대화 질문은 「답변 없이 닫기」로 닫아도 Ghost를 깨우지 않는다. 맡긴 일·권한·결과 승인 규칙은 완화하지 않았다.
