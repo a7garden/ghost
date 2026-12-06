@@ -4,7 +4,7 @@
 
 Read [the architecture](docs/architecture.md) before changing Host execution. Ghost runs all conversations in one Bun process on Pi Durable. Submit each wake with a deterministic ID, journal effects before I/O without replaying them, and do not journal reads. Capability is the intersection of conversation kind, Ghost tool permissions and integration grants.
 
-Every Ghost has its own durable identity and tool allow-list. The fixed main Ghost is the entry point and the only Ghost that manages packages and other Ghosts, only in direct conversations. Only the owner can change the main's settings, tools or PC execution; the main designation is not reassignable. Installed Ghosts delegate only to themselves or the main and do not get system configuration tools by default. Every Ghost can maintain its own adaptation notes separately from its persona and use `capability_request` to ask the main or the owner for missing capabilities.
+Every Ghost has its own durable identity and tool allow-list. The fixed main Ghost is the entry point. Only the active main gets tools to manage packages and other Ghosts. These tools are available outside projects, in direct conversations and wakes not bound to a decision. The owner or a paired device can change the main's settings, tools or PC execution; no Ghost can do so, and the main designation is not reassignable. Installed Ghosts delegate only to themselves or the main and do not get system configuration tools by default. Every Ghost can maintain its own adaptation notes separately from its persona and use `capability_request` to ask the main or the owner for missing capabilities.
 
 The iPhone app must support direct conversation, delegation, approval, results and reconnect without Telegram, Slack or another messenger. It is a native shell (pairing, Keychain, notifications) around the same Host-served web UI the Mac uses, so desktop features reach the phone as they ship. A paired device has owner-equivalent capability except device management (owner decision 2026-11-09): only the owner starts pairing, renames devices or revokes other devices; a device may revoke itself.
 
@@ -20,6 +20,7 @@ Conversations, work, goals, decisions and standing activities may belong to a **
 
 ## Local operations
 
+- For changes under `apps/ghost-ui/`, read [the UI instructions](apps/ghost-ui/AGENTS.md) for the app's verification steps.
 - Use `~/Workspace/Projects/ghost` on `main` as the canonical checkout. For repository maintenance, follow the [worktree and branch cleanup procedure](docs/local-operations.md#워크트리와-브랜치-정리). Ghost-owned worktrees are not temporary development checkouts.
 - Keep one operating Host for the production state root. It runs as the launchd service from `ghost service install`; the desktop app only connects to it. Development and tests always use a separate state root (`GHOST_ROOT`) and port; the host refuses to open a pre-Bun state root in place.
 - Verify the process path, listener and state root before operating on a Host. Close test apps and servers when done.

@@ -26,7 +26,7 @@ bun run typecheck
 
 # a throwaway host
 export GHOST_ROOT=$(mktemp -d)
-bun apps/ghost-host/src/main.ts serve
+GHOST_PORT=0 bun apps/ghost-host/src/main.ts serve
 cat "$GHOST_ROOT/host.json"          # port and owner token
 
 # UI against it
