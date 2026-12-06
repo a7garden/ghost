@@ -73,7 +73,9 @@ for (const viewport of [
       // The seeded Work and its decision belong to no project, so this room neither lists them nor shows a progress strip.
       await expect(page.getByRole('region', { name: '이 프로젝트의 진행 상황' })).toHaveCount(0);
       await expect(page.locator('.project__body').getByText('회의 메모 요약')).toHaveCount(0);
-      await tabs.getByRole('button', { name: '문서', exact: true }).click();
+      await expect(tabs.getByRole('button')).toHaveText(['대화', '맡긴 일']);
+      await heading.getByRole('button', { name: '프로젝트 설정', exact: true }).click();
+      await page.getByRole('button', { name: '문서 열기', exact: true }).click();
       await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?view=documents`);
       await expect(page.getByText('비행 기록 노트', { exact: true })).toBeVisible();
       const history = heading.getByRole('button', { name: '대화 목록', exact: true });

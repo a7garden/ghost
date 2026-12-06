@@ -2,7 +2,7 @@
 
 ## Role and data boundary
 
-Ghost reads and writes user-authored documents in owner-registered Spaces. The file in the Space is canonical; Ghost lists, reads, previews and proposes edits. Work receipts, proposals, caches, previews and settings stay outside the document plane.
+Ghost reads and writes user-authored documents in owner-registered project vaults. The file in the vault is canonical; Ghost lists, reads, previews and proposes edits. With a vault connected, open its documents from **프로젝트 설정 → 문서 금고 → 문서 열기**. The project no longer has a Documents tab; existing document-library URLs and project reference attachments still work. Work receipts, proposals, caches, previews and settings stay outside the document plane.
 
 ## Current implementation (`apps/ghost-host/src/integrations/documents.ts`)
 
