@@ -76,7 +76,7 @@ export function HomeView({ state, main, mainChatPath, draft, onDraftChange, navi
     work: work.length ? <ul className="home-widget__rows">{work.map(item => {
       const glyph = workGlyph(item.state, pending.some(decision => decision.workId === item.id));
       return <li key={item.id}><HomeRow path={`/work/${encodeURIComponent(item.id)}`} editing={editing} navigate={navigate}
-        title={item.title} meta={<><StateGlyph state={glyph} size={12}/>{glyphLabel[glyph]} · {ghostName(item.ghostId)}</>}/></li>;
+        title={item.title} meta={<><span aria-hidden="true"><StateGlyph state={glyph} size={12}/></span>{glyphLabel[glyph]} · {ghostName(item.ghostId)}</>}/></li>;
     })}</ul> : <p className="home-widget__empty">진행 중인 일이 없습니다.</p>,
     projects: projects.length ? <ul className="home-widget__rows">{projects.map(item =>
       <li key={item.id}><HomeRow path={`/scopes/${encodeURIComponent(item.id)}`} editing={editing} navigate={navigate}

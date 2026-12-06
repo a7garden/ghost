@@ -40,8 +40,8 @@ test('opens either Ghost from the mobile roster and keeps the legacy workspace a
   const tab = dock.getByRole('button', { name: '대화', exact: true });
   const back = page.getByRole('navigation', { name: '위치' }).getByRole('button', { name: '뒤로', exact: true });
   await expect(page.getByLabel('도우미에게 메시지', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '작업실 메뉴', exact: true }).tap();
-  await page.getByRole('dialog', { name: '작업실 메뉴' }).getByRole('button', { name: '작업실', exact: true }).tap();
+  await expect(dock.getByRole('button', { name: '홈', exact: true })).toHaveAttribute('aria-current', 'page');
+  await tab.tap();
   await expect(page).toHaveURL(`${state.baseUrl}/#/conversations`);
   const roster = page.getByRole('region', { name: '대화', exact: true });
   await expect(roster.getByRole('searchbox')).toHaveCount(0);

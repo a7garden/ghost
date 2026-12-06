@@ -142,7 +142,7 @@ test('the roster shows the lone main Ghost unbadged with Ghost 추가 beside it'
   const height = (await main.boundingBox())!.height;
   expect(height).toBeGreaterThanOrEqual(phone ? 44 : 32);
   expect(height).toBeLessThan(phone ? 56 : 44);
-  await expect(roster.getByText('Ghost 추가', { exact: true })).toBeVisible();
+  await expect(roster.getByRole('button', { name: 'Ghost 추가', exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('single-main-sidebar.png'), animations: 'disabled', caret: 'hide' });
   if (info.project.name === 'desktop') {
     await main.click({ button: 'right' });
@@ -368,14 +368,16 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(head).toHaveCount(0);
         await expect(page.locator('.chat-title-tools .chat-tools')).toBeVisible();
       } else {
-        await expect(head.getByRole('heading')).toBeVisible();
-        const headBounds = (await head.boundingBox())!;
+        const identity = page.getByRole('button', { name: '도우미 프로필 열기' });
+        await expect(identity).toBeVisible();
+        const headBounds = (await identity.boundingBox())!;
         expect(headBounds.y + headBounds.height).toBeLessThanOrEqual((await transcript.boundingBox())!.y);
       }
       await capture(page, 'conversation-live', theme, info.project.name);
       const trail = page.locator('.transcript-activity .trail').filter({ hasText: '세 가지 자료를 읽고 중요한 차이를 정리했습니다.' });
-      await trail.locator('summary').click();
-      await expect(trail.locator('pre').first()).toBeInViewport();
+      await trail.locator('.trail__summary').click();
+      await trail.locator('summary.trail__step').first().click();
+      await expect(trail.locator('pre:visible').first()).toBeInViewport();
       await capture(page, 'tool-trail', theme, info.project.name);
       const jump = page.getByRole('button', { name: '최신 메시지', exact: true });
       await transcript.dispatchEvent('touchmove');

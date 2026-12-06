@@ -69,6 +69,11 @@
   .home-composer .ghost-composer__textarea { max-height: min(160px, 25dvh); }
   .home { container-name: home; container-type: inline-size; }
   @container home (max-width: 44rem) { .home__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @container home (21rem < width <= 34rem) {
+    .home-widget:not([data-wide]) .home-widget__tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .home-widget:not([data-wide]) .home-widget__handle { display: none; }
+    .home-widget:not([data-wide]) .home-widget__tools button { width: 100%; }
+  }
   @container home (max-width: 21rem) { .home__grid { grid-template-columns: minmax(0, 1fr); } .home-widget[data-wide] { grid-column: auto; } }
   @media (pointer: coarse) {
     .home-widget__handle { display: none; }
