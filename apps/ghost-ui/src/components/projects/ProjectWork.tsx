@@ -43,24 +43,24 @@ export function ProjectWork({ state, scope, now, navigate }: { state: State; sco
     if (session.state !== 'waiting' || workId === null || !liveIds.has(workId) || waiting.has(workId)) continue;
     if (session.updatedAt > (questions.get(workId)?.updatedAt ?? -1)) questions.set(workId, session);
   }
-  const group = (label: string, items: Work[]) => {
+  const group = (label: string, items: Work[], compact = false) => {
     const rows = items.map(work => ({ at: questions.get(work.id)?.updatedAt ?? work.endedAt ?? work.updatedAt, node: <ProjectWorkRow key={work.id} work={work}
       ghost={state.ghosts.find(ghost => ghost.id === work.ghostId)?.name ?? 'Ghost'} needsOwner={waiting.has(work.id) || questions.has(work.id)}
       agentQuestion={questions.has(work.id) ? questions.get(work.id)?.pendingDialog?.title || '응답이 필요합니다.' : undefined} now={now} navigate={navigate}/> }));
-    return rows.length > 0 && <section className="project-section" aria-label={label}>
-      <h2 className="section-title">{label}</h2>
+    return rows.length > 0 && <section className={`ghost-widget${compact ? ' ghost-widget--compact' : ''}`} aria-label={label}>
+      <h2 className="ghost-widget__title">{label}</h2>
       <ul className="project-list">{rows.sort((a, b) => b.at - a.at).map(({ node }) => node)}</ul>
     </section>;
   };
-  return <div className="project-stack">
-    {group('답변 대기', live.filter(work => questions.has(work.id)))}
+  return <div className="ghost-widget-grid">
     {scope.paths[0] && <div className="project-work__tools">
       <Button variant="ghost" size="sm" onClick={() => showChanges(true)}><GitCompare aria-hidden="true"/>git 변경</Button>
     </div>}
     {observeAgents && listError && <InlineError onRetry={reloadList} retryLabel="다시 불러오기">{listError}</InlineError>}
-    {group('진행 중', live.filter(work => !questions.has(work.id)))}
+    {group('답변 대기', live.filter(work => questions.has(work.id)), true)}
+    {group('진행 중', live.filter(work => !questions.has(work.id)), true)}
     {group('작업 기록', settled)}
-    {works.length === 0 && <p className="project-empty">맡긴 일이 없습니다.</p>}
+    {works.length === 0 && <p className="ghost-widget project-work__empty project-empty">맡긴 일이 없습니다.</p>}
     {changes && scope.paths[0] && <WorkbenchChanges root={scope.paths[0]} onClose={() => showChanges(false)}/>}
   </div>;
 }

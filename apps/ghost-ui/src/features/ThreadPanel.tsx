@@ -63,7 +63,7 @@ export function ThreadPanel({ workId, state, closing = false, onClosed, onClose,
     });
     return () => { alive = false; stop(); };
   }, [client, store, workId, attempt]);
-  const { feed, loading } = useConversationFeed(work?.conversationId ?? null);
+  const { feed, loading, error: feedError, reload } = useConversationFeed(work?.conversationId ?? null);
   useEffect(() => {
     // An open popover or dialog consumes Escape first (Radix marks it handled); Escape while typing belongs to the field.
     const editable = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
@@ -117,12 +117,15 @@ export function ThreadPanel({ workId, state, closing = false, onClosed, onClose,
       </section>}
       <section className="thread-panel__section">
         <h3 className="section-title">작업 대화</h3>
+        {feedError && <InlineError onRetry={reload} retryLabel="다시 시도">{feedError}</InlineError>}
         {!work.conversationId ? <p className="work-aside__empty">{liveWork(work) ? '아직 시작 전' : '기록 없음'}</p>
           : loading ? <SkeletonChat label="대화 기록을 읽는 중"/>
-            : <div className="ghost-conversation__messages work-stream thread-panel__transcript">
+            : feed.messages.length || feed.live ? <div className="ghost-conversation__messages work-stream thread-panel__transcript">
               <Transcript messages={feed.messages} runLabel={carrier} continuation={{ live: feed.live, ghostId: work.ghostId, ghostName: carrier }}
                 speaker={message => message.role === 'user' ? `${carrier}에게 전달` : message.role === 'tool' ? '도구 기록' : message.role === 'note' ? '기록' : carrier}/>
-            </div>}
+            </div>
+            // A confirmed empty record reads as such; a failed read keeps its error above instead.
+            : !feedError && <p className="work-aside__empty">대화 기록 없음</p>}
       </section>
       </>}
     </div>

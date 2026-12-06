@@ -271,7 +271,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
               scope={scope} ghosts={ghosts} initialGhostId={preselected?.id} lockGhost={lockedGhostId !== null} unavailable={pane.conversationId !== null}
               conversations={conversations} onOpen={bindConversation}/>;
           }}/>}
-        {active === 'work' && <div className="project__page"><ProjectWork state={state} scope={scope} now={now} navigate={navigate}/></div>}
+        {active === 'work' && <div className="project__page ghost-widget-container"><ProjectWork state={state} scope={scope} now={now} navigate={navigate}/></div>}
         {agent}
         {active === 'documents' && (scope.vaultPath
           ? <div className="project__page project__page--docs" data-split={wide && editorPageId !== undefined || undefined}>
@@ -299,8 +299,8 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
         waiting: digest?.waiting ?? 0, live: digest?.live ?? 0 };
     })
     .sort((a, b) => b.waiting - a.waiting || b.live - a.live || b.item.updatedAt - a.item.updatedAt);
-  return <Page width="reading"><PageHeader title={routeLabels.scopes} actions={<Button disabled={!state} onClick={() => setCreating(true)}><FolderPlus size={16}/>새 프로젝트</Button>}/>
-    {scopes.length ? <ul className="project-list project-directory">{ranked.map(({ item, mark, next }) => <li key={item.id}>
+  return <Page className="ghost-widget-container"><PageHeader title={routeLabels.scopes} actions={<Button disabled={!state} onClick={() => setCreating(true)}><FolderPlus size={16}/>새 프로젝트</Button>}/>
+    {scopes.length ? <ul className="project-directory ghost-widget-grid">{ranked.map(({ item, mark, next }) => <li key={item.id} className="ghost-widget ghost-widget--compact">
       <button type="button" className="project-item" onClick={() => select(item.id)}>
         <span className="project-item__mark" aria-hidden="true">{mark === 'idle' ? <Folder size={16}/> : <StateGlyph state={mark}/>}</span>
         <span className="project-item__copy"><span className="project-item__title">{item.name}</span>{item.state === 'paused' && <span className="project-item__meta">멈춤</span>}</span>
@@ -311,8 +311,8 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
         </a>
         <time dateTime={new Date(next.at).toISOString()} title={absoluteTime(next.at)}>{relativeTime(next.at, now)}</time>
       </div>}
-    </li>)}</ul> : state && <p className="project-empty">등록된 프로젝트가 없습니다.</p>}
-    {state && <div><Button asChild variant="ghost" size="sm"><a href={`#${workbenchPath(null)}`}>프로젝트 없는 에이전트</a></Button></div>}
+    </li>)}</ul> : state && <p className="ghost-widget project-directory__empty project-empty">등록된 프로젝트가 없습니다.</p>}
+    {state && <div className="project-directory__footer"><Button asChild variant="ghost" size="sm"><a href={`#${workbenchPath(null)}`}>프로젝트 없는 에이전트</a></Button></div>}
   </Page>;
 }
 

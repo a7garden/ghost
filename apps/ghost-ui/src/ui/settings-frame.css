@@ -9,8 +9,7 @@
   .ghost-settings--frame .ghost-settings__search::placeholder { color: var(--ghost-ink3); }
   .ghost-settings--frame .ghost-settings__search-empty { margin: 12px 8px 0; color: var(--ghost-ink3); font-size: 13px; }
   .ghost-settings--frame .ghost-settings__section-list { gap: 0; }
-  .ghost-settings--frame .ghost-settings__group-label { margin: 14px 8px 6px; padding-block-start: 12px; border-block-start: 1px solid var(--ghost-line); }
-  .ghost-settings--frame .ghost-settings__section-list > .ghost-settings__group-label:first-child { margin-top: 0; padding-block-start: 0; border-block-start: 0; }
+  .ghost-settings--frame .ghost-settings__group-label { margin: 18px 8px 6px; }
   .ghost-settings--frame .ghost-settings__section {
     min-height: 34px;
     gap: 6px;
@@ -33,12 +32,17 @@
   .ghost-settings--frame .ghost-settings-row__label { font-size: 15px; font-weight: 560; }
   .ghost-settings--frame .ghost-settings-row__description { color: var(--ghost-ink3); }
   .ghost-settings--frame .ghost-settings-row__control { font-variant-numeric: tabular-nums; }
+  .ghost-settings--frame .appearance > .theme-picker { padding: var(--ghost-space-3); }
 
   @container ghost-settings (max-width: 700px) {
-    .ghost-settings--frame .ghost-settings__navigation { padding: 4px 10px; border-inline-end: 0; }
+    .ghost-settings--frame .ghost-settings__navigation { padding: 4px 10px; }
     .ghost-settings--frame .ghost-settings__section-list { gap: 2px; }
     .ghost-settings--frame .ghost-settings__section { min-height: 40px; }
     .ghost-settings--frame .ghost-settings__section-value { display: none; }
+  }
+
+  @media (pointer: coarse) {
+    .ghost-settings--frame :is(.ghost-settings__section, .ghost-settings__fold) { min-height: var(--ghost-touch-target); }
   }
 
   @media (max-width: 55.999rem) {
@@ -56,10 +60,9 @@
     :root:not([data-desktop-shell]) .shell:has(.ghost-settings--frame) .title-nav__crumb:first-child:not(:last-child) { display: flex; }
   }
 
-  /* Phone settings index. Row metrics and separators come from mobile.css; these carry the
-     aligned columns and the copy each row reads. */
+  .compact-settings-list .settings-index__groups { margin-block-start: var(--ghost-space-4); }
+  .compact-settings-list .settings-index__groups > .conversations__empty { margin: 0; }
   .compact-settings-list .settings-index__rows { min-width: 0; }
-  .compact-settings-list .settings-index-row { grid-template-columns: 20px minmax(0, 1fr) auto; }
   .settings-index-row:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
   .settings-index-row__icon { display: grid; place-items: center; }
   .compact-settings-list .settings-index-row__icon .state-glyph > svg { color: inherit; }
@@ -67,13 +70,19 @@
   .settings-index-row__title { overflow: hidden; font-size: 15px; font-weight: 560; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
   .settings-index-row__value { overflow: hidden; color: var(--ghost-ink2); font-size: 12px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
   .settings-index-row__arrow { color: var(--ghost-ink3); }
-  :root:not([data-desktop-shell]) .compact-settings-list .settings-index-fold > summary { display: flex; min-height: 44px; align-items: center; gap: 8px; }
+  :root:not([data-desktop-shell]) .compact-settings-list .settings-index-fold > summary { display: flex; min-height: var(--ghost-touch-target); align-items: center; gap: 8px; }
+  .settings-index-fold > summary:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
   .settings-index-fold > summary::before { content: '+' / ''; }
   .settings-index-fold[open] > summary::before { content: '−' / ''; }
 }
 
-/* mobile.css draws the phone row as an unlayered flex list; the aligned grid needs the same
-   unlayered weight to win it back. */
+/* The phone list predates the frame and has unlayered row rules in mobile.css. */
 @media (max-width: 55.999rem) {
-  :root:not([data-desktop-shell]) .compact-settings-list button.settings-index-row { display: grid; }
+  :root:not([data-desktop-shell]) .compact-settings-list :is(h2, .settings-index-fold > summary) { margin: 0; padding: 10px var(--ghost-space-3) 4px; }
+  :root:not([data-desktop-shell]) .compact-settings-list .settings-index-fold > summary { padding-block: 4px; border-radius: inherit; }
+  :root:not([data-desktop-shell]) .compact-settings-list button.settings-index-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 16px; padding-inline: var(--ghost-space-3); border: 0; }
+  :root:not([data-desktop-shell]) .compact-settings-list button.settings-index-row + button { border-block-start: 1px solid var(--ghost-line); }
+  :root:not([data-desktop-shell]) .compact-settings-list button.settings-index-row:last-child { border-end-start-radius: var(--radius-card); border-end-end-radius: var(--radius-card); }
+  :root:not([data-desktop-shell]) .compact-settings-list .settings-index__rows.ghost-widget > button:first-child { border-start-start-radius: inherit; border-start-end-radius: inherit; }
+  :root:not([data-desktop-shell]) .compact-settings-list button.settings-index-row:hover { background: var(--ghost-hover); }
 }

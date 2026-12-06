@@ -1,6 +1,28 @@
 import { expect, test } from '@playwright/test';
 import { openScreen } from './visual';
 import { mockRichConversation } from './iphone-fixtures';
+import { readRunState } from './run-state';
+
+test('a cold start replaces the loading surface with recovery, then the actual conversation', async ({ page }) => {
+  const { baseUrl, defaultGhostId } = readRunState();
+  const gate = Promise.withResolvers<void>();
+  let available = false;
+  await page.route('**/api/state', async route => {
+    await gate.promise;
+    if (available) await route.continue();
+    else await route.fulfill({ status: 503, json: { error: 'unavailable' } });
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`${baseUrl}/#/ghosts/${defaultGhostId}`);
+  await expect(page.getByRole('status').filter({ hasText: '대화를 불러오는 중' })).toBeVisible();
+  await expect(page.locator('[data-slot="skeleton"]').first()).toHaveCSS('animation-name', 'none');
+  gate.resolve();
+  await expect(page.getByRole('button', { name: '다시 연결' })).toBeVisible();
+  await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
+  available = true;
+  await page.getByRole('button', { name: '다시 연결' }).click();
+  await expect(page.getByRole('region', { name: '대화 기록' })).toBeVisible();
+});
 
 test('workspace route does not duplicate the desktop sidebar', async ({ page }) => {
   const state = await openScreen(page, { name: 'workspace', route: () => '/workspace', waits: () => [] }, 'light');
@@ -21,7 +43,7 @@ test('a narrow Tauri Mac window retains desktop chrome and the original menu', a
   const titleBar = page.locator('header[data-tauri-drag-region]');
   await expect(titleBar).toHaveCSS('height', '48px');
   expect(await titleBar.evaluate(element => getComputedStyle(element).getPropertyValue('--ghost-titlebar-macos-inset').trim())).toBe('80px');
-  await expect(page.locator('.work-board__header h1')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '맡긴 일', level: 1 })).toBeVisible();
   await page.getByRole('button', { name: '전체 메뉴', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '전체 메뉴' })).toBeVisible();
   await expect(page.locator('.ghost-sheet-handle')).toHaveCount(0);
@@ -40,8 +62,8 @@ test('Tauri titlebar descendants drag without stealing control clicks', async ({
     } };
     Object.defineProperty(window, '__TAURI_INTERNALS__', { value: bridge });
   });
-  const state = await openScreen(page, { name: 'main chat', route: () => '/', waits: () => [] }, 'light');
-  await expect(page).toHaveURL(`${state.baseUrl}/#/ghosts/${state.defaultGhostId}`);
+  // Direct chat puts interactive controls in its title. Use a page with a visible drag label.
+  await openScreen(page, { name: 'work', route: () => '/work', waits: () => ['회의 메모 요약'] }, 'light');
   const drags = () => page.evaluate(() => {
     const bridge = window.__TAURI_INTERNALS__;
     return bridge && 'drags' in bridge ? bridge.drags : null;

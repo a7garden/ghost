@@ -3,7 +3,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { CodingSession, CodingThinking } from '@ghost/contract';
 import type { CodingSessionModel } from '../host/client';
-import { InlineError, Popover, PopoverContent, PopoverTrigger, SegmentedControl } from '../ui';
+import { InlineError, Popover, PopoverContent, PopoverTrigger, SegmentedControl, Skeleton, SkeletonRegion } from '../ui';
 import { useEmbeddedModels } from './CodingSessionLive';
 import { codingThinkingLabels, codingThinkingOptions, modelKey } from './CodingSessionModel';
 
@@ -47,7 +47,9 @@ export function CodingModelChip({ value, onChange, disabled = false, extra }: {
             }}><span>{item.name}</span>{selected && <Check size={14} aria-hidden="true"/>}</button>;
           })}
         </section>)}
-        {!models && !error && <p role="status">모델을 불러오는 중…</p>}
+        {!models && !error && <SkeletonRegion label="모델을 불러오는 중…" className="gap-1">
+          {[0, 1, 2, 3].map(index => <div key={index} aria-hidden="true" className="flex h-8 items-center px-2"><Skeleton className={index % 2 ? 'h-3.5 w-1/2' : 'h-3.5 w-2/3'}/></div>)}
+        </SkeletonRegion>}
       </div>
       {levels.length > 0 && <div className="coding-model-menu__thinking">
         <span aria-hidden="true">생각</span>

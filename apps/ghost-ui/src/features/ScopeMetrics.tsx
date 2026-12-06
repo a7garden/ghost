@@ -66,7 +66,7 @@ export function ScopeMetrics({ scopeId }: { scopeId?: string | null }) {
           ? <Choice label="Ghost" value={ghostId} onChange={setGhostId} options={ghostOptions}/>
           : <details className="infra-fold"><summary>Ghost별로 보기{ghostId ? ' · 고름' : ''}</summary><Choice label="Ghost" value={ghostId} onChange={setGhostId} options={ghostOptions}/></details>}
     </div>
-    {loading && <SkeletonText label="불러오는 중…" lines={2}/>}
+    {loading && <SkeletonText label="성과와 비용을 불러오는 중…" lines={2}/>}
     {error && <InlineError>{error}</InlineError>}
     {note && <p className="settings-list__meta settings-list__state" data-tone="amber"><CircleAlert size={14} aria-hidden="true"/>{note}</p>}
     {metrics && <>

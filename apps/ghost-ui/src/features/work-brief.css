@@ -94,7 +94,8 @@
   .work-dispatch__environment select { width: auto; }
   .work-dispatch__hint { margin: 0; color: var(--ghost-ink2); font-size: var(--text-caption); }
   .work-bar__criteria-edit { flex-basis: 100%; min-width: 0; }
-  .work-brief-edit { padding-inline-start: 12px; border-inline-start: 2px solid var(--ghost-line-strong); }
+  /* The brief's editor opens as an inset panel, not on a side rule. */
+  .work-brief-edit { padding: 12px; border-radius: var(--radius-control); background: var(--ghost-hover); }
   .work-brief-edit textarea { min-height: 6.8em; }
 
   @media (max-width: 55.999rem) {

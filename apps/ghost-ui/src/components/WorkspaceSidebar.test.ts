@@ -96,7 +96,7 @@ it('shows the sole main Ghost without a role badge, offers Ghost 추가 in the e
   expect(html).toContain('도우미');
   expect(html).not.toContain('presence-row__main-mark');
   expect(ghostGroup(html)).toContain('Ghost 추가');
-  expect(html.match(/메모/g)).toHaveLength(1);
+  expect(html.match(/>메모</g)).toHaveLength(1);
 });
 
 it('lists every project once under 「프로젝트」, whoever works in it', () => {
@@ -104,8 +104,8 @@ it('lists every project once under 「프로젝트」, whoever works in it', () 
   const directory = html.search(/href="#\/scopes"[^>]*>프로젝트<\/a>/);
   expect(directory).toBeGreaterThanOrEqual(0);
   expect(html.indexOf('프로젝트-novel')).toBeGreaterThan(directory);
-  expect(html.match(/프로젝트-novel/g)).toHaveLength(1);
-  expect(html.match(/프로젝트-dev/g)).toHaveLength(1);
+  expect(html.match(/>프로젝트-novel</g)).toHaveLength(1);
+  expect(html.match(/>프로젝트-dev</g)).toHaveLength(1);
   // No Ghost owns a project any more: its row offers no project of its own, and one + makes projects.
   expect(html).not.toContain('의 새 프로젝트');
   expect(html.match(/aria-label="새 프로젝트"/g)).toHaveLength(1);
@@ -114,7 +114,7 @@ it('lists every project once under 「프로젝트」, whoever works in it', () 
 it('marks only the current project and does not list unscoped sessions among projects', () => {
   const scoped = render({ section: 'scopes', selectedScope: 'sp1' });
   expect(scoped.match(/aria-current="page"/g)).toHaveLength(1);
-  expect(scoped).toMatch(/aria-current="page" class="ghost-navigation-item sidebar-project">[\s\S]*?메모/);
+  expect(scoped).toMatch(/aria-current="page" class="ghost-navigation-item sidebar-project"[^>]*>[\s\S]*?메모/);
 
   const unscoped = render({ section: 'coding', selectedScope: null, projectSignals: new Map([[null, 'waiting']]) });
   expect(unscoped).not.toMatch(/aria-current="page"|프로젝트 없음/);

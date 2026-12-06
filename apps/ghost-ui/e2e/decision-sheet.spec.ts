@@ -136,4 +136,30 @@ test('empty Ghost chat aligns suggestions, the decision deck and composer throug
   await expect(answer).toHaveValue(draft);
   await expect(answer).toBeFocused();
   await expectInColumn();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.chat-decisions__row').click();
+  const custom = decision.locator('details.decision__custom');
+  if (!(await custom.evaluate(el => el.hasAttribute('open')))) await custom.locator('summary').click();
+  await answer.fill(draft);
+  const touch = await page.context().newCDPSession(page);
+  await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  const swipeHeading = async (dx: number, dy = 0) => {
+    const heading = decision.locator('.decision__title');
+    await heading.scrollIntoViewIfNeeded();
+    const box = (await heading.boundingBox())!;
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx, y: y + dy }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  await swipeHeading(-90);
+  await expect(answer).toHaveValue(draft);
+  await answer.fill('');
+  await swipeHeading(-10, 50);
+  await expect(decision).toHaveAccessibleName('어느 방향으로 진행할까요?');
+  await swipeHeading(-90);
+  await expect(decision).toHaveAccessibleName('검토가 끝난 뒤 어느 프로젝트에 결과를 남길까요?');
+  await swipeHeading(90);
+  await expect(decision).toHaveAccessibleName('어느 방향으로 진행할까요?');
 });

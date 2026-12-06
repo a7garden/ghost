@@ -78,7 +78,7 @@ Shapes chosen per record (2026-11-26):
 
 Bespoke redraw of the landing screens around what the owner does: settle what waits, watch what moves, hand off.
 
-- **One row grammar** for decisions, Work, notices and documents: state glyph or face, title over a meta line (Ghost · project · state), a right-aligned time or value. Hairlines between rows, a frame only around a group, the selected row a hover fill with a 2px rule in its state colour. A single item is never its own card.
+- **One row grammar** for decisions, Work, notices and documents: state glyph or face, title over a meta line (Ghost · project · state), a right-aligned time or value. Select the whole row with a quiet fill and stronger title, never a leading stripe. Keep the keyboard focus outline separate. Independent sections sit on rounded widget surfaces with space between; repeated rows share their section.
 - **첫 화면** opens the fixed main Ghost conversation. There is no separate Home or duplicate compose surface.
 - **확인할 일** pairs the queue with the selected decision's evidence (`?decision=`, first row selected by default on wide screens, the next selected after one settles). The recommended answer shows on the selected, hovered or focused row. 소식 and 처리한 결정 sit below as quiet groups. Phones open a decision as its own screen and Back restores the queue's scroll and focus.
 - **맡긴 일** is one ledger: 확인 필요, 진행 중, 끝난 일 (14 days, 더 보기). Ghost filter is inline text; `?ghost=` still works. Detail leads with the verdict, summary and files for a finished Work and with progress and waiting decisions for a live one; the instruction follows as a quiet block. The right rail (위임, 실행 환경, 실행 기록) renders only with content.
@@ -98,7 +98,7 @@ Bespoke redraw of the landing screens around what the owner does: settle what wa
 
 - **메일**: the folder column is gone. A head over the list holds the accounts and mailboxes as inline text tabs with unread counts, search, refresh and 메일 쓰기; list and reader fill the rest. Rows follow the row grammar (unread: ink name, 650 weight and a signal dot; read: quiet), the reader's header is subject, sender → recipients · date on one line, with reply and forward as words and the other actions as a labelled icon group. Wide screens preview the first unread message without marking it read. Phones keep tabs on one scrolling line and restore the list on Back.
 - **코딩 작업대**: the attention control identifies the waiting or failed agent. Opening a session never answers it. The roster fills the current row; each parallel pane keeps its own transcript and draft. The active pane has a named marker, separate from execution status. Pane management sits by its name, while terminal and changes sit by the branch. A terminal opens under its owning pane, not across its neighbours; a changes sheet names the agent and branch and returns focus to its trigger.
-- **코딩 대화**: one text column; a turn's tool calls are one group on a left rule that folds to a sentence (파일 수정 1 · 명령 실행 1) and opens to rows that name a state only when not done; diffs open inline; sub-agent tools nest. Questions from the agent sit above the composer like a 확인할 일 card with an amber mark. 중단 is a labelled button only while running.
+- **코딩 대화**: one text column; a turn's tool calls fold to a sentence (파일 수정 1 · 명령 실행 1) and open as one grouped surface. Rows name a state only when not done; diffs open inline; sub-agent tools nest. Questions from the agent sit above the composer like a 확인할 일 card with an amber mark. 중단 is a labelled button only while running.
 - `--ghost-amber-ink` is `#995400` in light so amber text keeps AA on selected rows.
 
 ### Trailing areas
@@ -214,13 +214,15 @@ Feature-level compositions:
   verdict. 위임 lists only Work handed on from here (parents are the trail above the title);
   실행 기록 lists what ran, its state only when not 완료. On phones the state and assignee
   wrap together and scroll with the page; 위임 and 실행 기록 fold below the work. In the
-  work conversation the owner's turns are a left rule, not a bubble, and a Ghost's name heads
+  work conversation the owner's turns use a quiet message fill, and a Ghost's name heads
   each run of its rows; the thread panel's work conversation reads the same way. The page
   scrolls only vertically; code, tables and tool output scroll inside their own blocks.
 - **Context menus**: right-click a message to copy it, its selected text or a link, quote
   it into the reply (assistant) or bring it back into the composer (owner); a thread card
-  opens its thread or Work page; a sidebar Ghost opens its conversation, 맡긴 일 or
-  settings. Text fields keep the system menu.
+  opens its thread or Work page. Ghost and project rows keep navigation separate from
+  their actions. Hover or focus a sidebar row to preview its activity; right-click,
+  press Shift+F10, or use `…` for its destinations. On touch, `…` opens a sheet.
+  Text fields keep the system menu.
 - **File sheet** (`ArtifactPreview`): one wide, quiet reading surface over the conversation,
   without a second inset card or background blur. File identity and copy/save/close stay
   above the scroll area; type/size stay below it. Markdown offers underline-style 읽기/원문
@@ -366,6 +368,8 @@ and 메일 directly and lists projects before Ghosts. On the Work board, the ass
 picker shares the state and create row; on the mail list, account and mailbox share one row.
 The settings index groups destinations and searches their visible titles. A selected
 setting opens a separate page with a back button instead of sharing width with the index.
+On a decision deck, swipe horizontally across the heading to review the adjacent request.
+Buttons and arrow keys remain available. Swiping never answers or defers a request.
 
 Across the app, expanding content in place uses **+** when closed and **−** when open,
 not a triangle or rotating chevron. Native `details` retains keyboard behavior; an
@@ -378,10 +382,10 @@ Ghost · 모델 · 금고 · 기기 · 반복 작업 · 자동 활동 · 연결 
 화면 picks the theme from three little windows painted in their own palette. 데스크톱
 아바타 controls the Ghost that floats on the desktop above other apps (see the desktop shell).
 
-Settings share a 164px secondary rail, an editor-width content column and the same
-`SettingsGroup` header/body surface (`src/ui/settings.css`). The rail becomes horizontal
-at 700px and keeps the selected item in view. Ghost sections reuse those groups rather
-than wrapping individual controls in competing cards.
+Settings keep their searchable directory beside a reading column. A shared
+`SettingsGroup` surface contains both its heading and its controls; compact groups
+can pair when the pane fits them, while long forms keep the full measure. The rail
+becomes horizontal at 700px where visible. Phones keep separate index and detail screens.
 
 The **model route** is one connected sequence: effective primary, then at most three
 numbered alternatives. Each step keeps its model and provider together; alternatives

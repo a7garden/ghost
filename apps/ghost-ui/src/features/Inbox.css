@@ -43,7 +43,8 @@
   .inbox-row__unread { position: absolute; inset: 10px auto auto 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--ghost-signal); }
 
   .inbox__item { position: relative; min-width: 0; overflow: clip; }
-  .inbox__item[data-selected] { box-shadow: inset 2px 0 var(--ghost-ink2); }
+  /* The open decision is its row in the selection tint, the shape the row's hover already has; no leading mark. */
+  .inbox__item[data-selected] { background: var(--ghost-hover2); }
   .inbox__item[data-selected] .inbox-row__title { font-weight: 650; }
   .inbox__row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-radius: inherit; }
   .inbox__row[data-swipe] { touch-action: pan-y; }
@@ -103,12 +104,17 @@
   .inbox__detail-nav { display: flex; justify-content: space-between; align-items: center; gap: var(--ghost-space-2); padding-block-end: var(--ghost-space-1); border-block-end: 1px solid var(--ghost-line); }
 
   .inbox__triage[data-split] { grid-template-columns: minmax(0, min(21rem, 37%)) minmax(0, 1fr); }
+  /* Beside the queue the decision is its own rounded surface; the grid's gap, not a rule, divides the two. */
   .inbox__triage[data-split] > .inbox__evidence {
     position: sticky;
     top: var(--ghost-space-3);
-    padding-inline-start: var(--ghost-space-6);
-    border-inline-start: 1px solid var(--ghost-line);
+    padding: var(--ghost-space-4) var(--ghost-space-5);
+    border-radius: var(--radius-card);
+    background: var(--ghost-surface);
+    box-shadow: var(--shadow-card);
   }
+  /* Its sticky actions cover what scrolls under them in the surface's own colour. */
+  .inbox__triage[data-split] > .inbox__evidence .decision__secure > .decision__actions { background: var(--ghost-surface); }
   @media (prefers-reduced-motion: reduce) {
     .inbox, .inbox__row:not([data-swiping]) { animation: none; transition: none; }
   }

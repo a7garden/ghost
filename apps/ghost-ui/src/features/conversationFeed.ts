@@ -52,5 +52,7 @@ export function useConversationFeed(conversationId: string | null) {
   }, [store, conversationId]);
 
   const loadOlder = () => { if (conversationId && feed.before) void load(conversationId, feed.before); };
-  return { feed, loading, olderLoading, loadOlder, error, setError };
+  /** Reads the latest page again: the way back from a first read that failed. */
+  const reload = useCallback(() => { if (conversationId) { setError(''); void load(conversationId); } }, [conversationId, load]);
+  return { feed, loading, olderLoading, loadOlder, error, setError, reload };
 }

@@ -7,7 +7,7 @@
   .coding-changed-files > li > button > code { overflow-wrap: anywhere; }
   .coding-changed-files > li > button > svg { color: var(--ghost-ink3); }
   .coding-changed-files > li > button[aria-expanded=true] > svg { transform: rotate(90deg); }
-  .coding-file-review { display: grid; min-width: 0; gap: 12px; padding: 8px 12px; border-inline-start: 2px solid var(--ghost-line-strong); }
+  .coding-file-review { display: grid; min-width: 0; gap: 12px; padding: 8px 12px; border-radius: var(--radius-control); background: var(--ghost-hover); }
   .coding-file-review > section { min-width: 0; }
   .coding-file-status { width: 19px; height: 19px; display: grid; place-content: center; border-radius: 4px;
     background: var(--ghost-inset); color: var(--ghost-ink2); font-family: var(--font-mono, monospace); font-size: var(--text-caption); }

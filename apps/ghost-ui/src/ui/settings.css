@@ -14,8 +14,7 @@
   width: min(100%, max(var(--ghost-layout-settings-max), var(--ghost-layout-content-max)));
 }
 
-/* Section selection reads as a quiet tint, not a second raised card, so group bodies
-   stay the only surfaces on screen. */
+/* Selection is a tint; the content groups are the only raised surfaces. */
 .ghost-settings__section[aria-selected="true"] {
   color: var(--ghost-ink);
   background: var(--ghost-hover2);

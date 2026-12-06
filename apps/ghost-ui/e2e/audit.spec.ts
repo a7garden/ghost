@@ -152,6 +152,59 @@ test('the roster shows the lone main Ghost unbadged with Ghost 추가 beside it'
   }
 });
 
+test('sidebar previews stay on the current page and context actions return focus or open the chosen project', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'the sidebar is desktop-only');
+  const state = await openScreen(page, { name: 'contextual sidebar', route: () => '/work', waits: () => ['회의 메모 요약'] }, 'light');
+  const unchanged = `${state.baseUrl}/#/work`;
+  const sidebar = page.locator('.shell-sidebar .ghost-sidebar');
+  const project = sidebar.locator('button.sidebar-project').filter({ hasText: '비행 기록' });
+  const ghost = sidebar.locator('button.presence-row__main').filter({ hasText: '도우미' });
+  const tooltip = page.getByRole('tooltip');
+  await project.hover();
+  await expect(tooltip).toContainText('맡긴 일이 없습니다');
+  await expect(page).toHaveURL(unchanged);
+  await page.keyboard.press('Escape');
+  await expect(tooltip).toBeHidden();
+
+  await ghost.press('Tab');
+  await ghost.focus();
+  await expect(tooltip).toContainText('회의 메모 요약');
+  await expect(ghost).toBeFocused();
+  await ghost.press('Shift+F10');
+  const ghostMenu = page.getByRole('menu', { name: '도우미 메뉴', exact: true });
+  await expect(ghostMenu.getByRole('menuitem', { name: '대화 열기', exact: true })).toBeVisible();
+  await expect(tooltip).toBeHidden();
+  await expect(page).toHaveURL(unchanged);
+  await page.keyboard.press('Escape');
+  await expect(ghostMenu).toBeHidden();
+  await expect(ghost).toBeFocused();
+
+  await sidebar.getByRole('button', { name: '비행 기록 메뉴', exact: true }).press('Enter');
+  const projectMenu = page.getByRole('menu', { name: '비행 기록 메뉴', exact: true });
+  await expect(projectMenu).toBeVisible();
+  await expect(page).toHaveURL(unchanged);
+  await projectMenu.getByRole('menuitem', { name: '프로젝트 설정', exact: true }).press('Enter');
+  await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?view=settings`);
+});
+
+test('the touch roster opens one contextual sheet before following a project action', async ({ page }, info) => {
+  test.skip(info.project.name !== 'iphone', 'the touch roster is phone-only');
+  const state = await openScreen(page, { name: 'contextual roster', route: () => '/conversations', waits: () => ['비행 기록'] }, 'light');
+  const roster = page.getByRole('region', { name: '대화', exact: true });
+  const more = roster.getByRole('button', { name: '비행 기록 메뉴', exact: true });
+  await more.tap();
+  const sheet = page.getByRole('dialog', { name: '비행 기록 메뉴', exact: true });
+  await expect(sheet.getByText('맡긴 일이 없습니다')).toBeVisible();
+  await expect(page).toHaveURL(`${state.baseUrl}/#/conversations`);
+  await sheet.getByRole('button', { name: '닫기', exact: true }).tap();
+  await expect(sheet).toBeHidden();
+  await more.tap();
+  await sheet.getByRole('button', { name: '맡긴 일', exact: true }).tap();
+  await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?view=work`);
+  await page.getByRole('navigation', { name: '위치' }).getByRole('button', { name: '뒤로', exact: true }).tap();
+  await expect(roster.getByRole('link', { name: '비행 기록', exact: true })).toBeFocused();
+});
+
 test('command search opens the completed work result by title', async ({ page }) => {
   const state = await openScreen(page, { name: 'project', route: seed => `/scopes/${seed.scopeId}`, waits: () => ['비행 기록'] }, 'light');
   await page.getByRole('button', { name: '명령 검색', exact: true }).click();

@@ -1,0 +1,60 @@
+@layer components {
+  .roster-context {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: stretch;
+    min-width: 0;
+    border-radius: var(--radius-control);
+  }
+  .roster-context:has(> [aria-current='page']) { background: var(--ghost-hover2); }
+  .roster-context .roster-context__more {
+    display: grid;
+    width: 28px;
+    height: auto;
+    min-height: 28px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: var(--ghost-ink3);
+    cursor: pointer;
+  }
+  .roster-context .roster-context__more:is(:focus-visible, [aria-expanded='true']) { color: var(--ghost-ink); background: var(--ghost-hover2); }
+  .roster-context .roster-context__more:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
+  @media (hover: hover) {
+    .roster-context .roster-context__more:hover { color: var(--ghost-ink); background: var(--ghost-hover); }
+  }
+  @media (pointer: coarse) {
+    .roster-context .roster-context__more { width: var(--ghost-touch-target); min-height: var(--ghost-touch-target); }
+  }
+
+  .roster-context__menu .roster-context__summary { margin: 0 var(--ghost-space-1) var(--ghost-space-1); padding: var(--ghost-space-2) var(--ghost-space-1); border-block-end: 1px solid var(--ghost-line); }
+  .ghost-touch-menu .roster-context__summary { padding-inline-end: var(--ghost-touch-target); }
+  .roster-context__summary {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    align-items: start;
+    gap: var(--ghost-space-2);
+    user-select: none;
+    overflow-wrap: anywhere;
+  }
+  .roster-context__summary-icon { display: grid; min-height: 26px; place-items: center; color: var(--ghost-ink3); }
+  .roster-context__copy { display: grid; gap: 2px; }
+  .roster-context__copy strong { color: var(--ghost-ink); font-size: var(--text-ui); font-weight: 620; }
+  .roster-context__status { color: var(--ghost-ink3); font-size: var(--text-caption); }
+  .roster-context__subject { margin: var(--ghost-space-1) 0 0; color: var(--ghost-ink2); font-size: var(--text-ui); line-height: 1.45; white-space: pre-line; }
+  .roster-context__preview .roster-context__subject {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+  }
+}
+
+.ghost-sidebar .roster-context > [aria-current='page'] { background: transparent; box-shadow: none; }
+
+.roster-context__menu[data-slot='context-menu-content'] {
+  max-height: var(--radix-context-menu-content-available-height);
+  overflow: auto;
+}

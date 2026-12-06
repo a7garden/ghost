@@ -25,7 +25,9 @@
     min-height: 0;
     flex-direction: column;
   }
-  .mail-list { border-inline-end: 1px solid var(--ghost-line); }
+  /* The list is a surface of its own and the reader stays on the sheet; the gap between them divides the two. */
+  .mail-list { overflow: hidden; border-radius: var(--radius-card); background: var(--ghost-surface); box-shadow: var(--shadow-card); }
+  .mail:not(.mail--single) { column-gap: var(--ghost-space-4); padding: var(--ghost-space-2) 0 var(--ghost-space-2) var(--ghost-space-2); }
   .mail-list__head { display: grid; flex: none; min-width: 0; gap: 4px; padding: 10px 12px 8px; border-block-end: 1px solid var(--ghost-line); }
   .mail-list__navigation { display: grid; min-width: 0; }
   .mail-scope { display: flex; min-width: 0; align-items: center; gap: 2px; }
@@ -65,7 +67,6 @@
   .mail-search input::placeholder { color: var(--ghost-ink3); }
   .mail-list__scroll { flex: 1; min-height: 0; overflow-y: auto; }
   .mail-rows { min-width: 0; margin: 10px 12px; padding: 0; list-style: none; }
-  .mail-rows:has(> li + li) { border: 1px solid var(--ghost-line); border-radius: var(--radius-control); background: var(--ghost-surface); }
   .mail-rows > li { min-width: 0; }
   .mail-rows > li + li { border-block-start: 1px solid var(--ghost-line); }
   .mail-rows > li:first-child > .mail-row { border-start-start-radius: var(--radius-chip); border-start-end-radius: var(--radius-chip); }
@@ -193,11 +194,14 @@
 
   @media (max-width: 55.999rem) {
     .mail { grid-template-columns: minmax(0, 1fr); }
+    .mail:not(.mail--single) { column-gap: 0; padding: 0; }
     /* One column: the entry and the list share the full width. */
     .mail--single { max-width: none; }
     /* The list keeps its own scrolling box while the detail occupies the same area. */
     .mail-list, .mail-pane { grid-area: 1 / 1; }
-    .mail-list { border-inline-end: 0; }
+    /* Back on the sheet's edge, the list keeps its rows in their own frame. */
+    .mail-list { border-radius: 0; background: none; box-shadow: none; }
+    .mail-rows:has(> li + li) { border: 1px solid var(--ghost-line); border-radius: var(--radius-control); background: var(--ghost-surface); }
     .mail-list[aria-hidden='true'] { visibility: hidden; }
     /* Side by side the accounts clipped at 390px and hid the mailbox tabs behind a scroll; two rows read at once. */
     .mail-list__navigation { grid-template-columns: minmax(0, 1fr); gap: 0; }

@@ -74,12 +74,13 @@
     .chat-layout .ghost-conversation__transcript-content { padding-block-start: 10px; }
   }
 
-  /* A turn's side effects share one edge; no connector or frame around each item. */
+  /* A turn's side effects share a surface, not a card per tool. */
   .transcript-activity {
     display: grid;
     min-width: 0;
-    padding-inline-start: 12px;
-    border-inline-start: 1px solid var(--ghost-line-strong);
+    padding: 4px 8px;
+    border-radius: var(--radius-control);
+    background: var(--ghost-surface);
   }
   .transcript-activity > * + * { border-block-start: 1px solid var(--ghost-line); }
   .transcript-activity .thread-card { padding: 0; }
@@ -113,7 +114,7 @@
   .transcript-activity :is(.outcome__reason, .outcome__files) { margin-inline-start: 29px; padding-inline-start: 0; }
   .transcript-activity :is(.thread-card > button, .outcome__head):focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
 
-  .transcript-activity:has(> :only-child.trail) { padding-inline-start: 0; border-inline-start: 0; }
+  .transcript-activity:has(> :only-child.trail) { padding: 0; background: none; }
 
   .transcript-event[data-kind='note'] { margin-inline: 0; color: var(--ghost-ink3); text-align: start; }
   .transcript-event[data-kind='note']:not(details), .transcript-event[data-kind='note'] > summary { padding-inline: 6px; }

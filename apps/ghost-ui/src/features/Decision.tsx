@@ -280,6 +280,7 @@ export function DecisionCard({ decision, ghostName, workTitle, onResolved, onOpe
   const title = <h3 className="decision__title">{proposedGoal ? '이 방향을 목표로 등록할까요?' : heading}</h3>;
 
   return <article ref={cardRef} tabIndex={-1} onKeyDown={onKeyDown} data-decision-kind={decision.kind} aria-label={heading} className="decision"
+    data-editing={Boolean(answer || revising || armed || busy || secureForm) || undefined}
     onBlur={event => { if (armed && !event.currentTarget.contains(event.relatedTarget as Node | null)) setArmedAt(null); }}>
     <header className="decision__heading">
     <div className="decision__meta">
@@ -648,6 +649,7 @@ export function DecisionDeck({ state, navigate, focusId, overview = false, docke
     return { id: pending[index]?.id ?? null, index };
   });
   const [focusNext, setFocusNext] = useState(false);
+  const swipe = useRef<{ touch: Pick<Touch, 'identifier' | 'clientX' | 'clientY'>; decisionId: string } | null>(null);
   const [error, setError] = useState('');
   /** What the owner just did; `stays` when the decision still waits (deferred), so it still counts. */
   const [settled, setSettled] = useState<{ id: string; text: string; stays?: boolean } | null>(null);
@@ -702,7 +704,31 @@ export function DecisionDeck({ state, navigate, focusId, overview = false, docke
     if (!step || next < 0 || next >= pending.length) return;
     event.preventDefault(); show(next); setFocusNext(true);
   };
-  return <section className="deck" aria-label="확인 필요" data-overview={overview || undefined} data-docked={docked || undefined} onKeyDown={onKeyDown}>
+  return <section className="deck" aria-label="확인 필요" data-overview={overview || undefined} data-docked={docked || undefined} onKeyDown={onKeyDown}
+    data-pageable={pending.length > 1 || undefined}
+    onTouchStart={event => {
+      const touch = event.touches[0];
+      const target = event.target as Element;
+      // Leave the system edges, evidence, answer controls and pinch zoom to the platform.
+      swipe.current = current && pending.length > 1 && event.touches.length === 1 &&
+        touch.clientX > 24 && touch.clientX < window.innerWidth - 24 &&
+        target.closest('.deck__head, .decision__heading') && !target.closest('button, a') && !event.currentTarget.querySelector('.decision[data-editing]')
+        ? { touch, decisionId: current.id } : null;
+    }}
+    onTouchMove={event => {
+      if (swipe.current && (event.touches.length !== 1 || Math.abs(event.touches[0].clientY - swipe.current.touch.clientY) > 24)) swipe.current = null;
+    }}
+    onTouchCancel={() => { swipe.current = null; }}
+    onTouchEnd={event => {
+      const start = swipe.current;
+      swipe.current = null;
+      const end = event.changedTouches[0];
+      if (!start || start.decisionId !== current?.id || !end || end.identifier !== start.touch.identifier ||
+        event.touches.length || Math.abs(end.clientY - start.touch.clientY) > 24 || window.getSelection()?.isCollapsed === false) return;
+      const dx = end.clientX - start.touch.clientX;
+      const next = at + (dx < 0 ? 1 : -1);
+      if (Math.abs(dx) >= 56 && next >= 0 && next < pending.length) show(next);
+    }}>
     {/* Docked, a single card speaks for itself; the head appears only to browse several. */}
     {current && (!docked || pending.length > 1) && <header className="deck__head">
       <h2 className="section-title">확인 필요</h2>

@@ -3,6 +3,7 @@ import { useLayoutEffect, useState, type MouseEvent } from 'react';
 import type { Notification, State, Work } from '@ghost/contract';
 import { PresenceAvatar } from '../components/agent';
 import { RosterGhostMenu } from '../components/RosterGhostMenu';
+import { RosterProjectMenu } from '../components/RosterProjectMenu';
 import { blurTouchSearchOnEnter } from '../ui/adaptive';
 import { routeLabels, uiTerms } from '../uiText';
 import { ghostPresence, liveWork, pendingDecisions, visibleGhosts } from './ghostState';
@@ -97,7 +98,7 @@ export function Conversations({ state, navigate, openGhost }: { state: State; na
           {ghost.isDefault && roster.length > 1 && <span className="presence-row__main-mark">메인</span>}
         </span>;
         return <li key={ghost.id}>
-          <RosterGhostMenu ghost={ghost} onOpen={open} navigate={path => { remember(row); navigate(path); }}>
+          <RosterGhostMenu ghost={ghost} presence={presence} onOpen={open} navigate={path => { remember(row); navigate(path); }}>
             <button id={row} type="button" className="roster-row" data-tone={presence.state} onClick={open}>
               <PresenceAvatar ghostId={ghost.id} state={presence.state} size={28}/>
               <span className="roster-row__copy">
@@ -131,14 +132,18 @@ export function Conversations({ state, navigate, openGhost }: { state: State; na
           const digest = digests.get(scope.id);
           // A project belongs to no Ghost: its row says what is in flight and what waits on the owner.
           const meta = [digest?.waiting ? `확인 필요 ${digest.waiting}건` : null, scope.state === 'paused' ? '일시 중지' : null].filter(Boolean).join(' · ');
-          return <li key={scope.id}><a id={`roster-project-${scope.id}`} className="roster-row" href={`#${path}`} onClick={event => follow(event, path)}>
-            <span className="roster-row__glyph"><Folder size={18} aria-hidden="true"/></span>
-            <span className="roster-row__copy">
-              <span className="roster-row__name"><span className="truncate">{scope.name}</span></span>
-              {meta && <span className="roster-row__meta">{meta}</span>}
-            </span>
-            {digest?.live ? <span className="roster-row__value"><span className="sr-only">맡긴 일 진행 중 </span>{digest.live}건</span> : null}
-          </a></li>;
+          const row = `roster-project-${scope.id}`;
+          const go = (destination: string) => { remember(row); navigate(destination); };
+          return <li key={scope.id}><RosterProjectMenu scope={scope} digest={digest} state={state} onOpen={() => go(path)} navigate={go}>
+            <a id={row} className="roster-row" href={`#${path}`} onClick={event => follow(event, path)}>
+              <span className="roster-row__glyph"><Folder size={18} aria-hidden="true"/></span>
+              <span className="roster-row__copy">
+                <span className="roster-row__name"><span className="truncate">{scope.name}</span></span>
+                {meta && <span className="roster-row__meta">{meta}</span>}
+              </span>
+              {digest?.live ? <span className="roster-row__value"><span className="sr-only">맡긴 일 진행 중 </span>{digest.live}건</span> : null}
+            </a>
+          </RosterProjectMenu></li>;
         })}
       </ul>}
     </section>

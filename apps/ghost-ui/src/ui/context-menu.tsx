@@ -13,7 +13,7 @@ const TouchMenu = React.createContext(false)
 /** Right-click (or long-press) menu for an element; text fields keep the system menu. */
 function ContextMenu(props: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   const touch = useTouch()
-  return <TouchMenu.Provider value={touch}>{touch ? <Dialog onOpenChange={props.onOpenChange}>{props.children}</Dialog> : <ContextMenuPrimitive.Root data-slot="context-menu" modal={false} {...props}/>}</TouchMenu.Provider>
+  return <TouchMenu.Provider value={touch}>{touch ? <Dialog open={props.open} onOpenChange={props.onOpenChange}>{props.children}</Dialog> : <ContextMenuPrimitive.Root data-slot="context-menu" modal={false} {...props}/>}</TouchMenu.Provider>
 }
 
 function ContextMenuTrigger({ touchAction = "default", ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Trigger> & { touchAction?: "default" | "inline" }) {
@@ -26,14 +26,14 @@ function ContextMenuTrigger({ touchAction = "default", ...props }: React.Compone
 }
 
 /** An explicit touch trigger placed in the content's own action row; fine pointers keep right-click. */
-function ContextMenuAction({ label = '더 보기' }: { label?: string }) {
+function ContextMenuAction({ label = '더 보기', className }: { label?: string; className?: string }) {
   const touch = React.useContext(TouchMenu)
-  return touch ? <DialogPrimitive.Trigger className="touch-context__trigger" aria-label={label}><MoreHorizontal size={18}/></DialogPrimitive.Trigger> : null
+  return touch ? <DialogPrimitive.Trigger className={cn("touch-context__trigger", className)} aria-label={label}><MoreHorizontal size={18} aria-hidden="true"/></DialogPrimitive.Trigger> : null
 }
 
 function ContextMenuContent({ className, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Content>) {
   const touch = React.useContext(TouchMenu)
-  if (touch) return <DialogContent closeLabel="닫기" aria-describedby={undefined} className="ghost-touch-menu">
+  if (touch) return <DialogContent closeLabel="닫기" aria-describedby={props['aria-describedby']} className={cn("ghost-touch-menu", className)}>
     <DialogTitle className="sr-only">{props['aria-label'] ?? '더 보기'}</DialogTitle>{props.children}
   </DialogContent>
   return (
@@ -43,6 +43,7 @@ function ContextMenuContent({ className, ...props }: React.ComponentProps<typeof
         collisionPadding={8}
         className={cn(
           "ghost-context-menu z-50 min-w-44 max-w-72 origin-(--radix-context-menu-content-transform-origin) overflow-hidden rounded-card bg-raised p-1 text-ui text-ink shadow-overlay outline-none",
+          "motion-safe:data-[state=open]:animate-[pop-in_120ms_var(--ease-enter)] motion-safe:data-[state=closed]:animate-[fade-in_80ms_ease-in_reverse]",
           className
         )}
         {...props}
@@ -56,7 +57,7 @@ function ContextMenuItem({ className, icon, shortcut, children, ...props }: Reac
   shortcut?: string
 }) {
   const touch = React.useContext(TouchMenu)
-  if (touch) return <DialogPrimitive.Close asChild><button type="button" className="ghost-touch-menu__item" disabled={props.disabled}
+  if (touch) return <DialogPrimitive.Close asChild><button type="button" className={cn("ghost-touch-menu__item", className)} disabled={props.disabled}
     onClick={event => props.onSelect?.(event.nativeEvent)}>{icon}<span>{children}</span></button></DialogPrimitive.Close>
   return (
     <ContextMenuPrimitive.Item

@@ -5,7 +5,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { StateGlyph } from '../components/agent';
 import { HostError } from '../host/client';
 import { useHost } from '../host/context';
-import { Button, InlineError, Popover, PopoverContent, PopoverTrigger } from '../ui';
+import { Button, InlineError, Popover, PopoverContent, PopoverTrigger, SkeletonChat, SkeletonRows } from '../ui';
 import { shortcut } from '../ui/keys';
 import { uiTerms } from '../uiText';
 import { AgentLaunch, type Launch } from './AgentLaunch';
@@ -507,8 +507,8 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
     </aside> : <aside className="workbench-rail" aria-label="작업대 탐색">{rail}</aside>}
     <div className="workbench-main">
       {error && <div className="workbench-error"><InlineError className={projectErrorStyle} onRetry={!state ? () => reload(value => value + 1) : undefined} retryLabel="다시 불러오기">{error}</InlineError></div>}
-      {loading && !state && <p className="workbench-empty" role="status">작업대를 불러오는 중…</p>}
-      {loaded && loadingLink && <p className="workbench-error" role="status">에이전트를 여는 중…</p>}
+      {loading && !state && !error && <SkeletonRows label="작업대를 불러오는 중…" className="p-4"/>}
+      {loaded && loadingLink && <SkeletonChat label="에이전트를 여는 중…" className="mx-auto max-w-3xl px-4"/>}
       {sessionId !== null && sessionLink?.id === sessionId && sessionLink.error && <div className="workbench-error"><InlineError className={projectErrorStyle}>{sessionLink.error}</InlineError></div>}
       {roster && state && <aside ref={rosterRef} className="workbench-rail" aria-label="작업대 탐색"
         onScroll={event => { rosterScroll.current.set(selected, event.currentTarget.scrollTop); }}>{rail}</aside>}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, MailPlus, MailX, Paperclip, Reply, RotateCw, Search, Star } from 'lucide-react';
-import { Button, InlineError, PageHeader, Popover, PopoverContent, PopoverTrigger, Skeleton } from '../../ui';
+import { Button, InlineError, PageHeader, Popover, PopoverContent, PopoverTrigger, Skeleton, SkeletonRegion } from '../../ui';
 import type { MailAccounts, MailboxInfo, MailMessage } from '../../host/client';
 import { useHost } from '../../host/context';
 import { relativeTime, useNow } from '../time';
@@ -100,8 +100,10 @@ function AccountScope({ accounts, current, onSelect }: { accounts: Account[]; cu
   </nav>;
 }
 
-function MailboxScope({ mailboxes, current, unified, unseen, onSelect }: {
+function MailboxScope({ mailboxes, current, unified, unseen, loading, onSelect }: {
   mailboxes: MailboxInfo[]; current: string; unified: boolean; unseen: number | null; onSelect(path: string): void;
+  /** The account's mailboxes are still being read: the tab row holds its height so the list below does not jump. */
+  loading: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // Inbox and Archive stay at hand. An open overflow mailbox stays visible beside them.
@@ -116,7 +118,8 @@ function MailboxScope({ mailboxes, current, unified, unseen, onSelect }: {
   </button>;
   return <nav className="mail-scope mail-scope--mailboxes" aria-label="메일함">
     <div className="mail-scope__tabs">
-      {unified ? <span className="mail-tab mail-scope__name"><span className="mail-tab__label">받은편지함</span><UnseenCount count={unseen}/></span> : <>
+      {loading ? [0, 1].map(at => <span key={at} className="mail-tab" aria-hidden="true"><Skeleton className="h-4 w-20"/></span>)
+        : unified ? <span className="mail-tab mail-scope__name"><span className="mail-tab__label">받은편지함</span><UnseenCount count={unseen}/></span> : <>
         {first && tab(first, true)}
         {second && tab(second, true)}
         {selected && extra.includes(selected) && tab(selected, true)}
@@ -647,7 +650,8 @@ export function MailView({ navigate }: { navigate(path: string): void }) {
       <header className="mail-list__head">
         <div className="mail-list__navigation">
           <AccountScope accounts={accounts} current={accountId} onSelect={switchAccount}/>
-          <MailboxScope key={accountId} mailboxes={mailboxes} current={mailboxPath} unified={unified} unseen={unifiedUnseen} onSelect={switchMailbox}/>
+          <MailboxScope key={accountId} mailboxes={mailboxes} current={mailboxPath} unified={unified} unseen={unifiedUnseen}
+            loading={!unified && !mailboxPath && phase === 'loading'} onSelect={switchMailbox}/>
         </div>
         <div className="mail-list__bar">
           <label className="mail-search">
@@ -663,11 +667,13 @@ export function MailView({ navigate }: { navigate(path: string): void }) {
       <div className="mail-list__scroll">
         {failedAccounts.map(([id, message]) => <div key={id} className="mail-list__error">
           <InlineError>{accountNames.get(id) ?? '계정'}: {message}</InlineError></div>)}
-        {phase === 'loading' && <ul className="mail-rows" aria-busy="true" aria-label={mailboxPath ? '메일 불러오는 중' : '메일함 불러오는 중'}>
-          {[0, 1, 2, 3, 4].map(row => <li key={row} className="mail-row mail-row--loading" aria-hidden="true">
-            <div className="mail-row__copy"><Skeleton className="h-4 w-1/2"/><Skeleton className="h-3 w-3/4"/></div>
-          </li>)}
-        </ul>}
+        {phase === 'loading' && <SkeletonRegion label="메일을 불러오는 중…">
+          <ul className="mail-rows" aria-hidden="true">
+            {[0, 1, 2, 3, 4].map(row => <li key={row} className="mail-row mail-row--loading">
+              <div className="mail-row__copy"><Skeleton className="h-4 w-1/2"/><Skeleton className="h-3 w-3/4"/></div>
+            </li>)}
+          </ul>
+        </SkeletonRegion>}
         {phase === 'error' && <div className="mail-list__status">
           {!failedAccounts.length && <InlineError>{listError}</InlineError>}
           <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={refresh}>다시 시도</Button>

@@ -81,21 +81,23 @@ function SettingsIndex({ items, select }: { items: SettingsItem[]; select(id: st
     </button>;
   };
   const ungrouped = items.filter(item => !settingsGroups.some(group => group.ids.includes(item.id)));
-  return <section ref={list} className="compact-settings-list" aria-label="설정 항목">
+  return <section ref={list} className="compact-settings-list ghost-widget-container" aria-label="설정 항목">
     <input className="mobile-list-search" type="search" aria-label="설정 찾기" placeholder="설정 찾기" enterKeyHint="search"
       value={query} onChange={event => setQuery(event.target.value)} onKeyDown={blurTouchSearchOnEnter}/>
-    {needle ? matches.length ? <div className="settings-index__rows">{matches.map(row)}</div>
-      : <p className="conversations__empty" role="status">일치하는 설정이 없습니다.</p>
-      : <>{settingsGroups.map(group => {
-        const entries = items.filter(item => group.ids.includes(item.id));
-        if (!entries.length) return null;
-        const rows = <div className="settings-index__rows">{entries.map(row)}</div>;
-        return group.folded
-          ? <details key={group.label} className="settings-index-fold" open={advanced} onToggle={event => setAdvanced(event.currentTarget.open)}>
-              <summary>{group.label}</summary>{rows}
-            </details>
-          : <section key={group.label}><h2>{group.label}</h2>{rows}</section>;
-      })}{ungrouped.length > 0 && <div className="settings-index__rows">{ungrouped.map(row)}</div>}</>}
+    <div className="settings-index__groups ghost-widget-grid">
+      {needle ? matches.length ? <div className="ghost-widget settings-index__rows">{matches.map(row)}</div>
+        : <p className="conversations__empty" role="status">일치하는 설정이 없습니다.</p>
+        : <>{settingsGroups.map(group => {
+          const entries = items.filter(item => group.ids.includes(item.id));
+          if (!entries.length) return null;
+          const rows = <div className="settings-index__rows">{entries.map(row)}</div>;
+          return group.folded
+            ? <details key={group.label} className="ghost-widget ghost-widget--compact settings-index-fold" open={advanced} onToggle={event => setAdvanced(event.currentTarget.open)}>
+                <summary>{group.label}</summary>{rows}
+              </details>
+            : <section key={group.label} className="ghost-widget ghost-widget--compact"><h2>{group.label}</h2>{rows}</section>;
+        })}{ungrouped.length > 0 && <div className="ghost-widget settings-index__rows">{ungrouped.map(row)}</div>}</>}
+    </div>
   </section>;
 }
 /** 설정 창 틀. 탭 내용은 섹션(team · devices · schedules · desktop)은 App이, 모델·화면은 여기서 그린다. */
@@ -171,14 +173,14 @@ export function Settings({ route, navigate, preferences, updatePreferences, stor
     {tab === 'models' && <ModelSettings/>}
     {tab === 'approvals' && <ApprovalSettings/>}
     {tab === 'appearance' && <div className="appearance">
-      <div className="theme-picker" role="radiogroup" aria-label="테마">
+      <div className="ghost-widget theme-picker" role="radiogroup" aria-label="테마">
         {themes.map(theme => <button key={theme.value} type="button" role="radio" aria-checked={preferences.theme === theme.value}
           className="theme-picker__choice" data-theme-preview={theme.value} onClick={() => updatePreferences({ theme: theme.value })}>
           <span className="theme-picker__window" aria-hidden="true"><i/><i/><i/></span>
           <span className="theme-picker__label">{theme.label}</span>
         </button>)}
       </div>
-      <label className="appearance__toggle" htmlFor="animate-switch">
+      <label className="ghost-widget appearance__toggle" htmlFor="animate-switch">
         <span>Ghost 움직임</span>
         <Switch id="animate-switch" checked={preferences.animate} onCheckedChange={animate => updatePreferences({ animate })}/>
       </label>

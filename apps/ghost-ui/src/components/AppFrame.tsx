@@ -129,7 +129,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
     </nav>}
     {desktop && !detached && <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
       <DialogContent closeLabel="닫기" aria-describedby={undefined} className="shell-menu max-h-[86dvh] w-[min(340px,calc(100vw-24px))] p-0"
-        onClick={event => { if ((event.target as Element).closest('button[aria-current], .ghost-navigation-item, .presence-row__main, .sidebar-group-link')) setMenuOpen(false); }}>
+        onClick={event => { if ((event.target as Element).closest('button[aria-current], .ghost-navigation-item, .presence-row__main, .sidebar-group-link, .roster-context__destination')) setMenuOpen(false); }}>
         <DialogTitle className="sr-only">전체 메뉴</DialogTitle>
         <div className="flex max-h-[86dvh] flex-col">{sidebar}</div>
       </DialogContent>

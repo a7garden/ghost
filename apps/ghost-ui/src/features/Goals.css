@@ -31,12 +31,15 @@
 .goal-section__body { min-width: 0; padding-inline-start: 28px; }
 .goal-section__body > .goal-statement__clauses { margin-top: 8px; }
 .goal-section__body .goal-statement__clause, .goal-section__body .goal-statement__clause p { font-size: var(--text-ui); }
-.goal-section__body .milestone-detail { border-inline-start: 2px solid var(--ghost-line-strong); border-radius: 0; background: none; box-shadow: none; }
+/* A milestone's detail opens as an inset panel under the goal, not on a side rule. */
+.goal-section__body .milestone-detail { padding: 14px; border-radius: var(--radius-control); background: var(--ghost-hover); box-shadow: none; }
+.goal-section__body .milestone-detail .milestone-works a:hover { background: var(--ghost-hover2); }
 .goals-closed > summary { width: fit-content; min-height: 40px; padding-block: 10px; color: var(--ghost-ink3); font-size: 12px; font-weight: 600; }
 .goals-closed__goal > summary { grid-template-columns: 18px minmax(0, 1fr) auto 12px; padding: 12px; }
 .goals-closed__goal > summary::before { grid-column: 4; grid-row: 1; margin: 4px 0 0; color: var(--ghost-ink3); }
 .goals-closed__goal > summary:hover { background: var(--ghost-hover); }
-.goals-closed__goal[open] > summary { background: var(--ghost-hover2); box-shadow: inset 2px 0 var(--ghost-ink3); }
+/* An opened closed goal is its summary row in the selection tint, like the hover above it. */
+.goals-closed__goal[open] > summary { background: var(--ghost-hover2); }
 .goals-page summary:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
 @media (min-width: 56rem) {
   .goals-decisions .deck__body:has(.deck__index) { grid-template-columns: minmax(11rem, 30%) minmax(0, 1fr); align-items: start; }

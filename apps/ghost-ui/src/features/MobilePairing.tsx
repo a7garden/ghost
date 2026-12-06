@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { toDataURL } from 'qrcode';
 import { Pencil, QrCode, Smartphone, Trash2 } from 'lucide-react';
-import { Button, InlineError, Input, SkeletonRows } from '../ui';
+import { Button, InlineError, Input, Skeleton, SkeletonRegion, SkeletonRows } from '../ui';
 import type { Device } from '@ghost/contract';
 import { useHost } from '../host/context';
 import { useHostState } from '../host/store';
@@ -25,7 +25,7 @@ export function MobilePairing() {
   const [renameTarget, setRenameTarget] = useState<string>();
   const editingId = renameTarget && devices.some(device => device.id === renameTarget) ? renameTarget : undefined;
   const [revoking, setRevoking] = useState<Device>();
-  const [qr, setQr] = useState('');
+  const [qr, setQr] = useState(''), [qrFailed, setQrFailed] = useState(false);
   const [pending, setPending] = useState(''), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -37,7 +37,11 @@ export function MobilePairing() {
   useEffect(() => {
     if (!offer) { setQr(''); return; }
     let alive = true;
-    toDataURL(pairingUrl(offer), { margin: 2, width: 240, errorCorrectionLevel: 'M' }).then(url => { if (alive) setQr(url); }).catch(() => { if (alive) setQr(''); });
+    // A new offer never shows the previous code's image while its own is being drawn.
+    setQr(''); setQrFailed(false);
+    toDataURL(pairingUrl(offer), { margin: 2, width: 240, errorCorrectionLevel: 'M' })
+      .then(url => { if (alive) setQr(url); })
+      .catch(() => { if (alive) setQrFailed(true); });
     return () => { alive = false; };
   }, [offer]);
   const expired = Boolean(offer && offer.expiresAt <= now);
@@ -74,7 +78,9 @@ export function MobilePairing() {
     </div>
     {offer && <section className="grid justify-items-center gap-3 border-y border-line px-3 py-4" aria-label="페어링 코드">
       <div className="flex items-center gap-2 text-ui font-semibold text-ink"><Smartphone size={17} aria-hidden="true"/>iPhone에서 QR 코드를 스캔해 주세요</div>
-      {qr && !expired ? <img src={qr} alt={`페어링 코드 ${offer.code}`} width={240} height={240} className="rounded-lg bg-canvas p-2"/> : null}
+      {expired ? null : qr ? <img src={qr} alt={`페어링 코드 ${offer.code}`} width={240} height={240} className="rounded-lg bg-canvas p-2"/>
+        : qrFailed ? <InlineError>QR 코드를 만들지 못했습니다. 페어링을 다시 시작해 주세요.</InlineError>
+        : <SkeletonRegion label="QR 코드를 만드는 중…" className="h-60 w-60 rounded-lg bg-canvas p-2"><Skeleton aria-hidden="true" className="h-full w-full"/></SkeletonRegion>}
       {expired
         ? <p className="m-0 text-caption text-ink-2" role="status">코드가 만료됐습니다. 페어링을 다시 시작해 주세요.</p>
         : <p className="m-0 text-caption text-ink-2">코드 <strong className="font-mono">{offer.code}</strong> · 만료 {seen(offer.expiresAt)}</p>}

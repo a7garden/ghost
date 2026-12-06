@@ -3,7 +3,7 @@ import { ChevronRight, RefreshCw } from 'lucide-react';
 import type { WorkbenchChanges as Changes, WorkbenchFileDiff } from '@ghost/contract';
 import { Modal } from '../components/Modal';
 import { useHost } from '../host/context';
-import { Button, InlineError } from '../ui';
+import { Button, InlineError, SkeletonRows, SkeletonText } from '../ui';
 import { codingError } from './CodingSessionModel';
 import { DiffText } from './DiffText';
 import { changeStatus } from './codingChangesDisplay';
@@ -41,7 +41,7 @@ export function WorkbenchChanges({ root, onClose }: { root: string; onClose(): v
 
   const detail = file?.path === path ? file : undefined;
   const expanded = path && <article aria-label={path} className="coding-file-review">
-    {!detail ? <p className="embedded-muted" role="status">파일 차이를 불러오는 중…</p>
+    {!detail ? <SkeletonText label="파일 차이를 불러오는 중…" lines={4}/>
       : detail.error ? <InlineError onRetry={refresh} retryLabel="다시 불러오기">{detail.error}</InlineError>
       : detail.diff && <>
         {detail.diff.staged && <section aria-label="스테이징된 변경">
@@ -58,7 +58,7 @@ export function WorkbenchChanges({ root, onClose }: { root: string; onClose(): v
   </article>;
   return <Modal title="git 변경" drawer className="embedded-changes-sheet" onClose={onClose}>
     {error && <InlineError onRetry={refresh} retryLabel="다시 불러오기">{error}</InlineError>}
-    {!changes && !error && <p className="embedded-muted" role="status">Git 변경을 불러오는 중…</p>}
+    {!changes && !error && <SkeletonRows label="Git 변경을 불러오는 중…"/>}
     {changes && <>
       <div className="embedded-changes__bar">
         <span>{changes.branch && <><code>{changes.branch}</code> · </>}{changes.files.length ? `${changes.files.length}개 파일` : '변경된 파일 없음'}</span>

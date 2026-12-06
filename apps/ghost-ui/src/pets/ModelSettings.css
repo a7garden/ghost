@@ -5,13 +5,12 @@
   .model-settings :is(.model-providers, .model-route-group, .model-role-group) > .ghost-settings-group__rows {
     display: grid;
     gap: 8px;
-    padding: 0;
-    overflow: visible;
-    border: 0;
-    background: none;
-    box-shadow: none;
+    padding-block-end: 4px;
   }
-  .model-settings :is(.provider-ledger, .model-route, .model-roles) { border-block-start: 1px solid var(--ghost-line-strong); }
+  .model-settings .ghost-settings-group__header { padding-inline: 10px; }
+  .model-settings :is(.model-providers, .model-route-group, .model-role-group) > .ghost-settings-group__rows > :is(.model-meta, [role="status"], [data-slot="inline-error"]) {
+    margin: 0 10px 6px;
+  }
   .model-settings .provider-record + .provider-record { border-block-start: 1px solid var(--ghost-line); }
   .provider-ledger__row {
     display: grid;
@@ -21,19 +20,18 @@
     min-height: 54px;
     gap: 4px 10px;
     padding: 8px 10px;
-    border-radius: inherit;
+    border-radius: var(--radius-control);
   }
   .provider-ledger__mark { grid-area: mark; color: var(--ghost-ink3); }
   .provider-ledger__row[data-attention] .provider-ledger__mark { color: var(--ghost-amber-ink); }
-  .provider-ledger__row[data-selected] { background: var(--ghost-hover2); box-shadow: inset 2px 0 var(--ghost-ink3); }
-  .provider-ledger__row[data-selected][data-attention] { box-shadow: inset 2px 0 var(--ghost-amber); }
+  .provider-ledger__row[data-selected] { background: var(--ghost-hover2); }
+  .provider-ledger__row[data-selected] .model-row-title { font-weight: 650; }
   .provider-ledger__copy { grid-area: copy; min-width: 0; }
   .provider-ledger__actions { grid-area: actions; display: flex; justify-content: flex-end; align-items: center; gap: 2px; }
   .model-settings .provider-record { min-width: 0; border-radius: inherit; }
-  .model-settings .provider-record > .setup-route { margin: 8px 10px 12px 27px; }
-  .model-settings .provider-enrollment__choices { border-radius: var(--radius-control); box-shadow: none; }
-  .model-settings .provider-enrollment__choices:has(> :nth-child(2)) { border: 1px solid var(--ghost-line); }
-  .model-settings .provider-enrollment__choices:not(:has(> :nth-child(2))) { background: none; }
+  .model-settings .provider-setup { margin: 4px 10px 12px; }
+  .model-settings .provider-setup .ghost-settings-group, .model-settings .provider-enrollment__choices { background: none; box-shadow: none; }
+  .model-settings .provider-enrollment { margin-inline: 10px; }
   .model-settings .provider-enrollment__identity { min-height: 48px; padding-inline: 10px; font-size: 15px; font-weight: 560; }
   .model-provider__advanced { padding-block-start: 6px; border-block-start: 1px solid var(--ghost-line); }
 
@@ -51,7 +49,7 @@
     .provider-ledger__row:has(.provider-ledger__actions > :nth-child(2)) { grid-template-columns: 18px minmax(0, 1fr); grid-template-areas: 'mark copy' '. quota' '. actions'; }
   }
 
-  .model-settings .model-route { padding: 4px 0 8px; }
+  .model-settings .model-route { padding: 4px 10px 8px; }
   .model-settings .model-route__step[data-primary] { grid-template-columns: 24px minmax(0, 1fr) minmax(0, 56%); align-items: center; }
   .model-settings .model-route__step[data-primary] .model-route__node { margin-block-start: 0; }
   .model-settings .model-route__step[data-primary]::before { top: 50%; }

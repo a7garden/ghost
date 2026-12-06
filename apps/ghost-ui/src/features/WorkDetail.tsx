@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { ChevronRight, Pencil, Play, Square } from 'lucide-react';
-import { Button, Page, InlineError, SkeletonChat, SkeletonText } from '../ui';
+import { Button, Page, InlineError, SkeletonChat, SkeletonDetail } from '../ui';
 import type { CodingRun, Effect, Message, State, Verdict, Work, WorkDetail as WorkDetailData } from '@ghost/contract';
 import { LifecycleTrack, StateGlyph, glyphLabel, workGlyph, type GlyphState } from '../components/agent';
 import { DotAvatar } from '../components/DotAvatar';
@@ -93,7 +93,7 @@ function WorkDetailPage({ state, workId, navigate }: WorkDetailProps) {
   </Page>;
   const loadAlert = loadError && <InlineError onRetry={retry} retryLabel="다시 시도" pending={reloading}>맡긴 일을 새로 읽지 못했습니다 · {loadError}</InlineError>;
   if (!detail && loadAlert) return <Page className="grid content-start gap-4">{loadAlert}</Page>;
-  if (!detail) return <Page><SkeletonText label="읽는 중" lines={5}/></Page>;
+  if (!detail) return <Page className="work-detail"><SkeletonDetail label="맡긴 일을 읽는 중…"/></Page>;
 
   const { work, children, effects, artifacts, ancestors, decisions } = detail;
   const brief = { text: work.brief, scopes: work.scopeReferences ?? [] };
@@ -397,11 +397,11 @@ function WorkConversation({ work, ghostName, onEdit }: { work: Work; ghostName: 
  * and tool output scroll inside their own block; the stream itself never scrolls the page sideways.
  */
 function WorkTranscript({ conversationId, ghostId, ghostName, onEdit }: { conversationId: string; ghostId: string; ghostName: string; onEdit?(): void }) {
-  const { feed, loading, olderLoading, loadOlder, error, setError } = useConversationFeed(conversationId);
+  const { feed, loading, olderLoading, loadOlder, error, setError, reload } = useConversationFeed(conversationId);
   const speaker = (message: Message) => message.role === 'user' ? 'Ghost에게 전달' : message.role === 'tool' ? '도구 기록' : message.role === 'note' ? '기록' : ghostName;
   const running = Boolean(feed.live?.running);
   return <div className="work-transcript">
-    {error && <InlineError>{error}</InlineError>}
+    {error && <InlineError onRetry={feed.messages.length ? undefined : reload} retryLabel="다시 시도">{error}</InlineError>}
     {feed.before && <div className="grid justify-items-center">
       <button type="button" className="link-quiet" disabled={olderLoading} onClick={() => { setError(''); loadOlder(); }}>{olderLoading ? '불러오는 중…' : '이전 메시지'}</button>
     </div>}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, FileText, History, Pencil, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
 import type { Ghost, MemoryFile, MemoryRevision, MemoryView } from '@ghost/contract';
-import { Button, InlineError, Input, SettingsRow, SkeletonText } from '../ui';
+import { Button, InlineError, Input, SettingsRow, SkeletonRows } from '../ui';
 import { Modal } from '../components/Modal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useHost } from '../host/context';
@@ -175,6 +175,8 @@ export function GhostMemory({ ghost }: { ghost: Ghost }) {
       </Button>
     </div>}
 
+    {loading && !view && !loadError && <SkeletonRows label="기억 파일을 불러오는 중…" rows={2}/>}
+
     {!loading && !loadError && files.length === 0 && <div className="calm"><FileText size={16} aria-hidden="true"/><p>아직 기억 파일이 없습니다. Ghost가 일하면서 기록을 쌓습니다.</p></div>}
 
     {files.map(file => <SettingsRow key={file.path}
@@ -198,7 +200,7 @@ export function GhostMemory({ ghost }: { ghost: Ghost }) {
           <Sparkles aria-hidden="true"/>지금 정리하기
         </Button>}
       </div>
-      {runs.length === 0 && <p className="memory-runs__empty">아직 정리 기록이 없습니다. 대화가 쌓이면 Host가 찾을 때마다 정리합니다.</p>}
+      {view && runs.length === 0 && <p className="memory-runs__empty">아직 정리 기록이 없습니다. 대화가 쌓이면 Host가 찾을 때마다 정리합니다.</p>}
       {runs.map(runRow => <div key={runRow.id} className="memory-run" data-state={runRow.state}>
         <p className="memory-run__line">
           <span className="memory-run__state">{runLabel[runRow.state]}</span>
@@ -268,16 +270,18 @@ function RevisionHistory({ ghostId, path, now, onClose }: { ghostId: string; pat
   const { client } = useHost();
   const [revisions, setRevisions] = useState<MemoryRevision[] | null>(null);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
+    setRevisions(null); setError('');
     client.memoryRevisions(ghostId, path)
       .then(found => { if (alive) setRevisions(found); })
       .catch(reason => { if (alive) setError(reason instanceof Error ? reason.message : '버전 기록을 불러오지 못했습니다.'); });
     return () => { alive = false; };
-  }, [client, ghostId, path]);
+  }, [client, ghostId, path, attempt]);
   return <Modal title={`${path} 버전 기록`} onClose={onClose} className="sm:max-w-[560px]">
-    {error && <InlineError>{error}</InlineError>}
-    {!revisions && !error && <SkeletonText label="읽는 중…" lines={3}/>}
+    {error && <InlineError onRetry={() => setAttempt(value => value + 1)} retryLabel="다시 불러오기">{error}</InlineError>}
+    {!revisions && !error && <SkeletonRows label="버전 기록을 불러오는 중…" rows={3}/>}
     {revisions?.length === 0 && <p className="m-0 text-caption text-ink-2">기록이 없습니다.</p>}
     {revisions?.map(revision => <div key={revision.revision} className="memory-revision">
       <p className="memory-revision__line">

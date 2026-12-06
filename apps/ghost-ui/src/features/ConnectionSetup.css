@@ -7,19 +7,18 @@
   .mail-entry[data-focused] {
     padding: 12px 14px;
     border: 1px solid var(--ghost-line);
-    border-inline-start: 2px solid var(--ghost-ink3);
     border-radius: var(--radius-control);
     background: var(--ghost-surface);
   }
   .mail-entry__icon { width: 26px; margin-top: 16px; }
   .mail-entry__content, .setup-route__body { display: grid; gap: 12px; min-width: 0; }
 
-  /* Credentials are a branch of their service/account, with a test result at the row. */
+  /* Credentials are a branch of their service/account: an inset panel that opens under the row, with a test result at the row. */
   .setup-route {
-    display: grid; min-width: 0; gap: 12px; padding: 4px 0 4px 14px;
-    border-inline-start: 1px solid var(--ghost-line-strong);
+    display: grid; min-width: 0; gap: 12px; padding: 12px;
+    border-radius: var(--radius-control); background: var(--ghost-hover);
   }
-  .service-setup, .connection-account > .setup-route { margin: 4px 12px 12px 46px; }
+  .service-setup, .connection-account > .setup-route { margin: 4px 12px 12px; }
   .setup-route__pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 12px; }
   .setup-route__credential { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 12px; row-gap: 6px; }
   .setup-route__credential > .setup-route__link { margin-top: 22px; }
@@ -51,7 +50,6 @@
     border-radius: var(--radius-control); background: var(--ghost-hover); font-weight: 600;
   }
   .provider-setup { margin: 4px 14px 14px; }
-  .provider-enrollment__choice > .provider-setup { margin-inline-start: 50px; }
   .provider-record:focus-visible { outline: 2px solid var(--ghost-ink2); outline-offset: -2px; }
   .provider-record + .provider-record { border-top: 1px solid var(--ghost-line); }
   .setup-route details > summary { list-style: none; }
@@ -75,8 +73,6 @@
   .mail-provider__identity p { margin: 0; overflow-wrap: anywhere; }
 
   @media (max-width: 640px) {
-    .service-setup, .connection-account > .setup-route { margin-inline: 12px; }
-    .provider-enrollment__choice > .provider-setup { margin-inline-start: 16px; }
     .mail-entry:has(.setup-route__body) { grid-template-columns: minmax(0, 1fr); }
     .mail-entry:has(.setup-route__body) > .mail-entry__icon { display: none; }
     .setup-route__credential { grid-template-columns: minmax(0, 1fr); }

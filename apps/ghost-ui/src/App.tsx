@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BriefcaseBusiness, ChartColumn, CircleAlert, Clock3, Gauge, History, Import, KeyRound, Layers, ListChecks, Mic, MonitorSmartphone, PlugZap, RefreshCw, Repeat2, Smartphone, Bot, Users, Wifi, Workflow, Wrench } from 'lucide-react';
 import { DutySwitch } from './components/DutySwitch';
 import { DutySettings } from './features/DutySettings';
-import { Banner, Button, EmptyState, ScrollRails, Skeleton, type CommandItem } from './ui';
+import { Banner, Button, EmptyState, ScrollRails, SkeletonChat, SkeletonRows, type CommandItem } from './ui';
 import { AppFrame } from './components/AppFrame';
 import { TitleNav } from './components/TitleNav';
 import { crumbsFor } from './features/crumbs';
@@ -360,6 +360,10 @@ function Shell() {
   const knownSections: Record<string, true> = { home: true, conversations: true, ghosts: true, scopes: true, inbox: true, work: true, mail: true, goals: true, coding: true, settings: true, workspace: true };
 
   const runtimeDown = Boolean(state && !state.runtime.ready);
+  const openingChat = section === 'home' || (section === 'conversations' && !compact) || (section === 'ghosts' && !ghostCatalog && !ghostMaking);
+  const loadingView = state || status.state === 'offline' ? null : openingChat
+    ? <SkeletonChat label="대화를 불러오는 중" className="mx-auto max-w-3xl px-6"/>
+    : <SkeletonRows label="작업실을 불러오는 중" className="p-6"/>;
   const sidebar = <WorkspaceSidebar state={state} section={codingProjectId ? 'scopes' : section} openGhostId={openGhost?.id ?? null}
     selectedScope={params.has('new') ? undefined : projectScopeId ?? (codingOpen ? codingScopeId : undefined)}
     projectSignals={codingOpen ? projectSignals : undefined} attentionCount={attentionCount}
@@ -401,7 +405,7 @@ function Shell() {
           </div>}
           <UpdatePrompt monitor={update} navigate={navigate}/>
           {runtimeDown && state && section !== 'home' && section !== 'coding' && !(section === 'settings' && (params.get('tab') === 'models' || params.get('tab') === 'host')) && <Banner variant="warning" className="mb-4" action={<Button variant="outline" onClick={() => navigate('/settings?tab=models')}>모델 설정</Button>}>{`Ghost가 지금 대화를 실행할 수 없습니다. ${state.runtime.detail}`}</Banner>}
-          {!state ? <div className="grid gap-3 p-8" aria-busy={status.state !== 'offline'}><Skeleton className="h-7 w-48"/><Skeleton className="h-4 w-72"/><Skeleton className="h-24 w-full"/></div> : <>
+          {!state ? loadingView : <>
             {section === 'conversations' && (compact || !mainChatPath) && <Conversations state={state} navigate={navigate} openGhost={switchGhost}/>}
             {section === 'inbox' && <InboxView state={state} navigate={navigate} focusDecisionId={params.get('decision')} focusNews={params.get('news') === '1'}/>}
             {section === 'mail' && <MailView navigate={navigate}/>}

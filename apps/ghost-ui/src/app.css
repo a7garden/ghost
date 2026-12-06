@@ -102,6 +102,7 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 /* Decisions: one question, its evidence, then the response. No nested card stack. */
 .deck { display: grid; min-width: 0; gap: 8px; }
 .deck__head { display: flex; min-height: 26px; align-items: center; justify-content: space-between; gap: 8px; }
+.deck[data-pageable] :is(.deck__head, .decision__heading) { touch-action: pan-y pinch-zoom; }
 .deck__nav { display: inline-flex; align-items: center; gap: 2px; color: var(--ghost-ink3); font-size: var(--text-caption); }
 .deck__nav > span { margin-right: 6px; }
 .deck__nav button { display: grid; width: 28px; height: 28px; place-items: center; border: 0; border-radius: var(--radius-chip); color: var(--ghost-ink2); background: none; cursor: pointer; }
@@ -129,9 +130,10 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 .deck__ack:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .deck__index { display: flex; min-width: 0; gap: 4px; margin: 0; padding: 0 0 4px; overflow-x: auto; list-style: none; }
 .deck__index li { flex: 0 0 auto; max-width: 240px; }
-.deck__index button { display: flex; width: 100%; min-width: 0; min-height: 44px; align-items: center; gap: 8px; padding: 6px 10px; border: 0; border-bottom: 2px solid transparent; color: var(--ghost-ink3); background: none; text-align: left; font: inherit; cursor: pointer; }
+.deck__index button { display: flex; width: 100%; min-width: 0; min-height: 44px; align-items: center; gap: 8px; padding: 6px 10px; border: 0; border-radius: var(--radius-control); color: var(--ghost-ink3); background: none; text-align: left; font: inherit; cursor: pointer; }
 .deck__index button:hover { color: var(--ghost-ink); background: var(--ghost-hover); }
-.deck__index button[aria-current="true"] { color: var(--ghost-ink); border-bottom-color: var(--ghost-ink); }
+.deck__index button[aria-current="true"] { color: var(--ghost-ink); background: var(--ghost-hover2); }
+.deck__index button[aria-current="true"] .deck__index-copy > span { font-weight: 650; }
 .deck__position { flex: none; font-size: var(--text-caption); }
 .deck__index-copy { display: grid; min-width: 0; gap: 1px; }
 .deck__index-copy > span { overflow: hidden; font-size: var(--text-ui); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
@@ -140,8 +142,6 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
   .deck[data-overview] .deck__body:has(.deck__index) { grid-template-columns: 220px minmax(0, 1fr); align-items: start; }
   .deck[data-overview] .deck__index { display: grid; max-height: 32rem; overflow-y: auto; }
   .deck[data-overview] .deck__index li { max-width: none; }
-  .deck[data-overview] .deck__index button { border-bottom: 0; border-left: 2px solid transparent; }
-  .deck[data-overview] .deck__index button[aria-current="true"] { border-left-color: var(--ghost-ink); }
 }
 .deck[data-docked] { gap: 4px; margin-bottom: var(--chat-dock-gap, 10px); }
 /* Keep evidence and responses separate; exceptionally short windows can scroll the whole request. */
@@ -281,7 +281,7 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 }
 @media (prefers-reduced-motion: reduce) { .browser-live__state[data-state="connecting"], .browser-live__state[data-state="reconnecting"] { animation: none; } }
 /* A browser session needs more width than a work thread before it can dock. */
-.browser-pane { display: flex; width: clamp(420px, 50cqi, 660px); flex: none; min-height: 0; flex-direction: column; overflow: hidden; border-left: 1px solid var(--ghost-line); background: var(--ghost-canvas); animation: thread-open 380ms var(--ease-enter) both; }
+.browser-pane { display: flex; width: clamp(420px, 50cqi, 660px); flex: none; min-height: 0; flex-direction: column; overflow: hidden; border-radius: var(--radius-xl); background: var(--ghost-surface); animation: thread-open 380ms var(--ease-enter) both; }
 .browser-pane__engine { flex: none; color: var(--ghost-ink3); font: 500 11px/1 var(--font-mono); }
 .browser-pane__body { display: flex; flex: 1; min-height: 0; padding: 12px 16px 16px; }
 .browser-pane__body > .browser-live { flex: 1; }
@@ -290,7 +290,7 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 .browser-pane__body[data-handoff] > .decision:focus-visible { outline-offset: 4px; }
 .browser-pane__empty { margin: auto; color: var(--ghost-ink3); font-size: var(--text-ui); }
 .chat-browser[data-live] { color: var(--ghost-signal-ink); }
-.chat-layout[data-overlay="browser"] > .browser-pane { position: absolute; z-index: 5; inset: 0; width: auto; border-left: 0; animation-name: thread-slide-in; }
+.chat-layout[data-overlay="browser"] > .browser-pane { position: absolute; z-index: 5; inset: 0; width: auto; border-radius: 0; animation-name: thread-slide-in; }
 .decision__secure { display: grid; gap: 12px; min-width: 0; }
 .deck[data-docked] .decision__secure > .decision__actions { position: sticky; bottom: 0; padding-top: 10px; background: var(--ghost-surface); }
 .decision__secure-origin { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--ghost-ink3); font: 500 12px/1.4 var(--font-mono); overflow-wrap: anywhere; }
@@ -425,7 +425,7 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 .reasoning__label { flex: none; font-weight: 500; }
 .reasoning[data-live] .reasoning__label { background: linear-gradient(90deg, var(--ghost-ink3), var(--ghost-ink), var(--ghost-ink3)); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer-text 1.8s linear infinite; }
 .reasoning__now { overflow: hidden; color: var(--ghost-ink2); text-overflow: ellipsis; white-space: nowrap; }
-.reasoning__body { max-height: 220px; margin: 6px 0 2px 7px; overflow-y: auto; padding: 2px 0 2px 16px; border-left: 1.5px solid var(--ghost-line-strong); color: var(--ghost-ink3); overflow-wrap: anywhere; }
+.reasoning__body { max-height: 220px; margin: 6px 0 2px; overflow-y: auto; padding: 8px 12px; border-radius: var(--radius-control); background: var(--ghost-hover); color: var(--ghost-ink3); overflow-wrap: anywhere; }
 .reasoning__body .message-body { color: inherit; font-size: var(--text-caption); line-height: 1.6; }
 .reasoning__body .message-body strong { color: var(--ghost-ink2); font-weight: 600; }
 .reasoning__body .message-body :is(p, ul, ol) { margin-block: .5em 0; }
@@ -487,16 +487,16 @@ details.transcript-event[open] { background: var(--ghost-hover); }
 .chat-layout:has(> .browser-pane) > .thread-panel[data-closing] { display: none; }
 /* The panel opens by growing its width, so the conversation eases aside instead of jumping; its content
    keeps its final width and slides in behind the edge. Closing plays the same in reverse. */
-.thread-panel { display: flex; width: var(--thread-w); flex: none; min-height: 0; flex-direction: column; overflow: hidden; border-left: 1px solid var(--ghost-line); background: var(--ghost-canvas); animation: thread-open 380ms var(--ease-enter) both; }
+.thread-panel { display: flex; width: var(--thread-w); flex: none; min-height: 0; flex-direction: column; overflow: hidden; border-radius: var(--radius-xl); background: var(--ghost-surface); animation: thread-open 380ms var(--ease-enter) both; }
 .thread-panel > * { width: var(--thread-w); flex-shrink: 0; animation: thread-content 440ms var(--ease-enter) both; }
 .thread-panel > .thread-panel__body { flex: 1 1 auto; flex-shrink: 1; }
 .thread-panel[data-closing] { pointer-events: none; animation: thread-close 260ms var(--ease-exit) both; }
 .thread-panel[data-closing] > * { animation: thread-content-out 200ms var(--ease-exit) both; }
-@keyframes thread-open { from { width: 0; border-left-color: transparent; } }
-@keyframes thread-close { to { width: 0; border-left-color: transparent; } }
+@keyframes thread-open { from { width: 0; } }
+@keyframes thread-close { to { width: 0; } }
 @keyframes thread-content { from { opacity: 0; transform: translateX(28px); } 30% { opacity: 0; } }
 @keyframes thread-content-out { to { opacity: 0; transform: translateX(20px); } }
-.chat-layout[data-thread-overlay] > .thread-panel { position: absolute; z-index: 5; inset: 0; width: auto; border-left: 0; animation-name: thread-slide-in; }
+.chat-layout[data-thread-overlay] > .thread-panel { position: absolute; z-index: 5; inset: 0; width: auto; border-radius: 0; animation-name: thread-slide-in; }
 .chat-layout[data-thread-overlay] > .thread-panel > * { width: auto; animation: none; }
 .chat-layout[data-thread-overlay] > .thread-panel[data-closing] { animation-name: thread-slide-out; }
 @keyframes thread-slide-in { from { opacity: 0; transform: translateX(32px); } }
@@ -538,7 +538,7 @@ details.transcript-event[open] { background: var(--ghost-hover); }
 .trail__count { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .trail__current { color: var(--ghost-signal-ink); }
 .trail__failed { flex: none; color: var(--ghost-danger-ink); }
-.trail__steps { margin: 2px 0 4px 8px; padding-inline-start: 12px; border-inline-start: 1px solid var(--ghost-line-strong); list-style: none; }
+.trail__steps { margin: 2px 0 4px; padding: 4px; border-radius: var(--radius-control); background: var(--ghost-hover); list-style: none; }
 .trail__steps li { min-width: 0; }
 .trail__step { display: flex; }
 .trail__step > svg { flex: none; }
@@ -617,7 +617,7 @@ details[open] > :is(.trail__summary, summary.trail__step) > .trail__chevron { tr
 .work-section { display: grid; gap: 12px; min-width: 0; }
 .work-brief { margin: 0; color: var(--ghost-ink); font-size: var(--text-body); line-height: 1.7; overflow-wrap: anywhere; }
 .work-brief .message-body :is(h1, h2, h3, h4, h5, h6) { margin-block: 1em .25em; font-size: 1em; } /* the brief's own headings stay under the page's 「할 일」 title */
-.work-criteria { display: grid; gap: 4px; padding: 12px 14px; border-left: 2px solid var(--ghost-ink4); }
+.work-criteria { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--radius-control); background: var(--ghost-hover); }
 .work-criteria > span { color: var(--ghost-ink3); font-size: var(--text-micro); font-weight: 600; }
 .work-criteria > :is(p, .message-body) { margin: 0; color: var(--ghost-ink2); font-size: var(--text-ui); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .work-aside__empty { margin: 0; color: var(--ghost-ink3); font-size: var(--text-caption); }
@@ -625,11 +625,10 @@ details[open] > :is(.trail__summary, summary.trail__step) > .trail__chevron { tr
 .work-disclosure:hover { background: var(--ghost-hover); }
 /* min-width 0 keeps a wide row from widening the section's grid track; clip keeps any stray overflow inside the card. */
 .work-transcript { min-width: 0; max-width: var(--ghost-layout-document-max); overflow-x: clip; padding: 20px; border-radius: var(--radius-xl); background: var(--ghost-surface); box-shadow: var(--shadow-card); }
-/* A work conversation (page and thread panel) reads as a record: the owner's turns hang on a rule at the left
-   instead of a chat bubble, both voices on one edge. Wide rows stay inside; the 8px keeps hover and focus edges unclipped. */
+/* Keep both voices on one reading edge, with room for row focus rings. */
 .work-stream { min-width: 0; margin-inline: -8px; padding-inline: 8px; overflow-x: clip; }
 .work-stream .ghost-conversation-message[data-role="user"] { align-items: stretch; }
-.work-stream .ghost-conversation-message[data-role="user"] .ghost-conversation-message__content { width: auto; max-width: none; padding: 1px 0 1px 12px; border-left: 2px solid var(--ghost-ink3); border-radius: 0; background: none; }
+.work-stream .ghost-conversation-message[data-role="user"] .ghost-conversation-message__content { width: fit-content; max-width: 100%; padding: 6px 12px; border-radius: var(--radius-control); background: var(--ghost-owner-message); }
 .work-transcript__empty { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 /* On a phone 위임 and 실행 기록 fold to their title line under the work. */
 .work-fold { display: block; }

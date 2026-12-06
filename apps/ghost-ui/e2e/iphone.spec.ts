@@ -40,11 +40,12 @@ test('opens either Ghost from the mobile roster and keeps the legacy workspace a
   const tab = dock.getByRole('button', { name: '대화', exact: true });
   const back = page.getByRole('navigation', { name: '위치' }).getByRole('button', { name: '뒤로', exact: true });
   await expect(page.getByLabel('도우미에게 메시지', { exact: true })).toBeVisible();
-  await tab.tap();
+  await page.getByRole('button', { name: '작업실 메뉴', exact: true }).tap();
+  await page.getByRole('dialog', { name: '작업실 메뉴' }).getByRole('button', { name: '작업실', exact: true }).tap();
   await expect(page).toHaveURL(`${state.baseUrl}/#/conversations`);
   const roster = page.getByRole('region', { name: '대화', exact: true });
   await expect(roster.getByRole('searchbox')).toHaveCount(0);
-  await roster.getByRole('button', { name: /도우미/ }).tap();
+  await roster.getByRole('button', { name: /도우미/ }).and(roster.locator('.roster-row')).tap();
   await expect(page).toHaveURL(`${state.baseUrl}/#/ghosts/${state.defaultGhostId}`);
   await expect(tab).toBeHidden();
   await expect(page.getByText('이번 주에 들어온 요청을 정리해서 우선순위를 알려 줘.')).toBeVisible();
@@ -64,8 +65,8 @@ test('opens either Ghost from the mobile roster and keeps the legacy workspace a
   await tools.tap();
   await page.getByRole('dialog', { name: '작업실 메뉴' }).getByRole('button', { name: '작업실', exact: true }).tap();
   await expect(page).toHaveURL(`${state.baseUrl}/#/conversations`);
-  await expect(roster.getByRole('button', { name: /기록가/ })).toBeVisible();
-  const research = roster.getByRole('button', { name: /연구원/ });
+  await expect(roster.getByRole('button', { name: /기록가/ }).and(roster.locator('.roster-row'))).toBeVisible();
+  const research = roster.getByRole('button', { name: /연구원/ }).and(roster.locator('.roster-row'));
   await research.tap();
   await expect(page.getByRole('navigation', { name: '위치' }).getByText('연구원', { exact: true })).toBeVisible();
   await expect(page.locator('#message-input')).toBeVisible();
@@ -76,7 +77,7 @@ test('opens either Ghost from the mobile roster and keeps the legacy workspace a
   await expect(research).toBeFocused();
 
   const hitWidths = await dock.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().width));
-  expect(hitWidths).toHaveLength(4);
+  await expect(dock.getByRole('button', { name: /확인할 일$/ })).toBeVisible();
   expect(hitWidths.every(width => width >= 44)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

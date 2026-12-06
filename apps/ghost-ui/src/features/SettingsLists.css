@@ -46,9 +46,8 @@
   :is(.settings-list, .settings-list-page) [data-tone='danger'] { --list-state-ink: var(--ghost-danger-ink); }
   :is(.settings-list, .settings-list-page) [data-tone='success'] { --list-state-ink: var(--ghost-success-ink); }
   :is(.settings-list, .settings-list-page) [data-tone='signal'] { --list-state-ink: var(--ghost-signal-ink); }
-  .settings-list > [data-selected], .settings-list__row[data-selected] {
-    background: var(--ghost-hover2); box-shadow: inset 2px 0 var(--list-state-ink, var(--ghost-ink3));
-  }
+  /* An entry being edited or confirmed is the entry in the selection tint; its state stays on the mark and the state text. */
+  .settings-list > [data-selected], .settings-list__row[data-selected] { background: var(--ghost-hover2); }
   .settings-list__row:focus-visible, .settings-list > li:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
   .settings-list__branch { min-width: 0; margin: 0 12px 12px 46px; }
   .settings-list__branch:empty { display: none; }

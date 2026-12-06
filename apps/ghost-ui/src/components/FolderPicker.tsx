@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowUp, Folder, FolderGit2, Plus, X } from 'lucide-react';
 import type { FolderListing } from '@ghost/contract';
 import { useHost } from '../host/context';
-import { Button, InlineError, Skeleton } from '../ui';
+import { Button, InlineError, Skeleton, SkeletonRegion } from '../ui';
 import { Modal } from './Modal';
 import './FolderPicker.css';
 
@@ -42,14 +42,17 @@ function FolderBrowser({ initial, onPick, onClose }: { initial?: string | null; 
         <span title={listing?.path}><bdi>{listing?.path ?? '…'}</bdi></span>
       </div>
       {error && <InlineError>{error}</InlineError>}
-      <ul className="folder-list" aria-label="하위 폴더" aria-busy={!listing}>
-        {!listing && !error && [0, 1, 2, 3].map(index => <li key={index} aria-hidden="true" className="flex items-center gap-2 px-3 py-2"><Skeleton className="size-4 flex-none rounded-full"/><Skeleton className={index % 2 ? 'h-3 w-1/3' : 'h-3 w-1/2'}/></li>)}
-        {listing?.entries.map(entry => <li key={entry.path}><button type="button" onClick={() => setAt(entry.path)}>
-          {entry.git ? <FolderGit2 aria-hidden="true"/> : <Folder aria-hidden="true"/>}<span>{entry.name}</span>
-        </button></li>)}
-        {listing && listing.entries.length === 0 && <li className="folder-empty">하위 폴더가 없습니다.</li>}
-        {listing?.truncated && <li className="folder-empty">항목이 많아 일부만 보입니다.</li>}
-      </ul>
+      {!listing && !error
+        ? <SkeletonRegion label="폴더를 읽는 중…" className="folder-list">
+          {[0, 1, 2, 3].map(index => <div key={index} aria-hidden="true" className="flex items-center gap-2 px-3 py-2"><Skeleton className="size-4 flex-none rounded-full"/><Skeleton className={index % 2 ? 'h-3 w-1/3' : 'h-3 w-1/2'}/></div>)}
+        </SkeletonRegion>
+        : <ul className="folder-list" aria-label="하위 폴더">
+          {listing?.entries.map(entry => <li key={entry.path}><button type="button" onClick={() => setAt(entry.path)}>
+            {entry.git ? <FolderGit2 aria-hidden="true"/> : <Folder aria-hidden="true"/>}<span>{entry.name}</span>
+          </button></li>)}
+          {listing && listing.entries.length === 0 && <li className="folder-empty">하위 폴더가 없습니다.</li>}
+          {listing?.truncated && <li className="folder-empty">항목이 많아 일부만 보입니다.</li>}
+        </ul>}
       <div className="folder-actions">
         <label htmlFor={toggle}><input id={toggle} type="checkbox" checked={hidden} onChange={event => setHidden(event.target.checked)}/>숨김 폴더 표시</label>
         <div className="folder-actions__pick">

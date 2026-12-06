@@ -69,7 +69,7 @@
   .activity-rule__step .rule-message--heading { margin-top: -2px; }
   .activity-rule__subclause { display: grid; gap: var(--ghost-space-1); margin: 0; }
   .activity-rule__subclause > span { color: var(--ghost-ink3); font-size: var(--text-caption); }
-  .activity-rule__tool-picker { display: grid; gap: var(--ghost-space-2); padding: var(--ghost-space-2) var(--ghost-space-3); border-inline-start: 1px solid var(--ghost-line-strong); }
+  .activity-rule__tool-picker { display: grid; gap: var(--ghost-space-2); padding: var(--ghost-space-2) var(--ghost-space-3); border-radius: var(--radius-control); background: var(--ghost-hover); }
   .activity-rule__tool-picker .activity-rule__tool-search { width: min(100%, 24ch); }
   .activity-rule__tool-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); column-gap: var(--ghost-space-3); }
   .rule-disclosure > summary { width: fit-content; max-width: 100%; color: var(--ghost-ink2); font-size: var(--text-caption); cursor: pointer; }

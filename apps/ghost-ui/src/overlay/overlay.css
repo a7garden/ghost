@@ -60,7 +60,7 @@
   .row.user > div { max-width: 88%; padding: 8px 12px; border-radius: 16px 16px 5px 16px; background: var(--ghost-hover2); }
   .row.ghost > div { padding: 0; }
   .row.working { color: var(--ghost-ink2); font-size: 12px; }
-  .row.event { color: var(--ghost-ink2); font-size: var(--text-micro); border-left: 2px solid var(--ghost-line-strong); padding-left: 10px; }
+  .row.event { align-self: flex-start; padding: 4px 10px; border-radius: var(--radius-control); background: var(--ghost-hover); color: var(--ghost-ink2); font-size: var(--text-micro); }
   #log .empty { display: grid; place-content: center; flex: 1; color: var(--ghost-ink3); font-size: 15px; text-align: center; }
   #status { display: block; flex: none; max-height: 78px; overflow-y: auto; padding: 0 18px 10px; color: var(--ghost-danger-ink); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
   #status:empty { display: none; }

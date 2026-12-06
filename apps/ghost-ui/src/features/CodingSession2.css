@@ -21,12 +21,12 @@
   .embedded-notice > svg { flex: none; margin-block-start: 2px; }
   .embedded-notice[data-level='error'] { color: var(--ghost-danger-ink); }
 
-  /* Speech shares a text edge; the two rules mark authorship and the turn's activity. */
+  /* Author and activity get distinct surfaces without a decorative leading rule. */
   .embedded-user, .embedded-reply { min-width: 0; font-size: 15px; line-height: 1.7; }
-  .embedded-user { padding-inline-start: 20px; border-inline-start: 2px solid var(--ghost-line-strong); }
-  .embedded-reply { padding-inline-start: 22px; }
+  .embedded-user { width: fit-content; max-width: 100%; padding: 6px 12px; border-radius: var(--radius-control); background: var(--ghost-owner-message); }
+  .embedded-reply { padding-inline: 12px; }
   .embedded-user > p, .embedded-literal { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .embedded-activity { min-width: 0; border-inline-start: 1px solid var(--ghost-line-strong); }
+  .embedded-activity { min-width: 0; padding: 4px 8px; border-radius: var(--radius-control); background: var(--ghost-surface); }
   .embedded-activity > * + *, .embedded-tool-rows > li + li { border-block-start: 1px solid var(--ghost-line); }
   .embedded-tool-rows { min-width: 0; margin: 0; padding: 0; list-style: none; }
   .embedded-tool-rows > li:first-child { border-block-start: 1px solid var(--ghost-line); }
@@ -41,9 +41,8 @@
   .embedded-thinking > summary, .embedded-tool-run > summary { grid-template-columns: 16px minmax(0, 1fr); align-items: center; }
   :is(.embedded-thinking, .embedded-tool-run, .embedded-step) > summary::before { margin-inline-end: 0; justify-self: center; }
   :is(.embedded-thinking, .embedded-tool-run, .embedded-step) > summary:hover { background: var(--ghost-hover); }
-  :is(.embedded-tool-run, .embedded-step)[open] > summary {
-    background: var(--ghost-hover2); box-shadow: inset 2px 0 var(--coding-step-mark, var(--ghost-ink3));
-  }
+  /* An open run or step is its row in the selection tint; the step's status stays on its glyph and state word. */
+  :is(.embedded-tool-run, .embedded-step)[open] > summary { background: var(--ghost-hover2); }
   @container (min-width: 32rem) {
     .embedded-tool-run > summary { grid-template-columns: 16px minmax(0, 1fr) auto; }
     .embedded-tool-run > summary > .embedded-tool-run__states { grid-column: 3; justify-content: end; }
@@ -103,7 +102,7 @@
   .embedded-dialog__actions { display: flex; flex: none; flex-wrap: wrap; justify-content: end; gap: 5px; padding: 6px 8px; border-block-start: 1px solid var(--ghost-line); }
   .embedded-choices { min-width: 0; margin: 8px 0 0; border: 0; padding: 0; }
   .embedded-choice { display: grid; align-items: center; min-width: 0; border-block-start: 1px solid var(--ghost-line); }
-  .embedded-choice[data-selected] { background: var(--ghost-hover2); box-shadow: inset 2px 0 var(--ghost-signal); }
+  .embedded-choice[data-selected] { background: var(--ghost-hover2); }
   .embedded-choice:has(.embedded-choice__evidence) { grid-template-columns: minmax(0, 1fr) minmax(78px, 30%); }
   .embedded-choice > label { display: flex; align-items: start; gap: 7px; min-width: 0; padding: 7px 8px; font-size: 13px; cursor: pointer; }
   .embedded-choice > label > span { min-width: 0; }

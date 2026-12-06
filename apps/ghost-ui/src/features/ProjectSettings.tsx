@@ -75,7 +75,8 @@ function BasicRows({ scope }: { scope: Scope }) {
     <div className="project-row__label">{label}<span className="project-row__saved" role="status">{saved === key ? '저장됨' : ''}</span></div>
     <div className="project-row__control">{control}</div>
   </div>;
-  return <section className="project-rows" aria-label="기본 정보">
+  return <section className="ghost-widget project-rows" aria-label="기본 정보">
+    <h2 className="ghost-widget__title">기본 정보</h2>
     {row('paths', '프로젝트 작업 폴더', <FolderList label="프로젝트 작업 폴더" showLabel={false} values={scope.paths} onChange={paths => void save('paths', { paths })}/>)}
     {row('state', '상태', <select className="infra-select" aria-label="상태" value={scope.state} onChange={event => void save('state', { state: event.target.value as Scope['state'] })}>
       <option value="active">진행</option><option value="paused">멈춤</option>
@@ -106,8 +107,8 @@ function ReferenceDocs({ scope, onSave }: { scope: Scope; onSave(refs: DocRef[])
 function Machinery({ scope, onPart }: { scope: Scope; onPart(id: string): void }) {
   const { store } = useHost();
   const { state } = useHostState(store);
-  return <section className="project-machinery" aria-label={uiTerms.advanced}>
-    <h2 className="section-title">{uiTerms.advanced}</h2>
+  return <section className="ghost-widget" aria-label={uiTerms.advanced}>
+    <h2 className="ghost-widget__title">{uiTerms.advanced}</h2>
     <ul className="project-list">{settingsParts.map(item => <li key={item.id}>
       <button type="button" className="project-item project-drill" onClick={() => onPart(item.id)}>
         <span className="project-item__title">{item.label}</span>
@@ -125,7 +126,7 @@ function DeleteProject({ scope, onDeleted }: { scope: Scope; onDeleted(): void }
     try { await client.send({ type: 'scope.delete', scopeId: scope.id }); onDeleted(); }
     catch (reason) { setError(reason instanceof Error ? reason.message : '삭제하지 못했습니다.'); } finally { setPending(false); }
   };
-  return <section className="project-delete" aria-label="프로젝트 삭제">
+  return <section className="ghost-widget project-delete" aria-label="프로젝트 삭제">
     {!armed ? <Button variant="ghost" size="sm" disabled={pending} onClick={() => setArmed(true)}>프로젝트 삭제</Button>
       : <div className="project-delete__strip"><p>{scope.name} 프로젝트 등록을 지울까요? 보관함의 문서는 지워지지 않습니다.</p>
         <div className="project-delete__row"><Button variant="outline" size="sm" disabled={pending} onClick={() => setArmed(false)}>취소</Button><HoldButton label="삭제" holdingLabel="누르는 중" disabled={pending} onComplete={() => void remove()}/></div></div>}

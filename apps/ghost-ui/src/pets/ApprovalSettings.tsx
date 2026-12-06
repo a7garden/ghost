@@ -50,16 +50,16 @@ export function ApprovalSettings() {
   };
   const languageOptions = ownerLanguages.some(option => option.value === language) ? ownerLanguages : [...ownerLanguages, { value: language, label: language }];
 
-  return <section className="settings-ledger">
-    <SettingsGroup title="언어" className="settings-ledger__group">
-      <SettingsRow label="받아 볼 언어" description="답변, 질문, 승인 요청, 결과 보고에 적용됩니다.">
+  return <section className="settings-ledger ghost-widget-grid">
+    <SettingsGroup title="언어" className="settings-ledger__group ghost-widget--compact">
+      <SettingsRow className="settings-ledger__wide-value" label="받아 볼 언어" description="답변, 질문, 승인 요청, 결과 보고에 적용됩니다.">
         <SelectField label="받아 볼 언어" className="settings-ledger__select" value={language} disabled={pending || !settings}
           onValueChange={value => save({ ownerLanguage: value }, '언어를 저장했습니다. 다음 답부터 적용됩니다.')} options={languageOptions}/>
       </SettingsRow>
     </SettingsGroup>
 
-    <SettingsGroup title="자동 승인" className="settings-ledger__group" description="결제, 카드 입력, 메일·댓글 발송, 삭제는 직접 승인해야 합니다.">
-      <SettingsRow label="답이 없을 때" description="추천안이 있는 질문이나 되돌릴 수 있는 요청을 추천대로 진행합니다.">
+    <SettingsGroup title="자동 승인" className="settings-ledger__group ghost-widget--compact" description="결제, 카드 입력, 메일·댓글 발송, 삭제는 직접 승인해야 합니다.">
+      <SettingsRow className="settings-ledger__wide-value" label="답이 없을 때" description="추천안이 있는 질문이나 되돌릴 수 있는 요청을 추천대로 진행합니다.">
         <SelectField label="답이 없을 때" className="settings-ledger__select" value={String(policy.autoMinutes)} disabled={pending || !settings}
           onValueChange={value => save({ approvals: { ...policy, autoMinutes: Number(value) } }, '자동 진행 시간을 저장했습니다.')}
           options={autoWaits.some(option => option.value === String(policy.autoMinutes)) ? [...autoWaits] : [...autoWaits, { value: String(policy.autoMinutes), label: `${policy.autoMinutes}분` }]}/>

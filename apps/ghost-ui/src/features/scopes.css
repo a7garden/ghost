@@ -21,18 +21,18 @@
 .project__dispatch { flex: none; padding-block-end: 20px; }
 .project[data-view="conversation"][data-handoff] .project__body { overflow-y: auto; }
 .project[data-handoff] :is(.project-workspace, .workbench) { min-height: 100%; }
-.project-settings { display: grid; gap: 28px; min-width: 0; }
-.project-settings .ghost-settings-group__rows { padding: 4px 16px; }
+.project-settings { display: grid; gap: var(--ghost-space-4); min-width: 0; container: project-settings / inline-size; }
 .project-back { display: inline-flex; width: fit-content; align-items: center; gap: 2px; padding: 4px 10px 4px 2px; margin-left: -4px; border: 0; border-radius: var(--radius-chip); color: var(--ghost-ink2); background: none; font: 550 var(--text-ui)/1.2 var(--font-sans); cursor: pointer; }
 .project-back:hover { color: var(--ghost-ink); background: var(--ghost-hover); }
 .project-rows { display: grid; }
-.project-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px 24px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--ghost-line); }
+.project-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px var(--ghost-space-4); align-items: start; padding: 12px var(--ghost-space-4); }
+.project-row + .project-row { border-block-start: 1px solid var(--ghost-line); }
+.project-rows > [role="alert"] { margin: 0 var(--ghost-space-4) var(--ghost-space-4); }
 .project-row__label { display: flex; flex-direction: column; gap: 2px; padding-top: 6px; color: var(--ghost-ink2); font: 550 var(--text-ui)/1.3 var(--font-sans); }
 .project-row__saved { min-height: 1em; color: var(--ghost-signal-ink); font-size: var(--text-micro); font-weight: 500; }
 .project-row__control { display: grid; min-width: 0; gap: 8px; }
 .project-row__control > .infra-select { max-width: 320px; }
 .project-row__summary { display: flex; align-items: center; gap: 8px; min-height: 36px; color: var(--ghost-ink2); font-size: var(--text-ui); }
-.project-machinery { display: grid; gap: 6px; }
 .doc-pane {
   --doc-inset: clamp(12px, 2vw, 26px);
   display: grid; gap: 12px; min-width: 0; width: 100%; max-width: var(--ghost-layout-document-max); margin-inline: auto;
@@ -84,15 +84,21 @@
 .outcome__legend > div { display: flex; align-items: baseline; gap: 8px; }
 .outcome__legend dt { color: var(--ghost-ink3); }
 .outcome__legend dd { margin: 0; color: var(--ghost-ink); font-weight: 600; }
-.project-delete { display: grid; gap: 10px; justify-items: start; padding-top: 18px; border-top: 1px dashed var(--ghost-line-strong); }
-.project-delete__strip { display: grid; gap: 12px; width: 100%; padding: 14px 16px; border-radius: var(--radius-xl); background: var(--ghost-danger-tint); animation: rise-in var(--duration-base) var(--ease-enter) both; }
+.project-delete { display: grid; justify-items: start; gap: var(--ghost-space-2); padding: var(--ghost-space-3) var(--ghost-space-4); }
+.project-delete__strip { display: grid; gap: var(--ghost-space-3); width: 100%; animation: rise-in var(--duration-base) var(--ease-enter) both; }
 .project-delete__strip > p { margin: 0; color: var(--ghost-ink); font-size: var(--text-ui); overflow-wrap: anywhere; }
 .project-delete__row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 
+@container project-settings (max-width: 33rem) {
+  .project-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .project-row__label { padding-top: 0; flex-direction: row; gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .project-delete__strip { animation: none; }
+}
+
 /* Keep edit controls comfortable without reducing the available line width. */
 @media (max-width: 55.999rem) {
-  .project-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-  .project-row__label { padding-top: 0; flex-direction: row; gap: 8px; }
   .project-drill { min-height: 44px; }
   .doc-pane__bar button, .doc-pane__format { min-height: 44px; }
   .doc-pane__format, .doc-page__source { font-size: max(16px, var(--text-ui)); }

@@ -14,11 +14,8 @@
   background: var(--ghost-surface);
   border: 1px solid var(--ghost-line);
 }
-.mail-letter:not([data-mode="new"]) {
-  margin-top: 8px;
-  border-radius: 0 var(--radius-card) var(--radius-card) 0;
-  border-inline-start: 2px solid var(--ghost-line-strong);
-}
+/* A reply or forward continues under the original as a letter of its own. */
+.mail-letter:not([data-mode="new"]) { margin-top: 8px; }
 .mail-letter__title { margin: 0 0 4px; color: var(--ghost-ink); font-size: var(--text-heading); font-weight: 650; }
 .mail-letter__head { display: grid; gap: 4px; min-width: 0; }
 .mail-letter__envelope,
