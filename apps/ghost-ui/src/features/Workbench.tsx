@@ -100,10 +100,9 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   const listedIds = new Set(state?.agents.map(agent => agent.sessionId));
   const earlier = [...sessions.values()].filter(session => !session.ghostId && (inProject || !listedIds.has(session.id))
     && (rows.find(row => row.sessionId === session.id)?.scopeId ?? sessionProject(session, workMap, scopes)) === selected).sort((a, b) => b.updatedAt - a.updatedAt);
-  const busyFolders = new Set(projectRows.flatMap(row => {
-    const session = sessions.get(row.sessionId);
-    return session && !session.repo && (session.state === 'working' || session.state === 'waiting') ? [session.cwd] : [];
-  }));
+  // A folder can be shared by more than one project; the live session's cwd is what matters.
+  const busyFolders = new Set([...sessions.values()].filter(session => !session.repo && (session.state === 'working' || session.state === 'waiting'))
+    .map(session => session.cwd));
 
   const { signals, review } = useMemo(() => {
     const signals = new Map<string | null, Attention | undefined>();
