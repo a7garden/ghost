@@ -350,3 +350,14 @@ test("a Ghost whose drive is off is never told to plan_next, and the main Ghost 
   expect(planner).toContain("never for yourself");
   expect(planner).not.toContain("each wake shows the team's plans");
 });
+
+test("a decision wake does not tell the main to schedule another look", () => {
+  const f = fixture();
+  const tools = createToolSet({ core: f.core, sandbox: noSandbox as never, memory: null, documents: null, skills: null });
+  const wake = { ...f.ledger.conversation(f.main.directConversationId), kind: "wake" as const };
+  expect(tools.instructionsFor(wake, f.main, null)).toContain("call plan_next once");
+  f.ledger.tx(() => f.ledger.putSetting(`wake:decision:${wake.id}`, "pending-decision"));
+  const bound = tools.instructionsFor(wake, f.main, null);
+  expect(bound).not.toContain("plan_next");
+  expect(bound).toContain("[quiet]");
+});

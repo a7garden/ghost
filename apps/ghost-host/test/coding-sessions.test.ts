@@ -110,6 +110,7 @@ test("faux provider streams thinking/text, sees the image, and persists edit and
         expect(system).toContain("ALLOWED_AGENTS_CONTEXT");
         expect(system).toContain("ALLOWED_CLAUDE_CONTEXT");
         expect(system).not.toContain("FORBIDDEN_");
+        expect(getCurrentTools(context.messages).map(tool => tool.name).sort()).toEqual(["ask_owner_choices", "bash", "edit", "read", "subagent", "write"]);
         const user = context.messages.find(msg => msg.role === "user");
         expect(user?.role === "user" && Array.isArray(user.content) && user.content.some(block => block.type === "image" && block.mimeType === "image/png")).toBe(true);
         return fauxAssistantMessage([fauxThinking("considering"), fauxText("I will edit."), fauxToolCall("edit", { path: "index.txt", edits: [{ oldText: "before", newText: "after" }] })], { stopReason: "toolUse" });

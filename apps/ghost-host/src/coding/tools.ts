@@ -103,12 +103,12 @@ export function codingFileTools(files: CodingFiles, root: string, skillPath?: (p
       const exit = await shell(root, seatbeltCommand(policy, argv), cwd, { timeout: 10 }, chunk => { error = (error + chunk.toString()).slice(-1000); });
       if (exit !== 0) throw invalid(error || "could not create the coding directory");
     } } }), executionMode: "sequential" },
-    createLsTool(cwd, { operations: {
+    { ...createLsTool(cwd, { operations: {
       exists: path => { safePath(cwd, path); return true; },
       stat: path => lstatSync(safePath(cwd, path)),
       readdir: path => readdirSync(safePath(cwd, path)),
-    } }),
-    ...searchTools(cwd, root),
+    } }), defaultActive: false },
+    ...searchTools(cwd, root).map(tool => ({ ...tool, defaultActive: false })),
   ];
 }
 
