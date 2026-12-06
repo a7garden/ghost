@@ -3,11 +3,12 @@ import { existsSync, mkdtempSync, rmSync, watch, writeFileSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { GhostToolList, validate, matchesToolPatterns, type McpServer } from "@ghost/contract";
+import { GhostToolList, validate, matchesToolPatterns, type Conversation, type Ghost, type McpServer } from "@ghost/contract";
 import type { ToolExecutionApi, ToolExecutionResult, ToolPark, ToolRegistration } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import { createToolSet } from "../src/tools/index.ts";
 import { mcpToolName } from "../src/tools/dynamic.ts";
+import type { ToolSet } from "../src/tools/types.ts";
 import { requireAllowed } from "../src/tools/shared.ts";
 import { createHostMcpClients, McpClients } from "../src/integrations/mcp.ts";
 import { SourceConnections } from "../src/integrations/activity-sources.ts";
@@ -26,6 +27,19 @@ const context = { abortSignal: undefined, value: () => undefined, toString: () =
 const content = (result: ToolExecutionResult | ToolPark) => (result.output ?? []).map(part => part.type === "text" ? part.text : "").join("\n");
 const api = (callId: string, conversationId = 1) => ({ conversationId, taskId: hostTaskId(), callId, output() {}, diagnostic() {} }) as unknown as ToolExecutionApi;
 
+async function prepared(tools: ToolSet, conversation: Conversation, ghost: Ghost) {
+  return (await tools.prepare!(conversation, ghost, null, tools.extensionsFor(conversation, ghost, null))).flatMap(extension => extension.tools ?? []);
+}
+
+async function discover(tools: ToolSet, conversation: Conversation, ghost: Ghost, query: string, request = api("search")) {
+  let found: ToolRegistration[] = [];
+  tools.bindLoader!(async (_piId, definitions, limit) => (found = definitions.slice(0, limit)));
+  const search = (await prepared(tools, conversation, ghost)).find(tool => tool.name === "tool_search")!;
+  const result = await search.execute({ query, limit: 20 } as never, request, context);
+  expect(result.isError).toBeFalsy();
+  return found;
+}
+
 function setup(connectGate?: Promise<void>) {
   const h = harness();
   const ghost = h.core.createGhost({ name: "Reader", persona: "", tools: ["mcp.fake.*"] });
@@ -33,16 +47,18 @@ function setup(connectGate?: Promise<void>) {
   h.ledger.setPiConversationId(conversation.id, "1");
   const server: McpServer = { id: "fake", name: "Fake MCP", enabled: true, transport: { kind: "stdio", command: process.execPath, args: [new URL("./fixtures/mcp-server.ts", import.meta.url).pathname], env: [], cwd: null }, readTools: ["echo"], createdAt: 1, updatedAt: 1 };
   h.ledger.tx(() => { h.ledger.putMcpServer(server); for (const rule of DEFAULT_RULES) h.ledger.putPolicyRule(rule); });
-  const mcp = new McpClients({ server: id => h.ledger.mcpServers().find(server => server.id === id) ?? null, wrapCommand: async argv => { await connectGate; return argv; } });
+  const connecting = Promise.withResolvers<void>();
+  const mcp = new McpClients({ server: id => h.ledger.mcpServers().find(server => server.id === id) ?? null, wrapCommand: async argv => { connecting.resolve(); await connectGate; return argv; } });
   const tools = createToolSet({ core: h.core, sandbox: {} as never, memory: null, documents: null, skills: null, mcp });
-  const catalog = async () => (await tools.prepare!(conversation, h.ledger.ghost(ghost.id), null, tools.extensionsFor(conversation, h.ledger.ghost(ghost.id), null))).flatMap(extension => extension.tools ?? []);
+  const catalog = () => prepared(tools, conversation, h.ledger.ghost(ghost.id));
+  const find = async (name: string) => (await discover(tools, conversation, h.ledger.ghost(ghost.id), name)).find(tool => tool.name === name);
   const call = async (name: string, args: unknown, callId: string, provided?: ToolRegistration) => {
-    const tool = provided ?? (await catalog()).find(tool => tool.name === name);
+    const tool = provided ?? await find(name);
     if (!tool) throw new Error(`Missing tool ${name}`);
     return tool.execute(args as never, api(callId), context);
   };
   cleanup.push(async () => { await mcp.close(); h.core.stop(); await h.core.idle(); h.ledger.close(); });
-  return { ...h, ghost, conversation, server, mcp, tools, catalog, call };
+  return { ...h, ghost, conversation, server, mcp, tools, catalog, find, call, connecting: connecting.promise };
 }
 
 test("open grants validate bounded patterns without admitting unknown builtin literals", () => {
@@ -68,13 +84,13 @@ test("the Host invokes owner-marked reads but journals false read annotations as
 
 test("approved MCP writes execute once and changed server tools become visible", async () => {
   const s = setup();
-  expect((await s.catalog()).some(tool => tool.name === "mcp.fake.extra")).toBe(false);
+  expect(await s.find("mcp.fake.extra")).toBeUndefined();
   await s.call("mcp.fake.grow", {}, "grow");
   const decision = s.ledger.pendingDecisions().find(decision => decision.kind === "approve_effect")!;
   await s.core.decisions.resolve(decision.id, { outcome: "approve" }, "owner");
   await s.core.idle();
   expect(s.ledger.effect(decision.effectId!).state).toBe("done");
-  expect((await s.catalog()).some(tool => tool.name === "mcp.fake.extra")).toBe(true);
+  expect(await s.find("mcp.fake.extra")).toBeDefined();
   await s.call("mcp.fake.grow", {}, "grow");
   expect(s.ledger.effectsInState("done").filter(effect => effect.tool === "mcp.fake.grow")).toHaveLength(1);
 });
@@ -88,7 +104,7 @@ test("server and Ghost revocation reject stale approved MCP executions", async (
   await s.core.idle();
   expect(s.ledger.effect(decision.effectId!).state).toBe("denied");
   s.ledger.tx(() => s.ledger.putMcpServer(s.server));
-  const stale = (await s.catalog()).find(tool => tool.name === "mcp.fake.echo")!;
+  const stale = (await s.find("mcp.fake.echo"))!;
   s.ledger.tx(() => s.ledger.putGhost({ ...s.ghost, tools: [] }));
   expect((await s.call("mcp.fake.echo", { text: "not delivered" }, "stale", stale)).isError).toBe(true);
 });
@@ -109,13 +125,13 @@ test("wildcard grants cannot widen a Work tool scope or conversation kind", asyn
 
 test("tool search actually installs and invokes a discovered tool after delayed server registration", async () => {
   const s = setup();
-  s.ledger.tx(() => { s.ledger.deleteMcpServer(s.server.id); s.ledger.putSetting("toolSearchThreshold", 1); });
+  s.ledger.tx(() => s.ledger.deleteMcpServer(s.server.id));
   expect((await s.catalog()).some(tool => tool.name.startsWith("mcp."))).toBe(false);
   s.ledger.tx(() => s.ledger.putMcpServer(s.server));
   const initial = await s.catalog();
-  expect(initial.some(tool => tool.name === "mcp.fake.echo")).toBe(false);
+  expect(initial.some(tool => tool.name.startsWith("mcp."))).toBe(false);
   const installed: ToolRegistration[] = [];
-  s.tools.bindLoader!(async (_piId, definitions) => { installed.push(...definitions); });
+  s.tools.bindLoader!(async (_piId, definitions, limit) => { installed.push(...definitions.slice(0, limit)); return installed; });
   const search = initial.find(tool => tool.name === "tool_search")!;
   const found = await search.execute({ query: "echo", limit: 1 } as never, api("discover"), context);
   expect(content(found)).toContain("mcp.fake.echo");
@@ -148,6 +164,7 @@ test("live Ghost grants are checked again after lazy MCP initialization waits", 
   const gate = Promise.withResolvers<void>();
   const s = setup(gate.promise);
   const pending = s.call("mcp.fake.echo", { text: "revoked" }, "after-wait");
+  await s.connecting;
   s.ledger.tx(() => s.ledger.putGhost({ ...s.ghost, tools: [] }));
   gate.resolve();
   const result = await pending;
@@ -188,8 +205,7 @@ test("MCP HTTP uses only granted stored credentials and never exposes echoed sec
   const tools = createToolSet({ core: h.core, sandbox: {} as never, memory: null, documents: null, skills: null, mcp: clients });
   const conversation = h.ledger.conversation(ghost.directConversationId);
   h.ledger.setPiConversationId(conversation.id, "1");
-  const catalog = (await tools.prepare!(conversation, ghost, null, tools.extensionsFor(conversation, ghost, null))).flatMap(extension => extension.tools ?? []);
-  const echo = catalog.find(tool => tool.name === "mcp.remote.echo")!;
+  const echo = (await discover(tools, conversation, ghost, "mcp.remote.echo")).find(tool => tool.name === "mcp.remote.echo")!;
   const result = await echo.execute({ text: `Bearer ${token}` } as never, api("http-read"), context);
   expect(result.isError).toBeFalsy();
   expect(content(result)).toContain("[redacted]");
@@ -197,7 +213,8 @@ test("MCP HTTP uses only granted stored credentials and never exposes echoed sec
   expect(seenAuth.length).toBeGreaterThan(0);
   expect(seenAuth.every(value => value === `Bearer ${token}`)).toBe(true);
   const otherConversation = h.ledger.conversation(other.directConversationId);
-  expect((await tools.prepare!(otherConversation, other, null, tools.extensionsFor(otherConversation, other, null))).flatMap(extension => extension.tools ?? []).some(tool => tool.name.startsWith("mcp.remote."))).toBe(false);
+  h.ledger.setPiConversationId(otherConversation.id, "2");
+  expect((await discover(tools, otherConversation, other, "mcp.remote", api("other-search", 2))).some(tool => tool.name.startsWith("mcp.remote."))).toBe(false);
   const connection = h.ledger.connection("service");
   if (connection.config.kind !== "api") throw new Error("Expected the HTTP credential fixture to use an API connection");
   const revoked = { ...connection, config: { ...connection.config, ghostIds: [] } };

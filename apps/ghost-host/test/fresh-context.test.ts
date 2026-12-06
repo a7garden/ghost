@@ -520,6 +520,95 @@ test("direct context compacts with Pi and records a scoped operating state note"
   } finally { await f.close(); }
 });
 
+test("direct chat loads one requested tool, then drops it before a queued owner turn", async () => {
+  let mcpLists = 0;
+  const mcp: Pick<McpPort, "listTools" | "callTool" | "close"> = {
+    async listTools() { mcpLists++; return []; },
+    async callTool() { throw new Error("The built-in reminder does not need MCP"); },
+    async close() {},
+  };
+  const f = await fixture(undefined, core => createToolSet({ core, sandbox, documents: null, memory: null, skills: null, mcp: mcp as McpPort }));
+  const answering = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  try {
+    f.ledger.tx(() => {
+      f.ledger.putMcpServer({ id: "fixture", name: "Fixture", enabled: true, transport: { kind: "stdio", command: "/unused-fixture", args: [], env: [], cwd: null }, readTools: ["lookup"], createdAt: 1, updatedAt: 1 });
+      f.ledger.putGhost({ ...f.ledger.ghost(f.ghost.id), tools: ["schedule_create", "mcp.fixture.*"] });
+    });
+    const at = new Date(Date.now() + 86_400_000).toISOString();
+    const cid = f.ghost.directConversationId;
+    const offerings: string[][] = [];
+    f.faux.setResponses([
+      context => { offerings.push(getCurrentTools(context.messages).map(tool => tool.name)); return fauxAssistantMessage(fauxToolCall("tool_search", { query: "schedule_create" }), { stopReason: "toolUse" }); },
+      context => { offerings.push(getCurrentTools(context.messages).map(tool => tool.name)); return fauxAssistantMessage(fauxToolCall("schedule_create", { prompt: "Test reminder", at }), { stopReason: "toolUse" }); },
+      async () => { answering.resolve(); await release.promise; return fauxAssistantMessage("Reminder created"); },
+      context => { offerings.push(getCurrentTools(context.messages).map(tool => tool.name)); return fauxAssistantMessage("Four"); },
+    ]);
+    const done = message(f.engine, cid, m => m.text === "Four");
+    await f.engine.submit(cid, { text: "Remind me tomorrow", origin: "owner", requestId: "lazy-reminder" });
+    await answering.promise;
+    await f.engine.submit(cid, { text: "What is two plus two?", origin: "owner", requestId: "simple-queued-question" });
+    release.resolve();
+    await done;
+    expect(offerings).toEqual([["tool_search"], ["tool_search", "schedule_create"], ["tool_search"]]);
+    expect(mcpLists).toBe(0);
+    expect(f.ledger.schedules().map(schedule => schedule.prompt)).toEqual(["Test reminder"]);
+  } finally { release.resolve(); await f.close(); }
+});
+
+test("a direct turn retains a discovered builtin when the Host reopens it", async () => {
+  const f = await fixture(undefined, core => createToolSet({ core, sandbox, documents: null, memory: null, skills: null }));
+  const entered = Promise.withResolvers<void>();
+  const cid = f.ghost.directConversationId;
+  try {
+    f.ledger.tx(() => f.ledger.putGhost({ ...f.ledger.ghost(f.ghost.id), tools: ["schedule_list"] }));
+    f.faux.setResponses([
+      fauxAssistantMessage(fauxToolCall("tool_search", { query: "schedule_list" }), { stopReason: "toolUse" }),
+      async (_context, options) => {
+        entered.resolve();
+        await new Promise<void>(resolve => options!.signal!.addEventListener("abort", () => resolve(), { once: true }));
+        return fauxAssistantMessage("interrupted");
+      },
+      context => {
+        expect(getCurrentTools(context.messages).map(tool => tool.name)).toEqual(["tool_search", "schedule_list"]);
+        return fauxAssistantMessage(fauxToolCall("schedule_list", {}), { stopReason: "toolUse" });
+      },
+      fauxAssistantMessage("Recovered schedule list"),
+    ]);
+    await f.engine.submit(cid, { text: "Show reminders", origin: "owner", requestId: "resume-discovered-builtin" });
+    await entered.promise;
+    await f.reopen();
+    await f.core.openConversation(cid);
+    const done = message(f.engine, cid, m => m.text === "Recovered schedule list");
+    f.engine.resume();
+    await done;
+    const page = await f.engine.page(cid, null, 100);
+    expect(page.messages.filter(m => m.tool?.name === "tool_search")).toHaveLength(1);
+    expect(page.messages.find(m => m.tool?.name === "schedule_list")?.text).toContain("No schedules.");
+  } finally { await f.close(); }
+}, 10_000);
+
+test("direct project tool search cannot expose an otherwise granted global-only tool", async () => {
+  const f = await fixture(undefined, core => createToolSet({ core, sandbox, documents: null, memory: null, skills: null }));
+  try {
+    const project = scope("isolated-project");
+    f.ledger.tx(() => {
+      f.ledger.putScope(project);
+      f.ledger.putGhost({ ...f.ledger.ghost(f.ghost.id), tools: ["self_adapt"] });
+    });
+    const cid = f.core.createDirectConversation(f.ghost.id, "Project", project.id).id;
+    const offerings: string[][] = [];
+    f.faux.setResponses([
+      fauxAssistantMessage(fauxToolCall("tool_search", { query: "self_adapt" }), { stopReason: "toolUse" }),
+      context => { offerings.push(getCurrentTools(context.messages).map(tool => tool.name)); return fauxAssistantMessage("No project adaptation tool"); },
+    ]);
+    const done = message(f.engine, cid, m => m.text === "No project adaptation tool");
+    await f.engine.submit(cid, { text: "Look for self-adaptation", origin: "owner", requestId: "search-project-boundary" });
+    await done;
+    expect(offerings).toEqual([["tool_search"]]);
+  } finally { await f.close(); }
+});
+
 test("tool_search loads a dynamic MCP read into the running Pi conversation", async () => {
   let calls = 0;
   const mcp: Pick<McpPort, "listTools" | "callTool" | "close"> = {

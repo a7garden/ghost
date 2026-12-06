@@ -16,7 +16,9 @@ export const mcpToolName = (serverId: string, tool: string): string => `mcp.${na
 export const connectionToolName = (id: string): string => `conn.${namespaceSegment(id)}`;
 const text = (value: string): ToolExecutionResult => ({ output: [{ type: "text", text: value.length > 48_000 ? `${value.slice(0, 47_960)}\n[content truncated]` : value }] });
 const BUILTINS: Readonly<Record<string, true>> = Object.fromEntries(GHOST_TOOLS.map(name => [name, true]));
-const CORE_TOOLS: Readonly<Record<string, true>> = Object.fromEntries(["tool_search", "complete", "ask_owner", "ask_parent", "ask_peer", "answer_question", "work_create", "work_list", "work_inspect", "work_update", "work_cancel", "delegate", "subagent_run", "skill_read", "decision_settle", "work_status", "work_decide", "self_adapt", "capability_request", "plan_next", "verdict"].map(name => [name, true]));
+const CORE_TOOLS = new Set(["complete", "ask_owner", "ask_parent", "ask_peer", "answer_question", "work_create", "work_list", "work_inspect", "work_update", "work_cancel", "delegate", "subagent_run", "skill_read", "decision_settle", "work_status", "work_decide", "self_adapt", "capability_request", "plan_next", "verdict"]);
+const searchKey = (value: string): string => value.toLowerCase().replace(/[_.-]+/g, " ").trim().replace(/\s+/g, " ");
+const searchRank = (name: string, query: string): number => name === query ? 0 : name.startsWith(query) ? 1 : name.includes(query) ? 2 : 3;
 interface McpInput { serverId: string; tool: string; args: Record<string, unknown>; authority: string }
 function responseText(result: McpCallResult): string {
   const body = result.content.map(item => item.type === "text" ? item.text : item.type === "resource_link" ? `${item.name}: ${item.uri}` : "[image omitted from text result]").join("\n");
@@ -25,28 +27,41 @@ function responseText(result: McpCallResult): string {
 
 /** Definitions are discovery, not authority: every execution intersects current ledger grants again. */
 export class DynamicCapabilities {
-  private load: ((piId: number, tools: ToolRegistration[]) => Promise<void>) | null = null;
+  private load: ((piId: number, tools: ToolRegistration[], limit: number) => Promise<ToolRegistration[]>) | null = null;
   private readonly loaded = new Map<string, Set<string>>();
   private readonly catalogs = new Map<string, ToolRegistration[]>();
   readonly extension: Extension;
 
   constructor(private readonly core: Core, private readonly mcp: McpPort | null, private readonly alias: Parameters<typeof createConnectionAlias>[1], private readonly harden: (extension: Extension) => Extension = extension => extension) {
     this.extension = harden(defineExtension({ name: "ghost.tool-search", tools: [defineTool({
-      name: "tool_search", description: "Search authorized tool names and descriptions. Matching definitions are loaded for your next call. Use a short service name or task keyword, not a regular expression.",
+      name: "tool_search", description: "Load tools for an action you need now. Use an exact tool name or short English keyword such as schedule, work, memory, document, browser or a service name. No search is needed to answer a plain question.",
       parameters: Type.Object({ query: Type.String({ minLength: 1, maxLength: 200 }), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })) }), replay: "safe",
       execute: async (args, api) => {
         try {
           const scope = scopeOf(core, api);
-          const tokens = args.query.toLowerCase().trim().split(/\s+/).filter(Boolean).slice(0, 8);
-          if (!tokens.length) throw invalid("Search needs a tool or task keyword");
-          const catalog = await this.catalog(scope.conversation, scope.ghost, scope.work, this.catalogs.get(scope.conversation.id) ?? []);
-          const matches = catalog.filter(tool => tokens.every(token => `${tool.name} ${tool.description}`.toLowerCase().includes(token))).slice(0, args.limit ?? 10);
-          if (!this.load) throw invalid("Tool loading is unavailable");
-          await this.load(Number(api.conversationId), matches);
-          const selected = this.loaded.get(scope.conversation.id) ?? new Set<string>();
-          for (const tool of matches) selected.add(tool.name);
-          this.loaded.set(scope.conversation.id, selected);
-          return text(JSON.stringify(matches.map(tool => ({ name: tool.name, description: tool.description }))));
+          const query = searchKey(args.query);
+          if (!query) throw invalid("Search needs a tool or task keyword");
+          const tokens = query.split(" ").slice(0, 8);
+          const builtins = this.catalogs.get(scope.conversation.id) ?? [];
+          const load = this.load;
+          if (!load) throw invalid("Tool loading is unavailable");
+          const direct = scope.conversation.kind === "direct";
+          const exact = builtins.find(tool => searchKey(tool.name) === query);
+          const install = (candidates: ToolRegistration[], limit: number) => load(Number(api.conversationId), candidates, limit);
+          // A known builtin never needs an MCP round trip, even if it is no longer offered here.
+          const installed = exact ? await install([exact], 1) : await install(
+            (await this.catalog(scope.conversation, scope.ghost, scope.work, builtins))
+              .filter(tool => tokens.every(token => searchKey(`${tool.name} ${tool.description}`).includes(token)))
+              .sort((a, b) => searchRank(searchKey(a.name), query) - searchRank(searchKey(b.name), query)),
+            args.limit ?? (direct ? 3 : 10),
+          );
+          if (!direct) {
+            const selected = this.loaded.get(scope.conversation.id) ?? new Set<string>();
+            for (const tool of installed) selected.add(tool.name);
+            this.loaded.set(scope.conversation.id, selected);
+          }
+          const names = installed.map(tool => tool.name);
+          return { ...text(JSON.stringify(names)), ...(direct && names.length ? { control: { addTools: names } } : {}) };
         } catch (error) { return errorResult(error); }
       },
     })] }));
@@ -56,18 +71,23 @@ export class DynamicCapabilities {
     }
   }
 
-  bindLoader(load: (piId: number, tools: ToolRegistration[]) => Promise<void>): void { this.load = load; }
+  bindLoader(load: NonNullable<DynamicCapabilities["load"]>): void { this.load = load; }
 
   async prepare(conversation: Conversation, ghost: Ghost, work: Work | null, extensions: Extension[]): Promise<Extension[]> {
     if (!["direct", "wake", "work", "subagent"].includes(conversation.kind)) return extensions;
-    const catalog = await this.catalog(conversation, ghost, work, extensions.flatMap(extension => extension.tools ?? []));
-    this.catalogs.set(conversation.id, catalog);
+    const builtins = extensions.flatMap(extension => extension.tools ?? []);
+    this.catalogs.set(conversation.id, builtins);
+    // Direct builtins keep their registered extension identities for a resumed turn. Pi's
+    // modelTools filter hides their schemas; a plain message does not contact MCP servers.
+    if (conversation.kind === "direct") return [...extensions, this.extension];
+    const behavior = extensions.map(extension => ({ ...extension, tools: [] }));
+    const catalog = await this.catalog(conversation, ghost, work, builtins);
     const threshold = this.core.ledger.settings().toolSearchThreshold ?? 80;
     const deferred = conversation.kind !== "subagent" && catalog.length > threshold;
     const loaded = this.loaded.get(conversation.id);
-    const selected = deferred ? catalog.filter(tool => CORE_TOOLS[tool.name] || loaded?.has(tool.name)) : catalog;
+    const selected = deferred ? catalog.filter(tool => CORE_TOOLS.has(tool.name) || loaded?.has(tool.name)) : catalog;
     // The digest changes when a server changes definitions. The engine installs each extension version once.
-    return [...extensions.map(extension => ({ ...extension, tools: [] })), defineExtension({ name: `ghost.catalog.${digestOf([selected, this.core.ledger.mcpServers(), this.core.ledger.connections()]).slice(0, 24)}`, tools: selected }), ...(deferred ? [this.extension] : [])];
+    return [...behavior, defineExtension({ name: `ghost.catalog.${digestOf([selected, this.core.ledger.mcpServers(), this.core.ledger.connections()]).slice(0, 24)}`, tools: selected }), ...(deferred ? [this.extension] : [])];
   }
 
   private async catalog(conversation: Conversation, ghost: Ghost, work: Work | null, builtins: ToolRegistration[]): Promise<ToolRegistration[]> {

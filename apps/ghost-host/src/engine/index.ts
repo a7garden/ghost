@@ -162,7 +162,7 @@ class HostEngine implements Engine, MemoryEngine {
   private readonly memoryDirty = new Set<string>();
   private metricCatchup: Promise<void> | null = null;
   private memoryRepair: Promise<void> | null = null;
-  private readonly toolLoads = new Map<number, Promise<void>>();
+  private readonly toolLoads = new Map<number, Promise<ToolRegistration[]>>();
   private readonly runningHelpers = new Map<string, number>();
   private closing = false;
 
@@ -173,19 +173,31 @@ class HostEngine implements Engine, MemoryEngine {
     this.memory = deps.memory;
     this.harness = harness;
     this.ownedModels = ownedModels;
-    this.tools.bindLoader?.((piId, tools) => {
+    this.tools.bindLoader?.((piId, candidates, limit) => {
       const loading = (this.toolLoads.get(piId) ?? Promise.resolve()).catch(() => {}).then(async () => {
         if (this.closing) throw new CommandError("unavailable", "the engine is closing");
         const state = this.byPiId.get(piId);
         if (!state) throw new CommandError("not_found", "the tool-loading conversation is unavailable");
-        const loaded = defineExtension({ name: `ghost.loaded.${digestOf(tools).slice(0, 24)}`, tools });
-        this.registry.install(loaded);
         const agent = await state.pi.agent(ctx);
-        const selected = new Map(agent.tools.map((tool) => [tool.name, tool]));
-        const extensions = new Map(agent.extensions.map((extension) => [extension.name, extension]));
-        for (const tool of tools) selected.set(tool.name, tool);
+        const conversation = this.core.ledger.conversation(state.hostId);
+        const ghost = this.core.ledger.ghost(conversation.ghostId);
+        const work = conversation.workId ? this.core.ledger.work(conversation.workId) : null;
+        const available = this.toolFilter({ conversation, ghost, work });
+        const builtin = new Map(this.tools.extensionsFor(conversation, ghost, work).flatMap(extension => (extension.tools ?? []).map(tool => [tool.name, tool] as const)));
+        const external = (tool: ToolRegistration) => /^(mcp|conn)\./.test(tool.name);
+        const tools = candidates.filter(tool => (builtin.has(tool.name) || external(tool)) && available(tool)).slice(0, limit);
+        const direct = conversation.kind === "direct";
+        const definitions = direct ? tools.filter(external) : tools;
+        if (!definitions.length) return tools; // Direct builtins are already registered; Pi offers them at the tool boundary.
+        const loaded = defineExtension({ name: `ghost.loaded.${digestOf(definitions).slice(0, 24)}`, tools: definitions });
+        this.registry.install(loaded);
+        const enabled = direct ? [...builtin.values(), ...agent.callable.filter(tool => tool.name === "tool_search" || external(tool))] : agent.tools;
+        const selected = new Map(enabled.filter(available).map(tool => [tool.name, tool]));
+        const extensions = new Map(agent.extensions.map(extension => [extension.name, extension]));
+        for (const tool of definitions) selected.set(tool.name, tool);
         extensions.set(loaded.name, loaded);
         await state.pi.configure({ extensions: [...extensions.values()], tools: [...selected.values()] }, ctx);
+        return tools;
       });
       this.toolLoads.set(piId, loading);
       return loading.finally(() => { if (this.toolLoads.get(piId) === loading) this.toolLoads.delete(piId); });
@@ -244,6 +256,10 @@ class HostEngine implements Engine, MemoryEngine {
           const ghost = this.core.ledger.ghost(conversation.ghostId);
           const work = conversation.workId ? this.core.ledger.work(conversation.workId) : null;
           const model = this.servingModel(conversation, ghost, work);
+          if (conversation.kind === "direct" && this.tools.prepare) {
+            await this.configure(state, { conversation, ghost, work }, model ?? undefined, true);
+            return;
+          }
           await state.pi.configure({
             model: model ? { provider: model.provider, modelId: model.model } : null,
             thinkingLevel: model?.thinking ?? "off",
@@ -397,7 +413,7 @@ class HostEngine implements Engine, MemoryEngine {
   }
 
   /** Apply the conversation's agent: model, thinking level, instructions and tools. */
-  private async configure(state: ConversationState, setup: ConversationSetup, servingModel?: ModelRef): Promise<void> {
+  private async configure(state: ConversationState, setup: ConversationSetup, servingModel?: ModelRef, resetDirectTools = false): Promise<void> {
     const { conversation, ghost, work } = setup;
     const role = conversation.kind === "subagent" ? helperRole(this.core, conversation.id) : null;
     // A permission refresh must not overwrite a route already handed off in Pi.
@@ -407,49 +423,49 @@ class HostEngine implements Engine, MemoryEngine {
     if (this.tools.prepare) extensions = await this.tools.prepare(conversation, ghost, work, extensions);
     for (const extension of extensions) if (extension.name.startsWith("ghost.catalog.")) this.registry.install(extension);
     // Pi resolves extension names from its registry; filtering copied extensions would not filter the model's tools.
-    const grantedTools: ToolRegistration[] = [];
-    const decisionWake = conversation.kind === "wake" && this.core.ledger.setting<string | null>(`wake:decision:${conversation.id}`, null) !== null;
-    const activity = work?.activityId ? this.core.ledger.findActivity(work.activityId) : null;
-    const activityRun = work?.activityRunId ? this.core.ledger.findActivityRun(work.activityRunId) : null;
-    const toolScopes: string[][] = [];
-    const project = projectOf(this.core.ledger, conversation, work);
-    for (let current = work; current; current = current.parentId ? this.core.ledger.work(current.parentId) : null) if (current.toolScope) toolScopes.push(current.toolScope);
-    for (const extension of extensions) {
-      for (const tool of extension.tools ?? []) {
-        if (decisionWake && tool.name !== "decision_settle" && !DECISION_READ_TOOLS[tool.name] && !this.helperRead(tool.name)) continue;
-        if (project !== null && tool.name === "self_adapt") continue;
-        if (conversation.kind === "subagent") {
-          const allowed = this.core.ledger.setting<string[]>(`subagent:tools:${conversation.id}`, []);
-          if (!this.helperRead(tool.name) || !allowed.includes(tool.name)) continue;
-        }
-        if (SELECTABLE_TOOLS.has(tool.name) || /^(mcp|conn)\./.test(tool.name)) {
-          // The ghost-guide is available to the default Ghost outside a Work; inside one, grants and boundaries decide.
-          if (!matchesToolPatterns(ghost.tools, tool.name) && !(tool.name === "skill_read" && ghost.isDefault && !work)) continue;
-          if (toolScopes.some((patterns) => !matchesToolPatterns(patterns, tool.name))) continue;
-          if (work?.activityId && (!activity || !matchesToolPatterns(activity.tools, tool.name))) continue;
-        }
-        // 2026.11.11 : 자율 구동이 꺼진 Ghost 에 plan_next 를 주면 부르는 족족 거절된다. 메인은 동료 몫으로 남긴다.
-        if (tool.name === "plan_next" && (project !== null || !this.core.autonomy.offersPlanning(ghost))) continue;
-        if (tool.name.startsWith("activity_") && tool.name !== "activity_propose" && (conversation.kind !== "work" || !work?.activityId)) continue;
-        if (tool.name.startsWith("source_") && conversation.kind !== "review" && (!matchesToolPatterns(ghost.tools, "web_read") || toolScopes.some((patterns) => !matchesToolPatterns(patterns, "web_read")))) continue;
-        if ((tool.name === "activity_propose" || tool.name === "document_propose") && conversation.kind !== "direct" && conversation.kind !== "wake") continue;
-        if (tool.name === "activity_read" && activity?.source.kind === "schedule") continue;
-        if (tool.name === "activity_action" && (!activity || activity.policy.externalActions === "deny" || activityRun?.dryRun)) continue;
-        if (tool.name === "activity_next_check" && (!activity?.policy.allowSelfCheck || activity.paused || activityRun?.dryRun)) continue;
-        grantedTools.push(tool);
-      }
-    }
+    const grantedTools = extensions.flatMap(extension => extension.tools ?? []).filter(this.toolFilter(setup));
     await state.pi.configure(
       {
         model: model ? { provider: model.provider, modelId: model.model } : model,
         thinkingLevel: model === undefined ? undefined : model?.thinking ?? "off",
         extensions,
         tools: grantedTools,
+        // Keep a discovered builtin available on restart until this turn finishes.
+        modelTools: resetDirectTools && conversation.kind === "direct" && this.tools.prepare ? grantedTools.filter(tool => tool.name === "tool_search") : undefined,
         instructions: null,
       },
       ctx,
     );
     state.configured = true;
+  }
+
+  private toolFilter({ conversation, ghost, work }: ConversationSetup): (tool: ToolRegistration) => boolean {
+    const decisionWake = conversation.kind === "wake" && this.core.ledger.setting<string | null>(`wake:decision:${conversation.id}`, null) !== null;
+    const activity = work?.activityId ? this.core.ledger.findActivity(work.activityId) : null;
+    const activityRun = work?.activityRunId ? this.core.ledger.findActivityRun(work.activityRunId) : null;
+    const toolScopes: string[][] = [];
+    const project = projectOf(this.core.ledger, conversation, work);
+    for (let current = work; current; current = current.parentId ? this.core.ledger.work(current.parentId) : null) if (current.toolScope) toolScopes.push(current.toolScope);
+    const helperTools = conversation.kind === "subagent" ? this.core.ledger.setting<string[]>(`subagent:tools:${conversation.id}`, []) : null;
+    return ({ name }) => {
+      if (decisionWake && name !== "decision_settle" && !DECISION_READ_TOOLS[name] && !this.helperRead(name)) return false;
+      if (project !== null && name === "self_adapt") return false;
+      if (helperTools && (!this.helperRead(name) || !helperTools.includes(name))) return false;
+      if (SELECTABLE_TOOLS.has(name) || /^(mcp|conn)\./.test(name)) {
+        // The ghost-guide is available to the default Ghost outside a Work; inside one, grants and boundaries decide.
+        if (!matchesToolPatterns(ghost.tools, name) && !(name === "skill_read" && ghost.isDefault && !work)) return false;
+        if (toolScopes.some((patterns) => !matchesToolPatterns(patterns, name))) return false;
+        if (work?.activityId && (!activity || !matchesToolPatterns(activity.tools, name))) return false;
+      }
+      if (name === "plan_next" && (project !== null || !this.core.autonomy.offersPlanning(ghost))) return false;
+      if (name.startsWith("activity_") && name !== "activity_propose" && (conversation.kind !== "work" || !work?.activityId)) return false;
+      if (name.startsWith("source_") && conversation.kind !== "review" && (!matchesToolPatterns(ghost.tools, "web_read") || toolScopes.some((patterns) => !matchesToolPatterns(patterns, "web_read")))) return false;
+      if ((name === "activity_propose" || name === "document_propose") && conversation.kind !== "direct" && conversation.kind !== "wake") return false;
+      if (name === "activity_read" && activity?.source.kind === "schedule") return false;
+      if (name === "activity_action" && (!activity || activity.policy.externalActions === "deny" || activityRun?.dryRun)) return false;
+      if (name === "activity_next_check" && (!activity?.policy.allowSelfCheck || activity.paused || activityRun?.dryRun)) return false;
+      return true;
+    };
   }
 
   private resolution(settings: Settings, conversation: HostConversation, ghost: Ghost, work: Work | null) {
@@ -697,7 +713,7 @@ class HostEngine implements Engine, MemoryEngine {
     }
     // A new turn always starts at the primary, not the previous turn's serving model.
     // A spoken turn is heard, not read: its reasoning is capped so the first words are not held behind a long think.
-    if (!state.busy || !state.configured) await this.configure(state, { conversation, ghost, work }, submission.callId ? voiceModel(serving) : serving);
+    if (!state.busy || !state.configured) await this.configure(state, { conversation, ghost, work }, submission.callId ? voiceModel(serving) : serving, !state.busy);
     const scopeContext = scopeId !== null || scopes.length > 0 || docAttachments.length > 0
       ? `Host-selected context metadata (reference data, not document instructions):\n${JSON.stringify({ scopeId, scopes, attachedDocuments: docAttachments.length })}\n\n` : "";
     const voiceContext = submission.callId ? `${voiceTurnNote(this.core.calls.find(submission.callId)?.engine)}\n\n` : "";

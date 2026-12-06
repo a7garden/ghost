@@ -468,7 +468,11 @@ test("connection namespace grants invoke the generic API without the generic-too
     s.ledger.tx(() => s.ledger.putGhost(ghost));
     const conversation = s.ledger.conversation(ghost.directConversationId);
     const catalog = (await s.tools.prepare!(conversation, ghost, null, s.tools.extensionsFor(conversation, ghost, null))).flatMap(extension => extension.tools ?? []);
-    const request = catalog.find(tool => tool.name === "conn.notion")!;
+    let matches = catalog.slice(0, 0);
+    s.tools.bindLoader!(async (_piId, definitions, limit) => (matches = definitions.slice(0, limit)));
+    const search = await call(catalog.find(tool => tool.name === "tool_search")!, { query: "conn.notion" }, apiOf(s.pi, "alias-search"));
+    expect(contentOf(search)).toContain("conn.notion");
+    const request = matches.find(tool => tool.name === "conn.notion")!;
     const result = await call(request, { method: "GET", path: "/echo" }, apiOf(s.pi, "alias-read"));
     expect(result.isError).toBeFalsy();
     expect(contentOf(result)).toContain("[redacted]");

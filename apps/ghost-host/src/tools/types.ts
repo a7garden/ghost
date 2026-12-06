@@ -10,7 +10,7 @@ export interface ToolSet {
   /** Refresh the live catalog and select bounded deferred definitions before a turn. */
   prepare?(conversation: Conversation, ghost: Ghost, work: Work | null, extensions: Extension[]): Promise<Extension[]>;
   /** Install newly searched definitions in the current conversation without changing grants. */
-  bindLoader?(load: (piId: number, tools: ToolRegistration[]) => Promise<void>): void;
+  bindLoader?(load: (piId: number, tools: ToolRegistration[], limit: number) => Promise<ToolRegistration[]>): void;
   contextFor?(conversation: Conversation, ghost: Ghost, work: Work | null, scopeId?: string | null, attachments?: DocRef[]): Promise<string>;
   /** Kind instructions rendered after the persona: what this conversation is for and how its tools behave. */
   instructionsFor(conversation: Conversation, ghost: Ghost, work: Work | null): string;

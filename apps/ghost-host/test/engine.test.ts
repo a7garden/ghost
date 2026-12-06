@@ -128,10 +128,10 @@ async function fixture(toolFactory: (core: Core) => ToolSet = () => tools, workS
 }
 
 /** The next message of a role, as the engine publishes it. */
-function nextMessage(engine: Engine, conversationId: string, role: MessageRole): Promise<Message> {
+function nextMessage(engine: Engine, conversationId: string, role: MessageRole, tool?: string): Promise<Message> {
   const { promise, resolve } = Promise.withResolvers<Message>();
   const stop = engine.watch(conversationId, (event) => {
-    if (event.type !== "message" || event.message.role !== role) return;
+    if (event.type !== "message" || event.message.role !== role || (tool && event.message.tool?.name !== tool)) return;
     stop();
     resolve(event.message);
   });
@@ -433,10 +433,11 @@ test("present_ui persists through the real tool journal without optional privile
   });
   try {
     faux.setResponses([
+      fauxAssistantMessage(fauxToolCall("tool_search", { query: "present_ui" }), { stopReason: "toolUse" }),
       fauxAssistantMessage(fauxToolCall("present_ui", ui), { stopReason: "toolUse" }),
       fauxAssistantMessage(fauxText("다른 자료가 있으면 알려 주세요.")),
     ]);
-    const called = nextMessage(engine, ghost.directConversationId, "tool");
+    const called = nextMessage(engine, ghost.directConversationId, "tool", "present_ui");
     const settled = core.nextActivity(ghost.directConversationId, core.activityCount(ghost.directConversationId) + 1);
     await core.sendMessage(ghost.directConversationId, "사과 2개와 배 3개를 차트로 보여 주세요.", "ui-request");
     const result = await called;
@@ -582,10 +583,11 @@ test("a Ghost can propose in any project but still opens owner review without wr
   try {
     ledger.tx(() => ledger.putScope({ id: "project", name: "Docs", paths: [root], vaultPath: root, createdAt: 1, state: "active", attachments: [], limits: {}, updatedAt: 1 }));
     faux.setResponses([
+      fauxAssistantMessage(fauxToolCall("tool_search", { query: "document_propose" }), { stopReason: "toolUse" }),
       fauxAssistantMessage(fauxToolCall("document_propose", { scope_id: "project", title: "Plan", body: "Proposed body" }), { stopReason: "toolUse" }),
       fauxAssistantMessage(fauxText("검토를 기다려요")),
     ]);
-    const called = nextMessage(engine, conversationId, "tool");
+    const called = nextMessage(engine, conversationId, "tool", "document_propose");
     const settled = core.nextActivity(conversationId, core.activityCount(conversationId) + 1);
     await core.sendMessage(conversationId, "계획을 제안해줘", "project-proposal");
     const result = await called;
@@ -737,7 +739,7 @@ test("the model catalog follows the configured providers", async () => {
   expect(models.getProviders()).toHaveLength(0);
 });
 
-test("the real model request offers only granted selectable tools after live permission changes", async () => {
+test("tool search offers only granted selectable tools after live permission changes", async () => {
   const { core, engine, ledger, root, faux } = await fixture(
     (core) => createToolSet({ core, sandbox, memory: null, documents: null, skills: null }),
   );
@@ -745,7 +747,7 @@ test("the real model request offers only granted selectable tools after live per
   await core.idle();
   const offered = async (): Promise<string[]> => {
     let names: string[] = [];
-    faux.setResponses([(context) => {
+    faux.setResponses([fauxAssistantMessage(fauxToolCall("tool_search", { query: "work_list" }), { stopReason: "toolUse" }), (context) => {
       const available = new Set<string>();
       for (const message of context.messages) {
         if (message.role !== "system") continue;

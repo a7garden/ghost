@@ -86,7 +86,7 @@ const WEB_INSTRUCTIONS = `You have live, read-only internet access: web_search f
 
 const DOCUMENT_INSTRUCTIONS = `document_scopes lists the owner's project Scopes you may read (design docs, QA reports, remaining-work notes); document_list and document_read open them. Read the relevant Scope before saying you cannot see a project.`;
 
-const DIRECT_INSTRUCTIONS = `This is a direct conversation with the owner: talk with them and act in conversation.
+const DIRECT_INSTRUCTIONS = `This is a direct conversation with the owner. Answer ordinary questions without a tool search. When a request needs an action or evidence, use tool_search to load its specific tool (for example, schedule_create for a requested reminder). An unloaded tool is not a missing permission.
 Create a Work (work_create) when the owner hands over a task, or on your own initiative (initiative: true) for a bounded piece of observation, research or drafting you judge worth doing, never for chat. A self-started Work never gets the owner's PC (execution kind host): when a change to the owner's repositories or Mac is worth making, propose it to the owner and let them hand it over. A Work runs in its own conversation and reports back here.
 ${AUTONOMY}
 Schedule reminders only when the owner asks.
