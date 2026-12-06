@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { CodingSession as Session } from '@ghost/contract';
 import type { CodingSessionPatch } from '../host/client';
 import { useHost } from '../host/context';
@@ -12,9 +12,10 @@ import { CodingSessionTranscript } from './CodingSessionTranscript';
 import { PiSessionSettings } from './PiConfig';
 import './CodingSession2.css';
 
-/** One agent's transcript and composer. The workbench pane around it carries the name, changes and session actions. */
-export function CodingSession({ id, onUpdate, changesRevision: onChangesRevision }: {
+/** One agent's transcript and composer. Project sessions place their identity and tools in the reading column. */
+export function CodingSession({ id, onUpdate, readingHeader, changesRevision: onChangesRevision }: {
   id: string; onUpdate(session: Session): void;
+  readingHeader?: ReactNode;
   /** Reports when the agent's changes may have moved, so an open changes view can refresh. */
   changesRevision?(revision: number): void;
 }) {
@@ -47,7 +48,7 @@ export function CodingSession({ id, onUpdate, changesRevision: onChangesRevision
 
   const closed = session?.state === 'closed';
   const patch = (input: CodingSessionPatch) => session && command(session, () => client.patchCodingSession(id, input), '세션 설정을 저장하지 못했습니다.', false);
-  const notices = (error || actionError) ? <div className="embedded-workspace__head">
+  const notices = session && (error || actionError) ? <div className="embedded-workspace__head">
     {error && <InlineError onRetry={reconnect} retryLabel="다시 연결">{error}</InlineError>}
     {actionError && <InlineError>{actionError}</InlineError>}
   </div> : undefined;
@@ -55,7 +56,7 @@ export function CodingSession({ id, onUpdate, changesRevision: onChangesRevision
   const empty = ready && !items.length && !dialog;
 
   return <Conversation className="embedded-workspace" label="내장 코딩 세션" transcriptLabel="코딩 기록" jumpToLatestLabel="최신 기록"
-    header={session ? notices : undefined} followKey={follow}
+    header={readingHeader ? <>{readingHeader}{notices}</> : notices} followKey={follow}
     composer={session && !closed && <>
       {dialog && <CodingSessionDialog key={dialog.id} sessionId={id} dialog={dialog} disabled={!connected}
         onAnswer={answer => client.answerCodingSession(id, dialog.id, answer)}/>}

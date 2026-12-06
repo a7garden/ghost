@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { AppWindow, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, List, Merge, Plus, X } from 'lucide-react';
+import { AppWindow, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Columns2, List, Merge, Plus, X } from 'lucide-react';
 import { Button, ContextMenu, ContextMenuAction, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger, Popover, PopoverContent, PopoverTrigger } from '../ui';
 import { useCompact, useTouch } from '../ui/adaptive';
 import { isMac } from '../ui/keys';
@@ -15,6 +15,7 @@ type Props = {
   requestDraft: boolean;
   active: boolean;
   pickerHost: HTMLElement | null;
+  singlePaneMenuHost?(pane: Pane): HTMLElement | null;
   allowWindows?: boolean;
   emptyPaneLabel?: string;
   /** Set only inside a detached tab window: this shell owns exactly that tab. */
@@ -151,7 +152,7 @@ export function ProjectWorkspace(props: Props) {
   return <ScopeWorkspace key={props.scopeId} {...props}/>;
 }
 
-function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDraft, active, pickerHost, onActivate, onConversationChange, focusedConversationRef, renderPane, windowTabId, allowWindows = true, emptyPaneLabel = '새 대화' }: Props) {
+function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDraft, active, pickerHost, singlePaneMenuHost, onActivate, onConversationChange, focusedConversationRef, renderPane, windowTabId, allowWindows = true, emptyPaneLabel = '새 대화' }: Props) {
   const [workspace, setWorkspace] = useState(() => readWorkspace(scopeId, requestDraft ? null : routeConversationId ?? conversations[0]?.id));
   const current = useRef(workspace);
   const savedRaw = useRef<string | null | undefined>(undefined);
@@ -305,7 +306,7 @@ function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDr
         const allowSplit = canSplit(layout.root, pane.id);
         return <PaneView key={pane.id} pane={pane} visible={visible} focused={isFocused}
           name={leaves.length > 1 ? `${name} · 패널 ${index + 1}` : name} heading={leaves.length > 1 ? name : undefined}
-          box={geometry?.boxes.get(pane.id)} renderPane={renderPane}
+          menuHost={leaves.length === 1 ? singlePaneMenuHost?.(pane) : undefined} box={geometry?.boxes.get(pane.id)} renderPane={renderPane}
           onSelect={() => { if (!isFocused) selectPane(pane.id); }}
           bindConversation={id => {
             const value = syncFromStorage();
@@ -353,8 +354,8 @@ function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDr
   </>;
 }
  
-function PaneView({ pane, name, heading, visible, focused, box, commands, renderPane, bindConversation, onSelect }: {
-  pane: Pane; name: string; heading?: string; visible: boolean; focused: boolean; box?: Box; commands: ReactNode;
+function PaneView({ pane, name, heading, visible, focused, menuHost, box, commands, renderPane, bindConversation, onSelect }: {
+  pane: Pane; name: string; heading?: string; visible: boolean; focused: boolean; menuHost?: HTMLElement | null; box?: Box; commands: ReactNode;
   renderPane: Props['renderPane']; bindConversation(id: string): void; onSelect(): void;
 }) {
   const touch = useTouch();
@@ -365,7 +366,9 @@ function PaneView({ pane, name, heading, visible, focused, box, commands, render
     onFocusCapture={event => { if (event.currentTarget.contains(event.target)) onSelect(); }}
     onPointerDownCapture={event => { if (event.target instanceof Node && event.currentTarget.contains(event.target)) onSelect(); }}>
     {heading ? <header className="project-workspace__pane-head"><span title={heading}>{heading}</span><ContextMenuAction label="패널 더 보기"/></header>
-      : touch && <div className="project-workspace__touch-actions"><ContextMenuAction label="패널 더 보기"/></div>}
+      : touch && visible && (menuHost
+        ? createPortal(<ContextMenuAction label="패널 더 보기" icon={<Columns2 size={16} aria-hidden="true"/>}/>, menuHost)
+        : <div className="project-workspace__touch-actions"><ContextMenuAction label="패널 더 보기"/></div>)}
     <div className="project-workspace__pane-content" onContextMenu={event => {
       if (event.target instanceof Element && event.target.closest('textarea, input, [contenteditable], a')) event.stopPropagation();
     }}>

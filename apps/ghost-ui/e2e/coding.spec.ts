@@ -1,4 +1,5 @@
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { CodingRun, State, WorkDetail } from '@ghost/contract';
 import { mockCodingSessions, sampleSession } from './coding-session-mock';
@@ -107,6 +108,90 @@ for (const width of [1440, 390]) {
       await expect(terminal).toHaveCount(0);
       await expect(toggle).toBeFocused();
       await expect(draft).toHaveValue('보내지 않은 지시');
+    });
+  });
+}
+
+for (const width of [1664, 390]) {
+  test.describe(`project session at ${width}px`, () => {
+    const phone = width === 390;
+    test.use({ viewport: { width, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone });
+
+    test('shares the reading column and keeps session tools in reach', async ({ page }, info) => {
+      const title = '모바일에서 코딩 목록과 입력창의 배치를 확인하고 정리하기';
+      const coding = await mockCodingSessions(page);
+      await coding.patch({ title, state: 'idle', cwd: join(process.env.GHOST_VISUAL_RUN_ROOT!, 'primary', 'projects') });
+      const { service } = await mockWorkbench(page, coding.creates);
+      service.addAgent({ version: 0, sessionId: sampleSession.id, scopeId: readRunState().scopeId });
+      await openScreen(page, { name: 'projects', route: () => '/scopes', waits: () => ['비행 기록'] }, 'dark');
+      await page.locator('.project-directory').getByRole('button', { name: '비행 기록', exact: true }).click();
+      await page.getByRole('region', { name: '이전 세션' }).getByRole('button', { name: new RegExp(title) }).click();
+      const pane = page.getByRole('region', { name: `에이전트: ${title}`, exact: true });
+      const name = page.getByRole('button', { name: `에이전트 이름: ${title}`, exact: true });
+      const header = page.locator('.workbench-pane__head');
+      const transcript = pane.locator('.ghost-conversation__transcript-content');
+      const composer = pane.locator('.ghost-conversation__dock > .ghost-conversation__column');
+      await expect(name).toBeVisible();
+      await expect(pane.getByText('로그인 흐름을 확인하고 있습니다.')).toBeVisible();
+      await page.screenshot({ path: info.outputPath(`project-session-${width}.png`), animations: 'disabled' });
+      await expect(header).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await expect(header).toHaveCSS('border-bottom-width', '0px');
+      await expect(async () => {
+        const head = (await header.boundingBox())!;
+        for (const peer of [transcript, composer]) {
+          const column = (await peer.boundingBox())!;
+          expect(head.x).toBeCloseTo(column.x, 0);
+          expect(head.width).toBeCloseTo(column.width, 0);
+        }
+      }).toPass({ timeout: 5000 });
+      await expect(header.getByText(sampleSession.branch!)).toBeVisible();
+
+      const changes = header.getByRole('button', { name: '작업 변경' });
+      if (phone) {
+        for (const control of [changes, header.getByRole('button', { name: '터미널', exact: true }), header.getByRole('button', { name: '에이전트 메뉴' })]) {
+          await expect(control).toBeInViewport({ ratio: 1 });
+          const box = (await control.boundingBox())!;
+          expect(box.width).toBeGreaterThanOrEqual(44);
+          expect(box.height).toBeGreaterThanOrEqual(44);
+        }
+        await changes.tap();
+      } else await changes.press('Enter');
+      const sheet = page.getByRole('dialog', { name: '작업 변경' });
+      await expect(sheet.getByRole('list', { name: '변경된 파일' })).toContainText('src/login.ts');
+      await sheet.getByRole('button', { name: '닫기' }).click();
+      await expect(changes).toBeFocused();
+      await header.getByRole('button', { name: '에이전트 메뉴' }).click();
+      await page.getByRole('dialog', { name: '에이전트 메뉴' }).getByRole('button', { name: '이름 바꾸기' }).click();
+      const field = header.getByRole('textbox', { name: '에이전트 이름' });
+      await expect(field).toBeFocused();
+      await field.press('Escape');
+      await expect(name).toBeVisible();
+
+      const toggle = header.getByRole('button', { name: '터미널', exact: true });
+      if (phone) await toggle.tap();
+      else await toggle.press('Enter');
+      const terminal = page.getByRole('region', { name: '터미널', exact: true });
+      await expect(terminal.getByRole('textbox', { name: '터미널 입력' })).toBeVisible();
+      if (phone) await expect(terminal.getByRole('button', { name: '터미널 숨기기' })).toBeFocused();
+      await terminal.getByRole('button', { name: '터미널 종료' }).click();
+      await expect(terminal).toHaveCount(0);
+      await expect(toggle).toBeFocused();
+
+      if (phone) {
+        await page.locator('.project-bar').getByRole('button', { name: '패널 더 보기' }).tap();
+        await page.getByRole('dialog', { name: '패널 메뉴' }).getByRole('button', { name: /^오른쪽에 패널 열기/ }).tap();
+        await expect(name).toBeHidden();
+        await expect(page.getByPlaceholder('새 에이전트에게 지시')).toBeVisible();
+        await page.getByRole('button', { name: '패널 더 보기' }).tap();
+        await page.getByRole('dialog', { name: '패널 메뉴' }).getByRole('button', { name: '패널 닫기' }).tap();
+        await expect(name).toBeVisible();
+      } else {
+        await page.locator('[data-workspace-pane]').click({ button: 'right', position: { x: 12, y: 12 } });
+        await page.getByRole('menu', { name: '패널 메뉴' }).getByRole('menuitem', { name: /^오른쪽에 패널 열기/ }).click();
+        await expect(page.getByRole('separator', { name: '패널 너비' })).toBeVisible();
+        await expect(name).toBeVisible();
+        await expect(page.getByPlaceholder('새 에이전트에게 지시')).toBeVisible();
+      }
     });
   });
 }

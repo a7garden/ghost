@@ -141,32 +141,37 @@ export function AgentMenu({ projects, currentScopeId, actions, onRename }: {
 }
 
 /** One pane's header: whose agent, what it is called, where it works, and what can be done with it. */
-export function PaneHead({ session, ghost, attention, projects, currentScopeId, fallbackContext, active, actions, onClosePane, children }: {
+export function PaneHead({ session, ghost, attention, projects, currentScopeId, fallbackContext, active, actions, onClosePane, readingColumn, children }: {
   session: Session | undefined; ghost?: GhostIdentity; attention?: Attention; fallbackContext?: string; active: boolean;
-  projects: readonly Scope[]; currentScopeId: string | null; actions: PaneActions; onClosePane?(): void; children?: ReactNode;
+  projects: readonly Scope[]; currentScopeId: string | null; actions: PaneActions; onClosePane?(): void; readingColumn?: boolean; children?: ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const title = session?.title ?? '에이전트';
   const branch = session?.branch;
-  return <header className="workbench-pane__head" data-waiting={session?.state === 'waiting' || undefined}>
+  const Header = readingColumn ? 'div' : 'header';
+  const name = <InlineName value={title} label="에이전트 이름" editing={editing} onEditing={setEditing} onSave={actions.rename}/>;
+  const windowActions = <div className="workbench-pane__window" role="group" aria-label="에이전트 및 패널 관리">
+    <AgentMenu projects={projects} currentScopeId={currentScopeId} actions={actions} onRename={() => setEditing(true)}/>
+    {onClosePane && <Button variant="ghost" size="icon" type="button" aria-label="패널 닫기" title="패널 닫기" onClick={onClosePane}><X aria-hidden="true"/></Button>}
+  </div>;
+  const meta = <div className="workbench-pane__meta">
+    {ghost && <AgentFace ghost={ghost} size={14}/>}
+    {readingColumn && session?.state === 'idle' && attention === 'done' && <span>완료</span>}
+    {readingColumn && session?.state === 'closed' && <span>{agentStateLabel('closed')}</span>}
+    <StateWord state={session?.state}/>
+    {branch ? <code className="workbench-pane__branch" title={branch}>{branch}</code>
+      : fallbackContext && <span className="workbench-pane__context" title={fallbackContext}>{fallbackContext}</span>}
+  </div>;
+  const tools = <div className="workbench-pane__actions" role="group" aria-label="작업 도구">
+    {children}
+    <Button variant="ghost" size="sm" type="button" onClick={event => actions.changes(event.currentTarget)} title="작업 변경" aria-label="작업 변경"><GitCompare aria-hidden="true"/><span>변경</span></Button>
+  </div>;
+  return <Header className="workbench-pane__head" data-reading-column={readingColumn || undefined} data-waiting={session?.state === 'waiting' || undefined}>
     <div className="workbench-pane__identity">
-      <AgentState state={session?.state} attention={attention} withCopy/>
-      <InlineName value={title} label="에이전트 이름" editing={editing} onEditing={setEditing} onSave={actions.rename}/>
+      {!readingColumn && <AgentState state={session?.state} attention={attention} withCopy/>}
+      {readingColumn ? <h2 className="workbench-pane__title">{name}</h2> : name}
       {active && <span className="workbench-pane__current">활성</span>}
     </div>
-    <div className="workbench-pane__window" role="group" aria-label="에이전트 및 패널 관리">
-      <AgentMenu projects={projects} currentScopeId={currentScopeId} actions={actions} onRename={() => setEditing(true)}/>
-      {onClosePane && <Button variant="ghost" size="icon" type="button" aria-label="패널 닫기" title="패널 닫기" onClick={onClosePane}><X aria-hidden="true"/></Button>}
-    </div>
-    <div className="workbench-pane__meta">
-      {ghost && <AgentFace ghost={ghost} size={14}/>}
-      <StateWord state={session?.state}/>
-      {branch ? <code className="workbench-pane__branch" title={branch}>{branch}</code>
-        : fallbackContext && <span className="workbench-pane__context" title={fallbackContext}>{fallbackContext}</span>}
-    </div>
-    <div className="workbench-pane__actions" role="group" aria-label="작업 도구">
-      {children}
-      <Button variant="ghost" size="sm" type="button" onClick={event => actions.changes(event.currentTarget)} title="작업 변경" aria-label="작업 변경"><GitCompare aria-hidden="true"/><span>변경</span></Button>
-    </div>
-  </header>;
+    {readingColumn ? <>{meta}{tools}{windowActions}</> : <>{windowActions}{meta}{tools}</>}
+  </Header>;
 }

@@ -241,13 +241,14 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
             onClose={closeHandoff} onCreated={id => { setHandoff(null); navigate(`/work/${encodeURIComponent(id)}`); }}/>
         </div>}
         {codingByDefault && projectConversation && <ProjectWorkspace scopeId={`coding:${scope.id}`} active={active === 'conversation'}
-          conversations={[]} routeConversationId={null} requestDraft={false} pickerHost={null} allowWindows={false} emptyPaneLabel="새 에이전트"
+          conversations={[]} routeConversationId={null} requestDraft={false} pickerHost={null} singlePaneMenuHost={() => workspacePickerHost} allowWindows={false} emptyPaneLabel="새 에이전트"
           onActivate={action => leaveEditor(action)} onConversationChange={() => {}} focusedConversationRef={focusedCodingSession}
           renderPane={(pane, _focused, _visible, bind) => projectConversation(pane.conversationId, bind)}/>}
         {active === 'conversation' && routeError && <div className="project__page project-empty project-empty--action">
           <p role="status">{routeError}</p><Button variant="outline" onClick={() => navigate(scopePath)}>프로젝트 대화 열기</Button>
         </div>}
         {!codingByDefault && <ProjectWorkspace scopeId={scope.id} active={active === 'conversation' && !routeError} pickerHost={workspacePickerHost} windowTabId={windowTabId}
+          singlePaneMenuHost={pane => pane.conversationId?.startsWith('coding:') ? workspacePickerHost : null}
           conversations={conversations.map(row => {
             const owner = state.ghosts.find(item => item.id === row.ghostId);
             const ghost = owner?.name ?? 'Ghost';

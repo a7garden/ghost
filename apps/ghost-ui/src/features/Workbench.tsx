@@ -405,9 +405,9 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
     const slot = terminalSlot(id);
     const request = terminalRequests.get(slot);
     if (!request) return null;
-    return <WorkbenchTerminal key={slot} cwd={request.cwd} slot={slot} focusHide={compact && inProject && id === LAUNCH} onHide={() => {
+    return <WorkbenchTerminal key={slot} cwd={request.cwd} slot={slot} focusHide={compact && inProject} onHide={() => {
       toggleTerminal(slot);
-      // On phones the composer (and its trigger) is covered until the terminal closes.
+      // The project pane and its trigger are covered until a phone terminal closes.
       requestAnimationFrame(() => {
         if (request.trigger.isConnected && request.trigger.getAttribute('aria-pressed') === 'false') request.trigger.focus({ preventScroll: true });
       });
@@ -448,13 +448,6 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
       <GitBranch size={16} aria-hidden="true"/>git 변경
     </button>}/>;
 
-  const paneBody = (id: string) => id === LAUNCH
-    // A launch pad belongs to its project: folder and model picks never carry over to another one.
-    ? <AgentLaunch key={selected ?? 'none'} folders={launchFolders} busyFolders={busyFolders} earlier={earlier} disabled={!state} onLaunch={launch} onResume={resume}
-      terminal={inProject ? terminalToggle(id, true) : undefined}
-      onManageFolders={inProject && selected ? () => navigate(`/scopes/${encodeURIComponent(selected)}?view=settings`) : undefined}/>
-    : <CodingSession id={id} onUpdate={observer} changesRevision={value => setChangeRevisions(all => all[id] === value ? all : { ...all, [id]: value })}/>;
-
   const agentActions = (id: string): PaneActions => {
     const session = sessions.get(id);
     const row = rows.find(candidate => candidate.sessionId === id);
@@ -471,7 +464,6 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   const scopeOf = (id: string) => rows.find(candidate => candidate.sessionId === id)?.scopeId ?? selected;
 
   const paneHead = (id: string, index: number) => {
-    if (inProject && id === LAUNCH) return null;
     const closePane = !single && (layout.panes.length > 1 || id === LAUNCH && projectRows.length > 0)
       ? () => setLayout(current => close(current, index)) : undefined;
     const active = !single && layout.panes.length > 1 && index === layout.active;
@@ -491,13 +483,21 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
     const ghost = !inProject && session?.ghostId ? ghostMap.get(session.ghostId) ?? { id: session.ghostId, name: 'Ghost' } : undefined;
     return <PaneHead key={id} session={session} ghost={ghost} attention={attention.get(id)} projects={scopes} currentScopeId={scopeOf(id)}
       fallbackContext={compact && !inProject ? scope?.name ?? uiTerms.noProject : undefined} active={active} onClosePane={closePane}
-      actions={agentActions(id)}>{terminalToggle(id)}</PaneHead>;
+      actions={agentActions(id)} readingColumn={inProject}>{terminalToggle(id)}</PaneHead>;
   };
+
+  const paneBody = (id: string, index: number) => id === LAUNCH
+    // A launch pad belongs to its project: folder and model picks never carry over to another one.
+    ? <AgentLaunch key={selected ?? 'none'} folders={launchFolders} busyFolders={busyFolders} earlier={earlier} disabled={!state} onLaunch={launch} onResume={resume}
+      terminal={inProject ? terminalToggle(id, true) : undefined}
+      onManageFolders={inProject && selected ? () => navigate(`/scopes/${encodeURIComponent(selected)}?view=settings`) : undefined}/>
+    : <CodingSession id={id} onUpdate={observer} readingHeader={inProject ? paneHead(id, index) : undefined}
+      changesRevision={value => setChangeRevisions(all => all[id] === value ? all : { ...all, [id]: value })}/>;
 
   const projectErrorStyle = inProject ? 'bg-transparent px-0' : undefined;
   return <div className="workbench" data-project-agent={inProject || undefined} data-compact={compact || undefined} data-rail={!single && railHidden ? 'hidden' : undefined}>
     {!inProject && <h1 className="sr-only">코딩 작업대</h1>}
-    {compact ? detail && displayedId && paneHead(displayedId, layout.active) : inProject ? null : railHidden ? <aside className="workbench-strip" aria-label="작업대 탐색">
+    {inProject ? null : compact ? detail && displayedId && paneHead(displayedId, layout.active) : railHidden ? <aside className="workbench-strip" aria-label="작업대 탐색">
       <Button variant="ghost" size="icon" type="button" aria-label="목록 펼치기" title={`목록 펼치기 · ${shortcut('B')}`} onClick={toggleRail}><PanelLeftOpen aria-hidden="true"/></Button>
       {attentionAction}
       {projectRows.filter(row => !folded.has(row.sessionId)).map(row => {
@@ -546,8 +546,8 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
             aria-label={id === LAUNCH ? '새 에이전트' : `에이전트: ${sessions.get(id)?.title ?? '에이전트'}`}
             onPointerDownCapture={() => { if (index >= 0 && index !== layout.active) setLayout(current => ({ ...current, active: index })); }}
             onFocusCapture={() => { if (index >= 0 && index !== layout.active) setLayout(current => ({ ...current, active: index })); }}>
-            {!compact && paneHead(id, index)}
-            {paneBody(id)}
+            {!inProject && !compact && paneHead(id, index)}
+            {paneBody(id, index)}
             {!compact && visible && renderTerminal(id)}
           </section>
           {!single && index >= 0 && index < layout.panes.length - 1 && <div className="workbench-pane-border" role="separator" aria-orientation="vertical"
