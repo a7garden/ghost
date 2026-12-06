@@ -86,6 +86,12 @@ Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` �
 3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
 4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
 
+### 설정 목록 정리, 3.2.26 — 2026-12-07
+
+- [v3.2.26](https://github.com/a7garden/ghost/releases/tag/v3.2.26)(`7edefd1`). Mac의 전역 설정 행을 23개에서 15개로 줄였다. 자동화·승인·모델·일반 안에서 관련 항목을 전환하고, 검색은 세부 항목도 찾는다. 성과와 비용은 맡긴 일에서, 진단은 연결 장애 또는 검색에서, 가져오기는 오케스트레이션 또는 명령 검색에서 연다. 기존 주소와 저장 값은 유지했다.
+- 격리 Host의 1440px·390px 검수, 관련 Playwright 74개(1개 의도 생략), UI 단위 466개와 [릴리스 검사](https://github.com/a7garden/ghost/actions/runs/47665102608) 통과. Host·Mac 앱 묶음의 SHA-256, Mac 앱의 Developer ID 서명·공증 티켓·Gatekeeper를 확인했다. 네이티브 셸은 교체하지 않았다.
+- 운영 `3.2.25-3f339f9` → `3.2.26-7edefd1`, `lastResult=installed`, 백업 `pre-3.2.26-7edefd1-1796571121752`. 단일 62062 리스너·runtime ready, 기존 Ghost 32개·대화 746개·맡긴 일 스냅샷 205개·프로젝트 13개·기기 1개의 ID 보존을 확인했다. 설치된 Mac 앱에서 「설정 → 자동화 → 근무 시간」을 열어 시간표를 확인했다. iPhone은 브라우저에서 확인했다.
+
 ### 프로젝트 문서 탭 제거, 3.2.25 — 2026-12-07
 
 - [v3.2.25](https://github.com/a7garden/ghost/releases/tag/v3.2.25)(`3f339f9`). 프로젝트 탭은 「대화」「맡긴 일」만 남기고, 연결된 금고의 문서는 「프로젝트 설정 → 문서 금고 → 문서 열기」에서 연다. 기존 문서 주소와 함께 읽을 자료는 그대로다.
