@@ -24,7 +24,7 @@ interface SubagentHost {
   sessionEnabled(): boolean;
   parentModel(): Pick<CodingSession, "model" | "thinking">;
   select(ref: OrchestrationModelRef): Promise<CodingModelSelection>;
-  create(agent: OrchestrationAgent, selection: CodingModelSelection, extension: ExtensionFactory): Promise<AgentSession>;
+  create(agent: OrchestrationAgent, selection: CodingModelSelection, extension: ExtensionFactory, path: string[]): Promise<AgentSession>;
   reviewPatch(): Promise<string>;
   account(input: number, output: number, cost: number): void;
 }
@@ -37,7 +37,7 @@ export class Subagents {
   startTurn(): void { this.admitted = 0; }
   abort(): void { for (const child of this.running) child.abort(); }
 
-  extension(parent?: string, depth = 0): ExtensionFactory {
+  extension(path: string[] = []): ExtensionFactory {
     return pi => {
       let previous: OrchestrationConfig | undefined;
       let wasEnabled: boolean | undefined;
@@ -49,7 +49,7 @@ export class Subagents {
         if (update) {
           previous = config;
           wasEnabled = enabled;
-          const tool = enabled ? this.tool(parent, depth) : undefined;
+          const tool = enabled ? this.tool(path) : undefined;
           offered = tool !== undefined;
           if (tool) pi.registerTool(tool);
         }
@@ -73,7 +73,8 @@ export class Subagents {
     return config.agents.filter(child => agent?.canDelegateTo.includes(child.name));
   }
 
-  tool(parent?: string, depth = 0) {
+  tool(path: string[] = []) {
+    const parent = path.at(-1), depth = path.length;
     const config = this.host.config();
     const agents = this.allowed(config, parent, depth);
     if (!agents.length) return undefined;
@@ -107,13 +108,13 @@ export class Subagents {
         if (this.admitted + jobs.length > Math.max(MAX_CHILD_CALLS, cap)) throw invalid("this turn reached its subagent limit");
         this.admitted += jobs.length;
         const result: string[] = [];
-        if (parallel) result.push(...await Promise.all(parallel.map((job, index) => this.run(current, admitted[index]!, job, depth + 1, signal))));
+        if (parallel) result.push(...await Promise.all(parallel.map((job, index) => this.run(current, admitted[index]!, job, path, signal))));
         else {
           let previous = "";
           for (let index = 0; index < jobs.length; index++) {
             const job = jobs[index]!;
             const prompt = job.task.split("{previous}").join(previous).slice(0, 12_000);
-            previous = await this.run(current, admitted[index]!, job, depth + 1, signal, prompt);
+            previous = await this.run(current, admitted[index]!, job, path, signal, prompt);
             result.push(previous);
           }
         }
@@ -122,7 +123,7 @@ export class Subagents {
     });
   }
 
-  private async run(config: OrchestrationConfig, agent: OrchestrationAgent, job: Task, depth: number, parentSignal?: AbortSignal, prompt = job.task): Promise<string> {
+  private async run(config: OrchestrationConfig, agent: OrchestrationAgent, job: Task, parentPath: string[], parentSignal?: AbortSignal, prompt = job.task): Promise<string> {
     parentSignal?.throwIfAborted();
     const { host } = this;
     const worker = !agent.readOnly;
@@ -149,7 +150,8 @@ export class Subagents {
       const chain = modelChain(config, agent.modelRole, host.parentModel());
       const route = await host.router.next(chain, 0, host.select);
       signal.throwIfAborted();
-      session = await host.create(agent, route.selection, this.extension(agent.name, depth));
+      const path = [...parentPath, agent.name];
+      session = await host.create(agent, route.selection, this.extension(path), path);
       signal.throwIfAborted();
       let turns = 0, output = 0, tokens = 0;
       let lastError: string | undefined;

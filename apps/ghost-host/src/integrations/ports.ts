@@ -250,7 +250,7 @@ export interface BrowserPort {
   /** Host-only atomic issuer-field capture; protects the value from subsequent model output. */
   captureCredential(session: BrowserSessionRef, input: { origin: string; ref?: string; selector?: string }): Promise<string>;
   /** Drain admitted automation and reserve this same session for the authenticated owner. */
-  beginHandoff(session: BrowserSessionRef): Promise<void>;
+  beginHandoff(session: BrowserSessionRef, authorize?: () => void): Promise<void>;
   /** Trusted owner-panel probes; no arbitrary evaluation or model access. */
   inspectOwner(session: BrowserSessionRef, what: "url" | "focus"): Promise<BrowserCommandResult>;
   /** Prepare secure Chrome owner interaction; headed defaults true for the explicit Mac-window action. */
@@ -268,7 +268,7 @@ export interface BrowserPort {
   /** Keep focus and all secret writes isolated from owner input. */
   exclusive?<T>(session: BrowserSessionRef, perform: () => Promise<T>): Promise<T>;
   /** Save the headed state and reopen headless at the owner's final page before the next command. */
-  endHandoff(session: BrowserSessionRef): Promise<BrowserHandoffEnd>;
+  endHandoff(session: BrowserSessionRef, authorize?: () => void): Promise<BrowserHandoffEnd>;
   /** Close the conversation's session; the Ghost's login state is saved. */
   close(session: BrowserSessionRef, authorize?: () => void): Promise<void>;
   /** Keep sessions alive and out of eviction while `held` says an owner approval or handoff still needs them. */

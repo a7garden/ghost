@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import {
-  ORCHESTRATION_MAX_CONCURRENCY, ORCHESTRATION_READ_TOOLS, ORCHESTRATION_TOOLS, SESSION_MODEL_ROLE, orchestrationIssues,
+  ORCHESTRATION_MAX_CONCURRENCY, ORCHESTRATION_FILE_READ_TOOLS, ORCHESTRATION_WORKTREE_TOOLS, SESSION_MODEL_ROLE, orchestrationIssues,
   type OrchestrationImportPreview, type OrchestrationView,
 } from "@ghost/contract";
 import { invalid } from "../core/errors.ts";
@@ -75,7 +75,7 @@ export function previewCodex(inventory: Omit<OrchestrationView, "config">, direc
       else if (typeof sandbox_mode !== "string" || SANDBOXES[sandbox_mode] === undefined) unmappable.push(`${path}.sandbox_mode (${String(sandbox_mode)})`);
       else if (sandbox_mode === "danger-full-access") unmappable.push(`${path}.sandbox_mode (danger-full-access)`);
       const agent = {
-        name, description, instructions, readOnly: !writes, tools: [...(writes ? ORCHESTRATION_TOOLS : ORCHESTRATION_READ_TOOLS)],
+        name, description, instructions, readOnly: !writes, tools: [...(writes ? ORCHESTRATION_WORKTREE_TOOLS : ORCHESTRATION_FILE_READ_TOOLS)],
         modelRole: typeof model === "string" ? roleForModel(config, inventory, model, effort(model_reasoning_effort, `${path}.model_reasoning_effort`), `${path}.model`, unmappable)
           : model === undefined ? SESSION_MODEL_ROLE : (unmappable.push(`${path}.model`), SESSION_MODEL_ROLE),
         canDelegateTo: [] as string[],
@@ -95,7 +95,7 @@ export function previewCodex(inventory: Omit<OrchestrationView, "config">, direc
       const heading = instructions.split(/\r?\n/, 1)[0]!.replace(/^#+\s*/, "").trim();
       if (heading.length > 400) unmappable.push(`${path}.description`);
       const existing = config.agents.findIndex(agent => agent.name === name);
-      const agent = { name, description: (heading || name).slice(0, 400), instructions, readOnly: true, tools: [...ORCHESTRATION_READ_TOOLS], modelRole: SESSION_MODEL_ROLE, canDelegateTo: [] as string[] };
+      const agent = { name, description: (heading || name).slice(0, 400), instructions, readOnly: true, tools: [...ORCHESTRATION_FILE_READ_TOOLS], modelRole: SESSION_MODEL_ROLE, canDelegateTo: [] as string[] };
       if (existing >= 0) config.agents[existing] = agent;
       else config.agents.push(agent);
       imported.add(name);

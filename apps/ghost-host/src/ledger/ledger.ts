@@ -688,6 +688,11 @@ export class Ledger {
       .map(row => parseJson<CodingSessionRecord>(row.data));
   }
 
+  findCodingSession(id: string): CodingSessionRecord | null {
+    const row = this.db.query("SELECT data FROM coding_sessions WHERE id = ?").get(id) as Row | null;
+    return row ? parseJson<CodingSessionRecord>(row.data) : null;
+  }
+
   putCodingSession(record: CodingSessionRecord): void {
     const { id, updatedAt } = record.session;
     // This projection has its own session change feed, not a global snapshot event.

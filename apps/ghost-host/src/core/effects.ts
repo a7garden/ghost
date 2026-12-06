@@ -34,6 +34,8 @@ export interface BeginCommandEffect extends Omit<BeginEffect, "tool" | "callId">
   requestId: string;
 }
 
+const DEFERRED_APPROVAL_REFUSAL = "This action needs deferred approval, which coding sessions cannot request. Ask Ghost to perform it through the usual approval flow.";
+
 /** What `begin` returns: run the effect, or replay a known outcome. */
 export type EffectStart = { kind: "run"; effect: Effect } | { kind: "replay"; effect: Effect };
 
@@ -68,7 +70,6 @@ export class Effects {
   }
 
   begin(input: BeginEffect): EffectStart {
-    if ((COMMAND_EFFECT_TOOLS as readonly string[]).includes(input.tool)) throw new CommandError("invalid", "API effects require command admission");
     return this.start(input, "tool");
   }
 
@@ -79,7 +80,8 @@ export class Effects {
     return this.start({ ...effect, callId: `api:${requestId}` }, "command");
   }
 
-  private start(input: BeginEffect, scope: "tool" | "command"): EffectStart {
+  private start(input: BeginEffect, scope: "tool" | "command", deferApproval = true): EffectStart {
+    if (scope === "tool" && (COMMAND_EFFECT_TOOLS as readonly string[]).includes(input.tool)) throw new CommandError("invalid", "API effects require command admission");
     return this.ledger.tx(() => {
       const digest = digestOf(input.input);
       const existing = this.ledger.effectByCall(input.conversationId, input.callId);
@@ -115,6 +117,8 @@ export class Effects {
         const classification = classifyEffect(this.core, input.conversationId, input.tool, input.input, input.classification);
         if (classification.access !== "write") throw new CommandError("invalid", "reads must use unjournaled policyRead admission");
         const receipt = evaluateStoredPolicy(this.core, input.conversationId, classification, undefined, true);
+        // A live coding turn cannot authorize later execution. Roll back even the policy reservation.
+        if (!deferApproval && receipt.evaluation.decision !== "allow" && receipt.evaluation.decision !== "deny") throw new NoEffect(DEFERRED_APPROVAL_REFUSAL);
         if (effect.workId) {
           const work = this.ledger.work(effect.workId);
           this.ledger.putSetting(`effect:work-binding:${effect.id}`, { identity: workExecutionIdentity(this.ledger, work) });
@@ -198,11 +202,16 @@ export class Effects {
    * Run `perform` as one journaled effect. A replay returns the recorded result
    * without running again; a throw that may have left an effect marks it unknown.
    */
-  async run(input: BeginEffect, perform: () => Promise<string>): Promise<string> {
-    const start = this.begin(input);
+  async run(input: BeginEffect, perform: () => Promise<string>, options?: { deferApproval?: boolean }): Promise<string> {
+    const start = this.start(input, "tool", options?.deferApproval !== false);
     if (start.kind === "run") {
       const receipt = this.recheck(start.effect);
       if (receipt.evaluation.decision !== "allow") {
+        if (options?.deferApproval === false) {
+          const reason = receipt.evaluation.decision === "deny" ? receipt.evaluation.reason : DEFERRED_APPROVAL_REFUSAL;
+          this.deny(start.effect.id, reason);
+          throw new NoEffect(reason);
+        }
         this.waiting.set(start.effect.id, perform);
         this.openApproval(start.effect, input.summary, receipt.evaluation.reason, { ...input.proposal, input: input.input });
         throw conflict(`Policy approval required (${start.effect.id}); nothing was performed. ${receipt.evaluation.reason}`);

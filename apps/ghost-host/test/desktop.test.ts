@@ -8,6 +8,7 @@ import { loadConfig } from "../src/config.ts";
 import { GhostControl } from "../src/integrations/desktop.ts";
 import type { DesktopPort, DesktopResult } from "../src/integrations/ports.ts";
 import { createDesktopTools } from "../src/tools/desktop.ts";
+import type { CodingUiRegistry } from "../src/tools/ui-call.ts";
 import { harness, tempDir, hostTaskId } from "./support.ts";
 
 const ok = (data: unknown): DesktopResult => ({ ok: true, data, error: null, delivered: true });
@@ -79,7 +80,8 @@ function fakeDesktop() {
 function fixture() {
   const h = harness();
   const desktop = fakeDesktop();
-  const extension = createDesktopTools(h.core, desktop.port);
+  const registry: CodingUiRegistry = new Map();
+  const extension = createDesktopTools(h.core, desktop.port, registry);
   const ghost = h.core.createGhost({ name: "Operator", persona: "" });
   h.ledger.tx(() => h.ledger.putGhost({ ...ghost, tools: [...DESKTOP_TOOLS], hostExecution: true }));
   h.ledger.setPiConversationId(ghost.directConversationId, "pi-desktop");
@@ -105,10 +107,45 @@ function fixture() {
     await call("desktop_snapshot", { app: "TextEdit" });
     expect((await ownerCall("desktop_click", { ref: "@sabc:e3" })).isError).toBeFalsy();
   };
-  return { ...h, ...desktop, ghost, call, ownerCall, focusBody, said };
+  return { ...h, ...desktop, ghost, call, ownerCall, focusBody, said, registry };
 }
 
 describe("PC control tools", () => {
+  test("coding reuses Host refs but neither opens a deferred effect nor dispatches stale input", async () => {
+    const f = fixture();
+    const hostConversationId = f.ghost.directConversationId;
+    let current = true;
+    const execute = (name: string, args: Record<string, unknown>, callId: string) => f.registry.get(name)!.execute(args, {
+      hostConversationId, callId, taskId: "coding-turn",
+      assertCurrent() { if (!current) throw new Error("Coding turn changed"); },
+    });
+    await f.call("desktop_snapshot", { app: "TextEdit" });
+    const deferred = await execute("desktop_click", { ref: "@sabc:e1" }, "coding-deferred");
+    expect(f.said(deferred)).toContain("Ask Ghost");
+    expect(f.ledger.pendingDecisions()).toHaveLength(0);
+    expect(f.ledger.effectByCall(hostConversationId, "coding-deferred")).toBeNull();
+    const args = { ref: "@sabc:e1", direction: "down" };
+    expect(f.said(await execute("desktop_scroll", args, "coding-scroll"))).toBe("Scrolled down");
+    expect(f.ledger.effectByCall(hostConversationId, "coding-scroll")?.state).toBe("done");
+    f.state.beforeDispatch = (_runtime, command) => { if (command === "scroll") current = false; };
+    expect(f.said(await execute("desktop_scroll", args, "coding-stale"))).toContain("Coding turn changed");
+    expect(f.ledger.effectByCall(hostConversationId, "coding-stale")?.state).toBe("denied");
+    expect(f.calls.filter((call) => call.argv[0] === "scroll")).toHaveLength(1);
+    expect(f.calls.some((call) => call.argv[0] === "click")).toBe(false);
+  });
+
+  test("coding withholds desktop image output if authority ends after dispatch", async () => {
+    const f = fixture();
+    const abort = new AbortController();
+    const image = f.port.image;
+    f.port.image = async (...args) => { const scaled = await image(...args); abort.abort(); return scaled; };
+    const shot = await f.registry.get("desktop_screenshot")!.execute({ app: "TextEdit" }, {
+      hostConversationId: f.ghost.directConversationId, taskId: "coding-turn", callId: "coding-shot", assertCurrent() {},
+    }, abort.signal);
+    expect(f.said(shot)).toContain("cancelled");
+    expect(shot.output?.some((part) => part.type === "image")).toBe(false);
+  });
+
   test("need the owner's PC execution grant and never observe Ghost itself", async () => {
     const f = fixture();
     f.ledger.tx(() => f.ledger.putGhost({ ...f.ledger.ghost(f.ghost.id), hostExecution: false }));

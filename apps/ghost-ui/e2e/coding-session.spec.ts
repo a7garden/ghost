@@ -151,7 +151,8 @@ test('chooses the working folder and isolation before sending, then preserves cl
   await page.keyboard.press('Escape');
   await expect(launch.getByRole('textbox', { name: '코딩 지시' })).toHaveValue('로그인 흐름 점검');
   await launch.getByRole('button', { name: '지시 보내기' }).click();
-  await expect.poll(() => api.creates).toEqual([{ repo: tmpdir(), model: { provider: 'sample', model: 'atlas' }, thinking: 'high', prompt: '로그인 흐름 점검' }]);
+  await expect.poll(() => api.creates).toEqual([{ repo: tmpdir(), model: { provider: 'sample', model: 'atlas' }, thinking: 'high' }]);
+  await expect.poll(() => api.prompts.at(-1)?.text).toBe('로그인 흐름 점검');
   const agent = page.getByRole('region', { name: '에이전트: 새 작업 트리', exact: true });
   await expect(agent).toBeVisible();
 
@@ -169,5 +170,5 @@ test('chooses the working folder and isolation before sending, then preserves cl
   await page.getByRole('dialog', { name: '세션 닫기' }).getByRole('button', { name: '세션 닫기' }).click();
   await expect(renamed.locator('.workbench-pane__head').getByRole('img', { name: '닫힘', exact: true })).toBeVisible();
   await expect(renamed.getByRole('textbox', { name: '코딩 지시' })).toHaveCount(0);
-  await expect(renamed.getByText('기록 없음')).toBeVisible();
+  await expect(renamed.getByText('로그인 흐름 점검', { exact: true }).first()).toBeVisible();
 });

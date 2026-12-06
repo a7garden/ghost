@@ -1,4 +1,4 @@
-import { matchesToolPatterns, type CodingRun, type CodingSession, type Work } from "@ghost/contract";
+import { matchesToolPatterns, type CodingRun, type CodingSession, type Ghost, type Work } from "@ghost/contract";
 import { isAbsolute } from "node:path";
 import { Buffer } from "node:buffer";
 import { ghostCodingSessionId, type CodingChanges, type CodingRequester, type CodingSessionsPort, type CodingSettled } from "../coding/ports.ts";
@@ -25,6 +25,14 @@ interface EmbeddedReceipt {
   session: string;
   turn: number;
   disposition: "started" | "queued";
+}
+
+export interface CodingWorkUiAuthority {
+  conversationId: string;
+  attempt: string;
+  identity: string;
+  effectId: string;
+  allows(tool: string): boolean;
 }
 
 function changesSummary(changes: CodingChanges): Record<string, unknown> {
@@ -67,24 +75,25 @@ export class CodingRuns {
   }
 
   /** The lifetime binding excludes temporary holds; input/delivery additionally require a runnable Work. */
-  private authority(work: Work, conversationId: string): boolean {
+  private authority(work: Work, conversationId: string, boundaryAllows?: (boundary: Work) => boolean): Ghost | null {
     const conversation = this.ledger.findConversation(conversationId);
     const ghost = this.ledger.ghost(work.ghostId);
     if (work.conversationId !== conversationId || conversation?.workId !== work.id || conversation.kind !== "work" || conversation.ghostId !== ghost.id
       || work.execution?.kind !== "host" || isTerminal(work) || ghost.deletedAt !== null || ghost.state !== "active" || !ghost.hostExecution
-      || !matchesToolPatterns(ghost.tools, "code_run")) return false;
+      || !matchesToolPatterns(ghost.tools, "code_run")) return null;
     const visited = new Set<string>();
     try {
       for (let boundary: Work | null = work; boundary; boundary = boundary.parentId ? this.ledger.work(boundary.parentId) : null) {
-        if (visited.has(boundary.id) || isTerminal(boundary) || (boundary.toolScope && !matchesToolPatterns(boundary.toolScope, "code_run"))) return false;
+        if (visited.has(boundary.id) || isTerminal(boundary) || (boundary.toolScope && !matchesToolPatterns(boundary.toolScope, "code_run"))
+          || (boundaryAllows && !boundaryAllows(boundary))) return null;
         visited.add(boundary.id);
         if (boundary.activityId) this.core.activities.authorize(boundary.id, "code_run");
       }
     } catch (error) {
-      if (error instanceof CommandError) return false;
+      if (error instanceof CommandError) return null;
       throw error;
     }
-    return visited.has(work.rootId);
+    return visited.has(work.rootId) ? ghost : null;
   }
 
   private current(record: CodingRunRecord): Work | null {
@@ -114,6 +123,46 @@ export class CodingRuns {
       throw conflict("the Work revision or coding effect changed during setup");
     }
     this.core.effects.authorize(record.conversationId, requester.callId);
+  }
+
+  /** A session's original requester is durable, but only a reserved Work turn may execute. */
+  uiAuthority(sessionId: string, requester: Extract<CodingRequester, { kind: "ghost" }>, active: number | null): CodingWorkUiAuthority | null {
+    if (this.stopped || sessionId !== ghostCodingSessionId(requester)) return null;
+    const record = this.ledger.findCodingRun(embeddedRunId(sessionId));
+    if (!record || record.run.agent !== "ghost" || record.run.session !== `ghost:${sessionId}` || record.run.workId !== requester.workId
+      || record.run.state === "closed" || record.run.stopPending) return null;
+    if (active !== null && (!record.pending || !record.reserved || record.finishing !== null || record.run.report !== null
+      || (record.run.state !== "starting" && record.run.state !== "working" && record.run.state !== "blocked")
+      || record.run.turn !== active || record.run.deliveredTurn >= active)) return null;
+    const work = this.ledger.findWork(requester.workId);
+    if (!work || work.ghostId !== requester.ghostId || work.rootId !== record.rootId) return null;
+    if (work.scopeId !== null && this.ledger.scope(work.scopeId).state !== "active") return null;
+    const now = Date.now();
+    const ancestors: Work[] = [];
+    const ghost = this.authority(work, record.conversationId, (boundary) => {
+      if (boundary.rootId !== work.rootId || boundary.scopeId !== work.scopeId
+        || (boundary.state !== "running" && boundary.state !== "waiting") || boundary.hold !== null
+        || (boundary.deadlineAt !== null && boundary.deadlineAt <= now)
+        || budgetSpent(boundary, now) >= boundary.budgetMinutes * 60_000) return false;
+      ancestors.push(boundary);
+      return true;
+    });
+    if (!ghost || this.identity(work) !== record.identity || this.attempt(work) !== record.attempt) return null;
+    // Follow-ups use their own journaled code_run call, not the original session creation call.
+    const effect = this.ledger.effect(record.effectId);
+    if (effect.tool !== "code_run" || effect.workId !== work.id || effect.conversationId !== record.conversationId
+      || (effect.state !== "pending" && effect.state !== "done")) return null;
+    return {
+      conversationId: record.conversationId, attempt: record.attempt, identity: record.identity, effectId: record.effectId,
+      allows: (tool: string) => {
+        if (!matchesToolPatterns(ghost.tools, tool)) return false;
+        for (const boundary of ancestors) {
+          if (boundary.toolScope && !matchesToolPatterns(boundary.toolScope, tool)) return false;
+          if (boundary.activityId) this.core.activities.authorize(boundary.id, tool);
+        }
+        return true;
+      },
+    };
   }
 
   startEmbedded(workId: string, callId: string, input: EmbeddedInput): Promise<EmbeddedReceipt> {

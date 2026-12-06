@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall, getCurrentTools, getSystemMessageText } from "@earendil-works/pi-ai";
-import { ORCHESTRATION_READ_TOOLS, ORCHESTRATION_TOOLS, SESSION_MODEL_ROLE, orchestrationIssues, type OrchestrationView } from "@ghost/contract";
+import { ORCHESTRATION_FILE_READ_TOOLS, ORCHESTRATION_WORKTREE_TOOLS, SESSION_MODEL_ROLE, orchestrationIssues, type OrchestrationView } from "@ghost/contract";
 import { startServer } from "../src/api/server.ts";
 import { CodingSessions } from "../src/coding/index.ts";
 import { loadConfig } from "../src/config.ts";
@@ -16,12 +16,15 @@ import { codexSource, previewCodex } from "../src/orchestration/import-codex.ts"
 import { previewOmp } from "../src/orchestration/import-omp.ts";
 import { createCodingTools } from "../src/tools/coding.ts";
 import { FakeEngine, MemoryArtifacts, MemorySecrets, noSandbox } from "./support.ts";
+import { CodingUiAuthority } from "../src/coding/ui-authority.ts";
+import { createDesktopTools } from "../src/tools/desktop.ts";
+import type { CodingUiRegistry } from "../src/tools/ui-call.ts";
 
 const owner = { kind: "owner" } as const;
 const features = { provider: "faux", model: "sonar", thinking: "high" } as const;
 const emptyInventory: Omit<OrchestrationView, "config"> = { providersWithCredentials: [], models: [] };
 
-function fixture() {
+function fixture(withDesktop = false) {
   const directory = mkdtempSync(join(tmpdir(), "ghost-orchestration-test-"));
   const root = join(directory, "host"), checkout = join(directory, "checkout");
   mkdirSync(root); mkdirSync(checkout);
@@ -34,7 +37,21 @@ function fixture() {
   ledger.putProvider({ id: "faux", kind: "openai_compatible", name: "Faux", baseUrl: "http://127.0.0.1:9/v1", models: ids.map(id => ({ id, name: id, reasoning: true })) });
   ledger.putSetting("defaultModel", { provider: "faux", model: "parent" });
   secrets.put("faux", "faux-key");
+  const registry: CodingUiRegistry = new Map();
+  if (withDesktop) {
+    const main = core.createGhost({ name: "Main", persona: "" });
+    ledger.tx(() => ledger.putGhost({ ...main, hostExecution: true, tools: ["desktop_*"] }));
+    createDesktopTools(core, {
+      async agentDesktop(argv, options) {
+        options?.authorize?.();
+        return { ok: true, data: argv[0] === "list-apps" ? [{ name: "Test Editor", pid: 7 }] : [], error: null, delivered: true };
+      },
+      async geist() { throw new Error("unexpected input"); }, async status() { throw new Error("unexpected status"); },
+      async image() { throw new Error("unexpected image"); }, async shutdown() {},
+    }, registry);
+  }
   const sessions = new CodingSessions({ root, ledger, settings: () => ledger.settings(), secrets, catalog: core.catalog, log: console.error,
+    ui: { registry, authority: new CodingUiAuthority(core, () => null) },
     authorizeGhost: () => {}, provider: () => faux.provider });
   core.setCodingSessions(sessions);
   const store = orchestrationStore(ledger);
@@ -58,6 +75,44 @@ function customConfig() {
     tools: ["read"], readOnly: true, canDelegateTo: [] });
   return config;
 }
+
+test("Pi exposes Host UI to the parent, gives a scout only observations, and applies a saved restriction on the next turn", async () => {
+  const f = fixture(true);
+  try {
+    const { id } = await f.sessions.create({ cwd: f.checkout }, owner);
+    expect(f.sessions.piSession(id).tools).toContain("desktop_pointer");
+    const tools: string[][] = [];
+    let result = "";
+    f.faux.setResponses([
+      context => {
+        tools.push(getCurrentTools(context.messages).map(tool => tool.name));
+        return fauxAssistantMessage(fauxToolCall("subagent", { tasks: [{ agent: "scout", task: "Inspect running apps" }] }), { stopReason: "toolUse" });
+      },
+      context => {
+        tools.push(getCurrentTools(context.messages).map(tool => tool.name));
+        return fauxAssistantMessage(fauxToolCall("desktop_apps", {}), { stopReason: "toolUse" });
+      },
+      context => {
+        const reply = context.messages.findLast(message => message.role === "toolResult");
+        result = JSON.stringify(reply?.content);
+        return fauxAssistantMessage("Observed the editor.");
+      },
+      fauxAssistantMessage("Done."),
+    ]);
+    await turn(f, id);
+    expect(tools[0]).toContain("desktop_pointer");
+    expect(tools[1]).toContain("desktop_screenshot");
+    expect(tools[1]).not.toContain("desktop_pointer");
+    expect(result).toContain("Test Editor");
+    f.sessions.piConfig.saveOverrides(id, { toolAllowlist: ["read"] });
+    f.faux.setResponses([context => {
+      tools.push(getCurrentTools(context.messages).map(tool => tool.name));
+      return fauxAssistantMessage("Read only.");
+    }]);
+    await turn(f, id);
+    expect(tools[2]).toEqual(["read"]);
+  } finally { await f.close(); }
+});
 
 test("faux provider sees custom agent and its tool allowlist; quota walks the configured model chain", async () => {
   const f = fixture();
@@ -250,7 +305,7 @@ test("claude preview maps front-matter subagents, granting writes only for liste
   expect(config.agents.find(agent => agent.name === "implementer")).toMatchObject({
     readOnly: false, tools: ["read", "edit", "write", "bash"], modelRole: SESSION_MODEL_ROLE,
   });
-  expect(config.agents.find(agent => agent.name === "nightly")?.tools).toEqual([...ORCHESTRATION_READ_TOOLS]);
+  expect(config.agents.find(agent => agent.name === "nightly")?.tools).toEqual([...ORCHESTRATION_FILE_READ_TOOLS]);
   expect(config.agents.find(agent => agent.name === "auditor")?.modelRole).toBe("claude-3-7-sonnet");
   expect(config.modelRoles["claude-3-7-sonnet"]).toEqual({ provider: "faux", model: "claude-3-7-sonnet", thinking: null });
   expect(unmappable).toContain("agents/docs-reader.md.model (sonnet)");
@@ -273,9 +328,9 @@ test("codex preview maps config.toml, subagent sandbox grants and prompts", () =
   expect(config.limits.maxConcurrency).toBe(3);
   expect(config.modelRoles["faux-mini"]).toEqual({ provider: "faux", model: "faux-mini", thinking: "high" });
   const explorer = config.agents.find(agent => agent.name === "codex-explorer");
-  expect(explorer).toMatchObject({ readOnly: true, tools: [...ORCHESTRATION_READ_TOOLS], modelRole: "faux-mini", instructions: expect.stringContaining("Explore the repository") });
+  expect(explorer).toMatchObject({ readOnly: true, tools: [...ORCHESTRATION_FILE_READ_TOOLS], modelRole: "faux-mini", instructions: expect.stringContaining("Explore the repository") });
   expect(config.agents.find(agent => agent.name === "codex-committer")).toMatchObject({
-    readOnly: false, tools: [...ORCHESTRATION_TOOLS], modelRole: SESSION_MODEL_ROLE,
+    readOnly: false, tools: [...ORCHESTRATION_WORKTREE_TOOLS], modelRole: SESSION_MODEL_ROLE,
   });
   expect(config.agents.find(agent => agent.name === "codex-sentinel")?.readOnly).toBe(false);
   expect(config.agents.find(agent => agent.name === "notes")).toMatchObject({

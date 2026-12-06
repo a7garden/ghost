@@ -2,8 +2,11 @@ import { Type, type Static } from "typebox";
 import { CodingThinking } from "./coding-session.ts";
 
 export const SESSION_MODEL_ROLE = "session";
-export const ORCHESTRATION_READ_TOOLS = ["read", "grep", "find", "ls"] as const;
-export const ORCHESTRATION_TOOLS = [...ORCHESTRATION_READ_TOOLS, "edit", "write", "bash", "ask_owner_choices"] as const;
+export const ORCHESTRATION_FILE_READ_TOOLS = ["read", "grep", "find", "ls"] as const;
+export const ORCHESTRATION_WORKTREE_TOOLS = [...ORCHESTRATION_FILE_READ_TOOLS, "edit", "write", "bash", "ask_owner_choices"] as const;
+// A read-only role may observe an existing browser or desktop, not navigate or send input.
+export const ORCHESTRATION_READ_TOOLS = [...ORCHESTRATION_FILE_READ_TOOLS, "browser", "desktop"] as const;
+export const ORCHESTRATION_TOOLS = [...ORCHESTRATION_WORKTREE_TOOLS, "browser", "desktop"] as const;
 export const ORCHESTRATION_MAX_CONCURRENCY = 32;
 export const ORCHESTRATION_MAX_DEPTH = 8;
 export const ORCHESTRATION_NAME_PATTERN = "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$";

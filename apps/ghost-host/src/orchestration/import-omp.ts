@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
-  ORCHESTRATION_MAX_CONCURRENCY, ORCHESTRATION_MAX_DEPTH, ORCHESTRATION_READ_TOOLS, ORCHESTRATION_TOOLS, SESSION_MODEL_ROLE, orchestrationIssues,
+  ORCHESTRATION_MAX_CONCURRENCY, ORCHESTRATION_MAX_DEPTH, ORCHESTRATION_FILE_READ_TOOLS, ORCHESTRATION_READ_TOOLS, ORCHESTRATION_TOOLS, SESSION_MODEL_ROLE, orchestrationIssues,
   type OrchestrationFallback, type OrchestrationImportPreview, type OrchestrationModelRef, type OrchestrationView,
 } from "@ghost/contract";
 import { invalid } from "../core/errors.ts";
@@ -82,7 +82,7 @@ export function previewOmp(inventory: Omit<OrchestrationView, "config">, directo
       const safeTools = readOnly === false ? ORCHESTRATION_TOOLS : ORCHESTRATION_READ_TOOLS;
       // omp's implicit privileges cannot be inferred. Start imported agents read-only unless explicitly granted.
       if (readOnly === undefined) unmappable.push(`${path}.tools (omp 기본 권한)`);
-      const allowed = Array.isArray(tools) ? safeTools.filter(tool => tools.includes(tool)) : [...ORCHESTRATION_READ_TOOLS];
+      const allowed = Array.isArray(tools) ? safeTools.filter(tool => tools.includes(tool)) : [...ORCHESTRATION_FILE_READ_TOOLS];
       if (tools !== undefined && (!Array.isArray(tools) || tools.some(tool => !allowed.some(allowedTool => allowedTool === tool)))) unmappable.push(`${path}.tools`);
       const agent = { name, description, instructions, readOnly: readOnly !== false, tools: allowed,
         modelRole: roleFor(model, `${path}.model`, Object.hasOwn(config.modelRoles, "default") ? "default" : SESSION_MODEL_ROLE), canDelegateTo: [] };

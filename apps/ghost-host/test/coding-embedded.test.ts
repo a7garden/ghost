@@ -5,6 +5,8 @@ import type { Context } from "@earendil-works/chord/context";
 import type { ToolExecutionApi } from "@earendil-works/pi-durable";
 import type { CodingEvent, CodingItem, CodingPrompt, CodingSession, CodingSessionCreate, Work } from "@ghost/contract";
 import { ghostCodingSessionId, type CodingChanges, type CodingRequester, type CodingSessionsPort, type CodingSettled } from "../src/coding/ports.ts";
+import { CodingUiAuthority } from "../src/coding/ui-authority.ts";
+import { NoEffect } from "../src/core/effects.ts";
 import type { Submission } from "../src/core/ports.ts";
 import { createCodingTools } from "../src/tools/coding.ts";
 import { FakeEngine, harness, hostTaskId, tempDir } from "./support.ts";
@@ -155,6 +157,95 @@ async function start(fixture: ReturnType<typeof setup>, conversation: string, ca
   if (result.isError) throw new Error(result.text);
   return JSON.parse(result.text) as { session: string; turn: number; disposition: string };
 }
+
+test("owner coding UI opens isolated conversations lazily and pins each one to its project", async () => {
+  const f = setup();
+  const main = f.core.createGhost({ name: "Main", persona: "", tools: ["browser_snapshot", "desktop_apps"] });
+  for (const id of ["alpha", "beta"]) {
+    f.ledger.tx(() => f.ledger.putScope({ id, name: id, paths: [], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 }));
+  }
+  const owner = { kind: "owner" } as const;
+  const idle = await f.sessions.create({}, owner);
+  const save = (session: CodingSession, active: number | null, pending: number[] = []) =>
+    f.ledger.putCodingSession({ session, requester: owner, active, pending, reports: [], interrupted: [] });
+  save(idle, null);
+  let project = "alpha";
+  const authority = new CodingUiAuthority(f.core, id => id === idle.id ? project : "beta");
+  expect(authority.catalog(idle.id, owner, ["browser_snapshot", "desktop_apps", "bash"])).toEqual(["browser_snapshot"]);
+  expect(() => authority.bind(idle.id, owner, "browser_snapshot")).toThrow();
+  expect(f.ledger.conversations({ ghostId: main.id }).map(({ id }) => id)).toEqual([main.directConversationId]);
+
+  const working = { ...idle, state: "working" as const, turn: 1 };
+  const second = { ...working, id: "second-owner-session" };
+  save(working, 1, [1]);
+  save(second, 1, [1]);
+  const first = authority.bind(working.id, owner, "browser_snapshot");
+  const other = authority.bind(second.id, owner, "browser_snapshot");
+  expect(new Set([first.hostConversationId, other.hostConversationId, main.directConversationId]).size).toBe(3);
+  expect(f.ledger.conversation(first.hostConversationId)).toMatchObject({ kind: "direct", ghostId: main.id, workId: null, scopeId: "alpha" });
+  expect(f.ledger.conversation(other.hostConversationId).scopeId).toBe("beta");
+
+  // A queued owner prompt advances the display turn but must not replace an executing turn's authority.
+  save({ ...working, turn: 2 }, 1, [1, 2]);
+  expect(authority.bind(working.id, owner, "browser_snapshot").hostConversationId).toBe(first.hostConversationId);
+  first.assertCurrent();
+  save({ ...working, turn: 2 }, 2, [2]);
+  expect(first.assertCurrent).toThrow(NoEffect);
+  const next = authority.bind(working.id, owner, "browser_snapshot");
+  project = "beta";
+  expect(next.assertCurrent).toThrow(NoEffect);
+  expect(authority.allowed(working.id, owner, "browser_snapshot")).toBe(false);
+  save({ ...working, turn: 3 }, 3, [3]);
+  const moved = authority.bind(working.id, owner, "browser_snapshot");
+  expect(moved.hostConversationId).not.toBe(first.hostConversationId);
+  expect(moved.hostConversationId).not.toBe(other.hostConversationId);
+  expect(f.ledger.conversation(moved.hostConversationId).scopeId).toBe("beta");
+  save({ ...second, state: "closed" }, null);
+  expect(other.assertCurrent).toThrow(NoEffect);
+});
+
+test("Ghost coding UI inherits nested Work scope and refuses stale or owner-started turns", async () => {
+  const f = setup();
+  f.core.createGhost({ name: "Main", persona: "", tools: ["browser_snapshot", "browser_click"] });
+  const ghost = f.core.createGhost({ name: "Builder", persona: "", hostExecution: true, tools: ["code_run", "browser_snapshot", "browser_click"] });
+  const workInput = { ghostId: ghost.id, title: "Build", brief: "Check the preview" };
+  const root = f.core.works.createRoot({ ...workInput, originConversationId: ghost.directConversationId, execution: { kind: "host", cwd: "/tmp" } });
+  await f.core.idle();
+  const middle = f.core.works.delegate(root.id, { ...workInput, toolScope: ["code_run", "browser_snapshot"] });
+  await f.core.idle();
+  const work = f.core.works.delegate(middle.id, { ...workInput, toolScope: ["code_run", "browser_snapshot", "browser_click"] });
+  await f.core.idle();
+  const conversationId = f.ledger.work(work.id).conversationId!;
+  const { session: id } = await start(f, conversationId);
+  const requester = { kind: "ghost", ghostId: ghost.id, workId: work.id, callId: "first" } as const;
+  const save = (session: CodingSession) =>
+    f.ledger.putCodingSession({ session, requester, active: session.turn, pending: [session.turn], reports: [], interrupted: [] });
+  save(f.sessions.get(id)!);
+  const authority = new CodingUiAuthority(f.core, () => null);
+  expect(authority.catalog(id, requester, ["browser_click", "browser_snapshot"])).toEqual(["browser_snapshot"]);
+  expect(authority.allowed(id, { kind: "owner" }, "browser_snapshot")).toBe(false);
+  expect(authority.allowed(id, { ...requester, callId: "different" }, "browser_snapshot")).toBe(false);
+  const first = authority.bind(id, requester, "browser_snapshot");
+  expect(first.hostConversationId).toBe(conversationId);
+
+  f.sessions.settle(id, "done");
+  await f.core.idle();
+  expect((await f.call(conversationId, "code_run", { session: id, task: "Check again" }, "second")).isError).toBe(false);
+  const second = f.sessions.get(id)!;
+  save(second);
+  expect(first.assertCurrent).toThrow(NoEffect);
+  const next = authority.bind(id, requester, "browser_snapshot");
+  expect(next.hostConversationId).toBe(conversationId);
+
+  // A prompt from the app may run the same session without a reserved turn on the Work.
+  save({ ...second, turn: second.turn + 1 });
+  expect(next.assertCurrent).toThrow(NoEffect);
+  expect(authority.allowed(id, requester, "browser_snapshot")).toBe(false);
+  save(second);
+  f.core.works.update(root.id, { brief: "The owner changed the work" });
+  expect(next.assertCurrent).toThrow(NoEffect);
+  expect(authority.allowed(id, requester, "browser_snapshot")).toBe(false);
+});
 
 test("two Ghosts’ coding runs in one project are separate and report to the Work that started them", async () => {
   const f = setup();

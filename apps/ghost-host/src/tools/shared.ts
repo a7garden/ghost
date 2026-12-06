@@ -9,6 +9,7 @@ import { idFor } from "../core/ids.ts";
 import { NotFound } from "../ledger/ledger.ts";
 import { markPolicyRead, policyRead } from "../core/policy-context.ts";
 import { orchestrationStore } from "../orchestration/config.ts";
+import type { CodingUiCall } from "./ui-call.ts";
 
 /** What one tool call is bound to. Resolved from the ledger row of the calling conversation, never from model arguments. */
 export interface Scope {
@@ -16,6 +17,9 @@ export interface Scope {
   ghost: Ghost;
   work: Work | null;
 }
+
+type PiCaller = { conversationId: string | ToolExecutionApi["conversationId"] } & Partial<Pick<ToolExecutionApi, "callId" | "taskId">>;
+export type ToolCaller = PiCaller | CodingUiCall;
 
 /** The conversation kinds each selectable tool runs in; `Record<GhostTool, …>` stays exhaustive over the contract list. */
 const TOOL_KINDS: Record<BuiltinGhostTool, readonly Conversation["kind"][]> = {
@@ -117,8 +121,12 @@ const TOOL_KINDS: Record<BuiltinGhostTool, readonly Conversation["kind"][]> = {
  * require conversation kind ∩ the Ghost's persisted allow-list. A call configured before a revocation
  * still passes through here before any effect, so revocation stops even in-flight stale calls.
  */
-export function requireAllowed(core: Core, api: Pick<ToolExecutionApi, "conversationId"> & Partial<Pick<ToolExecutionApi, "callId" | "taskId">>, name: string): Scope {
-  const scope = scopeOf(core, api);
+export function requireAllowed(core: Core, api: ToolCaller, name: string): Scope {
+  let scope: Scope;
+  if ("hostConversationId" in api) {
+    api.assertCurrent();
+    scope = scopeFromConversation(core, core.ledger.conversation(api.hostConversationId));
+  } else scope = scopeOf(core, api);
   const kind = scope.conversation.kind === "wake" ? "direct" : scope.conversation.kind;
   const kinds = TOOL_KINDS[name as BuiltinGhostTool] ?? (/^(mcp|conn)\./.test(name) ? ["direct", "work", "subagent"] : []);
   if (kind === "subagent") {
@@ -159,9 +167,13 @@ export function workAllowsTool(core: Core, work: Work | null, name: string, pref
 export const SUBAGENT_READ_TOOLS: Readonly<Record<string, true>> = Object.fromEntries(["web_search", "web_read", "reach", "document_scopes", "document_list", "document_read", "skill_read", "source_list", "source_check", "host_read", "host_list", "host_search", "host_status", "host_services", "host_disk_scan", "host_disk_usage", "host_nodes", "memory_search", "memory_read", "connection_list", "toss_read"].map(name => [name, true]));
 
 /** Resolve the calling conversation from the Pi conversation id the harness puts on every call. */
-export function scopeOf(core: Core, api: Pick<ToolExecutionApi, "conversationId">): Scope {
+export function scopeOf(core: Core, api: Pick<PiCaller, "conversationId">): Scope {
   const conversation = core.ledger.conversationByPiId(String(api.conversationId));
   if (!conversation) throw notFound(`conversation ${api.conversationId} is not in the ledger`);
+  return scopeFromConversation(core, conversation);
+}
+
+function scopeFromConversation(core: Core, conversation: Conversation): Scope {
   const ghost = core.ledger.ghost(conversation.ghostId);
   if (ghost.deletedAt !== null) throw forbidden(`${ghost.name} was deleted`);
   let work = conversation.workId ? core.ledger.work(conversation.workId) : null;

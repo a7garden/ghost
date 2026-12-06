@@ -299,6 +299,7 @@ export class AgentBrowser implements BrowserPort {
     } finally { closeSync(fd); }
   }
   private async invoke(session: Session, argv: string[], options?: { stdin?: string; timeoutMs?: number; batch?: boolean; authorize?: () => void }): Promise<BrowserCommandResult> {
+    options?.authorize?.();
     if (argv[0] !== "close" && (session.loginObserver?.ended || session.loginNeedsRecovery)) throw new CommandError("unavailable","Trusted browser observation ended; take a new explicit action to reconnect");
     if (["open","back","forward","reload","close"].includes(argv[0]!) || argv[0] === "tab" && argv[1] !== "list") session.unknownOwnerText?.reset();
     if (session.bridge && ["open", "back", "forward", "reload", "close"].includes(argv[0]!)) {
@@ -312,10 +313,11 @@ export class AgentBrowser implements BrowserPort {
         if (argv[0] !== "open") throw new NoEffect("The Obscura session ended. Open the page again before continuing.");
         // An engine can die independently of the agent-browser daemon. Discard
         // that connection before supplying a new listener and bearer token.
-        if (!(await this.invoke(session, ["close"])).ok) throw new NoEffect("Could not clear the previous Obscura connection");
+        if (!(await this.invoke(session, ["close"], { authorize: options?.authorize })).ok) throw new NoEffect("Could not clear the previous Obscura connection");
         const executable = this.config.obscura?.executable;
         if (!executable) throw new NoEffect("Obscura is not configured");
         const proxy = await (this.proxy ??= createEgressProxy());
+        options?.authorize?.();
         try { session.obscura = await startObscura(expand(executable), proxy.url, this.root); }
         catch (error) { session.engine = undefined; throw error; }
         session.secrets = [];
@@ -339,7 +341,7 @@ export class AgentBrowser implements BrowserPort {
       // --restore and the network init still apply to this bootstrap just as to the real navigation.
       session.loginBootstrapping = true;
       try {
-        if (!(await this.invokeCli(session, ["open", "about:blank"])).ok) throw new CommandError("unavailable", "Could not initialize trusted browser input capture");
+        if (!(await this.invokeCli(session, ["open", "about:blank"], { authorize: options?.authorize })).ok) throw new CommandError("unavailable", "Could not initialize trusted browser input capture");
         await this.ensureLogin(session);
       } finally { session.loginBootstrapping = false; }
     }
@@ -621,7 +623,7 @@ export class AgentBrowser implements BrowserPort {
       if (argv[0] === "screenshot") {
         if (session.screenshotsBlocked) throw new CommandError("forbidden", "Screenshots are disabled after a card or secret-value fill; close the browser session to reset");
         if (session.lockedTabs.size) {
-          const tab = this.activeTab((await this.invoke(session, ["tab", "list"])).data);
+          const tab = this.activeTab((await this.invoke(session, ["tab", "list"], { authorize: options?.authorize })).data);
           if (!tab || session.lockedTabs.get(tab.id) === tab.url) throw new CommandError("forbidden", "Screenshots are disabled after a password fill or the owner's typing until that tab's URL changes");
           if (tab) session.lockedTabs.delete(tab.id);
         }
@@ -752,7 +754,7 @@ export class AgentBrowser implements BrowserPort {
         data=Object.fromEntries(entries);
       } else data=redact(result.data);
       return {ok:result.ok,data,error:result.error === null ? null : redactText(result.error)};
-      });
+      }, options?.authorize);
     });
   }
   sessions() { return [...this.sessionMap.values()].map((s) => ({ ...s.ref, engine: s.engine ?? "chrome" as const, headed: s.headed })); }
@@ -853,7 +855,7 @@ export class AgentBrowser implements BrowserPort {
     const digits = session.unknownNumericDigits ??= new Set<string>();
     for (const digit of "0123456789") digits.add(digit);
   }
-  private async recoverLogin(session: Session) {
+  private async recoverLogin(session: Session, authorize?: () => void) {
     if (session.loginRecovery) { await session.loginRecovery; return; }
     const previous = session.loginObserver;
     const mode = session.loginNeedsRecovery ?? (previous?.ended ? session.headed ? "native" : "headless" : undefined);
@@ -863,6 +865,7 @@ export class AgentBrowser implements BrowserPort {
       // its failure. Do not replay it or let that prior failure poison this action.
       await session.ownerBusy?.catch(() => {});
       if (session.loginObserver !== previous) return;
+      authorize?.();
       session.loginNeedsRecovery = mode;
       const resetPage = mode === "native" || session.loginResetPage === true;
       clearTimeout(session.captureTimer);
@@ -886,16 +889,16 @@ export class AgentBrowser implements BrowserPort {
           this.disconnect(session,"engine_changed");
           // Keep the recovery marker intact through teardown. The native helper
           // awaits actual process reap before a fresh restore identity is selected.
-          if (!(await this.invokeCli(session,["close"])).ok) throw new CommandError("unavailable","Could not close the unobservable browser");
+          if (!(await this.invokeCli(session, ["close"], { authorize })).ok) throw new CommandError("unavailable","Could not close the unobservable browser");
           session.headed = false; session.handoffUrl = null; session.handoffFallback = true;
           // Retain the old saved state, but never reload its possibly unseen
           // cookies/localStorage into this recovered session's private runtime.
           session.privateRestoreKey = `private-${randomUUID()}`;
-          if (!(await this.invokeCli(session,["open","about:blank"])).ok) throw new CommandError("unavailable","Could not initialize a private browser after capture ended");
+          if (!(await this.invokeCli(session, ["open", "about:blank"], { authorize })).ok) throw new CommandError("unavailable","Could not initialize a private browser after capture ended");
         } else {
           // Non-mutating native bootstrap retains an existing page, or starts a
           // blank browser if its daemon/browser exited. No failed action replays.
-          if (!(await this.invokeCli(session,["tab","list"])).ok) throw new CommandError("unavailable","Could not reinitialize private browser observation");
+          if (!(await this.invokeCli(session, ["tab", "list"], { authorize })).ok) throw new CommandError("unavailable","Could not reinitialize private browser observation");
         }
         await this.startLogin(session);
         session.loginNeedsRecovery = undefined;
@@ -916,8 +919,8 @@ export class AgentBrowser implements BrowserPort {
     session.loginRecovery = recovery;
     try { await recovery; } finally { if (session.loginRecovery === recovery) session.loginRecovery = undefined; }
   }
-  private async withModelCapture<T>(session: Session, perform: () => Promise<T>): Promise<T> {
-    await this.recoverLogin(session);
+  private async withModelCapture<T>(session: Session, perform: () => Promise<T>, authorize?: () => void): Promise<T> {
+    await this.recoverLogin(session, authorize);
     session.modelCaptureDepth = (session.modelCaptureDepth ?? 0) + 1;
     try { await session.loginObserver?.updateMode?.(); return await perform(); }
     finally { session.modelCaptureDepth = (session.modelCaptureDepth ?? 1) - 1; await session.loginObserver?.updateMode?.(); }
@@ -1340,7 +1343,7 @@ export class AgentBrowser implements BrowserPort {
   handoff(ref: BrowserSessionRef, url: string | null, options: { headed?: boolean; authorize?: () => void } = {}) {
     this.existing(ref);
     return this.enqueueSession(ref, async (session) => {
-      await this.recoverLogin(session);
+      await this.recoverLogin(session, options.authorize);
       options.authorize?.();
       const headed = options.headed !== false;
       if (headed ? session.headed : session.engine === "chrome") return;
@@ -1350,8 +1353,9 @@ export class AgentBrowser implements BrowserPort {
       try {
         await session.ownerBusy;
         await session.bridge?.connecting?.catch(() => {});
+        options.authorize?.();
         if (url === null) {
-          const current = await this.invoke(session,["get","url"]);
+          const current = await this.invoke(session, ["get", "url"], { authorize: options.authorize });
           const raw = current.data && typeof current.data === "object" && "url" in current.data ? current.data.url : current.data;
           if (!current.ok || typeof raw !== "string") throw new CommandError("unavailable","Could not read the browser URL");
           url = raw;
@@ -1359,10 +1363,11 @@ export class AgentBrowser implements BrowserPort {
         if (url !== "about:blank") await assertFetchableUrl(url,"takeover page URL");
         if (this.hasProtectedValue(session,url)) throw new CommandError("forbidden","Cannot reopen a URL containing a protected value");
         if (session.engine === "obscura") {
-          const exported = await this.invoke(session, ["cookies", "get"]);
+          const exported = await this.invoke(session, ["cookies", "get"], { authorize: options.authorize });
           if (!exported.ok) throw new CommandError("unavailable", "Could not migrate browser cookies");
           cookies = exported.data;
         } else if (session.captureArmed) await this.capture(session);
+        options.authorize?.();
         this.disconnect(session,"engine_changed");
         if (!(await this.invoke(session, ["close"], { authorize: options.authorize })).ok) throw new CommandError("unavailable", "Could not save browser state");
         // Obscura's CDP pages are connection-scoped and have no isolated realm. Owner interaction uses Chrome.
@@ -1379,7 +1384,7 @@ export class AgentBrowser implements BrowserPort {
           } finally { rmSync(path, { force: true }); cookies = null; }
           if (!(await this.invoke(session, ["open", url], { authorize: options.authorize })).ok) throw new CommandError("unavailable", "Could not open migrated page");
         }
-        if (session.ownerViewport && !(await this.invoke(session,["set","viewport",String(session.ownerViewport.width),String(session.ownerViewport.height)])).ok) throw new CommandError("unavailable","Could not restore the owner viewport");
+        if (session.ownerViewport && !(await this.invoke(session, ["set", "viewport", String(session.ownerViewport.width), String(session.ownerViewport.height)], { authorize: options.authorize })).ok) throw new CommandError("unavailable", "Could not restore the owner viewport");
         if (headed) {
           session.captureArmed = true;
           await this.capture(session);
@@ -1392,7 +1397,8 @@ export class AgentBrowser implements BrowserPort {
       } finally { cookies = null; session.promoting = false; }
     });
   }
-  async beginHandoff(ref: BrowserSessionRef) {
+  async beginHandoff(ref: BrowserSessionRef, authorize?: () => void) {
+    authorize?.();
     const current = this.existing(ref);
     const epoch = current.control.begin("agent");
     if (epoch === null) throw new CommandError("conflict", "Browser control is already changing");
@@ -1400,15 +1406,18 @@ export class AgentBrowser implements BrowserPort {
       await this.enqueueSession(ref, async session => {
         if (session !== current) throw new CommandError("conflict", "Browser session changed during transfer");
         await session.ownerBusy;
+        authorize?.();
       });
-      if (current.engine === "obscura") await this.handoff(ref, null, { headed: false });
+      if (current.engine === "obscura") await this.handoff(ref, null, { headed: false, authorize });
+      authorize?.();
       if (this.sessionMap.get(ref.conversationId) !== current || !current.control.settle(epoch, "owner")) throw new CommandError("conflict", "Browser session closed during transfer");
     } catch (error) {
       current.control.settle(epoch, "agent");
       throw error;
     }
   }
-  async endHandoff(ref: BrowserSessionRef) {
+  async endHandoff(ref: BrowserSessionRef, authorize?: () => void) {
+    authorize?.();
     const current = this.sessionMap.get(ref.conversationId);
     if (!current) return { fallback: false };
     this.existing(ref);
@@ -1417,7 +1426,8 @@ export class AgentBrowser implements BrowserPort {
     const epoch = current.control.begin(previous);
     if (epoch === null) throw new CommandError("conflict", "Browser control is already changing");
     try {
-      const result = await this.finishHandoff(ref);
+      const result = await this.finishHandoff(ref, authorize);
+      authorize?.();
       if (this.sessionMap.get(ref.conversationId) !== current || !current.control.settle(epoch, "agent")) throw new CommandError("conflict", "Browser session closed during transfer");
       return result;
     } catch (error) {
@@ -1425,11 +1435,13 @@ export class AgentBrowser implements BrowserPort {
       throw error;
     }
   }
-  private finishHandoff(ref: BrowserSessionRef) {
+  private finishHandoff(ref: BrowserSessionRef, authorize?: () => void) {
     return this.enqueueSession(ref, async (session) => {
-      await this.recoverLogin(session);
+      authorize?.();
+      await this.recoverLogin(session, authorize);
       clearTimeout(session.captureTimer); clearInterval(session.headedPoll);
       await session.ownerBusy;
+      authorize?.();
       await this.capture(session, true);
       if (session.loginNeedsRecovery || session.loginObserver?.ended) throw new CommandError("unavailable","Private browser observation ended during handoff completion");
       // A live-view handoff never left headless mode: the Ghost continues on the page the owner left. A session
@@ -1437,32 +1449,35 @@ export class AgentBrowser implements BrowserPort {
       if (!session.headed && session.handoffUrl === null) return { fallback: false };
       if (session.headed) {
         try {
-          const current = await this.invoke(session, ["get", "url"]);
+          const current = await this.invoke(session, ["get", "url"], { authorize });
           const url = typeof current.data === "string" ? current.data : current.data && typeof current.data === "object" && "url" in current.data ? current.data.url : null;
           if (!current.ok || typeof url !== "string") throw new Error("No headed page URL");
           if (this.hasProtectedValue(session,url)) throw new Error("Protected handoff URL");
           if (url !== "about:blank") await assertFetchableUrl(url, "handoff page URL");
           session.handoffUrl = url;
           session.handoffFallback = false;
-        } catch {
+        } catch (error) {
+          if (authorize && error instanceof NoEffect) throw error;
           session.handoffUrl = "about:blank";
           session.handoffFallback = true;
         }
+        authorize?.();
         this.disconnect(session);
-        if (!(await this.invoke(session, ["close"])).ok) throw new CommandError("unavailable", "Could not save browser handoff state");
+        if (!(await this.invoke(session, ["close"], { authorize })).ok) throw new CommandError("unavailable", "Could not save browser handoff state");
         session.headed = false;
 
         this.clearFiles(session);
       }
       // Retain the captured URL on this session: a failed reopen can be explicitly retried.
-      if (!(await this.invoke(session, ["open", session.handoffUrl!])).ok) throw new CommandError("unavailable", "Could not resume the browser headlessly");
-      if (session.ownerViewport && !(await this.invoke(session,["set","viewport",String(session.ownerViewport.width),String(session.ownerViewport.height)])).ok) throw new CommandError("unavailable","Could not restore the owner viewport");
+      if (!(await this.invoke(session, ["open", session.handoffUrl!], { authorize })).ok) throw new CommandError("unavailable", "Could not resume the browser headlessly");
+      if (session.ownerViewport && !(await this.invoke(session,["set","viewport",String(session.ownerViewport.width),String(session.ownerViewport.height)], { authorize })).ok) throw new CommandError("unavailable","Could not restore the owner viewport");
       this.retryStream(session);
       return { fallback: session.handoffFallback };
     });
   }
   close(ref: BrowserSessionRef, authorize?: () => void) {
     return this.enqueueAgent(ref, async (session) => {
+      authorize?.();
       try { await this.capture(session); } catch { session.login?.clear(); }
       if (!(await this.invoke(session, ["close"], { authorize })).ok) throw new CommandError("unavailable", "Could not close browser session");
       this.disconnect(session, "closed");

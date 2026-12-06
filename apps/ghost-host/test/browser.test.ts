@@ -11,6 +11,7 @@ import { startObscura } from "../src/integrations/obscura.ts";
 import { createEgressProxy } from "../src/integrations/egress-proxy.ts";
 import type { BrowserLiveInput, BrowserSessionRef, SandboxEnvFactory, VaultPort } from "../src/integrations/ports.ts";
 import { createBrowserTools } from "../src/tools/browser.ts";
+import type { CodingUiRegistry } from "../src/tools/ui-call.ts";
 import { createVaultTools } from "../src/tools/vault.ts";
 import { LoginCapture, type LoginPage, type LoginField } from "../src/integrations/login-capture.ts";
 import { createVault } from "../src/stores/vault.ts";
@@ -152,13 +153,14 @@ function fixture(config?: ConstructorParameters<typeof AgentBrowser>[0]) {
   const item: VaultItem = { id: "login1", kind: "login", title: "Example", origin: "https://example.com", username: null, cardLast4: null, cardExpiry: null, contact: null, hints: "", ghostIds: [ghost.id], hasPassword: true, hasTotp: false, createdAt: 0, updatedAt: 0, expiresAt: null };
   let reveals = 0;
   const vault: VaultPort = { listFor: () => [item], itemFor: (_g, id) => { if (id !== item.id) throw new Error("wrong item"); return item; }, reveal: (_ghost, _id, field) => { reveals++; return field === "card_expiry" ? "12/29" : SECRET; }, generateLogin: () => item };
-  const extension = createBrowserTools(h.core, browser, { vault, sandbox: sandbox(workspace) });
+  const registry: CodingUiRegistry = new Map();
+  const extension = createBrowserTools(h.core, browser, { vault, sandbox: sandbox(workspace) }, registry);
   let seq = 0;
   const call = (name: string, args: unknown = {}, pi = "pi-browser", callId = `call-${++seq}`) => {
     const tool = extension.tools!.find((t) => t.name === name)!;
     return tool.execute(args as never, { conversationId: pi, taskId: `task:${callId}`, callId: callId } as unknown as ToolExecutionApi, { abortSignal: undefined } as Context);
   };
-  return { ...h, root, workspace, browser, ghost, direct, item, call, extension, reveals: () => reveals };
+  return { ...h, root, workspace, browser, ghost, direct, item, call, extension, registry, reveals: () => reveals };
 }
 
 describe("isolated browser port", () => {
@@ -601,6 +603,29 @@ obscuraTest("isolated Obscura: CDP discovery and the WebSocket both require the 
 );
 
 describe("browser tools", () => {
+  test("coding reads share the Host session but withhold content if authority ends during I/O", async () => {
+    const f = fixture();
+    try {
+      await f.call("browser_snapshot");
+      writeFileSync(join(f.root, "page-text"), "Page content from the shared browser");
+      let current = true;
+      const read = (callId: string) => f.registry.get("browser_read")!.execute({ ref: "@e1" }, {
+        hostConversationId: f.direct.id, taskId: "coding-turn", callId,
+        assertCurrent() { if (!current) throw new Error("Coding turn changed"); },
+      });
+      expect(JSON.stringify((await read("coding-read")).output)).toContain("Page content from the shared browser");
+      const run = f.browser.run.bind(f.browser);
+      spyOn(f.browser, "run").mockImplementation(async (session, argv, options) => {
+        const result = await run(session, argv, options);
+        if (argv[0] === "get" && argv[1] === "text") current = false;
+        return result;
+      });
+      const refused = await read("coding-stale");
+      expect(JSON.stringify(refused.output)).toContain("Coding turn changed");
+      expect(JSON.stringify(refused.output)).not.toContain("Page content from the shared browser");
+    } finally { await f.browser.shutdown(); }
+  });
+
   test("every tool refuses disabled tools and review conversations at execution time", async () => {
     const f = fixture();
     try {

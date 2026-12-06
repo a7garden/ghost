@@ -80,10 +80,14 @@ export class Workbench {
     private readonly ledger: Pick<Ledger, "setting" | "putSetting" | "tx" | "scope" | "scopes">,
     private readonly sessions: Pick<CodingSessionsPort, "get" | "list"> | null,
     private readonly options: WorkbenchOptions = {},
-  ) {}
+  ) { this.stored(); } // Resolve legacy project assignments before any coding turn can run.
 
   read(): WorkbenchState {
     return this.view(this.stored());
+  }
+
+  projectForSession(sessionId: string): string | null {
+    return this.stored().agents.find(agent => agent.sessionId === sessionId)?.scopeId ?? null;
   }
 
   addAgent(input: WorkbenchAgentCreate): WorkbenchState {

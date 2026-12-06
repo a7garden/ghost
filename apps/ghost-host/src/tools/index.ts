@@ -15,6 +15,7 @@ import type { Vault } from "../stores/vault.ts";
 import { BROWSER_INSTRUCTIONS, createBrowserTools } from "./browser.ts";
 import { CODING_INSTRUCTIONS, createCodingTools } from "./coding.ts";
 import { createDesktopTools, DESKTOP_INSTRUCTIONS } from "./desktop.ts";
+import type { CodingUiRegistry } from "./ui-call.ts";
 import { createDocumentsTools } from "./documents.ts";
 import { createDirectTools } from "./direct.ts";
 import { createInteractiveTools, INTERACTIVE_INSTRUCTIONS } from "./interactive.ts";
@@ -202,6 +203,7 @@ export function createToolSet(deps: {
   vault?: Vault | null;
   /** PC control through Ghost Control (ghost.desktop); null leaves the tools out. */
   desktop?: DesktopPort | null;
+  codingUi?: CodingUiRegistry;
   mail?: MailService | null;
   /** Read-only Toss Securities API (ghost.toss); needs the vault for its key, null leaves the tool out. */
   toss?: TossPort | null;
@@ -230,10 +232,10 @@ export function createToolSet(deps: {
   const web = deps.reach ? harden(createWebTools(deps.core, deps.reach)) : null;
   // Citation tools come with web_read; the engine hides them from a Ghost without it, never from a reviewer.
   const sources = deps.reach ? createSourceTools(deps.core) : null;
-  const browser = deps.browser ? harden(createBrowserTools(deps.core, deps.browser, { vault: deps.vault ?? null, sandbox: deps.sandbox })) : null;
+  const browser = deps.browser ? harden(createBrowserTools(deps.core, deps.browser, { vault: deps.vault ?? null, sandbox: deps.sandbox }, deps.codingUi)) : null;
   const vault = deps.vault ? harden(createVaultTools(deps.core, deps.vault)) : null;
   const connections = deps.core.activitySources ? harden(createConnectionTools(deps.core, { sources: deps.core.activitySources, vault: deps.vault ?? null, browser: deps.browser ?? null })) : null;
-  const desktop = deps.desktop ? harden(createDesktopTools(deps.core, deps.desktop)) : null;
+  const desktop = deps.desktop ? harden(createDesktopTools(deps.core, deps.desktop, deps.codingUi)) : null;
   const mail = deps.mail ? harden(createMailTools(deps.core, deps.mail)) : null;
   const toss = deps.toss && deps.vault ? createTossTools(deps.core, deps.vault, deps.toss) : null;
   const dynamic = new DynamicCapabilities(deps.core, deps.mcp ?? null, { sources: deps.core.activitySources ?? null, vault: deps.vault ?? null, browser: deps.browser ?? null }, harden);

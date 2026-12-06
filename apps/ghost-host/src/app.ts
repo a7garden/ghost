@@ -4,6 +4,8 @@ import { startPush } from "./api/push.ts";
 import { startServer } from "./api/server.ts";
 import { CodingSessions } from "./coding/index.ts";
 import type { CodingSessionsPort } from "./coding/ports.ts";
+import { CodingUiAuthority } from "./coding/ui-authority.ts";
+import type { CodingUiRegistry } from "./tools/ui-call.ts";
 import type { Config } from "./config.ts";
 import { Core } from "./core/core.ts";
 import type { Engine } from "./core/ports.ts";
@@ -208,13 +210,16 @@ export async function openApp(config: Config, { persistentTerminals = false } = 
     const terminals = (openedTerminals = config.coding === false ? null : persistentTerminals
       ? new TerminalBroker(config.root, onEvent, log)
       : new Terminals(config.root, { log, onEvent }));
+    const codingUi: CodingUiRegistry = new Map();
+    let workbench: Workbench | null = null;
     const codingSessions = (openedCodingSessions = config.coding === false ? null : new CodingSessions({
       root: config.root, ledger, settings: () => { core.codexCatalog.sync(); return ledger.settings(); }, secrets: core.secrets, catalog: core.catalog, log,
       authorizeGhost: (requester, id) => core.coding.authorizeEmbeddedCreate(requester, id),
+      ui: { registry: codingUi, authority: new CodingUiAuthority(core, id => workbench?.projectForSession(id) ?? null) },
     }));
     core.setCodingSessions(codingSessions);
-    const workbench = config.coding === false ? null : new Workbench(ledger, codingSessions, { createScope: ownerScopeCreator(core) });
-    const tools = createToolSet({ core, sandbox, memory, memoryEngine: () => openedEngine, documents, skills, host, reach: createReach(config), browser, vault, desktop, mail, toss: createToss(), mcp });
+    workbench = config.coding === false ? null : new Workbench(ledger, codingSessions, { createScope: ownerScopeCreator(core) });
+    const tools = createToolSet({ core, sandbox, memory, memoryEngine: () => openedEngine, documents, skills, host, reach: createReach(config), browser, vault, desktop, codingUi, mail, toss: createToss(), mcp });
     const engine = (openedEngine = await createEngine({ core, storagePath: join(config.root, "pi.db"), tools, sandbox, memory, log }));
     const memoryDreams = (openedDreams = new MemoryDreams({ core, memory, engine, log }));
     core.attach(engine);

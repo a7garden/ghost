@@ -55,7 +55,7 @@ for (const width of [1440, 390]) {
       const created = agentPane(page, '새 작업 트리');
       await expect(created).toBeVisible();
       await expect(existing).toBeHidden();
-      expect(coding.creates[0]).toMatchObject({ prompt: '로그인 버튼을 가운데로' });
+      expect(coding.prompts[0]?.text).toBe('로그인 버튼을 가운데로');
       await expect.poll(() => service.read().agents).toEqual([{ sessionId: sampleSession.id, scopeId }, { sessionId: 'new-1', scopeId }]);
 
       await coding.showApproval();
@@ -213,6 +213,22 @@ test('확인 필요가 여럿이면 주제를 골라 열고, 열었다고 저절
   expect(coding.aborts).toBe(0);
   await page.goBack();
   await expect(review).toBeVisible();
+});
+
+test('the first coding prompt runs after the selected project is attached', async ({ page }) => {
+  const { scopeId } = readRunState();
+  const coding = await mockCodingSessions(page);
+  const { service } = await mockWorkbench(page, coding.creates);
+  let projectAtDispatch: string | null = null;
+  await page.route('**/api/coding/sessions/new-1/prompt', async route => {
+    projectAtDispatch = service.projectForSession('new-1');
+    await route.fallback();
+  });
+  await openScreen(page, { name: 'project agent', route: () => `/scopes/${scopeId}`, waits: () => ['비행 기록'] }, 'light');
+  await page.getByRole('textbox', { name: '코딩 지시' }).fill('Check the selected project');
+  await page.getByRole('button', { name: '지시 보내기' }).click();
+  await expect.poll(() => coding.prompts[0]?.text).toBe('Check the selected project');
+  expect(projectAtDispatch).toBe(scopeId);
 });
 
 test('switches projects from the sidebar and lists a newly created project without another setup', async ({ page, request }) => {

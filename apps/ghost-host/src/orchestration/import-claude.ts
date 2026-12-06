@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import {
-  ORCHESTRATION_READ_TOOLS, ORCHESTRATION_TOOLS, SESSION_MODEL_ROLE, orchestrationIssues,
+  ORCHESTRATION_FILE_READ_TOOLS, ORCHESTRATION_WORKTREE_TOOLS, SESSION_MODEL_ROLE, orchestrationIssues,
   type OrchestrationAgent, type OrchestrationImportPreview, type OrchestrationView,
 } from "@ghost/contract";
 import { invalid } from "../core/errors.ts";
@@ -41,17 +41,17 @@ export function previewClaude(inventory: Omit<OrchestrationView, "config">, dire
       let allowed: OrchestrationAgent["tools"];
       if (tools === undefined) {
         // Claude Code defaults to every tool; Ghost cannot honor an implicit grant, so imported agents start read-only.
-        allowed = [...ORCHESTRATION_READ_TOOLS];
+        allowed = [...ORCHESTRATION_FILE_READ_TOOLS];
         unmappable.push(`${path}.tools (기본 권한)`);
       } else {
         const listed = typeof tools === "string" ? tools.split(",").map(part => part.trim()).filter(Boolean)
           : Array.isArray(tools) && tools.every(tool => typeof tool === "string") ? tools as string[] : null;
-        if (!listed) { allowed = [...ORCHESTRATION_READ_TOOLS]; unmappable.push(`${path}.tools`); }
+        if (!listed) { allowed = [...ORCHESTRATION_FILE_READ_TOOLS]; unmappable.push(`${path}.tools`); }
         else {
           const mapped = [...new Set(listed.flatMap(tool => TOOLS[tool] ? [TOOLS[tool]!] : []))];
           const missing = listed.filter(tool => !TOOLS[tool]);
           if (missing.length) unmappable.push(`${path}.tools (${missing.join(", ")})`);
-          allowed = ORCHESTRATION_TOOLS.filter(tool => mapped.includes(tool));
+          allowed = ORCHESTRATION_WORKTREE_TOOLS.filter(tool => mapped.includes(tool));
         }
       }
       const agent = { name, description, instructions, readOnly: !allowed.some(tool => WRITES[tool]), tools: allowed,
