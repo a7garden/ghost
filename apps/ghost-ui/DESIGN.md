@@ -21,11 +21,15 @@ On desktop the sidebar and title bar share one flat window tone. Home and 확인
 use that same backdrop, with independent borderless glass panels. Other reading
 surfaces keep their existing join with the sidebar.
 
-- Sidebar: 홈, 확인할 일 and 맡긴 일 stay at the top. Only pending decisions get a count.
-  One Ghost roster starts with the main Ghost, then installed Ghosts; the avatar indicates
-  activity or attention without repeating the work title or count. Ghost and project groups
-  each have one add button. The roster and projects scroll; 설정 stays in the footer and shows
-  connection trouble. 메일 and 목표 remain available through command search and the mobile workroom.
+- Sidebar: 홈, 확인할 일 and 맡긴 일 stay at the top; 확인할 일 carries the pending count.
+  The main Ghost is first, with a plain 메인 label when other Ghosts are present. Activity and
+  attention stay on the avatar. Project names share the Ghost name column; 일시 중지 sits beneath
+  the name. Project signals sit in a stable trailing column before the row menu: a quiet live
+  Work count, a coding state glyph and an amber pending count at the end, when present.
+  On a fine hover pointer, add buttons appear over their group heading and row menus over their
+  own row; both are revealed by keyboard focus, stay visible on touch, and reserve their space.
+  An empty group always shows its add button. The roster and projects scroll; 설정 stays in the
+  footer and shows connection trouble. 메일 and 목표 remain in command search and the mobile workroom.
 - Title bar: back/forward (`⌘[` `⌘]`, positions kept in history state) and the page's trail on
   the left — section, then the thing inside it, then the open thread and the threads it was
   delegated from (`src/features/crumbs.ts`); every step above the page goes up to it. Below

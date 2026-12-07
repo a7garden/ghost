@@ -86,13 +86,13 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
         <div ref={scrollRef} className="sidebar-scroll">
           <div ref={contentRef}>
             {state && <NavigationGroup label={routeLabels.ghosts} className="sidebar-ghosts"
-              action={<button type="button" className="sidebar-group-action" aria-label="Ghost 추가" title="Ghost 추가"
+              action={<button type="button" className="sidebar-group-action" data-empty={roster.length === 0 ? '' : undefined} aria-label="Ghost 추가" title="Ghost 추가"
                 onClick={() => navigate(ghostAddPath)}><Plus size={14} aria-hidden="true"/></button>}>
               {main && row(main)}
               {installed.map(row)}
             </NavigationGroup>}
             {state && <NavigationGroup label={routeLabels.scopes} labelHref="#/scopes"
-              action={<button type="button" className="sidebar-group-action" aria-label="새 프로젝트" title="새 프로젝트"
+              action={<button type="button" className="sidebar-group-action" data-empty={scopes.length === 0 ? '' : undefined} aria-label="새 프로젝트" title="새 프로젝트"
                 onClick={() => navigate('/scopes?new=1')}><Plus size={14} aria-hidden="true"/></button>}>
               <SidebarProjectList state={state} scopes={scopes} digests={digests} selectedScope={selectedScope}
                 signals={projectSignals} quietSelection={section === 'scopes'} navigate={navigate}/>
@@ -125,15 +125,23 @@ function SidebarProjectList({ state, scopes, digests, selectedScope, signals, qu
   return <div className="sidebar-projects">
     {scopes.map(scope => {
       const digest = digests?.get(scope.id);
+      const current = scope.id === selectedScope;
+      const waiting = quietSelection && current ? 0 : (digest?.waiting ?? 0);
+      const live = digest?.live ?? 0;
+      const signal = current ? undefined : signals?.get(scope.id);
       const open = () => navigate(`/scopes/${encodeURIComponent(scope.id)}`);
       return <RosterProjectMenu key={scope.id} scope={scope} digest={digest} state={state} onOpen={open} navigate={navigate} peek>
-        <NavigationItem className="sidebar-project" current={scope.id === selectedScope} onClick={open}>
-          <Folder/><span className="truncate">{scope.name}</span>
-          {scope.state === 'paused' && <span className="sidebar-project__paused">일시 중지</span>}
-          {digest && digest.waiting > 0 && !(quietSelection && scope.id === selectedScope) &&
-            <span className="sidebar-count" data-tone="amber"><span className="sr-only">확인 필요 </span>{digest.waiting}</span>}
-          {digest && digest.live > 0 && <span className="sidebar-count"><span className="sr-only">맡긴 일 진행 중 </span>{digest.live}</span>}
-          {scope.id !== selectedScope && <AttentionMark signal={signals?.get(scope.id)}/>}
+        <NavigationItem className="sidebar-project" current={current} onClick={open}>
+          <span className="sidebar-project__icon"><Folder aria-hidden="true"/></span>
+          <span className="presence-row__copy">
+            <span className="truncate">{scope.name}</span>
+            {scope.state === 'paused' && <span className="presence-row__line">일시 중지</span>}
+          </span>
+          {(live > 0 || waiting > 0 || signal) && <span className="sidebar-project__indicators">
+            {live > 0 && <span className="sidebar-count" title="맡긴 일 진행 중"><span className="sr-only">맡긴 일 진행 중 </span>{live}</span>}
+            <AttentionMark signal={signal}/>
+            {waiting > 0 && <span className="sidebar-count" data-tone="amber"><span className="sr-only">확인 필요 </span>{waiting}</span>}
+          </span>}
         </NavigationItem>
       </RosterProjectMenu>;
     })}

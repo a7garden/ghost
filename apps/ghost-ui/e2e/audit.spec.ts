@@ -212,6 +212,91 @@ test('the roster shows the lone main Ghost unbadged with Ghost 추가 beside it'
   }
 });
 
+test('sidebar actions reveal by location and focus without shifting the project row', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'the sidebar is desktop-only');
+  const state = await openScreen(page, { name: 'sidebar actions', route: () => '/', waits: () => ['비행 기록'] }, 'light');
+  const sidebar = page.locator('.shell-sidebar .ghost-sidebar');
+  const project = sidebar.locator('.sidebar-project').filter({ hasText: '비행 기록' });
+  const add = sidebar.getByRole('button', { name: '새 프로젝트', exact: true });
+  const more = sidebar.getByRole('button', { name: '비행 기록 메뉴', exact: true });
+  const box = await project.boundingBox();
+  await expect(add).toHaveCSS('opacity', '0');
+  await expect(more).toHaveCSS('opacity', '0');
+  await sidebar.getByRole('link', { name: '프로젝트', exact: true }).hover();
+  await expect(add).toHaveCSS('opacity', '1');
+  await expect(more).toHaveCSS('opacity', '0');
+  await project.hover();
+  await expect(more).toHaveCSS('opacity', '1');
+  expect(await project.boundingBox()).toEqual(box);
+  await more.click();
+  await expect(page.getByRole('menu', { name: '비행 기록 메뉴' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  await page.mouse.move(600, 240);
+  await expect(more).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Shift+Tab');
+  await expect(project).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(add).toBeFocused();
+  await expect(add).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`${state.baseUrl}/#/scopes?new=1`);
+});
+
+for (const theme of ['light', 'dark'] as const) test(`project status stays aligned at rest (${theme})`, async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'the sidebar is desktop-only');
+  const longName = '비행 기록 — 드론 운영 계획 및 측정 검토 프로젝트';
+  const state = await openScreen(page, { name: 'project status', route: () => '/', waits: () => [longName], prepare: async page => {
+    await page.route('**/api/state', async route => {
+      const response = await route.fetch();
+      const state: State = await response.json();
+      const scopeId = state.scopes[0].id;
+      await route.fulfill({ response, json: { ...state,
+        scopes: [{ ...state.scopes[0], name: longName, state: 'paused' }],
+        works: state.works.map(work => ({ ...work, scopeId })),
+      } });
+    });
+  } }, theme);
+  const sidebar = page.locator('.shell-sidebar .ghost-sidebar');
+  const project = sidebar.locator('.sidebar-project').filter({ hasText: longName });
+  const pending = project.locator('.sidebar-count[data-tone="amber"]');
+  const inbox = sidebar.getByRole('button', { name: /확인할 일/ }).locator('.sidebar-count');
+  await expect(project.getByText('일시 중지')).toBeVisible();
+  await expect(pending).toHaveText('확인 필요 1');
+  await expect(project.locator('.sidebar-count:not([data-tone])')).toHaveText('맡긴 일 진행 중 1');
+  await expect(sidebar.getByRole('button', { name: `${longName} 메뉴` })).toHaveCSS('opacity', '0');
+  const [row, label, badge, globalBadge] = await Promise.all([project.boundingBox(), project.getByText(longName).boundingBox(), pending.boundingBox(), inbox.boundingBox()]);
+  expect(label!.x + label!.width).toBeLessThan(badge!.x);
+  expect(badge!.x + badge!.width).toBeCloseTo(globalBadge!.x + globalBadge!.width);
+  expect(badge!.y + badge!.height / 2).toBeCloseTo(row!.y + row!.height / 2, 1);
+  await sidebar.screenshot({ path: info.outputPath('project-status.png'), animations: 'disabled' });
+  await project.click();
+  await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}`);
+  await expect(project).toHaveAttribute('aria-current', 'page');
+});
+
+test.describe('coarse-pointer desktop shell', () => {
+  test.use({ hasTouch: true, viewport: { width: 620, height: 840 } });
+  test('the narrow sidebar keeps actions visible and opens the new project screen', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'uses a narrow desktop shell with touch input');
+    await page.addInitScript(() => {
+      Object.defineProperty(window, '__TAURI_INTERNALS__', { value: { invoke: async () => undefined } });
+    });
+    const state = await openScreen(page, { name: 'touch sidebar', route: () => '/', waits: () => ['비행 기록'] }, 'dark');
+    await page.getByRole('button', { name: '전체 메뉴' }).tap();
+    const sidebar = page.getByRole('dialog', { name: '전체 메뉴' });
+    const more = sidebar.getByRole('button', { name: '비행 기록 메뉴', exact: true });
+    const add = sidebar.getByRole('button', { name: '새 프로젝트', exact: true });
+    await expect(more).toHaveCSS('opacity', '1');
+    await expect(more).toHaveCSS('width', '44px');
+    await expect(add).toHaveCSS('opacity', '1');
+    await expect(add).toHaveCSS('height', '44px');
+    await add.tap();
+    await expect(sidebar).toBeHidden();
+    await expect(page).toHaveURL(`${state.baseUrl}/#/scopes?new=1`);
+  });
+});
+
 test('sidebar previews stay on the current page and context actions return focus or open the chosen project', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'the sidebar is desktop-only');
   const state = await openScreen(page, { name: 'contextual sidebar', route: () => '/work', waits: () => ['회의 메모 요약'] }, 'light');

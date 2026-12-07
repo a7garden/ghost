@@ -101,6 +101,7 @@ it('shows the sole main Ghost without a role badge, offers Ghost 추가 in the e
   expect(html).not.toContain('presence-row__main-mark');
   expect(ghostGroup(html)).toContain('Ghost 추가');
   expect(html.match(/>메모</g)).toHaveLength(1);
+  expect(render({ state: team(['도우미'], { scopes: [] }) })).toContain('data-empty="" aria-label="새 프로젝트"');
 });
 
 it('lists every project once under 「프로젝트」, whoever works in it', () => {
@@ -130,12 +131,12 @@ it('shows what each project has in flight and waiting on the owner, the owner\'s
     scopes: [project('novel'), project('dev'), project('quiet'), project('rest', { state: 'paused' })],
     works: [work('run-a', 'novel', 'running'), work('run-b', 'novel', 'verifying'), work('run-c', 'dev', 'running'), work('old', 'quiet', 'done')],
     decisions: [{ ...decision('d1', 'writer'), workId: 'run-c' }, { ...decision('d2', 'writer'), workId: 'run-a', state: 'answered', resolvedAt: 2 }],
-  }) });
+  }), projectSignals: new Map([['dev', 'waiting']]) });
   expect(projectRow(html, '프로젝트-novel')).toContain('<span class="sr-only">맡긴 일 진행 중 </span>2');
   expect(projectRow(html, '프로젝트-novel')).not.toContain('data-tone="amber"');
   expect(projectRow(html, '프로젝트-dev')).toContain('<span class="sr-only">맡긴 일 진행 중 </span>1');
-  expect(projectRow(html, '프로젝트-dev')).toMatch(/data-tone="amber"><span class="sr-only">확인 필요 <\/span>1/);
-  expect(projectRow(html, '프로젝트-quiet')).not.toContain('sidebar-count');
+  expect(projectRow(html, '프로젝트-dev')).toMatch(/sidebar-project__indicators.*맡긴 일 진행 중 .*답변 대기.*sidebar-count" data-tone="amber"><span class="sr-only">확인 필요 <\/span>1/);
+  expect(projectRow(html, '프로젝트-quiet')).not.toContain('sidebar-project__indicators');
   expect(projectRow(html, '프로젝트-rest')).toContain('일시 중지');
   expect(projectRow(html, '프로젝트-rest')).not.toContain('sidebar-count');
 });
