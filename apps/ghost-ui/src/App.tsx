@@ -433,8 +433,8 @@ function Shell() {
               agent={codingProjectId ? workbench : undefined}
               codingByDefault={Boolean(selectedScope && !workspaceWindow && routeConversationId === null && !params.has('newChat') && !params.has('legacyChat'))}
               projectConversation={selectedScope
-                ? (id, onOpen) => <Workbench key={id ?? 'new'} scopes={state.scopes} works={state.works} ghosts={state.ghosts} compact={compact}
-                    scopeId={selectedScope} onProjectSignals={setProjectSignals} detail sessionId={id} inProject
+                ? (id, onOpen, folderHost) => <Workbench key={id ?? 'new'} scopes={state.scopes} works={state.works} ghosts={state.ghosts} compact={compact}
+                    scopeId={selectedScope} onProjectSignals={setProjectSignals} detail sessionId={id} inProject projectFolderHost={folderHost}
                     navigate={(target, options) => {
                       const [destination, search] = target.split('?');
                       const session = new URLSearchParams(search).get('session');

@@ -35,11 +35,12 @@ const ATTENTION_PRIORITY: Record<Attention, number> = { done: 1, failed: 2, wait
 const RAIL_KEY = 'ghost.workbench.rail';
 const layoutKey = (scopeId: string | null) => scopeId ?? '';
 
-export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, sessionId, navigate, onProjectSignals, inProject }: {
+export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, sessionId, navigate, onProjectSignals, inProject, projectFolderHost }: {
   scopes: readonly Scope[]; works: readonly Work[]; ghosts: readonly Ghost[]; compact: boolean;
   scopeId: string | null | undefined;
   onProjectSignals(signals: ReadonlyMap<string | null, Attention | undefined>): void;
   inProject: boolean;
+  projectFolderHost?: HTMLDivElement | null;
   /** Phone: an agent or the launch pad is on screen; otherwise the roster is. */
   detail: boolean; sessionId: string | null; navigate(path: string, options?: { replace?: boolean }): void;
 }) {
@@ -61,7 +62,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   const panesRef = useRef<HTMLDivElement>(null);
   const rosterRef = useRef<HTMLElement>(null);
   const rosterScroll = useRef(new Map<string | null, number>());
-  const [folders, setFolders] = useState<{ scopeId: string; paths: string[] } | null>(null);
+  const [folders, setFolders] = useState<{ scopeId: string; revision: string; paths: string[] } | null>(null);
   const busy = queued > 0;
   const now = useNow();
   const loaded = state !== null;
@@ -78,6 +79,8 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
     if (roster && loaded && rosterRef.current) rosterRef.current.scrollTop = rosterScroll.current.get(selected) ?? 0;
   }, [roster, loaded, selected]);
   const scope = scopes.find(item => item.id === selected);
+  const scopePaths = JSON.stringify(scope?.paths ?? []);
+  const launchFolders = folders?.scopeId === selected && folders.revision === scopePaths ? folders.paths : scope?.paths ?? [];
   const workMap = useMemo(() => new Map(works.map(work => [work.id, work])), [works]);
   const ghostMap = useMemo(() => new Map(ghosts.map(ghost => [ghost.id, { id: ghost.id, name: ghost.name }])), [ghosts]);
 
@@ -124,7 +127,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   // Match the visible pane order in the DOM without remounting a pane on selection.
   const mounted = inProject ? displayedId ? [displayedId] : []
     : new Set([...layout.panes, ...projectRows.filter(row => !folded.has(row.sessionId)).map(row => row.sessionId), ...(singleLaunch ? [LAUNCH] : [])]);
-  const projectFolder = (folders?.scopeId === selected ? folders.paths[0] : undefined) ?? scope?.paths[0];
+  const projectFolder = launchFolders[0];
   // A shell belongs to the pane and folder explicitly requested, not the latest focus or session snapshot.
   const folderOf = (id: string) => (id !== LAUNCH && sessions.get(id)?.cwd) || projectFolder;
   const terminalSlot = (id: string) => id === LAUNCH ? `project:${selected ?? '-'}` : `session:${id}`;
@@ -188,16 +191,14 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   }, [client, revision]);
 
   // A project's folders as a new agent sees them: the repositories its paths sit in come first.
-  const scopePaths = scope?.paths.join('\n');
   useEffect(() => {
     if (!selected) return;
     const controller = new AbortController();
     void client.workbenchFolders(selected, controller.signal).then(paths => {
-      if (!controller.signal.aborted) setFolders({ scopeId: selected, paths });
+      if (!controller.signal.aborted) setFolders({ scopeId: selected, revision: scopePaths, paths });
     }).catch(() => { /* The project's own paths still serve. */ });
     return () => controller.abort();
   }, [client, selected, scopePaths]);
-  const launchFolders = folders?.scopeId === selected ? folders.paths : scope?.paths ?? [];
 
   const activateSession = useEffectEvent((id: string, signal: AbortSignal) => {
     if (linked) return;
@@ -388,8 +389,8 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
       return next;
     });
   }
-  const terminalToggle = (id: string, iconOnly = false) => {
-    const cwd = folderOf(id);
+  const terminalToggle = (id: string, iconOnly = false, folderOverride?: string | null) => {
+    const cwd = folderOverride === undefined ? folderOf(id) : folderOverride;
     const slot = terminalSlot(id);
     const isOpen = terminalRequests.has(slot);
     if (iconOnly && !cwd && !isOpen) return null;
@@ -488,8 +489,9 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   const paneBody = (id: string, index: number) => id === LAUNCH
     // A launch pad belongs to its project: folder and model picks never carry over to another one.
     ? <AgentLaunch key={selected ?? 'none'} folders={launchFolders} busyFolders={busyFolders} earlier={earlier} disabled={!state} onLaunch={launch} onResume={resume}
-      terminal={inProject ? terminalToggle(id, true) : undefined}
-      onManageFolders={inProject && selected ? () => navigate(`/scopes/${encodeURIComponent(selected)}?view=settings`) : undefined}/>
+      terminal={inProject ? folder => terminalToggle(id, true, folder) : undefined}
+      projectFolderHost={projectFolderHost}
+      onManageFolders={projectFolderHost === undefined && inProject && selected ? () => navigate(`/scopes/${encodeURIComponent(selected)}?view=settings`) : undefined}/>
     : <CodingSession id={id} onUpdate={observer} readingHeader={inProject ? paneHead(id, index) : undefined}
       changesRevision={value => setChangeRevisions(all => all[id] === value ? all : { ...all, [id]: value })}/>;
 

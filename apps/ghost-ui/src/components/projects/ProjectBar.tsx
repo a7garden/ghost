@@ -1,16 +1,16 @@
 import { useContext, useEffect, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { ChatIdentitySlot } from '../AppFrame';
-import { BriefcaseBusiness, Ellipsis, Settings2 } from 'lucide-react';
-import { Button, Popover, PopoverContent, PopoverTrigger } from '../../ui';
+import { BriefcaseBusiness, ChevronDown, Ellipsis, Pencil, Settings2 } from 'lucide-react';
+import { Button, InlineError, Popover, PopoverContent, PopoverTrigger } from '../../ui';
+import { FolderList } from '../FolderPicker';
 import type { Scope } from '@ghost/contract';
 
 interface ProjectTab { id: string; label: string }
 
 /** Project destinations and the conversation picker share a row. */
-export function ProjectBar({ scope, folder, tabs, active, detached, onTab, onHandoff, canHandoff, onManage, toolsRef, workspacePickerRef, onRename }: {
+export function ProjectBar({ scope, tabs, active, detached, onTab, onHandoff, canHandoff, onManage, toolsRef, workspacePickerRef, launchFolderRef, onUpdate }: {
   scope: Scope;
-  folder?: string;
   tabs: ProjectTab[];
   active: string;
   detached?: boolean;
@@ -20,40 +20,68 @@ export function ProjectBar({ scope, folder, tabs, active, detached, onTab, onHan
   onManage(): void;
   toolsRef?: Ref<HTMLDivElement>;
   workspacePickerRef: Ref<HTMLDivElement>;
-  onRename(name: string): Promise<void>;
+  launchFolderRef: Ref<HTMLDivElement>;
+  onUpdate(patch: Partial<Pick<Scope, 'name' | 'paths'>>): Promise<void>;
 }) {
   const identitySlot = useContext(ChatIdentitySlot);
+  const [projectOpen, setProjectOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
-  const toolsTrigger = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState('');
-  const [error, setError] = useState('');
+  const [saving, setSaving] = useState<'name' | 'paths' | null>(null);
+  const [feedback, setFeedback] = useState<{ text: string; error: boolean } | null>(null);
+  const toolsTrigger = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const cancelled = useRef(false);
+  const renameTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (editing) input.current?.select(); }, [editing]);
 
-  const start = () => { setDraft(scope.name); setError(''); cancelled.current = false; setEditing(true); };
-  const close = () => { setEditing(false); setError(''); };
-  const commit = async () => {
-    if (cancelled.current) { close(); return; }
-    const name = draft.trim();
-    if (!name || name === scope.name) { close(); return; }
-    try { await onRename(name); close(); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : '이름을 바꾸지 못했습니다.'); }
+  const stopEditing = () => { setEditing(false); requestAnimationFrame(() => renameTrigger.current?.focus()); };
+  const update = async (key: 'name' | 'paths', patch: Partial<Pick<Scope, 'name' | 'paths'>>) => {
+    if (saving) return;
+    setSaving(key); setFeedback(null);
+    try {
+      await onUpdate(patch);
+      if (key === 'name') stopEditing();
+      setFeedback({ text: '저장됨', error: false });
+    } catch (reason) {
+      setFeedback({ text: reason instanceof Error ? reason.message : '저장하지 못했습니다.', error: true });
+    } finally { setSaving(null); }
   };
   const identity = <div className="project-bar__id">
-          <h1 className="project-bar__name" title={folder}>
-            {detached ? scope.name : editing
-              ? <input ref={input} className="project-bar__input" aria-label="프로젝트 이름" value={draft} maxLength={128} autoComplete="off" aria-invalid={Boolean(error) || undefined}
-                onChange={event => setDraft(event.target.value)} onBlur={() => void commit()}
-                onKeyDown={event => {
-                  if (event.nativeEvent.isComposing) return;
-                  if (event.key === 'Enter') { event.preventDefault(); void commit(); }
-                  if (event.key === 'Escape') { cancelled.current = true; close(); }
-                }}/>
-              : <button type="button" title={folder ? `이름 바꾸기 · ${folder}` : '이름 바꾸기'} onClick={start}>{scope.name}</button>}
-          </h1>
-          {scope.state === 'paused' && <span className="project-bar__paused">멈춤</span>}
+    {detached ? <h1 className="project-bar__name">{scope.name}</h1> : <Popover open={projectOpen} onOpenChange={open => {
+      setProjectOpen(open);
+      if (!open) { setEditing(false); setFeedback(null); }
+    }}>
+      <h1 className="project-bar__name">
+        <PopoverTrigger asChild><button type="button" className="project-bar__title-trigger" title="프로젝트 작업 폴더">
+          <span>{scope.name}</span><ChevronDown size={13} aria-hidden="true"/>
+        </button></PopoverTrigger>
+      </h1>
+      <PopoverContent side="bottom" align="center" sideOffset={6} className="project-title-menu w-[min(25rem,calc(100vw-1rem))] gap-0 p-3" aria-label="프로젝트 작업 폴더">
+        <div ref={launchFolderRef} className="project-title-menu__launch"/>
+        <section className="project-title-menu__folders" aria-label="등록된 프로젝트 폴더">
+          <h2>프로젝트 폴더</h2>
+          {scope.paths.length === 0 && <p>등록된 폴더가 없습니다.</p>}
+          <FolderList label="등록할 폴더 선택" values={scope.paths} showLabel={false} inline disabled={saving !== null}
+            onChange={paths => void update('paths', { paths })}/>
+        </section>
+        <div className="project-title-menu__name">
+          {editing ? <form onSubmit={event => {
+            event.preventDefault();
+            const name = draft.trim();
+            if (name && name !== scope.name) void update('name', { name });
+          }}>
+            <input ref={input} className="project-bar__input" aria-label="프로젝트 이름" value={draft} maxLength={128}
+              autoComplete="off" disabled={saving !== null} onChange={event => setDraft(event.target.value)}/>
+            <Button type="button" size="sm" variant="ghost" disabled={saving !== null} onClick={stopEditing}>취소</Button>
+            <Button type="submit" size="sm" disabled={saving !== null || !draft.trim() || draft.trim() === scope.name}>저장</Button>
+          </form> : <Button ref={renameTrigger} size="sm" variant="ghost" disabled={saving !== null}
+            onClick={() => { setDraft(scope.name); setFeedback(null); setEditing(true); }}><Pencil aria-hidden="true"/>이름 바꾸기</Button>}
+          {feedback?.error ? <InlineError>{feedback.text}</InlineError> : <span role="status">{saving ? '저장 중…' : feedback?.text}</span>}
+        </div>
+      </PopoverContent>
+    </Popover>}
+    {scope.state === 'paused' && <span className="project-bar__paused">멈춤</span>}
   </div>;
   return <header className="project-bar">
     {identitySlot && createPortal(identity, identitySlot)}
@@ -81,6 +109,5 @@ export function ProjectBar({ scope, folder, tabs, active, detached, onTab, onHan
         </Popover>
       </div>}
     </div>
-    {error && <p className="project-bar__error" role="alert">{error}</p>}
   </header>;
 }

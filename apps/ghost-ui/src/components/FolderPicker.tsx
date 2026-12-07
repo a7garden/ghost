@@ -15,17 +15,20 @@ export function FolderPicker({ initial, title = '폴더 선택', onPick, onClose
   </Modal>;
 }
 
-function FolderBrowser({ initial, onPick, onClose }: { initial?: string | null; onPick(path: string): void; onClose?(): void }) {
+export function FolderBrowser({ initial, onPick, onClose }: { initial?: string | null; onPick(path: string): void; onClose?(): void }) {
   const { client } = useHost();
   const [at, setAt] = useState<string | null>(initial || null);
   const [hidden, setHidden] = useState(false);
-  const [listing, setListing] = useState<FolderListing | null>(null);
+  const [result, setResult] = useState<{ at: string | null; hidden: boolean; listing: FolderListing } | null>(null);
+  const listing = result?.at === at && result.hidden === hidden ? result.listing : null;
   const [error, setError] = useState('');
   const toggle = useId();
   useEffect(() => {
     const abort = new AbortController();
     setError('');
-    client.folders(at, hidden, abort.signal).then(setListing).catch(reason => {
+    client.folders(at, hidden, abort.signal).then(listing => {
+      if (!abort.signal.aborted) setResult({ at, hidden, listing });
+    }).catch(reason => {
       if (abort.signal.aborted) return;
       setError(message(reason));
       // A remembered folder that is gone or unreadable falls back to the home folder instead of a dead end.
@@ -91,16 +94,34 @@ export function FolderField({ label, value, onChange, optional = false, disabled
   </div>;
 }
 
+export function FolderPath({ path }: { path: string }) {
+  const split = path.lastIndexOf('/');
+  return <span className="project-folder-path" title={path}>
+    <bdi>{path.slice(split + 1) || path}</bdi>
+    {split > 0 && <small dir="ltr">{path.slice(0, split)}</small>}
+  </span>;
+}
+
 /** A list of chosen folders: add one with the picker, remove any. */
-export function FolderList({ label, values, onChange, disabled = false, showLabel = true }: { label: string; values: string[]; onChange(paths: string[]): void; disabled?: boolean; showLabel?: boolean }) {
+export function FolderList({ label, values, onChange, disabled = false, showLabel = true, inline = false }: { label: string; values: string[]; onChange(paths: string[]): void; disabled?: boolean; showLabel?: boolean; inline?: boolean }) {
   const [open, setOpen] = useState(false);
+  const pickerId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const close = () => { setOpen(false); if (inline) trigger.current?.focus(); };
+  const pick = (path: string) => { close(); if (!values.includes(path)) onChange([...values, path]); };
   return <div className="folder-field">
     {showLabel && <span className="folder-field-label">{label}</span>}
     <ul className="folder-chosen">
-      {values.map(path => <li key={path}><Folder aria-hidden="true"/><span title={path}>{path}</span>
-        <Button variant="ghost" size="icon" type="button" aria-label={`${path} 제거`} disabled={disabled} onClick={() => onChange(values.filter(entry => entry !== path))}><X aria-hidden="true"/></Button></li>)}
+      {values.map(path => <li key={path}><Folder aria-hidden="true"/>{inline ? <FolderPath path={path}/> : <span title={path}>{path}</span>}
+        <Button variant="ghost" size="icon" type="button" aria-label={`${path} 제거`} title="프로젝트에서 제거" disabled={disabled || open} onClick={() => onChange(values.filter(entry => entry !== path))}><X aria-hidden="true"/></Button></li>)}
     </ul>
-    <Button variant="add" size="sm" type="button" className="justify-self-start" disabled={disabled} onClick={() => setOpen(true)}>폴더 추가</Button>
-    {open && <FolderPicker title={label} initial={values.at(-1)} onPick={path => { setOpen(false); if (!values.includes(path)) onChange([...values, path]); }} onClose={() => setOpen(false)}/>}
+    <Button ref={trigger} variant="add" size="sm" type="button" className="justify-self-start" disabled={disabled}
+      aria-expanded={inline ? open : undefined} aria-controls={inline && open ? pickerId : undefined}
+      onClick={() => { if (inline && open) close(); else setOpen(true); }}>폴더 추가</Button>
+    {open && (inline
+      ? <fieldset id={pickerId} className="folder-field-inline" aria-label={label} disabled={disabled}>
+        <FolderBrowser initial={values.at(-1)} onPick={pick} onClose={close}/>
+      </fieldset>
+      : <FolderPicker title={label} initial={values.at(-1)} onPick={pick} onClose={close}/>)}
   </div>;
 }

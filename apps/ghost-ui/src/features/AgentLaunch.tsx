@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Box, Check, ChevronDown, Folder, FolderOpen, GitBranch } from 'lucide-react';
 import type { CodingPrompt, CodingSession } from '@ghost/contract';
-import { FolderPicker } from '../components/FolderPicker';
+import { FolderBrowser, FolderPath, FolderPicker } from '../components/FolderPicker';
 import { Popover, PopoverContent, PopoverTrigger, SegmentedControl } from '../ui';
 import { directoryName } from './CodingModel';
 import { CodingModelChip, type ModelChoice } from './CodingModelChip';
@@ -18,7 +19,7 @@ const workModes = [{ value: 'auto', label: '자동' }, { value: 'direct', label:
 type WorkMode = (typeof workModes)[number]['value'];
 
 /** Start with a folder and an instruction; isolation only needs a choice when overriding the default. */
-export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume, disabled, onManageFolders, terminal }: {
+export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume, disabled, onManageFolders, projectFolderHost, terminal }: {
   folders: readonly string[];
   /** Folders another live agent works in directly: a new agent there starts in its own worktree by default. */
   busyFolders: ReadonlySet<string>;
@@ -27,12 +28,20 @@ export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume,
   onResume(session: CodingSession): void;
   disabled?: boolean;
   onManageFolders?(): void;
-  terminal?: ReactNode;
+  /** null means the project owns the picker, but it is closed or another pane has focus. */
+  projectFolderHost?: HTMLDivElement | null;
+  terminal?(folder: string | null): ReactNode;
 }) {
   // Until the owner picks, the project's first folder (which may arrive after the pane opens).
-  const [picked, setFolder] = useState<string | null | undefined>(undefined);
-  const folder = picked === undefined ? folders[0] ?? null : picked;
-  const [workMode, setWorkMode] = useState<WorkMode>('auto');
+  const [picked, setFolder] = useState<{ folder: string | null; adHoc: boolean }>();
+  const folder = picked && (picked.adHoc || picked.folder === null || folders.includes(picked.folder)) ? picked.folder : folders[0] ?? null;
+  const [mode, setMode] = useState<{ folder: string | null; value: WorkMode }>();
+  const workMode = mode?.folder === folder ? mode.value : 'auto';
+  const changeFolder = (next: string | null, adHoc = false) => {
+    setFolder({ folder: next, adHoc });
+    if (next !== folder) setMode(undefined);
+  };
+  const folderOptions = { folder, folders, workMode, onWorkModeChange: (value: WorkMode) => setMode({ folder, value }), onChange: changeFolder };
   const [choice, setChoice] = useState<ModelChoice>({ model: null, thinking: null });
   const [allEarlier, setAllEarlier] = useState(false);
   const busy = folder !== null && busyFolders.has(folder);
@@ -43,13 +52,18 @@ export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume,
   return <div className="agent-launch">
     <div className="agent-launch__composer">
       <div className="agent-launch__target">
-        <FolderChip folder={folder} folders={folders} workMode={workMode} onWorkModeChange={setWorkMode} onManageFolders={onManageFolders}
-          onChange={next => { if (next !== folder) { setFolder(next); setWorkMode('auto'); } }}/>
+        {projectFolderHost === undefined ? <FolderChip {...folderOptions} onManageFolders={onManageFolders}/> : <>
+          <span className="agent-launch__folder-caption" title={folder ?? '폴더 없이 빈 샌드박스에서 작업'}>
+            {folder ? <Folder size={14} aria-hidden="true"/> : <Box size={14} aria-hidden="true"/>}
+            <span dir="auto">{folder ? directoryName(folder) : '샌드박스'}</span>
+          </span>
+          {projectFolderHost && createPortal(<ProjectLaunchFolders {...folderOptions}/>, projectFolderHost)}
+        </>}
         {worktree ? <span className="agent-launch__placement"><GitBranch size={14} aria-hidden="true"/>별도 작업 공간에서 시작</span>
           : workMode === 'direct' && busy ? <span className="agent-launch__placement">다른 에이전트와 같은 폴더에서 시작</span> : null}
       </div>
       <CodingSessionComposer state="idle" disabled={Boolean(disabled)} stopping={false} onAbort={() => {}} placeholder="새 에이전트에게 지시"
-        leadingTools={terminal} model={<CodingModelChip value={choice} onChange={setChoice}/>}
+        leadingTools={terminal?.(folder)} model={<CodingModelChip value={choice} onChange={setChoice}/>}
         onPrompt={prompt => onLaunch({ prompt, place: { folder, worktree }, choice })}/>
     </div>
     {earlier.length > 0 && <section className="agent-launch__earlier" aria-label="이전 세션">
@@ -65,10 +79,49 @@ export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume,
   </div>;
 }
 
-function FolderChip({ folder, folders, workMode, onWorkModeChange, onChange, onManageFolders }: {
+type FolderOptions = {
   folder: string | null; folders: readonly string[]; workMode: WorkMode; onWorkModeChange(mode: WorkMode): void;
-  onChange(folder: string | null): void; onManageFolders?(): void;
-}) {
+  onChange(folder: string | null, adHoc?: boolean): void;
+};
+
+function FolderChoices({ folder, folders, onChange, compact }: Pick<FolderOptions, 'folder' | 'folders' | 'onChange'> & { compact?: boolean }) {
+  const text = (path: string) => compact ? <FolderPath path={path}/> : <span dir="auto">{path}</span>;
+  return <>
+    <div className="coding-model-menu__list">
+      {folders.map(path => <button key={path} type="button" aria-pressed={path === folder} aria-label={path} title={path} onClick={() => onChange(path)}>
+        <Folder size={14} aria-hidden="true"/>{text(path)}{path === folder && <Check size={14} aria-hidden="true"/>}
+      </button>)}
+      {folder && !folders.includes(folder) && <button type="button" aria-pressed aria-label={folder} title={folder}><Folder size={14} aria-hidden="true"/>{text(folder)}<Check size={14} aria-hidden="true"/></button>}
+      <button type="button" aria-pressed={folder === null} onClick={() => onChange(null)}><Box size={14} aria-hidden="true"/><span>샌드박스</span>{folder === null && <Check size={14} aria-hidden="true"/>}</button>
+    </div>
+  </>;
+}
+
+function WorkModeOptions({ folder, workMode, onWorkModeChange }: Pick<FolderOptions, 'folder' | 'workMode' | 'onWorkModeChange'>) {
+  return folder !== null && <details className="agent-launch__work-mode">
+    <summary>작업 방식 직접 지정</summary>
+    <SegmentedControl aria-label="작업 방식" value={workMode} options={workModes} onValueChange={onWorkModeChange}/>
+  </details>;
+}
+
+function ProjectLaunchFolders(options: FolderOptions) {
+  const [picking, setPicking] = useState(false);
+  const browse = useRef<HTMLButtonElement>(null);
+  const close = () => { setPicking(false); browse.current?.focus(); };
+  return <section className="agent-launch__folders" aria-label="이번 에이전트 작업 폴더">
+    <h2>이번 에이전트</h2>
+    <FolderChoices {...options} compact/>
+    <button ref={browse} type="button" className="project-title-menu__browse" aria-expanded={picking} onClick={() => setPicking(value => !value)}>
+      <FolderOpen size={14} aria-hidden="true"/>다른 폴더…
+    </button>
+    {picking && <div className="folder-field-inline"><FolderBrowser initial={options.folder}
+      onPick={path => { options.onChange(path, true); close(); }} onClose={close}/></div>}
+    <WorkModeOptions {...options}/>
+  </section>;
+}
+
+function FolderChip({ onManageFolders, ...options }: FolderOptions & { onManageFolders?(): void }) {
+  const { folder, onChange } = options;
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const label = folder ?? '샌드박스';
@@ -86,23 +139,16 @@ function FolderChip({ folder, folders, workMode, onWorkModeChange, onChange, onM
         </button>
       </PopoverTrigger>
       <PopoverContent side="bottom" align="start" className="coding-model-menu agent-launch__folders" aria-label="작업 폴더">
+        <FolderChoices {...options} onChange={choose}/>
         <div className="coding-model-menu__list">
-          {folders.map(path => <button key={path} type="button" aria-pressed={path === folder} title={path} onClick={() => choose(path)}>
-            <Folder size={14} aria-hidden="true"/><span>{path}</span>{path === folder && <Check size={14} aria-hidden="true"/>}
-          </button>)}
-          {folder && !folders.includes(folder) && <button type="button" aria-pressed title={folder}><Folder size={14} aria-hidden="true"/><span>{folder}</span><Check size={14} aria-hidden="true"/></button>}
-          <button type="button" aria-pressed={folder === null} onClick={() => choose(null)}><Box size={14} aria-hidden="true"/><span>샌드박스</span>{folder === null && <Check size={14} aria-hidden="true"/>}</button>
           <button type="button" onClick={() => { setOpen(false); setPicking(true); }}><FolderOpen size={14} aria-hidden="true"/><span>{onManageFolders ? '이번 작업에 다른 폴더…' : '다른 폴더…'}</span></button>
           {onManageFolders && <button type="button" onClick={() => { setOpen(false); onManageFolders(); }}>
             <Folder size={14} aria-hidden="true"/><span>프로젝트 작업 폴더 관리</span>
           </button>}
         </div>
-        {folder !== null && <details className="agent-launch__work-mode">
-          <summary>작업 방식 직접 지정</summary>
-          <SegmentedControl aria-label="작업 방식" value={workMode} options={workModes} onValueChange={onWorkModeChange}/>
-        </details>}
+        <WorkModeOptions {...options}/>
       </PopoverContent>
     </Popover>
-    {picking && <FolderPicker initial={folder} title="작업 폴더" onClose={() => setPicking(false)} onPick={path => { setPicking(false); onChange(path); }}/>}
+    {picking && <FolderPicker initial={folder} title="작업 폴더" onClose={() => setPicking(false)} onPick={path => { setPicking(false); onChange(path, true); }}/>}
   </>;
 }

@@ -1,3 +1,4 @@
+import { mkdir, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -37,6 +38,8 @@ test('project connection errors align with the tabs and can be retried', async (
 test('a project opens a coding agent prompt without choosing a Ghost', async ({ page }) => {
   const coding = await mockCodingSessions(page);
   await mockWorkbench(page, coding.creates);
+  // The mock Workbench does not know the seeded project's real registered paths.
+  await page.route('**/api/workbench/folders?*', route => route.continue());
   await openScreen(page, {
     name: 'project coding conversation', route: state => `/scopes/${state.scopeId}`, waits: () => ['비행 기록'],
   }, 'light');
@@ -58,15 +61,23 @@ test('a project opens a coding agent prompt without choosing a Ghost', async ({ 
   await expect(folders.getByText('프로젝트 작업 폴더', { exact: true })).toBeVisible();
   await conversationTab.click();
   await expect(page.getByPlaceholder('새 에이전트에게 지시')).toHaveCount(2);
-  await page.locator('[data-workspace-pane][data-focused]').getByRole('button', { name: /^작업 폴더:/ }).click();
-  const menu = page.getByRole('dialog', { name: '작업 폴더', exact: true });
-  await menu.getByRole('button', { name: '프로젝트 작업 폴더 관리', exact: true }).click();
-  await folders.getByRole('button', { name: '폴더 추가', exact: true }).click();
-  const picker = page.getByRole('dialog', { name: '프로젝트 작업 폴더', exact: true });
-  await expect(picker).toBeVisible();
+  const active = page.locator('[data-workspace-pane][data-focused]');
+  const inactive = page.locator('[data-workspace-pane]:not([data-focused])');
+  await active.getByPlaceholder('새 에이전트에게 지시').fill('보내지 않은 지시');
+  const title = page.locator('.ghost-titlebar__slot--center').getByRole('button', { name: '비행 기록', exact: true });
+  await title.press('Enter');
+  const menu = page.getByRole('dialog', { name: '프로젝트 작업 폴더', exact: true });
+  await menu.getByRole('button', { name: '샌드박스', exact: true }).click();
+  await expect(active.locator('.agent-launch__folder-caption')).toHaveText('샌드박스');
+  await expect(inactive.locator('.agent-launch__folder-caption')).not.toHaveText('샌드박스');
+  await menu.getByRole('button', { name: '폴더 추가', exact: true }).click();
+  await expect(menu.getByRole('group', { name: '등록할 폴더 선택', exact: true })).toBeVisible();
+  await menu.getByRole('button', { name: '폴더 선택 취소' }).click();
   await page.keyboard.press('Escape');
-  await expect(picker).toBeHidden();
-  await conversationTab.click();
+  await expect(menu).toBeHidden();
+  await expect(title).toBeFocused();
+  await expect(active.getByPlaceholder('새 에이전트에게 지시')).toHaveValue('보내지 않은 지시');
+  await expect(page).not.toHaveURL(/view=settings/);
   await expect(page.getByRole('separator', { name: '패널 높이' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: '대화할 Ghost' })).toHaveCount(0);
 });
@@ -75,6 +86,36 @@ for (const width of [1440, 390]) {
   test.describe(`project launch at ${width}px`, () => {
     const phone = width === 390;
     test.use({ viewport: { width, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone });
+
+    test('edits registered folders from the project title without leaving the draft', async ({ page }, info) => {
+      const root = await realpath(join(process.env.GHOST_VISUAL_RUN_ROOT!, 'primary', 'projects'));
+      const added = join(root, phone ? '휴대폰 검증 폴더' : '데스크톱 검증 폴더');
+      await mkdir(added, { recursive: true });
+      const state = await openScreen(page, { name: 'project folders', route: seed => `/scopes/${seed.scopeId}`, waits: () => ['비행 기록'] }, 'dark');
+      const title = page.locator('.ghost-titlebar__slot--center').getByRole('button', { name: '비행 기록', exact: true });
+      const draft = page.getByPlaceholder('새 에이전트에게 지시');
+      await draft.fill('초안 유지');
+      if (phone) await title.tap(); else await title.click();
+      const popover = page.getByRole('dialog', { name: '프로젝트 작업 폴더' });
+      const registered = popover.getByRole('region', { name: '등록된 프로젝트 폴더' });
+      await expect(registered).toBeVisible();
+      await expect(popover).toBeInViewport();
+      await page.screenshot({ path: info.outputPath(`project-title-folders-${width}.png`), animations: 'disabled' });
+      await registered.getByRole('button', { name: '폴더 추가' }).click();
+      const picker = registered.getByRole('group', { name: '등록할 폴더 선택' });
+      await picker.getByRole('button', { name: phone ? '휴대폰 검증 폴더' : '데스크톱 검증 폴더' }).click();
+      await picker.getByRole('button', { name: '이 폴더 선택' }).click();
+      const remove = registered.getByRole('button', { name: `${added} 제거`, exact: true });
+      await expect(remove).toBeEnabled();
+      await expect(popover.getByRole('region', { name: '이번 에이전트 작업 폴더' }).getByRole('button', { name: added, exact: true })).toBeVisible();
+      await remove.click();
+      await expect(remove).toHaveCount(0);
+      if (phone) await popover.getByRole('button', { name: '닫기', exact: true }).tap();
+      else await page.keyboard.press('Escape');
+      await expect(popover).toBeHidden();
+      await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}`);
+      await expect(draft).toHaveValue('초안 유지');
+    });
 
     test('opens the terminal from the composer and returns to the draft', async ({ page }, info) => {
       await openScreen(page, { name: 'projects', route: () => '/scopes', waits: () => ['비행 기록'] }, 'dark');

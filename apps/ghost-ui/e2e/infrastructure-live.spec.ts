@@ -106,9 +106,13 @@ test('scope, document, slot, MCP, policy and conflict-aware history use the real
   if (!split) await documentPane.getByRole('button', { name: '문서 목록', exact: true }).click();
   await page.locator('.project-bar').getByRole('button', { name: '프로젝트 설정', exact: true }).click();
   await page.locator('.project-bar__name').getByRole('button').click();
-  await page.getByRole('textbox', { name: '프로젝트 이름', exact: true }).fill('수정한 프로젝트');
+  const projectMenu = page.getByRole('dialog', { name: '프로젝트 작업 폴더', exact: true });
+  await projectMenu.getByRole('button', { name: '이름 바꾸기', exact: true }).click();
+  await projectMenu.getByRole('textbox', { name: '프로젝트 이름', exact: true }).fill('수정한 프로젝트');
   await page.keyboard.press('Enter');
   await expect.poll(async () => (await snapshot(page)).scopes.find(item => item.id === scope.id)?.name).toBe('수정한 프로젝트');
+  await page.keyboard.press('Escape');
+  await expect(projectMenu).toBeHidden();
   await page.getByLabel('상태', { exact: true }).selectOption('paused');
   await expect(page.getByRole('status').filter({ hasText: '저장됨' })).toBeVisible();
   await page.getByRole('button', { name: '추가', exact: true }).click();

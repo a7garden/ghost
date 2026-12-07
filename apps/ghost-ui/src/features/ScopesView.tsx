@@ -56,7 +56,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
   conversationId: string | null; requestedGhostId: string | null; newChatRequested: boolean;
   onConversationChange(id: string | null): void;
   agent?: ReactNode;
-  projectConversation?(sessionId: string | null, onOpen: (id: string) => void): ReactNode;
+  projectConversation?(sessionId: string | null, onOpen: (id: string) => void, folderHost?: HTMLDivElement | null): ReactNode;
   codingByDefault?: boolean;
   detached?: boolean;
   windowTabId?: string;
@@ -86,6 +86,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
   const dispatch = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
   const [toolsHost, setToolsHost] = useState<HTMLDivElement | null>(null);
+  const [launchFolderHost, setLaunchFolderHost] = useState<HTMLDivElement | null>(null);
   const [workspacePickerHost, setWorkspacePickerHost] = useState<HTMLDivElement | null>(null);
   const wide = usePaneWidth(body, Boolean(scope && state && !creating)) >= 848;
   const focusedConversation = useRef<string | null>(null);
@@ -230,9 +231,9 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
     </Suspense>;
     return <div className="project" data-view={active} data-handoff={Boolean(handoff) || undefined} data-doc-detail={documentDetail || undefined}>
       {!agent && <ProjectBar scope={scope}
-        folder={scope.paths[0] ?? scope.vaultPath ?? undefined} tabs={tabs} active={active} onTab={changeSection} toolsRef={setToolsHost} workspacePickerRef={setWorkspacePickerHost}
+        tabs={tabs} active={active} onTab={changeSection} toolsRef={setToolsHost} workspacePickerRef={setWorkspacePickerHost} launchFolderRef={setLaunchFolderHost}
         detached={detached} canHandoff={canHandoff} onHandoff={openHandoff} onManage={() => changeSection('settings')}
-        onRename={async name => { await client.send({ type: 'scope.update', scopeId: scope.id, name }); }}/>}
+        onUpdate={async patch => { await client.send({ type: 'scope.update', scopeId: scope.id, ...patch }); }}/>}
       <div className="project__body" ref={body}>
         {handoff && <div ref={dispatch} className="project__page project__dispatch">
           <WorkDispatch ghosts={ghosts} defaultGhostId={conversations.find(row => row.id === handoff.originId)?.ghostId ?? mainGhost?.id ?? ''} hasProjects initialScopeId={scope.id}
@@ -242,7 +243,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
         {codingByDefault && projectConversation && <ProjectWorkspace scopeId={`coding:${scope.id}`} active={active === 'conversation'}
           conversations={[]} routeConversationId={null} requestDraft={false} pickerHost={null} singlePaneMenuHost={() => workspacePickerHost} allowWindows={false} emptyPaneLabel="새 에이전트"
           onActivate={action => leaveEditor(action)} onConversationChange={() => {}} focusedConversationRef={focusedCodingSession}
-          renderPane={(pane, _focused, _visible, bind) => projectConversation(pane.conversationId, bind)}/>}
+          renderPane={(pane, focused, visible, bind) => projectConversation(pane.conversationId, bind, focused && visible ? launchFolderHost : null)}/>}
         {active === 'conversation' && routeError && <div className="project__page project-empty project-empty--action">
           <p role="status">{routeError}</p><Button variant="outline" onClick={() => navigate(scopePath)}>프로젝트 대화 열기</Button>
         </div>}
@@ -256,10 +257,10 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
           })}
           routeConversationId={routeError ? null : requested?.id ?? null} requestDraft={!routeError && requestDraft}
           onActivate={action => leaveEditor(action)} onConversationChange={onConversationChange} focusedConversationRef={focusedConversation}
-          renderPane={(pane, focused, _visible, bindConversation) => {
+          renderPane={(pane, focused, visible, bindConversation) => {
             const codingId = pane.conversationId?.startsWith('coding:') ? pane.conversationId.slice('coding:'.length) : null;
             if (projectConversation && (codingId || (pane.conversationId === null && !requestDraft))) {
-              return projectConversation(codingId, id => bindConversation(`coding:${id}`));
+              return projectConversation(codingId, id => bindConversation(`coding:${id}`), detached ? undefined : focused && visible ? launchFolderHost : null);
             }
             const current = conversations.find(row => row.id === pane.conversationId);
             const owner = state.ghosts.find(item => item.id === current?.ghostId);
