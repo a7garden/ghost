@@ -86,6 +86,12 @@ Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` �
 3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
 4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
 
+### 프로젝트 이름에서 작업 폴더 선택·편집, 3.2.33 — 2026-12-07
+
+- [v3.2.33](https://github.com/a7garden/ghost/releases/tag/v3.2.33)(`04da4ce`). 상단 중앙 프로젝트 이름을 누르면 데스크톱 팝오버, 휴대폰 하단 시트가 열린다. 등록 폴더 추가·제거와 이번 에이전트의 작업 폴더 선택을 구분한다. 이름 변경도 같은 곳에 있고, 작성창에는 선택된 폴더만 표시한다.
+- Host 1629 통과·46 생략, UI 468·셸 35 통과. 격리 Host에서 코딩·작업 공간 e2e 18건, 프로젝트 이름 저장 1건, 라이트·다크 프로젝트 시각 비교 8건 통과. 분할 패널의 샌드박스 선택이 해당 에이전트의 시작 요청에만 적용되는 것을 확인했다. 넓은 검사의 프로젝트 멘션·전환·편집기 불일치는 이전 번들에서도 재현했고, iPhone 북마크 진입은 독립 재실행에서 두 테마 모두 통과했다.
+- 운영 `3.2.32-a5cb41a` → `3.2.33-04da4ce`, `lastResult=installed`, 백업 `pre-3.2.33-04da4ce-1796606424773`. GitHub Host SHA-256·Developer ID 서명과 62062 단일 리스너·runtime ready·기존 ID 보존을 확인했다. 설치된 Mac 앱에서 프로젝트 제목 → 폴더 팝오버 → 폴더 추가 → 취소를 실제로 열었다. 운영 폴더를 변경하거나 운영 대화에 지시를 보내지 않았다. 기존 공증 Mac 셸을 유지했고, iPhone 실기기는 확인하지 않았다.
+
 ### 홈·사이드바·대화의 시각 위계 정리, 3.2.32 — 2026-12-07
 
 - [v3.2.32](https://github.com/a7garden/ghost/releases/tag/v3.2.32)(`a5cb41a`). 홈과 확인할 일에 사이드바와 구별되는 읽기 바탕을 적용했다. 홈의 확인 위젯은 숫자 대신 다음 질문을 먼저 보여 준다. 사이드바의 아이콘·이름 줄을 맞췄다. 대화에서 본문과 도구 기록의 간격을 줄이고, 추가 메뉴를 한 면으로 묶고, 넓은 창에서 복사를 본문 옆에 배치했다. 터치의 복사·인용은 더보기에 모았다. 차트·비교·선택·폼·정적 HTML 미리보기는 응답 제목 아래 한 면에 정리했다.
