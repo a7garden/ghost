@@ -36,7 +36,8 @@ export function MessageMenu({ text, onQuote, onReuse, children }: {
   const touch = useTouch();
   const link = target.href || (touch ? text.match(/\]\((https?:\/\/[^\s)]+)\)/i)?.[1] || text.match(/https?:\/\/[^\s<>)]+/i)?.[0] || '' : '');
   if (!text) return children;
-  const content = touch ? cloneElement(children, { actions: <>{children.props.actions}<ContextMenuAction/></> }) : children;
+  // Copy already appears in the touch menu; a second button below every reply repeats it.
+  const content = touch ? cloneElement(children, { actions: <ContextMenuAction/> }) : children;
   return <ContextMenu>
     <ContextMenuTrigger asChild touchAction="inline" onContextMenu={event => setTarget(targetOf(event))}>{content}</ContextMenuTrigger>
     <ContextMenuContent aria-label="메시지 메뉴">

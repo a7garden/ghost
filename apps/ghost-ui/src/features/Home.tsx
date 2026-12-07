@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, Bell, BriefcaseBusiness, Columns2, Folder, GripHorizontal, Inbox, Plus, SlidersHorizontal, X } from 'lucide-react';
 import type { Ghost, Message, State } from '@ghost/contract';
 import { Button, Composer } from '../ui';
-import { glyphLabel, StateGlyph, workGlyph } from '../components/agent';
+import { glyphLabel, PresenceAvatar, StateGlyph, workGlyph } from '../components/agent';
 import { nameWorkReferences } from '../components/refs';
 import { routeLabels, uiTerms } from '../uiText';
 import { decisionHeading } from './decisionText';
@@ -68,7 +68,6 @@ export function HomeView({ state, main, mainChatPath, draft, onDraftChange, navi
   const ghostName = (id: string) => state.ghosts.find(ghost => ghost.id === id)?.name ?? 'Ghost';
   const content: Record<WidgetId, ReactNode> = {
     review: <>
-      <p className="home-review__count" data-waiting={pending.length > 0 || undefined}><strong>{pending.length}</strong><span>건 대기 중</span></p>
       {next ? <>
         <span className="home-review__title">{decisionHeading(next, state)}</span>
         <span className="home-widget__meta">{ghostName(next.ghostId)}{later[next.id] !== undefined ? ' · 나중에 보기' : ''}</span>
@@ -149,11 +148,14 @@ export function HomeView({ state, main, mainChatPath, draft, onDraftChange, navi
                 <button type="button" data-remove={id} aria-label={`${title} 위젯 숨기기`} title="숨기기"
                   onClick={() => patch(id, { hidden: true }, `${title} 위젯 숨김`, `[data-add="${id}"]`)}><X size={16}/></button>
               </div>}
-              <h2 id={`home-widget-${id}`}><Icon size={16} aria-hidden="true"/>{editing ? title :
-                <a className={id === 'review' ? 'home-widget__cover' : ''} href={`#${open}`} onClick={event => {
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                  event.preventDefault(); navigate(open);
-                }}>{title}<ArrowRight size={16} aria-hidden="true"/></a>}</h2>
+              <div className="home-widget__head">
+                <h2 id={`home-widget-${id}`}><Icon size={16} aria-hidden="true"/>{editing ? title :
+                  <a className={id === 'review' ? 'home-widget__cover' : ''} href={`#${open}`} onClick={event => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault(); navigate(open);
+                  }}>{title}<ArrowRight size={14} aria-hidden="true"/></a>}</h2>
+                {id === 'review' && pending.length > 0 && <span className="home-review__count"><strong>{pending.length}</strong>건<span className="sr-only"> 대기 중</span></span>}
+              </div>
               {content[id]}
             </section>;
           })}
@@ -166,6 +168,7 @@ export function HomeView({ state, main, mainChatPath, draft, onDraftChange, navi
       <div className="home__column home__compose">
         {composerBlocked && <div className="home__compose-note">{composerBlocked}{!state.runtime.ready && <Button variant="ghost" size="sm" onClick={() => navigate('/settings?tab=models')}>모델 설정</Button>}</div>}
         <Composer className="home-composer" label={`${main?.name ?? '메인 Ghost'}에게 메시지`} placeholder={`${main?.name ?? '메인 Ghost'}에게 메시지`}
+          header={main && <span className="home-composer__avatar" aria-hidden="true"><PresenceAvatar ghostId={main.id} state="idle" size={24}/></span>}
           submitLabel="메시지 보내기" value={draft} onValueChange={onDraftChange} disabled={Boolean(composerBlocked)}
           onSubmit={text => {
             if (composerBlocked || !conversationId || !mainChatPath) return;
@@ -181,8 +184,11 @@ function HomeRow({ title, meta, path, done, editing, navigate }: {
   title: string; meta?: ReactNode; path?: string; done?: boolean; editing?: boolean; navigate?(path: string): void;
 }) {
   const content = <>
-    {done && <span className="home-widget__completion"><StateGlyph state="done" size={13}/>{glyphLabel.done}</span>}
-    <span className="home-widget__row-title">{title}</span>{meta && <span className="home-widget__meta">{meta}</span>}
+    <span className="home-widget__row-head">
+      {done && <span className="home-widget__completion"><StateGlyph state="done" size={13} accessibleLabel=""/>{glyphLabel.done}</span>}
+      <span className="home-widget__row-title">{title}</span>
+    </span>
+    {meta && <span className="home-widget__meta">{meta}</span>}
   </>;
   const props = { className: 'home-widget__row', 'data-complete': done || undefined };
   return path && !editing ? <a {...props} href={`#${path}`} onClick={event => {

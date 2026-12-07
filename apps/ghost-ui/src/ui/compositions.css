@@ -45,11 +45,6 @@
   }
   .shell-actions :is(.shell-icon-button, .shell-search) { border-radius: var(--radius-pill); }
 }
-/* The Home and review surfaces float without a window join; ordinary reading surfaces stay opaque. */
-.shell:is([data-section='home'], [data-section='inbox']) .shell-sheet {
-  border: 0; border-radius: 0; background: var(--ghost-page);
-}
-.shell:is([data-section='home'], [data-section='inbox']) .connection-banner { background: var(--ghost-page); }
 .ghost-glass-panel {
   border-radius: var(--ghost-panel-radius);
   background: var(--ghost-panel-fill, var(--ghost-raised));

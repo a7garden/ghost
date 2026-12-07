@@ -72,14 +72,14 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
     <Navigation label="작업실" className="ghost-sidebar min-h-0 flex-1">
       <div className="sidebar-primary">
         <NavigationItem current={section === 'home'} onClick={() => navigate('/')}>
-          <House/><span className="flex-1">{routeLabels.home}</span>
+          <span className="sidebar-row-icon"><House aria-hidden="true"/></span><span className="sidebar-row-label">{routeLabels.home}</span>
         </NavigationItem>
         <NavigationItem current={section === 'inbox'} onClick={() => navigate('/inbox')}>
-          <Inbox/><span className="flex-1">{uiTerms.inbox}</span>
+          <span className="sidebar-row-icon"><Inbox aria-hidden="true"/></span><span className="sidebar-row-label">{uiTerms.inbox}</span>
           {attentionCount > 0 && <span className="sidebar-count" data-tone="amber"><span className="sr-only">확인 필요 </span>{attentionCount}</span>}
         </NavigationItem>
         <NavigationItem current={section === 'work'} onClick={() => navigate('/work')}>
-          <BriefcaseBusiness/><span className="flex-1">{uiTerms.work}</span>
+          <span className="sidebar-row-icon"><BriefcaseBusiness aria-hidden="true"/></span><span className="sidebar-row-label">{uiTerms.work}</span>
         </NavigationItem>
       </div>
       <div className="sidebar-scroll-frame">
@@ -105,7 +105,7 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
     <div className="sidebar-foot">
       <NavigationItem className="w-full" current={section === 'settings'} aria-describedby={hostTrouble ? hostStatusId : undefined}
         onClick={() => navigate(hostTrouble ? '/settings?tab=host' : '/settings')}>
-        <Settings2/><span className="flex-1">설정</span>
+        <span className="sidebar-row-icon"><Settings2 aria-hidden="true"/></span><span className="sidebar-row-label">설정</span>
         {hostTrouble && <span className="sidebar-count" data-tone={status.state === 'offline' ? 'danger' : 'amber'} id={hostStatusId}>{status.label}</span>}
       </NavigationItem>
     </div>
@@ -132,7 +132,7 @@ function SidebarProjectList({ state, scopes, digests, selectedScope, signals, qu
       const open = () => navigate(`/scopes/${encodeURIComponent(scope.id)}`);
       return <RosterProjectMenu key={scope.id} scope={scope} digest={digest} state={state} onOpen={open} navigate={navigate} peek>
         <NavigationItem className="sidebar-project" current={current} onClick={open}>
-          <span className="sidebar-project__icon"><Folder aria-hidden="true"/></span>
+          <span className="sidebar-row-icon"><Folder aria-hidden="true"/></span>
           <span className="presence-row__copy">
             <span className="truncate">{scope.name}</span>
             {scope.state === 'paused' && <span className="presence-row__line">일시 중지</span>}

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import './composer.css';
 
@@ -9,7 +9,7 @@ export interface PlusAction {
 }
 
 /**
- * The composer's + : the actions unfold upward one after another and the + turns into ×.
+ * The composer's + opens one menu above the draft; the + turns into ×.
  * Arrow keys move between actions, Escape folds them back to the button.
  */
 export function ComposerPlus({ actions, disabled = false, onBlocked }: { actions: PlusAction[]; disabled?: boolean; onBlocked?(reason: string): void }) {
@@ -68,7 +68,7 @@ export function ComposerPlus({ actions, disabled = false, onBlocked }: { actions
     </button>
     {open && <div ref={menu} className="composer-plus__menu" role="menu" aria-label="더하기">
       {actions.map((action, index) => { const blocked = action.disabled && action.reason ? action.reason : null; return <button key={action.id} ref={node => { items.current[index] = node; }} type="button" role="menuitem"
-        className="composer-plus__item" style={{ '--i': index } as CSSProperties} disabled={action.disabled && !blocked}
+        className="composer-plus__item" disabled={action.disabled && !blocked}
         aria-disabled={blocked ? true : undefined} title={blocked ?? undefined}
         onClick={() => { if (blocked) { close(); onBlocked?.(blocked); } else { close(false); action.onSelect(); } }}>
         <span className="composer-plus__icon" aria-hidden="true">{action.icon}</span>

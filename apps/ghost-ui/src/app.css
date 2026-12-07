@@ -418,9 +418,10 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 .agenda-row .shell-icon-button { flex: none; }
 .menu-heading { margin: 0; padding: 10px 8px 4px; color: var(--ghost-ink3); font-size: var(--text-micro); font-weight: 600; }
 
-.reasoning { min-width: 0; margin-bottom: 10px; color: var(--ghost-ink3); font-size: var(--text-caption); }
-.reasoning__summary { display: inline-flex; max-width: 100%; min-width: 0; align-items: center; gap: 8px; padding: 3px 10px 3px 6px; margin-left: -6px; border-radius: var(--radius-pill); list-style: none; cursor: pointer; }
+.reasoning { min-width: 0; margin-bottom: 5px; color: var(--ghost-ink3); font-size: var(--text-caption); }
+.reasoning__summary { display: inline-flex; max-width: 100%; min-width: 0; min-height: 28px; align-items: center; gap: 6px; padding: 3px 8px 3px 3px; border-radius: var(--radius-control); list-style: none; cursor: pointer; }
 .reasoning__summary::-webkit-details-marker { display: none; }
+.reasoning > .reasoning__summary::before { content: none; }
 .reasoning__summary:hover { color: var(--ghost-ink); background: var(--ghost-hover); }
 .reasoning__label { flex: none; font-weight: 500; }
 .reasoning[data-live] .reasoning__label { background: linear-gradient(90deg, var(--ghost-ink3), var(--ghost-ink), var(--ghost-ink3)); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer-text 1.8s linear infinite; }
@@ -538,23 +539,24 @@ details.transcript-event[open] { background: var(--ghost-hover); }
 .trail__count { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .trail__current { color: var(--ghost-signal-ink); }
 .trail__failed { flex: none; color: var(--ghost-danger-ink); }
-.trail__steps { margin: 2px 0 4px; padding: 4px; border-radius: var(--radius-control); background: var(--ghost-hover); list-style: none; }
+.trail__steps { margin: 2px 0 4px 9px; padding: 0 0 0 8px; border-inline-start: 1px solid var(--ghost-line-strong); list-style: none; }
 .trail__steps li { min-width: 0; }
+.trail__steps li + li { border-block-start: 1px solid var(--ghost-line); }
 .trail__step { display: flex; }
 .trail__step > svg { flex: none; }
 summary.trail__step { cursor: pointer; }
 :is(.trail__summary, summary.trail__step)::before { content: none; }
 .trail__chevron { flex: none; color: var(--ghost-ink3); }
-details[open] > :is(.trail__summary, summary.trail__step) > .trail__chevron { transform: rotate(90deg); }
+details[open] > :is(.trail__summary, summary.trail__step, .reasoning__summary) > .trail__chevron { transform: rotate(90deg); }
 .trail__step-name { flex: 1; min-width: 0; color: var(--ghost-ink2); font-size: var(--text-ui); overflow-wrap: anywhere; }
 .trail__step-state { flex: none; color: var(--ghost-ink3); }
 .trail__steps li[data-state="error"] :is(.trail__step-state, svg:first-child) { color: var(--ghost-danger-ink); }
 .trail__steps li[data-state="live"] :is(.trail__step-state, svg:first-child) { color: var(--ghost-signal-ink); }
-.trail__receipt { display: grid; gap: 9px; margin: 2px 0 6px; padding: 10px 12px; border: 1px solid var(--ghost-line); border-radius: var(--radius-control); background: var(--ghost-surface); }
+.trail__receipt { display: grid; gap: 9px; margin: 2px 0 6px; padding: 10px 12px; border-radius: var(--radius-control); background: var(--ghost-inset); }
 .trail__receipt > div { min-width: 0; }
 .trail__receipt p { margin: 0 0 4px; color: var(--ghost-ink3); }
 .trail__receipt pre { max-height: 220px; margin: 0; overflow: auto; overscroll-behavior: contain; color: var(--ghost-ink); font: var(--text-mono)/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (pointer: coarse) { :is(.trail__summary, summary.trail__step) { min-height: 44px; } }
+@media (pointer: coarse) { :is(.trail__summary, summary.trail__step, .reasoning__summary) { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .chat-thinking > span:not(.presence), .reasoning[data-live] .reasoning__label { animation: none; color: var(--ghost-ink2); background: none; } }
 
 /* 설정 → 화면: themes as little windows painted in their own palette ------------ */

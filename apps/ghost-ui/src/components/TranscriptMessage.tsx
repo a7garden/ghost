@@ -84,9 +84,9 @@ export function ToolTrail({ results, running = [], commands }: {
   const current = running.length ? trailSummary(running.map(tool => tool.name), true) : '';
   return <details className="trail" data-kind="trail" data-live={running.length > 0 || undefined}>
     <summary className="trail__summary">
+      <ChevronRight className="trail__chevron" size={14} aria-hidden="true"/>
       <span className="trail__count">{done}{done && current && ' · '}{current && <span className="trail__current">{current}</span>}</span>
       {failed > 0 && <span className="trail__failed">실패 {failed}</span>}
-      <ChevronRight className="trail__chevron" size={14} aria-hidden="true"/>
     </summary>
     <ol className="trail__steps">
       {results.map(message => <ToolStep key={message.id} name={message.tool?.name ?? '도구 기록'}
@@ -109,6 +109,7 @@ export function Reasoning({ text, live = false }: { text: string; live?: boolean
   const now = headings.at(-1) ?? lines.at(-1)?.replace(/\*\*/g, '');
   return <details className="reasoning" data-live={live || undefined} open={live || undefined}>
     <summary className="reasoning__summary">
+      <ChevronRight className="trail__chevron" size={14} aria-hidden="true"/>
       <span className="reasoning__label">{live ? '생각 중' : '생각 과정'}</span>
       {live && now && <span className="reasoning__now">{now}</span>}
     </summary>

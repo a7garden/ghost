@@ -413,8 +413,10 @@ for (const theme of ['light', 'dark'] as const) {
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
       expect(await transcript.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
-      await expect(page.locator('.touch-context').filter({ has: page.locator('.message-body') }).locator('.ghost-conversation-message__actions .touch-context__trigger')).toHaveCount(1);
-      await page.locator('.touch-context').filter({ has: page.locator('.message-body') }).getByRole('button', { name: '더 보기', exact: true }).click();
+      const message = page.locator('.touch-context').filter({ has: page.locator('.message-body') });
+      await expect(message.locator('.ghost-conversation-message__actions button')).toHaveCount(1);
+      await message.getByRole('button', { name: '더 보기', exact: true }).click();
+      await expect(page.getByRole('dialog').getByRole('button', { name: '메시지 복사', exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: '인용해서 답장' })).toBeVisible();
       await expect(page.getByRole('button', { name: '링크 복사' })).toBeVisible();
       await screenshot(page, `message-actions-${theme}-iphone.png`);

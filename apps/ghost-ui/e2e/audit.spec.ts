@@ -267,7 +267,8 @@ for (const theme of ['light', 'dark'] as const) test(`project status stays align
   await expect(sidebar.getByRole('button', { name: `${longName} 메뉴` })).toHaveCSS('opacity', '0');
   const [row, label, badge, globalBadge] = await Promise.all([project.boundingBox(), project.getByText(longName).boundingBox(), pending.boundingBox(), inbox.boundingBox()]);
   expect(label!.x + label!.width).toBeLessThan(badge!.x);
-  expect(badge!.x + badge!.width).toBeCloseTo(globalBadge!.x + globalBadge!.width);
+  // Only project rows carry a separate menu column.
+  expect(globalBadge!.x + globalBadge!.width - badge!.x - badge!.width).toBe(28);
   expect(badge!.y + badge!.height / 2).toBeCloseTo(row!.y + row!.height / 2, 1);
   await sidebar.screenshot({ path: info.outputPath('project-status.png'), animations: 'disabled' });
   await project.click();
@@ -348,6 +349,23 @@ test('the touch roster opens one contextual sheet before following a project act
   await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?view=work`);
   await page.getByRole('navigation', { name: '위치' }).getByRole('button', { name: '뒤로', exact: true }).tap();
   await expect(roster.getByRole('link', { name: '비행 기록', exact: true })).toBeFocused();
+});
+
+test('a wide reply exposes copy in the gutter without adding transcript height', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'desktop pointer and width');
+  await openScreen(page, { name: 'reply tools', route: seed => `/ghosts/${seed.defaultGhostId}`, waits: () => ['이번 주에는 세 가지 요청이 들어왔어요. 보고서 초안과 메모 요약부터 진행하고, 나머지는 다음 주로 미뤘어요.'] }, 'light');
+  const reply = page.locator('.ghost-conversation__messages article[data-role="assistant"]').first();
+  const copy = reply.getByRole('button', { name: '메시지 복사' });
+  const before = (await reply.boundingBox())!;
+  await expect(copy.locator('..')).toHaveCSS('opacity', '0');
+  await reply.hover();
+  await expect(copy.locator('..')).toHaveCSS('opacity', '1');
+  expect((await copy.boundingBox())!.x).toBeGreaterThanOrEqual(before.x + before.width);
+  expect(await reply.boundingBox()).toEqual(before);
+  await copy.focus();
+  await page.mouse.move(800, 20);
+  await expect(copy).toBeFocused();
+  await expect(copy.locator('..')).toHaveCSS('opacity', '1');
 });
 
 test('command search opens the completed work result by title', async ({ page }) => {
@@ -531,6 +549,11 @@ for (const theme of ['light', 'dark'] as const) {
       await trail.locator('summary.trail__step').first().click();
       await expect(trail.locator('pre:visible').first()).toBeInViewport();
       await capture(page, 'tool-trail', theme, info.project.name);
+      // The compact desktop transcript can fit this fixture at full height.
+      // Exercise the jump in a shorter window, where there is history to scroll.
+      const viewport = page.viewportSize()!;
+      if (info.project.name === 'desktop') await page.setViewportSize({ ...viewport, height: 600 });
+      await expect.poll(() => transcript.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(32);
       const jump = page.getByRole('button', { name: '최신 메시지', exact: true });
       await transcript.dispatchEvent('touchmove');
       await transcript.evaluate(element => { element.scrollTop = 0; });
@@ -539,6 +562,7 @@ for (const theme of ['light', 'dark'] as const) {
       expect((await jump.boundingBox())!.y).toBeGreaterThanOrEqual(transcriptBounds.y + transcriptBounds.height);
       await jump.click();
       await expect(jump).toBeHidden();
+      if (info.project.name === 'desktop') await page.setViewportSize(viewport);
       await page.goto(`${state.baseUrl}/#/ghosts/${state.defaultGhostId}?thread=${state.workLiveId}`);
       await expect(page.locator('.thread-panel')).toBeVisible();
       await expect(page.locator('.thread-panel .chat-live__text')).toHaveText('자료를 비교하고 있어요. 확인이 필요한 차이부터 정리해서 전해드릴게요.');

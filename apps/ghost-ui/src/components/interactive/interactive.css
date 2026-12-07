@@ -1,16 +1,23 @@
-.ghost-interactive { display: grid; gap: 24px; width: 100%; min-width: 0; color: var(--ghost-ink); }
-.ghost-interactive h2 { margin: 0; font-size: 18px; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
-.ghost-interactive h3 { margin: 0; font-size: 14px; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; }
-.ghost-ui-block { display: grid; gap: 12px; min-width: 0; }
+.ghost-interactive {
+  container: ghost-presentation / inline-size;
+  display: grid; gap: 14px; width: 100%; min-width: 0; padding: clamp(12px, 2.5%, 18px);
+  border: 1px solid var(--ghost-line-strong); border-radius: var(--radius-control);
+  background: var(--ghost-surface); color: var(--ghost-ink);
+}
+.ghost-interactive > h2 { margin: 0; font-size: var(--text-headingSm); line-height: 1.35; font-weight: 640; letter-spacing: -.015em; overflow-wrap: anywhere; }
+.ghost-interactive .ghost-ui-block h3 { margin: 0; font-size: var(--text-ui); line-height: 1.45; font-weight: 600; overflow-wrap: anywhere; }
+.ghost-interactive > .message-body > :first-child { margin-block-start: 0; }
+.ghost-interactive > :is(.ghost-ui-block, .message-body) + .ghost-ui-block { padding-block-start: 14px; border-block-start: 1px solid var(--ghost-line); }
+.ghost-ui-block { display: grid; gap: 9px; min-width: 0; }
 .ghost-ui-block__bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; min-width: 0; }
-.ghost-ui-block__bar h3 { flex: 1 1 180px; }
+.ghost-ui-block__bar h3 { flex: 1 1 12ch; }
 .ghost-ui-block__tools { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .ghost-ui-unit { font-size: 12px; font-weight: 400; color: var(--ghost-ink2); }
 .ghost-ui-scroll { max-width: 100%; min-width: 0; overflow: auto; border: 1px solid var(--ghost-line); border-radius: 8px; }
 .ghost-ui-scroll svg { display: block; background: var(--ghost-canvas); }
 .ghost-ui-chart__tick { fill: var(--ghost-ink2); font: 11px system-ui, sans-serif; }
 .ghost-ui-table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.6; text-align: left; }
-.ghost-ui-table th, .ghost-ui-table td { min-width: 120px; max-width: 320px; padding: 10px 12px; border-bottom: 1px solid var(--ghost-line); vertical-align: top; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ghost-ui-table th, .ghost-ui-table td { min-width: 100px; max-width: 320px; padding: 9px 10px; border-bottom: 1px solid var(--ghost-line); vertical-align: top; overflow-wrap: anywhere; white-space: pre-wrap; }
 .ghost-ui-table thead th { color: var(--ghost-ink2); background: var(--ghost-inset); font-weight: 500; }
 .ghost-ui-table tbody th { font-weight: 500; }
 .ghost-ui-table tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--ghost-canvas); box-shadow: 1px 0 var(--ghost-line); }
@@ -35,7 +42,7 @@
 .ghost-ui-groups > .ghost-ui-fields { position: relative; }
 .ghost-ui-groups > .ghost-ui-fields + .ghost-ui-fields { padding-top: 16px; }
 .ghost-ui-groups > .ghost-ui-fields + .ghost-ui-fields::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--ghost-line); }
-@media (min-width: 56rem) { .ghost-ui-groups > .ghost-ui-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container ghost-presentation (min-width: 28rem) { .ghost-ui-groups > .ghost-ui-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Choices read as one quiet list: rows on hairlines inside a single frame,
    with submit controls anchored in the same frame instead of floating after it.
    §2.2: two or three unlabeled options answer at a tap instead — numbered buttons in a
@@ -49,6 +56,8 @@
 .ghost-ui-choice + .ghost-ui-choice { border-top: 1px solid var(--ghost-line); }
 .ghost-ui-choice:hover:not(:has(:checked)):not(:has(:disabled)) { background: var(--ghost-hover); }
 .ghost-ui-choice:has(:checked) { background: var(--ghost-hover2); }
+.ghost-ui-choice:has(:focus-visible) { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
+.ghost-ui-choice input:focus-visible { outline: none; }
 .ghost-ui-choice:has(:disabled) { cursor: default; }
 .ghost-ui-choice > input { flex-shrink: 0; width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--ghost-ink); }
 .ghost-ui-choice > span { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
@@ -75,7 +84,7 @@
 .ghost-ui-feedback[role="alert"] { color: var(--ghost-danger-ink); }
 .ghost-ui-html { display: block; width: 100%; min-width: 0; height: 380px; resize: none; border: 1px solid var(--ghost-line-strong); border-radius: 8px; background: #fff; }
 .ghost-ui-source { margin: 0; padding: 12px; max-height: 480px; overflow: auto; border: 1px solid var(--ghost-line); border-radius: 8px; background: var(--ghost-inset); font-size: 12px; line-height: 1.6; white-space: pre; }
-.ghost-interactive :is(.ghost-ui-scroll, .ghost-ui-source, input[type="radio"]):focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: 3px; }
+.ghost-interactive :is(.ghost-ui-scroll, .ghost-ui-source):focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: 2px; }
 .ghost-ui-html-fullscreen[data-slot="dialog-content"] { display: flex; flex-direction: column; gap: 16px; }
 .ghost-ui-html-fullscreen .ghost-ui-html { flex: 1; min-height: 0; height: 100%; }
 @media (max-width: 55.999rem) {

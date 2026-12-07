@@ -53,10 +53,10 @@
     .roster-row:hover, .roster-link:hover { background: var(--ghost-hover); color: var(--ghost-ink); }
   }
 
-  .ghost-sidebar .ghost-navigation-group__label { padding-block: 0; font-size: var(--text-caption); }
+  .ghost-sidebar .ghost-navigation-group__label { padding-block: 0; padding-inline-start: 8px; font-size: var(--text-caption); }
   .ghost-sidebar .sidebar-group-link { align-self: stretch; display: flex; align-items: center; }
   .ghost-sidebar .ghost-navigation-group__items { gap: 0; }
-  .ghost-sidebar .ghost-navigation-group + .ghost-navigation-group { margin-block-start: var(--ghost-space-2); }
+  .ghost-sidebar .ghost-navigation-group + .ghost-navigation-group { margin-block-start: var(--ghost-space-3); }
   .sidebar-group-action {
     display: grid; width: 28px; height: 28px; flex: none; place-items: center;
     border: 0; border-radius: var(--radius-control); color: var(--ghost-ink3); background: none; cursor: pointer;
@@ -66,10 +66,16 @@
     min-height: var(--ghost-control-height); padding-block: 3px; padding-inline-start: 8px;
   }
   .ghost-sidebar .presence-row__main[data-dimmed] .dot-avatar { filter: grayscale(.85); opacity: .6; }
-  .ghost-sidebar .presence-row__name { color: var(--ghost-ink); font-weight: 560; }
+  .ghost-sidebar .presence-row__name { color: var(--ghost-ink); font-weight: 550; }
   .ghost-sidebar .presence-row__main-mark { padding: 0; box-shadow: none; font-size: var(--text-caption); font-weight: 500; }
   .sidebar-projects { display: flex; flex-direction: column; }
-  .sidebar-project__icon { display: grid; flex: 0 0 26px; place-items: center; }
+  .sidebar-row-icon { display: grid; flex: 0 0 26px; place-items: center; }
+  .sidebar-row-label { flex: 1; color: var(--ghost-ink2); text-align: start; }
+  .ghost-navigation-item:is(:hover, [aria-current='page']) .sidebar-row-label { color: var(--ghost-ink); }
+  /* Avoid interpolating inherited text ink across a WebKit theme/window change. */
+  :is(.ghost-sidebar, .sidebar-foot) .ghost-navigation-item { padding-inline-start: 8px; transition-property: background-color; }
+  .sidebar-primary .ghost-navigation-item, .sidebar-foot .ghost-navigation-item { min-height: 34px; }
+  .sidebar-foot .ghost-navigation-item[aria-current='page'] { background: var(--ghost-hover2); box-shadow: none; font-weight: 650; }
   .sidebar-project__indicators { display: flex; flex: none; align-items: center; gap: 4px; }
   .sidebar-count {
     flex: none; min-width: 20px; color: var(--ghost-ink3); text-align: center; white-space: nowrap;
@@ -95,8 +101,9 @@
     .ghost-sidebar .ghost-navigation-group__head:is(:hover, :has(:focus-visible)) > .sidebar-group-action,
     .ghost-sidebar .roster-context:is(:hover, :has(:focus-visible)) > .roster-context__more { opacity: 1; pointer-events: auto; }
   }
-  @media (min-width: 56rem) and (pointer: fine) {
-    .shell-sidebar :is(.sidebar-primary, .sidebar-foot) .ghost-navigation-item:has(.sidebar-count) { padding-inline-end: 38px; }
+  @media (hover: hover) and (pointer: fine) {
+    .ghost-sidebar .roster-context:hover:not(:has(> [aria-current='page'])) { background: var(--ghost-hover); }
+    .ghost-sidebar .roster-context > :is(.presence-row__main, .sidebar-project):hover { background: transparent; }
   }
   @media (pointer: coarse) {
     .ghost-sidebar :is(.ghost-navigation-item, .presence-row__main),
