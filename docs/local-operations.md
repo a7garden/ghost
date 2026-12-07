@@ -86,6 +86,12 @@ Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` �
 3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
 4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
 
+### 사이드바에서 맡긴 일 바로 열기, 3.2.30 — 2026-12-07
+
+- [v3.2.30](https://github.com/a7garden/ghost/releases/tag/v3.2.30)(`d76a2a7`). 데스크톱 사이드바에서 「확인할 일」 다음에 전체 「맡긴 일」을 둔다. 홈 위젯을 숨겨도 목록을 열 수 있다. 홈의 진행 미리보기·완료 소식과 휴대전화의 「대화 → 맡긴 일」은 유지한다.
+- Host 1629 통과·46 생략, UI 468·셸 35 통과, 격리 Host에서 홈 기능 9·중심 화면 비교 16·iPhone 탐색 1 통과. 데스크톱 화면 비교 기준은 사이드바 영역만 갱신했다. 전체 데스크톱 비교 87 통과·1 생략, 나머지 불일치 16건은 이전 운영 번들과 기존 기준에서도 동일하게 재현했다. 릴리스 SHA-256·업데이터 서명·Host 서명을 확인했다. 공증은 이번 로컬 게시에서 확인하지 않았고 네이티브 셸은 교체하지 않았다.
+- 운영 `3.2.29-5c55853` → `3.2.30-d76a2a7`, 백업 `pre-3.2.30-d76a2a7-1796602138278`. 62062 단일 리스너·새 실행 경로·runtime ready, 기존 Ghost 32·대화 747·맡긴 일 스냅샷 204·프로젝트 13·기기 1·코딩 세션 9의 ID 보존을 확인했다. `lastResult`는 이전 릴리스를 가리켰다. 설치된 Mac 앱에서 「확인할 일 → 맡긴 일 → 뒤로」를 확인했다. 운영 일이나 결정은 변경하지 않았다.
+
 ### 새 에이전트 작업 방식 자동 선택, 3.2.29 — 2026-12-07
 
 - [v3.2.29](https://github.com/a7garden/ghost/releases/tag/v3.2.29)(`5c55853`). 새 에이전트는 작업 폴더와 지시만 받는다. 같은 경로에서 직접 작업 중이거나 답을 기다리는 내장 코딩 세션이 있으면 프로젝트 구분 없이 별도 worktree를 기본으로 고른다. 직접 지정은 폴더 메뉴 안에만 있다.
