@@ -67,6 +67,32 @@ test('an obsolete conversation question can be closed, but a result cannot', asy
   await expect(deck.getByRole('button', { name: '답변 없이 닫기' })).toHaveCount(0);
 });
 
+test('opens the global Work list directly from the sidebar even when its Home widget is hidden', async ({ page }) => {
+  const { baseUrl, workDoneId } = readRunState();
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.goto(`${baseUrl}/#/`);
+  const sidebar = page.getByRole('complementary', { name: '작업실 탐색' });
+  const work = sidebar.getByRole('button', { name: '맡긴 일', exact: true });
+  const inbox = sidebar.getByRole('button', { name: /^확인할 일/ });
+  await page.getByRole('button', { name: '위젯 편집' }).click();
+  await page.getByRole('button', { name: '맡긴 일 위젯 숨기기' }).click();
+  await page.getByRole('button', { name: '완료', exact: true }).click();
+  await expect(page.getByRole('main').getByRole('region', { name: '맡긴 일' })).toHaveCount(0);
+  await inbox.click();
+  await expect(page).toHaveURL(`${baseUrl}/#/inbox`);
+  await expect(inbox).toHaveAttribute('aria-current', 'page');
+  await work.focus();
+  await work.press('Enter');
+  await expect(page).toHaveURL(`${baseUrl}/#/work`);
+  await expect(work).toHaveAttribute('aria-current', 'page');
+  const finished = page.getByRole('region', { name: '끝난 일' }).getByRole('button', { name: /주간 보고 초안/ });
+  await finished.click();
+  await expect(page).toHaveURL(`${baseUrl}/#/work/${workDoneId}`);
+  await expect(work).toHaveAttribute('aria-current', 'page');
+  await page.goBack();
+  await expect(finished).toBeFocused();
+});
+
 test('moves, resizes, hides and restores widgets across reload', async ({ page }) => {
   await page.goto(`${readRunState().baseUrl}/#/`);
   const grid = page.locator('.home__grid');

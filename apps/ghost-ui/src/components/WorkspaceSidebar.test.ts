@@ -79,10 +79,14 @@ it('leads the shared roster with the selected, badged main Ghost', () => {
   expect(html).toContain('<span class="sr-only">확인 필요 </span>2');
 });
 
-it('does not select an unrelated sidebar destination while the work ledger is open', () => {
+it('keeps the work ledger in primary navigation and marks it alone when open', () => {
   const html = render({ section: 'work' });
-  expect(html).toContain('>확인할 일<');
-  expect(html).not.toMatch(/aria-current="page"|>맡긴 일</);
+  const buttons = html.slice(html.indexOf('class="sidebar-primary"'), html.indexOf('class="sidebar-scroll-frame"')).split('</button>');
+  expect(buttons[0]).toContain('>홈<');
+  expect(buttons[1]).toContain('>확인할 일<');
+  expect(buttons[2]).toContain('>맡긴 일<');
+  expect(buttons[2]).toContain('aria-current="page"');
+  expect(html.match(/aria-current="page"/g)).toHaveLength(1);
 });
 
 it('marks the open Ghost while any of its conversations is on screen', () => {
