@@ -200,7 +200,7 @@
 .presence-row__main[aria-current="page"] { color: var(--ghost-ink); background: var(--ghost-surface); box-shadow: var(--shadow-card); }
 .presence-row__copy { display: grid; min-width: 0; flex: 1; gap: 1px; }
 .presence-row__name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--text-ui); font-weight: 500; line-height: 1.3; }
-.presence-row__main-mark { flex: none; color: var(--ghost-ink3); font-size: var(--text-caption); font-weight: 500; }
+.presence-row__main-mark { flex: none; padding: 1px 5px; border-radius: 5px; color: var(--ghost-ink3); box-shadow: inset 0 0 0 1px var(--ghost-line-strong); font-size: var(--text-micro); font-weight: 600; }
 .presence-row__line { overflow: hidden; color: var(--ghost-ink3); font-size: var(--text-caption); line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .presence-row__line[data-tone="attention"] { color: var(--ghost-amber-ink); }
 .presence-row__line[data-tone="working"] { color: var(--ghost-ink2); }

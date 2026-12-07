@@ -67,6 +67,7 @@
   }
   .ghost-sidebar .presence-row__main[data-dimmed] .dot-avatar { filter: grayscale(.85); opacity: .6; }
   .ghost-sidebar .presence-row__name { color: var(--ghost-ink); font-weight: 560; }
+  .ghost-sidebar .presence-row__main-mark { padding: 0; box-shadow: none; font-size: var(--text-caption); font-weight: 500; }
   .sidebar-projects { display: flex; flex-direction: column; }
   .sidebar-project__icon { display: grid; flex: 0 0 26px; place-items: center; }
   .sidebar-project__indicators { display: flex; flex: none; align-items: center; gap: 4px; }
