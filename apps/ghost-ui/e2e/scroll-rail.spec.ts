@@ -36,7 +36,7 @@ test('the rail follows owner scrolling and scrubbing, not automatic movement', a
 
 test('wheeling over the conversation rail stops following the latest turn', async ({ page }) => {
   const state = readRunState();
-  await page.setViewportSize({ width: 1100, height: 640 });
+  await page.setViewportSize({ width: 1100, height: 500 });
   await page.goto(`${state.baseUrl}/#/ghosts/${state.defaultGhostId}`);
   const transcript = page.locator('.ghost-conversation__transcript');
   await expect.poll(() => transcript.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(100);

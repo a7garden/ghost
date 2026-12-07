@@ -548,15 +548,23 @@ for (const theme of ['light', 'dark'] as const) {
       await trail.locator('.trail__summary').click();
       await trail.locator('summary.trail__step').first().click();
       await expect(trail.locator('pre:visible').first()).toBeInViewport();
+      if (info.project.name === 'iphone') {
+        // Frame the expanded trail, independent of how far the preceding click scrolled it.
+        await transcript.dispatchEvent('touchmove');
+        await showTranscriptElement(trail.locator('.trail__summary'));
+      }
       await capture(page, 'tool-trail', theme, info.project.name);
       // The compact desktop transcript can fit this fixture at full height.
       // Exercise the jump in a shorter window, where there is history to scroll.
       const viewport = page.viewportSize()!;
-      if (info.project.name === 'desktop') await page.setViewportSize({ ...viewport, height: 600 });
-      await expect.poll(() => transcript.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(32);
+      if (info.project.name === 'desktop') await page.setViewportSize({ ...viewport, height: 520 });
+      await expect.poll(() => transcript.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(48);
       const jump = page.getByRole('button', { name: '최신 메시지', exact: true });
-      await transcript.dispatchEvent('touchmove');
-      await transcript.evaluate(element => { element.scrollTop = 0; });
+      await expect(async () => {
+        await transcript.dispatchEvent('touchmove');
+        await transcript.evaluate(element => { element.scrollTop = 0; });
+        await expect(jump).toBeVisible({ timeout: 500 });
+      }).toPass({ timeout: 3000 });
       await expect(jump).toBeVisible();
       const transcriptBounds = (await transcript.boundingBox())!;
       expect((await jump.boundingBox())!.y).toBeGreaterThanOrEqual(transcriptBounds.y + transcriptBounds.height);
@@ -569,6 +577,15 @@ for (const theme of ['light', 'dark'] as const) {
       await page.locator('.thread-panel').evaluate(async panel => {
         await Promise.all([panel, ...panel.children].flatMap(element => element.getAnimations().map(animation => animation.finished)));
       });
+      if (info.project.name === 'desktop') {
+        await page.mouse.move(0, 0);
+        // Opening the side panel reflows the conversation. Capture the latest turn consistently.
+        await expect(async () => {
+          await transcript.evaluate(element => { element.scrollTop = element.scrollHeight; });
+          await expect(jump).toBeHidden({ timeout: 500 });
+          await expect.poll(() => transcript.evaluate(element => element.scrollHeight - element.clientHeight - element.scrollTop), { timeout: 500 }).toBeLessThan(2);
+        }).toPass({ timeout: 3000 });
+      }
       await capture(page, 'conversation-thread', theme, info.project.name);
     });
     test('decision kinds and detail', async ({ page }, info) => {
