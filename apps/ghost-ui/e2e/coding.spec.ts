@@ -80,6 +80,9 @@ test('a project opens a coding agent prompt without choosing a Ghost', async ({ 
   await expect(page).not.toHaveURL(/view=settings/);
   await expect(page.getByRole('separator', { name: '패널 높이' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: '대화할 Ghost' })).toHaveCount(0);
+  await active.getByRole('button', { name: '지시 보내기' }).click();
+  await expect.poll(() => coding.creates).toEqual([{}]); // No cwd or repo: the title menu selected the sandbox.
+  await expect.poll(() => coding.prompts.at(-1)?.text).toBe('보내지 않은 지시');
 });
 
 for (const width of [1440, 390]) {
