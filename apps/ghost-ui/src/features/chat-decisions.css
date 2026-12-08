@@ -1,38 +1,35 @@
 @layer components {
-  /* Cap the whole deck, including navigation. Evidence takes the remaining space before the answers shrink. */
   .chat-decisions {
-    --chat-decision-height: min(45dvh, 28rem);
     display: flex;
     min-width: 0;
     min-height: 0;
     flex-direction: column;
-    gap: 6px;
+    gap: 2px;
     margin-bottom: var(--chat-dock-gap);
   }
-  .chat-decisions[data-compact] { --chat-decision-height: min(24rem, max(8rem, calc(45dvh - 50px))); }
-  .chat-decisions:has(.chat-decisions__row) { min-height: 44px; }
   .chat-decisions:not(:has(.chat-decisions__row, .decision, .deck__ack:not(:empty), [role='alert'])) { display: none; }
-  .chat-decisions__body { min-height: 0; max-block-size: var(--chat-decision-height); overflow-y: auto; overscroll-behavior: contain; }
-  .chat-decisions__body:not([hidden]) { display: flex; flex-direction: column; }
-  .chat-decisions .deck[data-docked] { gap: 4px; margin: 0; }
-  .chat-decisions :is(.deck[data-docked], .deck__body) { display: flex; flex-direction: column; min-height: 0; }
-  .chat-decisions :is(.deck__head, .deck__index, .deck__ack) { flex: none; }
-  .chat-decisions .deck__head { flex-wrap: wrap; }
-  .chat-decisions :is(.deck__quick button, .deck__nav) { white-space: nowrap; }
-  /* Very short windows still have a usable card scroller after the queue's own rows. */
-  .chat-decisions .deck__top { display: flex; min-block-size: min(10rem, var(--chat-decision-height)); }
-  .chat-decisions .deck .decision {
-    flex: 1;
-    min-block-size: 0;
-    max-block-size: var(--chat-decision-height);
-    gap: 12px;
-    padding: 14px 16px;
-    border-color: var(--ghost-line);
+  /* In a tight pane, shrink the card itself, never the queue around it. */
+  .chat-decisions :is(.chat-decisions__body:not([hidden]), .deck, .deck__body, .deck__top) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
   }
+  .chat-decisions .deck { gap: 4px; }
+  .chat-decisions .deck__head { flex: none; justify-content: end; flex-wrap: wrap; }
+  .chat-decisions .deck__top { animation: none; }
+  .chat-decisions .decision { gap: 0; padding: 0; }
   .chat-decisions .decision:focus-visible { outline-offset: -3px; }
-  .chat-decisions .deck .decision__body { min-block-size: min(40px, 20dvh); }
-  .chat-decisions .decision__response { gap: 8px; }
+  .chat-decisions .decision__body { min-block-size: min(36px, 10dvh); align-content: start; }
+  .chat-decisions .decision__response { gap: 4px; }
   .chat-decisions .decision__answer-hint { display: none; }
+  .chat-decisions .decision__options { max-height: min(11rem, 23dvh); }
+  .chat-decisions .decision__option { border: 0; }
+  .chat-decisions .decision__custom > summary { padding: 4px 8px; }
+  .chat-decisions .decision__actions button { flex: 0 1 auto; min-height: var(--ghost-control-height); padding: 6px 14px; }
+  @media (pointer: coarse) {
+    .chat-decisions .decision__actions button { min-height: var(--ghost-touch-target); }
+    .chat-decisions .decision__custom > summary { align-content: center; }
+  }
 
   .chat-decisions__row {
     display: flex; flex: none; min-width: 0; min-height: 44px; align-items: center; gap: 8px;
@@ -54,9 +51,8 @@
   }
   .chat-decisions__row[data-collapse]:hover { background: var(--ghost-hover); }
 
-  :root[data-keyboard='open'] .chat-decisions[data-compact] { --chat-decision-height: max(110px, calc(var(--ghost-visible-height, 100dvh) * .29)); }
-  .chat-decisions[data-open]:has(.decision) ~ .ghost-composer .ghost-composer__textarea {
+  :root[data-keyboard='open'] .chat-decisions .decision { --answer-limit: min(45dvh, calc(var(--ghost-visible-height, 100dvh) * .42)); }
+  .chat-decisions:has(.chat-decisions__body:not([hidden]) .decision) ~ .ghost-composer .ghost-composer__textarea {
     max-height: clamp(44px, calc(var(--ghost-visible-height, 100dvh) * min(.18, var(--composer-draft-share, .18))), 240px);
   }
-  @media (prefers-reduced-motion: reduce) { .chat-decisions .deck__top { animation: none; } }
 }

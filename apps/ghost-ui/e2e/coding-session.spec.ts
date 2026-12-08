@@ -139,6 +139,41 @@ for (const width of [1440, 390]) {
       await expect(workspace.getByRole('button', { name: '최신 기록' })).toHaveCount(0);
       await expect.poll(() => workspace.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
     });
+
+    test('keeps the question and send action still while either record or evidence scrolls', async ({ page }) => {
+      await page.setViewportSize({ width, height: 600 });
+      const api = await mockCodingSessions(page);
+      const launch = await openLaunch(page, api.creates);
+      await launch.getByRole('region', { name: '이전 세션' }).getByRole('button', { name: new RegExp(sampleSession.title) }).click();
+      const transcript = page.getByRole('region', { name: '코딩 기록' });
+      await expect(transcript.getByText(partialReply.text)).toBeVisible();
+      await api.item({ ...partialReply, streaming: false, text: '로그인 검토 기록입니다.\n\n'.repeat(30) });
+      await api.patch({ state: 'waiting', pendingDialog: {
+        id: 'long-choice', kind: 'choices', title: '어떤 로그인 시안으로 할까요?',
+        message: '입력 순서와 오류 안내를 비교했습니다.\n\n'.repeat(26), createdAt: sampleSession.updatedAt,
+        options: [{ id: 'compact', label: '간결형' }],
+      } });
+      const panel = page.getByRole('region', { name: '어떤 로그인 시안으로 할까요?' });
+      const heading = panel.getByRole('heading');
+      const send = panel.getByRole('button', { name: /보내기/ });
+      const position = async () => [(await heading.boundingBox())!.y, (await send.boundingBox())!.y];
+      await expect(heading).toBeInViewport({ ratio: 1 });
+      await expect(send).toBeInViewport({ ratio: 1 });
+      const before = await position();
+      await expect.poll(() => transcript.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+      await transcript.press('Home');
+      await expect.poll(() => transcript.evaluate(node => node.scrollTop)).toBe(0);
+      const evidence = panel.locator('.answer-panel__body');
+      await evidence.press('End');
+      await expect.poll(() => evidence.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+      expect(await position()).toEqual(before);
+      await expect(heading).toBeInViewport({ ratio: 1 });
+      await expect(send).toBeInViewport({ ratio: 1 });
+      await panel.getByRole('radio', { name: '간결형' }).check();
+      await send.click();
+      await expect(panel).toHaveCount(0);
+      expect(api.answers).toEqual([{ id: 'long-choice', input: { optionId: 'compact' } }]);
+    });
   });
 }
 

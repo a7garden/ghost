@@ -65,6 +65,10 @@ test('docked decisions keep choices and direct answers reachable with long evide
   const cardBounds = (await decision.boundingBox())!;
   expect(cardBounds.height).toBeLessThanOrEqual(640 * .45 + 1);
   expect(responseBounds.y + responseBounds.height).toBeLessThanOrEqual(cardBounds.y + cardBounds.height);
+  await body.press('End');
+  await expect.poll(() => body.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  await expect(decision.getByRole('heading')).toBeInViewport({ ratio: 1 });
+  await expect(first).toBeInViewport({ ratio: 1 });
   await expect(decision.locator('.decision__review-auto')).toBeInViewport();
   await expect(decision.locator('summary').filter({ hasText: '직접 답하기' })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -109,6 +113,9 @@ test('empty Ghost chat aligns suggestions, the decision deck and composer throug
   await expect(decision).toBeVisible();
   await expect(deck).toHaveCount(1);
   await expectInColumn();
+  // Paging stays outside the evidence scroller, and never cuts off a long card's response.
+  await expect(decision.getByRole('button', { name: /안전하게 진행/ })).toBeInViewport({ ratio: 1 });
+  expect(await deck.locator('.chat-decisions__body').evaluate(node => node.scrollHeight - node.clientHeight)).toBe(0);
   // Direct chat renders its identity and controls in the shared window title bar.
   const titleBar = page.getByRole('banner');
   await expect(titleBar.getByRole('button', { name: '연구원 프로필 열기' })).toBeVisible();

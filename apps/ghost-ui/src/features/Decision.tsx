@@ -175,7 +175,7 @@ export function resolvedText(kind: Decision['kind'], outcome: 'approve' | 'deny'
  * One decision: the question or consequence first, evidence underneath, and a
  * separate response area that stays reachable while long evidence scrolls.
  */
-export function DecisionCard({ decision, ghostName, projectName, workTitle, onResolved, onOpenWork, autoFocus = false }: {
+export function DecisionCard({ decision, ghostName, projectName, workTitle, onResolved, onOpenWork, autoFocus = false, docked = false }: {
   decision: Decision;
   ghostName: string;
   projectName?: string | null;
@@ -183,6 +183,7 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
   onResolved(outcome: 'approve' | 'deny' | 'answer'): void;
   onOpenWork?(workId: string): void;
   autoFocus?: boolean;
+  docked?: boolean;
 }) {
   const { client } = useHost();
   const now = useNow();
@@ -277,12 +278,12 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
     }
   };
   const approveKeys = isMac ? 'Meta+Enter' : 'Control+Enter';
-  const title = <h3 className="decision__title">{proposedGoal ? '이 방향을 목표로 등록할까요?' : heading}</h3>;
+  const title = <h3 className={docked ? 'decision__title answer-panel__title' : 'decision__title'}>{proposedGoal ? '이 방향을 목표로 등록할까요?' : heading}</h3>;
 
-  return <article ref={cardRef} tabIndex={-1} onKeyDown={onKeyDown} data-decision-kind={decision.kind} aria-label={heading} className="decision"
+  return <article ref={cardRef} tabIndex={-1} onKeyDown={onKeyDown} data-decision-kind={decision.kind} aria-label={heading} className={docked ? 'decision answer-panel' : 'decision'}
     data-editing={Boolean(answer || revising || armed || busy || secureForm) || undefined}
     onBlur={event => { if (armed && !event.currentTarget.contains(event.relatedTarget as Node | null)) setArmedAt(null); }}>
-    <header className="decision__heading">
+    <header className={docked ? 'decision__heading answer-panel__heading' : 'decision__heading'}>
     <div className="decision__meta">
       <KindMark decision={decision}/>
       <DotAvatar profileId={decision.ghostId} tone={toneFor(decision.ghostId)} size={20}/>
@@ -295,7 +296,8 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
     </div>
     {title}
     </header>
-    <div className="decision__body">
+    <div className={docked ? 'decision__body answer-panel__body' : 'decision__body'}
+      tabIndex={docked ? 0 : undefined} role={docked ? 'region' : undefined} aria-label={docked ? '요청 내용' : undefined}>
     {showDetail && <div className="decision__detail decision__detail--md"><MessageBody text={detail}/></div>}
     {proposedGoal && <div className="decision__goal">
       <p className="goal-statement__direction">{proposedGoal.title}</p>
@@ -326,7 +328,7 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
     {review?.mainNote && !isResult && <div className="decision__review"><p><strong>메인 의견</strong> {review.mainNote}</p></div>}
     </div>
 
-    <div className="decision__response">
+    <div className={docked ? 'decision__response answer-panel__actions' : 'decision__response'}>
     {(recommendsApproval || fallback) && <div className="decision__review">
       {recommendsApproval && <p><strong>추천</strong> 승인 · 되돌릴 수 있는 요청입니다.</p>}
       {fallback && <p className="decision__review-auto">{fallback}</p>}
@@ -336,8 +338,8 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
 
     {secureForm ? null : isQuestion
       ? <>
-        {options.length > 0 && !handoff && <div className="decision__options" role="group" aria-label="답 고르기">
-          {options.map((option, index) => <button key={option} type="button" className="decision__option" disabled={busy}
+        {options.length > 0 && !handoff && <div className={docked ? 'decision__options answer-panel__choices' : 'decision__options'} role="group" aria-label="답 고르기">
+          {options.map((option, index) => <button key={option} type="button" className={docked ? 'decision__option answer-panel__choice' : 'decision__option'} disabled={busy}
             data-recommended={option === recommended || undefined} onClick={() => resolve('answer', option)}>
             <kbd aria-hidden="true">{index + 1}</kbd>
             <span className="decision__option-label">{option}</span>
@@ -732,7 +734,7 @@ export function DecisionDeck({ state, navigate, focusId, overview = false, docke
     }}>
     {/* Docked, a single card speaks for itself; the head appears only to browse several. */}
     {current && (!docked || pending.length > 1) && <header className="deck__head">
-      <h2 className="section-title">확인 필요</h2>
+      {!docked && <h2 className="section-title">확인 필요</h2>}
       <div className="deck__quick">
         {canHandOver(current, state) && <button type="button" title="메인 Ghost가 대신 정합니다. 되돌릴 수 있는 결정만 맡길 수 있습니다." onClick={handOverCurrent}>메인에게 맡기기</button>}
         {canLater && <button type="button" title="나중에 (L)" aria-keyshortcuts="L" onClick={deferCurrent}>나중에</button>}
@@ -744,7 +746,7 @@ export function DecisionDeck({ state, navigate, focusId, overview = false, docke
       </div>}
     </header>}
     {current && <div className="deck__body">
-      {pending.length > 1 && <ol className="deck__index" aria-label="확인 필요 목록">{pending.map((decision, position) => <li key={decision.id}>
+      {!docked && pending.length > 1 && <ol className="deck__index" aria-label="확인 필요 목록">{pending.map((decision, position) => <li key={decision.id}>
         <button type="button" aria-current={position === at || undefined} onClick={() => { show(position); setFocusNext(true); }}>
           <span className="deck__position tabular" aria-hidden="true">{position + 1}</span>
           <span className="deck__index-copy"><span>{decisionHeading(decision, state)}</span>
@@ -752,7 +754,7 @@ export function DecisionDeck({ state, navigate, focusId, overview = false, docke
         </button>
       </li>)}</ol>}
       <div className="deck__top" key={current.id}>
-          <DecisionCard decision={current} ghostName={ghostName} workTitle={workTitle} autoFocus={focusNext || current.id === focusId}
+          <DecisionCard decision={current} ghostName={ghostName} workTitle={workTitle} autoFocus={focusNext || current.id === focusId} docked={docked}
             onOpenWork={onOpenWork ?? (id => navigate(`/work/${encodeURIComponent(id)}`))}
             onResolved={outcome => { setSettled({ id: current.id, text: resolvedText(current.kind, outcome) }); setFocusNext(true); }}/>
       </div>

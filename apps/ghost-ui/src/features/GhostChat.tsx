@@ -357,7 +357,7 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
       composer={readOnly ? <p className="chat-readonly" role="status">{readOnly}</p> : <>
         <BrowserPaneContext.Provider value={liveHandoff ? { conversationId: liveHandoff.conversationId, open: openBrowser } : null}>
           <ChatDecisions state={state} navigate={navigate} decisions={decisions.filter(decision => decision.kind !== 'accept_result' && decision.id !== activeHandoff?.id)}
-            onOpenWork={openThread} quietOpen={Boolean(workspacePane)}/>
+            onOpenWork={openThread}/>
         </BrowserPaneContext.Provider>
         <ChatComposer ghost={ghost} conversationId={conversationId} running={running} busy={busy} draft={draft} setDraft={setDraft}
           recoveredMessage={recoveredMessage} setRecoveredMessage={setRecoveredMessage} inputRef={inputRef} initialScopeIds={initialScopeIds} project={project}

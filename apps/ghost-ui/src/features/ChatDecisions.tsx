@@ -6,6 +6,7 @@ import { decisionHeading } from './decisionText';
 import { ownerOrder, useLater } from './decisionQueue';
 import { useNow } from './time';
 import { useCompact } from '../ui/adaptive';
+import '../ui/answer-panel.css';
 import './chat-decisions.css';
 
 /** Summarize the first request in the same order as the deck. */
@@ -23,13 +24,12 @@ export function chatPendingSummary(decisions: Decision[], later: Record<string, 
 }
 
 /** Folding changes disclosure only; resolution always goes through DecisionDeck. */
-export function ChatDecisions({ state, navigate, decisions, onOpenWork, quietOpen = false }: {
+export function ChatDecisions({ state, navigate, decisions, onOpenWork }: {
   state: State;
   navigate(path: string): void;
   /** The pending decisions of this conversation, oldest first. */
   decisions: Decision[];
   onOpenWork(workId: string): void;
-  quietOpen?: boolean;
 }) {
   const compact = useCompact();
   const [disclosure, setDisclosure] = useState<'unopened' | 'open' | 'closed'>('unopened');
@@ -39,7 +39,7 @@ export function ChatDecisions({ state, navigate, decisions, onOpenWork, quietOpe
   const now = useNow();
   const deck = <DecisionDeck state={state} navigate={navigate} decisions={decisions} onOpenWork={onOpenWork} docked/>;
   const canToggle = compact && decisions.length > 0;
-  const summary = canToggle && !(open && quietOpen) ? chatPendingSummary(decisions, later, state, now) : null;
+  const summary = canToggle && !open ? chatPendingSummary(decisions, later, state, now) : null;
   return <div className="chat-decisions" data-compact={compact || undefined} data-open={compact && open || undefined}>
     {canToggle && <button type="button" className="chat-decisions__row" aria-expanded={open} aria-controls={bodyId} data-collapse={!summary || undefined}
       onClick={() => setDisclosure(open ? 'closed' : 'open')}>

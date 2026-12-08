@@ -1,0 +1,72 @@
+@layer components {
+  /* A request belongs to the composer dock, not to the scrolling conversation history. */
+  .answer-panel {
+    --answer-limit: min(45dvh, calc(var(--ghost-visible-height, 100dvh) * .45), 28rem);
+    --answer-inset: 14px;
+    display: flex;
+    min-inline-size: 0;
+    min-block-size: 0;
+    max-block-size: var(--answer-limit);
+    flex-direction: column;
+    border: 1px solid var(--ghost-line-strong);
+    border-radius: var(--ghost-panel-radius);
+    corner-shape: superellipse(1.1);
+    background: var(--ghost-surface);
+    overflow: auto; /* Fallback when a very short pane cannot fit even the heading and actions. */
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+  }
+  .answer-panel__heading {
+    display: grid;
+    flex: none;
+    gap: 4px;
+    padding: 12px var(--answer-inset) 10px;
+  }
+  .answer-panel__title {
+    margin: 0;
+    color: var(--ghost-ink);
+    font-size: var(--text-bodyLg);
+    font-weight: 650;
+    line-height: 1.4;
+    letter-spacing: -.015em;
+  }
+  .answer-panel__status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+    color: var(--ghost-ink2);
+    font-size: var(--text-caption);
+    font-weight: 600;
+  }
+  .answer-panel__status > svg { flex: none; }
+  .answer-panel__status[data-tone='urgent'] { color: var(--ghost-amber-ink); }
+  .answer-panel__status[data-tone='authority'] { color: var(--ghost-danger-ink); }
+  .answer-panel__body {
+    min-inline-size: 0;
+    min-block-size: 0;
+    padding: 0 var(--answer-inset) 10px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 4px;
+  }
+  .answer-panel__actions {
+    flex: none;
+    padding: 8px var(--answer-inset);
+    border-block-start: 1px solid var(--ghost-line);
+  }
+  .answer-panel__actions :is(button, summary) { border-radius: var(--radius-control); }
+  .answer-panel__actions :is(button, summary):focus-visible,
+  .answer-panel__body:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
+  .answer-panel__choices { display: grid; gap: 2px; min-inline-size: 0; }
+  .answer-panel__choice {
+    min-block-size: 34px;
+    padding: 6px 8px;
+    border-radius: var(--radius-control);
+    font-size: var(--text-ui);
+  }
+  .answer-panel__choice:not(:disabled, :has(:disabled)):hover { background: var(--ghost-hover); }
+  @media (pointer: coarse) {
+    .answer-panel__choice, .answer-panel__actions :is(button, summary) { min-block-size: var(--ghost-touch-target); }
+  }
+}

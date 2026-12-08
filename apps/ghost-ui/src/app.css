@@ -143,11 +143,6 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
   .deck[data-overview] .deck__index { display: grid; max-height: 32rem; overflow-y: auto; }
   .deck[data-overview] .deck__index li { max-width: none; }
 }
-.deck[data-docked] { gap: 4px; margin-bottom: var(--chat-dock-gap, 10px); }
-/* Keep evidence and responses separate; exceptionally short windows can scroll the whole request. */
-.deck[data-docked] .decision { max-height: min(65dvh, 480px); overflow-y: auto; overscroll-behavior: contain; }
-.deck[data-docked] .decision__body { min-height: min(72px, 20dvh); overflow-y: auto; overscroll-behavior: contain; }
-.deck[data-docked] .decision__options { max-height: min(24dvh, 112px); overflow-y: auto; overscroll-behavior: contain; }
 .decision {
   position: relative; display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 18px 20px;
   border: 1px solid var(--ghost-line-strong); border-radius: var(--radius-control); background: var(--ghost-surface); outline: none;
