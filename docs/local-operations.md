@@ -86,6 +86,12 @@ Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` �
 3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
 4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
 
+### 프로젝트 없이 코딩, 3.2.46 — 2026-12-08
+
+- [v3.2.46](https://github.com/a7garden/ghost/releases/tag/v3.2.46)(`d79b012`, 구현 `92cc8b13`). 최상위 「코딩」 대신 프로젝트 목록 상단의 「프로젝트 없이 코딩」에서 샌드박스와 이전 세션을 연다. 프로젝트 코딩은 해당 프로젝트의 「대화」에 남겼다. 3.2.45는 CI 태그 가져오기에서 실패해 게시되지 않았다.
+- UI 단위 468건, 타입 검사·빌드와 코딩·프로젝트 브라우저 회귀 통과. 격리 Host에서 1440px·휴대전화 폭의 진입·이어서 하기·뒤로 가기와 명령 검색을 확인했다. 시각 기준은 탐색 영역만 갱신했으며, 기존 대화·편집기·금고 등 관련 없는 화면 차이는 3.2.44와도 대조했다. [릴리스 CI](https://github.com/a7garden/ghost/actions/runs/48052288298) Host 1629 통과·47 생략, Mac 셸 35 통과.
+- 운영 `3.2.44-4189eb4` → `3.2.46-d79b012`, `lastResult=installed`, 백업 `pre-3.2.46-d79b012-1796731533967`. SHA-256, 업데이터 서명, Developer ID, Mac 공증 티켓과 Gatekeeper를 검증했다. 62062 단일 리스너와 runtime ready, 기존 Ghost·대화·프로젝트·맡긴 일·코딩 세션 ID 보존을 확인했다. 설치된 Mac 앱에서 「프로젝트 → 프로젝트 없이 코딩 → 뒤로」를 열어 확인했다. iPhone은 브라우저에서 확인했고 실기기는 확인하지 않았다.
+
 ### 짧은 답변과 선택지, 3.2.44 — 2026-12-08
 
 - [v3.2.44](https://github.com/a7garden/ghost/releases/tag/v3.2.44)(`4189eb4`, 구현 `963042c`). 짧은 답변은 결론부터 쓰고, 질문은 필요한 선택지만 몇 단어로 적도록 기본 지침과 도구 설명을 바꿨다. 대화의 선택지는 제목을 한 번만 표시하고 긴 설명은 펼쳐 읽는다. 설명을 열어도 선택이나 전송은 일어나지 않는다.
