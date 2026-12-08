@@ -243,6 +243,7 @@ test('switches projects from the sidebar and lists a newly created project witho
   await expect(page.getByRole('heading', { name: '비행 기록', level: 1 })).toBeVisible();
   await expect(rail(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'git 변경' })).toBeVisible();
+  await projects.getByRole('link', { name: '프로젝트', exact: true }).hover();
   await projects.getByRole('button', { name: '새 프로젝트', exact: true }).click();
   await expect(page).toHaveURL(url => url.hash === '#/scopes?new=1');
   await page.getByRole('textbox', { name: '프로젝트 이름' }).fill('새 작업대 프로젝트');
@@ -253,7 +254,8 @@ test('switches projects from the sidebar and lists a newly created project witho
   const newId = result.result.scopeId as string;
   try {
     await expect(page).toHaveURL(url => url.hash === `#/scopes/${newId}`);
-    await expect(projects.getByRole('button', { name: '코딩', exact: true })).toHaveCount(0);
+    await expect(projects.getByRole('button', { name: '새 작업대 프로젝트', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(projects.getByRole('button', { name: '코딩', exact: true })).not.toHaveAttribute('aria-current', 'page');
     await openProjectView(page, '맡긴 일');
     await expect(page).toHaveURL(url => url.hash === `#/scopes/${newId}?view=work`);
     await expect(page.getByRole('heading', { name: '새 작업대 프로젝트', level: 1 })).toBeVisible();
