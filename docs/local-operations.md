@@ -86,6 +86,12 @@ Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` �
 3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
 4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
 
+### Ghost·프로젝트 에이전트 대화 마감, 3.2.38 — 2026-12-08
+
+- [v3.2.38](https://github.com/a7garden/ghost/releases/tag/v3.2.38)(`439f504`, 대화 변경 `a48f168`). 사용자 메시지는 오른쪽 말풍선으로, 답변은 16px 본문으로 통일했다. 생각 과정과 도구 기록은 바탕 없이 표시하고, 펼치면 들여쓰기와 가는 선으로 구분한다. 실패 상태, 도구 출력, 파일 차이와 Work 카드는 유지한다. 채팅 입력창은 같은 폭에서 둥근 전송 버튼을 쓰며 터미널과 새 에이전트 시작 화면은 바꾸지 않았다.
+- 격리 Host의 밝은·어두운 데스크톱 및 휴대전화 폭에서 시각 검사 21건, 메시지 전송·키보드로 기록 펼치기·프로젝트 에이전트·스크롤 등 동작 검사 29건 통과. 새 프로젝트 버튼 테스트 한 건의 호버 대기는 변경 전에도 재현했다. 로컬 릴리스에서 시간 초과한 foreground PTY 검사는 모의 에이전트의 단계 전환을 입력으로 동기화했다. 3.2.38 GitHub Actions에서 Host 1628 통과·47 생략, UI 470·셸 35 통과.
+- 운영 `3.2.36-890eb69` → `3.2.38-439f504`, `lastResult=installed`, 백업 `pre-3.2.38-439f504-1796722766857`. 배포 묶음의 SHA-256·업데이터 서명·Developer ID, Mac 셸의 공증 티켓과 Gatekeeper를 확인했다. 62062 단일 리스너·runtime ready 및 기존 Ghost·대화·맡긴 일·프로젝트·기기 ID 보존을 확인했다. 설치된 Mac 앱(셸 0.2.6 유지)에서는 Ghost 대화 진입과 전송 버튼·생각 과정의 접근성 노출을 확인했다. 다른 Space의 네이티브 픽셀 렌더와 iPhone 실기기는 확인하지 않았다.
+
 ### 터미널의 Nerd Font 아이콘, 3.2.36 — 2026-12-08
 
 - [v3.2.36](https://github.com/a7garden/ghost/releases/tag/v3.2.36)(`890eb69`). 터미널의 사설 사용 영역 문자에만 번들된 Symbols Nerd Font Mono를 쓴다. 일반 글자는 기존 고정폭 글꼴을 유지하고, 웹폰트 로딩이 셸 연결을 막지 않는다.
