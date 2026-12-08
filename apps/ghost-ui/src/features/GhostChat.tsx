@@ -1,7 +1,7 @@
 import { Fragment, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChatIdentitySlot, ChatNavigationSlot, CompactTitleSlot } from '../components/AppFrame';
-import { ArrowRight, CircleAlert, GitBranch, History, ListFilter, MessageSquare, Monitor, PencilLine, X } from 'lucide-react';
+import { ArrowRight, CircleAlert, GitBranch, History, ListFilter, MessageSquare, MessageSquareMore, Monitor, PencilLine, X } from 'lucide-react';
 import { Button, Conversation, Popover, PopoverContent, PopoverTrigger, Row, SkeletonChat } from '../ui'
 import { TERMINAL_WORK_STATES, type Conversation as ConversationRow, type Ghost, type GhostTool, type Message, type State, type Work } from '@ghost/contract';
 import { GhostProfile } from '../components/GhostProfile';
@@ -338,7 +338,10 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
     data-thread-overlay={threadOverlay || undefined} data-overlay={overlay ? activePane : undefined}>
     {centeredIdentity && createPortal(profile, centeredIdentity)}
     {navigationSlot && history && createPortal(history, navigationSlot)}
-    {toolsSlot && !threadId && !overlay && createPortal(<>{tools}{showHead && width < 800 && <ActivityIsland state={state} navigate={navigate}/>}{showHead && width >= 800 && !activePane &&
+    {toolsSlot && !threadId && !overlay && createPortal(<>{workspacePane ? <Popover>
+      <PopoverTrigger asChild><Button variant="ghost" size="icon" className="project-chat-tools-trigger" aria-label="대화 도구" title="대화 도구"><MessageSquareMore aria-hidden="true"/></Button></PopoverTrigger>
+      <PopoverContent align="end" className="project-chat-tools-menu" aria-label="대화 도구">{tools}</PopoverContent>
+    </Popover> : tools}{showHead && width < 800 && <ActivityIsland state={state} navigate={navigate}/>}{showHead && width >= 800 && !activePane &&
       <button type="button" className="chat-tool chat-activity-toggle" ref={dockTrigger}
         aria-label="활동" title="활동" aria-expanded={showDock} aria-controls={showDock ? dockId : undefined}
         onClick={() => setDockOpen(open => !open)}><History aria-hidden="true"/></button>}</>, toolsSlot)}

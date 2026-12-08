@@ -18,9 +18,6 @@
 .project-workspace__pane-content > :is(.chat-layout, .workbench) { flex: 1; height: auto; }
 .project__page { display: grid; align-content: start; gap: 20px; width: 100%; max-width: calc(var(--project-w) + 2 * var(--ghost-layout-page-gutter)); min-width: 0; margin-inline: auto; padding: 24px var(--ghost-layout-page-gutter) 64px; }
 .project__page[hidden] { display: none; }
-.project__dispatch { flex: none; padding-block-end: 20px; }
-.project[data-view="conversation"][data-handoff] .project__body { overflow-y: auto; }
-.project[data-handoff] :is(.project-workspace, .workbench) { min-height: 100%; }
 .project-settings { display: grid; gap: var(--ghost-space-4); min-width: 0; container: project-settings / inline-size; }
 .project-back { display: inline-flex; width: fit-content; align-items: center; gap: 2px; padding: 4px 10px 4px 2px; margin-left: -4px; border: 0; border-radius: var(--radius-chip); color: var(--ghost-ink2); background: none; font: 550 var(--text-ui)/1.2 var(--font-sans); cursor: pointer; }
 .project-back:hover { color: var(--ghost-ink); background: var(--ghost-hover); }

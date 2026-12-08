@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
-import { GitCompare } from 'lucide-react';
-import type { CodingSession, Scope, State, Work } from '@ghost/contract';
+import { useEffect, useRef, useState } from 'react';
+import { GitCompare, Plus } from 'lucide-react';
+import type { CodingSession, Ghost, Scope, State, Work } from '@ghost/contract';
 import { Button, InlineError } from '../../ui';
 import { useWorkbenchAttention } from '../../features/WorkbenchAttention';
 import { WorkbenchChanges } from '../../features/WorkbenchChanges';
+import { WorkDispatch } from '../../features/WorkBrief';
 import { StateGlyph, glyphLabel, workGlyph } from '../agent';
 import { projectWork } from '../../features/scopeState';
 import { absoluteTime, relativeTime } from '../../features/time';
@@ -28,8 +29,10 @@ export function ProjectWorkRow({ work, ghost, needsOwner, now, navigate, agentQu
 
 
 /** Directly started coding agents stay in the project's conversation workspace. */
-export function ProjectWork({ state, scope, now, navigate }: { state: State; scope: Scope; now: number; navigate(path: string): void }) {
+export function ProjectWork({ state, scope, ghosts, now, navigate }: { state: State; scope: Scope; ghosts: Ghost[]; now: number; navigate(path: string): void }) {
   const [changes, showChanges] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const createButton = useRef<HTMLButtonElement>(null);
   const { sessions, listError, setShowPicker, reloadList } = useWorkbenchAttention(null, null);
   const { works, live, settled, pending } = projectWork(state, scope.id);
   const observeAgents = live.length > 0;
@@ -53,14 +56,19 @@ export function ProjectWork({ state, scope, now, navigate }: { state: State; sco
     </section>;
   };
   return <div className="ghost-widget-grid">
-    {scope.paths[0] && <div className="project-work__tools">
-      <Button variant="ghost" size="sm" onClick={() => showChanges(true)}><GitCompare aria-hidden="true"/>git 변경</Button>
+    {!creating && <div className="project-work__tools">
+      {scope.paths[0] && <Button variant="ghost" onClick={() => showChanges(true)}><GitCompare aria-hidden="true"/>git 변경</Button>}
+      <Button ref={createButton} disabled={!ghosts.length || scope.state === 'paused'} onClick={() => setCreating(true)}><Plus aria-hidden="true"/>일 맡기기</Button>
     </div>}
+    {creating && <WorkDispatch ghosts={ghosts} defaultGhostId={ghosts.find(ghost => ghost.isDefault)?.id ?? ghosts[0]?.id ?? ''}
+      hasProjects initialScopeId={scope.id}
+      onClose={() => { setCreating(false); requestAnimationFrame(() => createButton.current?.focus()); }}
+      onCreated={id => { setCreating(false); navigate(`/work/${encodeURIComponent(id)}`); }}/>}
     {observeAgents && listError && <InlineError onRetry={reloadList} retryLabel="다시 불러오기">{listError}</InlineError>}
     {group('답변 대기', live.filter(work => questions.has(work.id)), true)}
     {group('진행 중', live.filter(work => !questions.has(work.id)), true)}
     {group('작업 기록', settled)}
-    {works.length === 0 && <p className="ghost-widget project-work__empty project-empty">맡긴 일이 없습니다.</p>}
+    {works.length === 0 && !creating && <p className="ghost-widget project-work__empty project-empty">맡긴 일이 없습니다.</p>}
     {changes && scope.paths[0] && <WorkbenchChanges root={scope.paths[0]} onClose={() => showChanges(false)}/>}
   </div>;
 }

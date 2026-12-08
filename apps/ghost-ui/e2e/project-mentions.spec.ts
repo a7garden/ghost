@@ -45,18 +45,20 @@ for (const viewport of [
       await expect(create).toBeFocused();
     });
 
-    test('project page opens on its conversation, switches tabs and hands off work', async ({ page }, info) => {
+    test('project page opens on its conversation and switches tabs', async ({ page }, info) => {
       const state = await openScreen(page, { name: 'projects', route: state => `/scopes/${state.scopeId}?conversation=${state.projectConversationId}`, waits: () => ['세 가지 요청'], prepare }, 'light');
       await page.screenshot({ path: info.outputPath(`project-page-${viewport.name}.png`), animations: 'disabled' });
       const tabs = page.getByRole('navigation', { name: '프로젝트 내용' });
       await expect(tabs.getByRole('button', { name: '대화', exact: true })).toHaveAttribute('aria-current', 'page');
       const heading = page.locator('.project-bar');
-      const tools = heading.getByRole('button', { name: '프로젝트 도구', exact: true });
+      const tools = heading.getByRole('button', { name: '대화 도구', exact: true });
       await expect(heading.getByRole('button', { name: '프로젝트 설정', exact: true })).toBeVisible();
       await tools.click();
-      const toolsMenu = page.getByRole('dialog', { name: '프로젝트 도구' });
-      const closeTools = () => viewport.isMobile ? toolsMenu.getByRole('button', { name: '닫기', exact: true }).click() : page.keyboard.press('Escape');
-      await closeTools();
+      const toolsMenu = page.getByRole('dialog', { name: '대화 도구', exact: true });
+      await expect(toolsMenu.getByRole('link', { name: 'Ghost에서 이 대화 열기', exact: true })).toBeVisible();
+      await expect(toolsMenu.getByRole('button', { name: '일 맡기기', exact: true })).toHaveCount(0);
+      if (viewport.isMobile) await toolsMenu.getByRole('button', { name: '닫기', exact: true }).click();
+      else await page.keyboard.press('Escape');
       await expect(toolsMenu).toBeHidden();
       await expect.poll(() => heading.locator('.project-bar__top').evaluate(row => row.scrollWidth <= row.clientWidth + 1)).toBe(true);
       await expect(tabs.getByRole('link', { name: /코딩 세션/ })).toHaveCount(0);
@@ -64,6 +66,7 @@ for (const viewport of [
       await workTab.click();
       await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?view=work`);
       await expect(workTab).toHaveAttribute('aria-current', 'page');
+      await expect(tools).toHaveCount(0);
       await expect(page.getByRole('banner').getByRole('heading', { name: '비행 기록', exact: true })).toBeVisible();
       await expect(page.getByRole('link', { name: '에이전트에 지시' })).toHaveCount(0);
       await expect(tabs.getByRole('button', { name: '목표', exact: true })).toHaveCount(0);
@@ -96,9 +99,6 @@ for (const viewport of [
       await currentConversation.click();
       await expect(prior).toBeHidden();
       await expect(chat.getByLabel('도우미에게 메시지', { exact: true })).toBeVisible();
-      await tools.click();
-      await expect(toolsMenu.getByRole('link', { name: 'Ghost에서 이 대화 열기', exact: true })).toBeVisible();
-      await closeTools();
       await expect(chat.locator('.ghost-composer__footer').getByRole('group', { name: '이 대화의 프로젝트' }).getByRole('link', { name: '비행 기록', exact: true }))
         .toHaveAttribute('href', `#/scopes/${state.scopeId}?conversation=${state.projectConversationId}`);
       if (viewport.hasTouch) {
@@ -115,35 +115,10 @@ for (const viewport of [
       await chatDraft.fill('#비행');
       await expect(chat.getByRole('option', { name: '비행 기록', exact: true })).toHaveCount(0);
       await chatDraft.fill('이 대화의 초안');
-      const assign = toolsMenu.getByRole('button', { name: '일 맡기기', exact: true });
-      await tools.click();
-      await assign.click();
-      const dispatch = page.getByRole('form', { name: '일 맡기기', exact: true });
-      await expect(page.getByRole('dialog', { name: '일 맡기기', exact: true })).toHaveCount(0);
-      const recipient = dispatch.getByRole('combobox', { name: '맡길 Ghost', exact: true });
-      await expect(recipient).toHaveValue(state.defaultGhostId);
-      await expect(dispatch.getByRole('button', { name: '비행 기록 프로젝트 빼기' })).toHaveCount(0);
-      await dispatch.getByRole('button', { name: '취소', exact: true }).click();
-      await expect(dispatch).toHaveCount(0);
-      await expect(tools).toBeFocused();
+      await workTab.click();
+      await page.goBack();
       await expect(chatDraft).toHaveValue('이 대화의 초안');
       await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?conversation=${state.projectConversationId}`);
-
-      await tools.click();
-      await assign.click();
-      const [researcher] = await recipient.selectOption({ label: '연구원' });
-      await dispatch.getByRole('textbox', { name: '제목', exact: true }).fill('비행 기록 검토');
-      await dispatch.getByRole('combobox', { name: '할 일', exact: true }).fill('누락된 기록을 찾아 줘');
-      let sent: Record<string, unknown> | undefined;
-      await page.route('**/api/commands', async route => {
-        const body = route.request().postDataJSON();
-        if (body.command.type !== 'work.create') return route.continue();
-        sent = body.command;
-        await route.fulfill({ json: { ok: true, result: { workId: state.workDoneId } } });
-      });
-      await dispatch.getByRole('button', { name: '일 맡기기', exact: true }).click();
-      await expect(page).toHaveURL(`${state.baseUrl}/#/work/${state.workDoneId}`);
-      expect(sent).toMatchObject({ type: 'work.create', ghostId: researcher, scopeId: state.scopeId, originConversationId: state.projectConversationId, title: '비행 기록 검토', brief: '누락된 기록을 찾아 줘' });
     });
 
     test('hash suggestions insert chips mid-draft and send ids without changing visible text', async ({ page }, info) => {

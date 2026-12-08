@@ -10,7 +10,6 @@ import { absoluteTime, relativeTime, useNow } from './time';
 import { visibleGhosts } from './ghostState';
 import { decisionHeading } from './decisionText';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { WorkDispatch } from './WorkBrief';
 import { DocumentIndex } from '../components/projects/DocumentIndex';
 import { ProjectBar } from '../components/projects/ProjectBar';
 import { ProjectWork } from '../components/projects/ProjectWork';
@@ -76,14 +75,12 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
   const [savedPageId, setSavedPageId] = useState<string>();
   const [autoDirty, setAutoDirty] = useState(false);
   const [indexOnly, setIndexOnly] = useState(false);
-  const [handoff, setHandoff] = useState<{ trigger: HTMLButtonElement; originId: string | null } | null>(null);
   const [discard, setDiscard] = useState<DocumentOpening | { leave(): void }>();
   const index = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const restoreIndex = useRef<{ trigger?: HTMLButtonElement; scrollTop?: number } | undefined>(undefined);
   const indexScroll = useRef(0);
   const documentKey = useRef(0);
-  const dispatch = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
   const [toolsHost, setToolsHost] = useState<HTMLDivElement | null>(null);
   const [launchFolderHost, setLaunchFolderHost] = useState<HTMLDivElement | null>(null);
@@ -206,15 +203,6 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
         ? '이 프로젝트에서 해당 대화를 찾을 수 없습니다.'
         : requestedGhostId !== null && conversationId === null && (!requestDraft || !starter)
           ? '선택한 Ghost로 새 대화를 시작할 수 없습니다.' : null;
-    const canHandoff = ghosts.length > 0 && scope.state !== 'paused';
-    const openHandoff = (trigger: HTMLButtonElement) => {
-      if (handoff) dispatch.current?.querySelector('select')?.focus();
-      else setHandoff({ trigger, originId: active === 'conversation' ? conversations.find(row => row.id === focusedConversation.current)?.id ?? null : null });
-    };
-    const closeHandoff = () => {
-      setHandoff(null);
-      requestAnimationFrame(() => handoff?.trigger.focus());
-    };
     const tabs = [{ id: 'conversation', label: '대화' }, { id: 'work', label: '맡긴 일' }];
     const editor = editorPageId !== undefined && <Suspense fallback={<section className="doc-pane" aria-label="문서">
       {!wide && <div className="doc-pane__bar"><Button variant="ghost" size="sm" onClick={closeEditor}>문서 목록</Button></div>}
@@ -229,17 +217,12 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
         }}
         onDirtyChange={value => { dirty.current = value; if (!opened) setAutoDirty(value); }}/>
     </Suspense>;
-    return <div className="project" data-view={active} data-handoff={Boolean(handoff) || undefined} data-doc-detail={documentDetail || undefined}>
+    return <div className="project" data-view={active} data-doc-detail={documentDetail || undefined}>
       {!agent && <ProjectBar scope={scope}
         tabs={tabs} active={active} onTab={changeSection} toolsRef={setToolsHost} workspacePickerRef={setWorkspacePickerHost} launchFolderRef={setLaunchFolderHost}
-        detached={detached} canHandoff={canHandoff} onHandoff={openHandoff} onManage={() => changeSection('settings')}
+        detached={detached} onManage={() => changeSection('settings')}
         onUpdate={async patch => { await client.send({ type: 'scope.update', scopeId: scope.id, ...patch }); }}/>}
       <div className="project__body" ref={body}>
-        {handoff && <div ref={dispatch} className="project__page project__dispatch">
-          <WorkDispatch ghosts={ghosts} defaultGhostId={conversations.find(row => row.id === handoff.originId)?.ghostId ?? mainGhost?.id ?? ''} hasProjects initialScopeId={scope.id}
-            originId={handoff.originId ?? undefined}
-            onClose={closeHandoff} onCreated={id => { setHandoff(null); navigate(`/work/${encodeURIComponent(id)}`); }}/>
-        </div>}
         {codingByDefault && projectConversation && <ProjectWorkspace scopeId={`coding:${scope.id}`} active={active === 'conversation'}
           conversations={[]} routeConversationId={null} requestDraft={false} pickerHost={null} singlePaneMenuHost={() => workspacePickerHost} allowWindows={false} emptyPaneLabel="새 에이전트"
           onActivate={action => leaveEditor(action)} onConversationChange={() => {}} focusedConversationRef={focusedCodingSession}
@@ -265,14 +248,14 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
             const current = conversations.find(row => row.id === pane.conversationId);
             const owner = state.ghosts.find(item => item.id === current?.ghostId);
             if (current && owner) return <GhostChat key={current.id} ghost={owner} state={state} conversationId={current.id}
-              threadId={null} navigate={navigate} toolsHost={focused ? toolsHost : null} workspacePane={{ focused }}/>;
+              threadId={null} navigate={navigate} toolsHost={focused && visible ? toolsHost : null} workspacePane={{ focused }}/>;
             const preselected = requestDraft && focused ? starter : mainGhost;
             const lockedGhostId = requestDraft && focused ? requestedGhostId : null;
             return <ProjectConversationStart key={`${pane.conversationId ?? 'draft'}:${lockedGhostId ?? ''}`}
               scope={scope} ghosts={ghosts} initialGhostId={preselected?.id} lockGhost={lockedGhostId !== null} unavailable={pane.conversationId !== null}
               conversations={conversations} onOpen={bindConversation}/>;
           }}/>}
-        {active === 'work' && <div className="project__page ghost-widget-container"><ProjectWork state={state} scope={scope} now={now} navigate={navigate}/></div>}
+        {active === 'work' && <div className="project__page ghost-widget-container"><ProjectWork state={state} scope={scope} ghosts={ghosts} now={now} navigate={navigate}/></div>}
         {agent}
         {active === 'documents' && (scope.vaultPath
           ? <div className="project__page project__page--docs" data-split={wide && editorPageId !== undefined || undefined}>

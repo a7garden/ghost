@@ -90,6 +90,56 @@ for (const width of [1440, 390]) {
     const phone = width === 390;
     test.use({ viewport: { width, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone });
 
+    test('hands off work directly from the project work tab', async ({ page }, info) => {
+      const state = await openScreen(page, { name: 'projects', route: () => '/scopes', waits: () => ['비행 기록'] }, 'dark');
+      await page.locator('.project-directory').getByRole('button', { name: '비행 기록', exact: true }).click();
+      const bar = page.locator('.project-bar');
+      const draft = page.getByPlaceholder('새 에이전트에게 지시');
+      await draft.fill('보내지 않은 지시');
+      await expect(bar.getByRole('button', { name: '프로젝트 설정' })).toBeVisible();
+      await expect(bar.getByRole('button', { name: /^(프로젝트|대화) 도구$/ })).toHaveCount(0);
+      const workTab = bar.getByRole('button', { name: '맡긴 일', exact: true });
+      await workTab.click();
+      await expect(workTab).toHaveAttribute('aria-current', 'page');
+      const assign = page.getByRole('button', { name: '일 맡기기', exact: true });
+      await expect(assign).toBeInViewport();
+      await expect(bar.getByRole('button', { name: /^(프로젝트|대화) 도구$/ })).toHaveCount(0);
+      await page.screenshot({ path: info.outputPath(`project-work-${width}.png`), animations: 'disabled' });
+      if (phone) await assign.tap(); else await assign.press('Enter');
+      const form = page.getByRole('form', { name: '일 맡기기', exact: true });
+      const recipient = form.getByRole('combobox', { name: '맡길 Ghost' });
+      await expect(recipient).toBeFocused();
+      await expect(recipient).toHaveValue(state.defaultGhostId);
+      await expect(form.getByRole('button', { name: '프로젝트 연결' })).toHaveCount(0);
+      await page.screenshot({ path: info.outputPath(`project-work-dispatch-${width}.png`), animations: 'disabled' });
+      if (phone) await form.getByRole('button', { name: '취소' }).tap(); else await page.keyboard.press('Escape');
+      await expect(form).toHaveCount(0);
+      await expect(assign).toBeFocused();
+      await page.goBack();
+      await expect(draft).toHaveValue('보내지 않은 지시');
+
+      await workTab.click();
+      await assign.click();
+      const [researcher] = await recipient.selectOption({ label: '연구원' });
+      await form.getByRole('textbox', { name: '제목', exact: true }).fill('비행 기록 검토');
+      await form.getByRole('combobox', { name: '할 일', exact: true }).fill('누락된 기록을 찾아 줘');
+      const commands: unknown[] = [];
+      const originConversationId = 'new-project-work-origin';
+      await page.route('**/api/commands', route => {
+        const { command } = route.request().postDataJSON();
+        if (!['conversation.create', 'work.create'].includes(command.type)) return route.fallback();
+        commands.push(command);
+        return route.fulfill({ json: { ok: true, result: command.type === 'conversation.create'
+          ? { conversationId: originConversationId } : { workId: state.workDoneId } } });
+      });
+      await form.getByRole('button', { name: '일 맡기기', exact: true }).click();
+      await expect(page).toHaveURL(`${state.baseUrl}/#/work/${state.workDoneId}`);
+      expect(commands).toMatchObject([
+        { type: 'conversation.create', scopeId: state.scopeId, ghostId: researcher, title: '비행 기록 검토' },
+        { type: 'work.create', scopeId: state.scopeId, ghostId: researcher, originConversationId, title: '비행 기록 검토', brief: '누락된 기록을 찾아 줘' },
+      ]);
+    });
+
     test('edits registered folders from the project title without leaving the draft', async ({ page }, info) => {
       const root = await realpath(join(process.env.GHOST_VISUAL_RUN_ROOT!, 'primary', 'projects'));
       const added = join(root, phone ? '휴대폰 검증 폴더' : '데스크톱 검증 폴더');

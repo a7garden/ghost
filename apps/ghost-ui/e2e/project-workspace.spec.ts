@@ -196,7 +196,7 @@ test('project and Ghost links reopen one durable thread without changing its pro
       title: '첫 대화의 맡긴 일', brief: 'MEDIC-COMPLETE 작업의 출처를 확인합니다.' });
     await expect(chat.getByText('첫 대화의 맡긴 일', { exact: true }).first()).toBeVisible();
     await draft.fill('이 대화에서 이어 쓸 글');
-    await page.getByRole('button', { name: '프로젝트 도구', exact: true }).click();
+    await page.getByRole('button', { name: '대화 도구', exact: true }).click();
     await page.getByRole('link', { name: 'Ghost에서 이 대화 열기' }).click();
     await expect(page).toHaveURL(`${ghostPath}?conversation=${first}`);
     await expect(draft).toHaveValue('이 대화에서 이어 쓸 글');

@@ -69,12 +69,9 @@
 .project-tabs { gap: 12px; }
 .project-bar__conversation:not([hidden]) { display: flex; flex: 1; min-width: 0; justify-content: end; }
 .project-bar__actions { flex: none; gap: 2px; margin-inline-start: auto; }
-.project-tools-menu { display: grid; gap: 4px; }
-.project-tools-menu[data-slot='popover-content'] { width: min(16rem, calc(100vw - 24px)); padding: 8px; }
-.project-tools-menu__actions { display: grid; gap: 2px; }
-.project-tools-menu__actions > button { justify-content: flex-start; }
-.project-tools-menu__conversation:not(:empty) { padding-block-start: 4px; border-block-start: 1px solid var(--ghost-line); }
-.project-tools-menu .chat-tools { flex-wrap: wrap; }
+.project-bar__chat-tools:empty { display: none; }
+.project-chat-tools-menu[data-slot='popover-content'] { width: min(16rem, calc(100vw - 24px)); padding: 8px; }
+.project-chat-tools-menu .chat-tools { flex-wrap: wrap; }
 .project-nav .project-tab {
   display: inline-flex;
   flex: none;
@@ -104,7 +101,7 @@
   .project-bar__id { flex: 1; gap: 6px; padding-block: 2px; }
   .project-tabs { gap: 2px; }
   .project-nav .project-tab { min-height: var(--ghost-touch-target); }
-  .project-bar__actions > button { min-width: var(--ghost-touch-target); min-height: var(--ghost-touch-target); }
+  .project-bar__actions :is(.project-bar__settings, .project-chat-tools-trigger) { min-width: var(--ghost-touch-target); min-height: var(--ghost-touch-target); }
   .project-bar__settings > span { display: none; }
   .project-bar__name button { min-height: var(--ghost-touch-target); }
   .project-bar__top { column-gap: 4px; }
@@ -182,7 +179,8 @@
 .project-empty { margin: 0; color: var(--ghost-ink3); font-size: var(--text-ui); }
 .project-empty--action { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .project-empty--action p { margin: 0; }
-.project-work__tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.project-work__tools { display: flex; grid-column: 1 / -1; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.project__page > .ghost-widget-grid > .work-dispatch { grid-column: 1 / -1; justify-self: center; }
 .project-work__tools :is(a, button) { min-height: var(--ghost-control-height); }
 @media (pointer: coarse) {
   .project-work__tools :is(a, button) { min-height: var(--ghost-touch-target); }

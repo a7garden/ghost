@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { ChatIdentitySlot } from '../AppFrame';
-import { BriefcaseBusiness, ChevronDown, Ellipsis, Pencil, Settings2 } from 'lucide-react';
+import { ChevronDown, Pencil, Settings2 } from 'lucide-react';
 import { Button, InlineError, Popover, PopoverContent, PopoverTrigger } from '../../ui';
 import { FolderList } from '../FolderPicker';
 import type { Scope } from '@ghost/contract';
@@ -9,14 +9,12 @@ import type { Scope } from '@ghost/contract';
 interface ProjectTab { id: string; label: string }
 
 /** Project destinations and the conversation picker share a row. */
-export function ProjectBar({ scope, tabs, active, detached, onTab, onHandoff, canHandoff, onManage, toolsRef, workspacePickerRef, launchFolderRef, onUpdate }: {
+export function ProjectBar({ scope, tabs, active, detached, onTab, onManage, toolsRef, workspacePickerRef, launchFolderRef, onUpdate }: {
   scope: Scope;
   tabs: ProjectTab[];
   active: string;
   detached?: boolean;
   onTab(id: string): void;
-  onHandoff(trigger: HTMLButtonElement): void;
-  canHandoff: boolean;
   onManage(): void;
   toolsRef?: Ref<HTMLDivElement>;
   workspacePickerRef: Ref<HTMLDivElement>;
@@ -26,11 +24,9 @@ export function ProjectBar({ scope, tabs, active, detached, onTab, onHandoff, ca
   const identitySlot = useContext(ChatIdentitySlot);
   const [projectOpen, setProjectOpen] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [toolsOpen, setToolsOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState<'name' | 'paths' | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; error: boolean } | null>(null);
-  const toolsTrigger = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const renameTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (editing) input.current?.select(); }, [editing]);
@@ -98,15 +94,7 @@ export function ProjectBar({ scope, tabs, active, detached, onTab, onHandoff, ca
       {!detached && <div className="project-bar__actions">
         <Button variant="ghost" className="project-bar__settings" aria-label="프로젝트 설정" title="프로젝트 설정"
           aria-current={active === 'settings' ? 'page' : undefined} onClick={onManage}><Settings2 aria-hidden="true"/><span>설정</span></Button>
-        <Popover open={toolsOpen} onOpenChange={setToolsOpen}>
-          <PopoverTrigger asChild><Button ref={toolsTrigger} variant="ghost" size="icon" aria-label="프로젝트 도구" title="프로젝트 도구"><Ellipsis aria-hidden="true"/></Button></PopoverTrigger>
-          <PopoverContent align="end" className="project-tools-menu" aria-label="프로젝트 도구">
-            <div className="project-tools-menu__actions" role="group" aria-label="프로젝트">
-              <Button variant="ghost" disabled={!canHandoff} onClick={() => { onHandoff(toolsTrigger.current!); setToolsOpen(false); }}><BriefcaseBusiness aria-hidden="true"/>일 맡기기</Button>
-            </div>
-            {active === 'conversation' && <div className="project-tools-menu__conversation" ref={toolsRef}/>}
-          </PopoverContent>
-        </Popover>
+        {active === 'conversation' && <div className="project-bar__chat-tools" ref={toolsRef}/>}
       </div>}
     </div>
   </header>;
