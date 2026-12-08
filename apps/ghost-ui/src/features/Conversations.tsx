@@ -10,10 +10,9 @@ import { ghostPresence, liveWork, pendingDecisions, visibleGhosts } from './ghos
 import { absoluteTime, relativeTime, useNow } from './time';
 import { scopeDigests } from './scopeState';
 import { ghostAddPath } from './ghostRoutes';
-import { workbenchPath } from './workbenchRoute';
 import './Roster.css';
 
-const destinations = [[workbenchPath(null), routeLabels.coding], ['/work', uiTerms.work], ['/goals', uiTerms.goals], ['/mail', routeLabels.mail]] as const;
+const destinations = [['/scopes', routeLabels.scopes], ['/work', uiTerms.work], ['/goals', uiTerms.goals], ['/mail', routeLabels.mail]] as const;
 type RosterVisit = { top: number; query: string; row: string };
 
 export function Conversations({ state, navigate, openGhost }: { state: State; navigate(path: string): void; openGhost(id: string): void }) {
@@ -122,8 +121,7 @@ export function Conversations({ state, navigate, openGhost }: { state: State; na
 
     <section className="roster-projects" aria-labelledby="roster-projects-heading">
       <header className="roster-projects__head">
-        <h2 id="roster-projects-heading"><a id="roster-project-directory" className="roster-link" href="#/scopes"
-          onClick={event => follow(event, '/scopes')}>{routeLabels.scopes}</a></h2>
+        <h2 id="roster-projects-heading">{routeLabels.scopes}</h2>
         <a id="roster-new-project" className="roster-link" href="#/scopes?new=1" aria-label="새 프로젝트" title="새 프로젝트"
           onClick={event => follow(event, '/scopes?new=1')}><Plus size={16} aria-hidden="true"/></a>
       </header>

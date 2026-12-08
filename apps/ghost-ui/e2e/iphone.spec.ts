@@ -202,12 +202,20 @@ test('keeps direct coding outside project Work on iPhone and opens unscoped agen
   await expect(projectTitle(page)).toHaveAccessibleName('비행 기록');
   await expect(page.getByPlaceholder('새 에이전트에게 지시')).toBeVisible();
   await location.getByRole('button', { name: '프로젝트', exact: true }).tap();
-  await page.getByRole('link', { name: '프로젝트 없는 에이전트' }).tap();
+  await page.getByRole('link', { name: '프로젝트 없이 코딩' }).tap();
   const rail = page.getByRole('complementary', { name: '작업대 탐색' });
   await expect(page).toHaveURL(/#\/coding\/-$/);
   await expect(rail.getByTitle(sampleSession.title, { exact: true })).toBeVisible();
-  await rail.getByRole('link', { name: '프로젝트 목록' }).tap();
+  await location.getByRole('button', { name: '뒤로', exact: true }).tap();
   await expect(page).toHaveURL(/#\/scopes$/);
+  await expect(page.getByRole('link', { name: '프로젝트 없이 코딩' })).toBeInViewport({ ratio: 1 });
+});
+
+test('a bookmarked unscoped coding list can go up to Projects without history', async ({ page }) => {
+  await openScreen(page, { name: 'unscoped coding bookmark', route: () => '/coding/-', waits: () => ['새 에이전트'] }, 'light');
+  await page.getByRole('navigation', { name: '위치' }).getByRole('button', { name: '뒤로', exact: true }).tap();
+  await expect(page).toHaveURL(/#\/scopes$/);
+  await expect(page.getByRole('link', { name: '프로젝트 없이 코딩' })).toBeVisible();
 });
 
 test('keeps the long chat draft and its actions within the keyboard viewport', async ({ page }) => {

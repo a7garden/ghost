@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ChevronDown, Folder, FolderPlus, MessageSquarePlus } from 'lucide-react';
+import { ArrowRight, ChevronDown, CodeXml, Folder, FolderPlus, MessageSquarePlus } from 'lucide-react';
 import { Button, InlineError, Page, PageHeader, SkeletonText } from '../ui';
 import { usePaneWidth } from '../ui/adaptive';
 import type { Ghost, PageSummary, Scope, State } from '@ghost/contract';
@@ -291,7 +291,10 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
         waiting: digest?.waiting ?? 0, live: digest?.live ?? 0 };
     })
     .sort((a, b) => b.waiting - a.waiting || b.live - a.live || b.item.updatedAt - a.item.updatedAt);
-  return <Page className="ghost-widget-container"><PageHeader title={routeLabels.scopes} actions={<Button disabled={!state} onClick={() => setCreating(true)}><FolderPlus size={16}/>새 프로젝트</Button>}/>
+  return <Page className="ghost-widget-container"><PageHeader title={routeLabels.scopes} className="project-directory__head" actions={<>
+    {state && <Button asChild variant="ghost"><a href={`#${workbenchPath(null)}`}><CodeXml size={16} aria-hidden="true"/>{routeLabels.unscopedCoding}</a></Button>}
+    <Button disabled={!state} onClick={() => setCreating(true)}><FolderPlus size={16} aria-hidden="true"/>새 프로젝트</Button>
+  </>}/>
     {scopes.length ? <ul className="project-directory ghost-widget-grid">{ranked.map(({ item, mark, next }) => <li key={item.id} className="ghost-widget ghost-widget--compact">
       <button type="button" className="project-item" onClick={() => select(item.id)}>
         <span className="project-item__mark" aria-hidden="true">{mark === 'idle' ? <Folder size={16}/> : <StateGlyph state={mark}/>}</span>
@@ -304,7 +307,6 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
         <time dateTime={new Date(next.at).toISOString()} title={absoluteTime(next.at)}>{relativeTime(next.at, now)}</time>
       </div>}
     </li>)}</ul> : state && <p className="ghost-widget project-directory__empty project-empty">등록된 프로젝트가 없습니다.</p>}
-    {state && <div className="project-directory__footer"><Button asChild variant="ghost" size="sm"><a href={`#${workbenchPath(null)}`}>프로젝트 없는 에이전트</a></Button></div>}
   </Page>;
 }
 

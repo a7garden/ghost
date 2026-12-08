@@ -1,6 +1,7 @@
 import type { State, Work } from '@ghost/contract';
 import { routeLabels, uiTerms } from '../uiText';
 import { ghostAddPath } from './ghostRoutes';
+import { workbenchPath } from './workbenchRoute';
 import { isSettingsId, settingsPages, settingsParent } from '../pets/settingsNavigation';
 
 /** One step of where a page sits; `path` is null for the page itself. */
@@ -40,7 +41,10 @@ export function crumbsFor(route: string, state: State | null): Crumb[] {
     case 'mail':
       return [{ label: routeLabels.mail, path: null }];
     case 'coding':
-      return [{ label: routeLabels.coding, path: null }];
+      return !id || path === workbenchPath(null) ? [
+        { label: routeLabels.scopes, path: '/scopes' },
+        { label: routeLabels.unscopedCoding, path: null },
+      ] : [{ label: routeLabels.coding, path: null }];
     case 'goals':
       return [{ label: uiTerms.goals, path: null }];
     case 'work': {

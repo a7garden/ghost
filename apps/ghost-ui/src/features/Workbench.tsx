@@ -7,7 +7,7 @@ import { HostError } from '../host/client';
 import { useHost } from '../host/context';
 import { Button, InlineError, Popover, PopoverContent, PopoverTrigger, SkeletonChat, SkeletonRows } from '../ui';
 import { shortcut } from '../ui/keys';
-import { uiTerms } from '../uiText';
+import { routeLabels, uiTerms } from '../uiText';
 import { AgentLaunch, type Launch } from './AgentLaunch';
 import { CodingSession } from './CodingSession';
 import { CodingSessionChanges } from './CodingSessionChanges';
@@ -440,7 +440,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
 
   const attentionAction = <WorkbenchReview items={review} sessions={sessions} ghosts={ghostMap} scopes={scopes}
     busy={busy} onOpen={openAttention}/>;
-  const rail = <WorkbenchRail scopeId={selected} directoryLink={!inProject && compact} rows={projectRows} folded={folded} activeId={activeId}
+  const rail = <WorkbenchRail scopeId={selected} rows={projectRows} folded={folded} activeId={activeId}
     launching={!compact && activeId === LAUNCH} sessions={sessions} attention={attention} ghosts={ghostMap} now={now} busy={busy || !state} canSplit={!compact}
     openAgent={openAgent} newAgent={newAgent}
     renameAgent={renameAgent} removeAgent={id => setDialog({ type: 'deleteAgent', sessionId: id, title: sessions.get(id)?.title ?? '에이전트' })} pinAgent={pinAgent}
@@ -498,7 +498,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
 
   const projectErrorStyle = inProject ? 'bg-transparent px-0' : undefined;
   return <div className="workbench" data-project-agent={inProject || undefined} data-compact={compact || undefined} data-rail={!single && railHidden ? 'hidden' : undefined}>
-    {!inProject && <h1 className="sr-only">코딩 작업대</h1>}
+    {!inProject && <h1 className="sr-only">{routeLabels.unscopedCoding}</h1>}
     {inProject ? null : compact ? detail && displayedId && paneHead(displayedId, layout.active) : railHidden ? <aside className="workbench-strip" aria-label="작업대 탐색">
       <Button variant="ghost" size="icon" type="button" aria-label="목록 펼치기" title={`목록 펼치기 · ${shortcut('B')}`} onClick={toggleRail}><PanelLeftOpen aria-hidden="true"/></Button>
       {attentionAction}

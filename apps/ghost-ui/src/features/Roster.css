@@ -43,7 +43,6 @@
   .roster-projects__head { display: flex; min-height: 44px; align-items: center; justify-content: space-between; }
   .roster-projects__head h2 { margin: 0; color: var(--ghost-ink3); font-size: var(--text-caption); font-weight: 600; }
   .roster-projects__head > .roster-link { width: 44px; justify-content: center; }
-  .roster-projects__head h2 .roster-link { padding-inline-start: 0; }
   .roster-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--ghost-ink3); font-size: var(--text-ui); }
   .roster-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ghost-space-2); }
   .roster-empty p { margin: 0; }

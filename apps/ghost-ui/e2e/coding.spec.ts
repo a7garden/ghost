@@ -22,15 +22,21 @@ for (const width of [1440, 390]) {
     await openScreen(page, { name: 'unscoped coding entry', route: () => '/', waits: () => [] }, 'light');
     const dock = page.getByRole('navigation', { name: '주요 화면' });
     if (phone) await dock.getByRole('button', { name: '대화', exact: true }).click();
-    const codingEntry = phone ? page.getByRole('link', { name: '코딩', exact: true })
-      : page.getByRole('navigation', { name: '작업실', exact: true }).getByRole('button', { name: '코딩', exact: true });
-    await codingEntry.click();
+    const nav = page.getByRole('navigation', { name: '작업실', exact: true });
+    await expect(nav.getByText('코딩', { exact: true })).toHaveCount(0);
+    await nav.getByRole('link', { name: '프로젝트', exact: true }).click();
+    await expect(page).toHaveURL(/#\/scopes$/);
+    const codingEntry = page.getByRole('link', { name: '프로젝트 없이 코딩', exact: true });
+    await expect(codingEntry).toBeInViewport({ ratio: 1 });
+    await codingEntry.press('Enter');
     await expect(page).toHaveURL(/#\/coding\/-$/);
     const rail = page.getByRole('complementary', { name: '작업대 탐색' });
     if (phone) {
       await expect(dock.getByRole('button', { name: '대화', exact: true })).toHaveAttribute('aria-current', 'page');
       await rail.getByRole('button', { name: '새 에이전트', exact: true }).click();
-    } else await expect(codingEntry).toHaveAttribute('aria-current', 'page');
+    }
+    const titleNav = page.getByRole('navigation', { name: '위치' });
+    if (!phone) await expect(titleNav.getByRole('button', { name: '프로젝트', exact: true })).toBeVisible();
     const launch = page.getByRole('region', { name: '새 에이전트', exact: true });
     await expect(launch.getByRole('button', { name: '작업 폴더: 샌드박스' })).toBeVisible();
     const prompt = '이 코드의 동작을 설명해 줘';
@@ -40,16 +46,27 @@ for (const width of [1440, 390]) {
     await expect(transcript.getByText(prompt, { exact: true })).toBeVisible();
     expect(coding.creates).toEqual([{}]);
     expect(service.read().agents).toEqual([{ sessionId: 'new-1', scopeId: null }]);
-    if (phone) await page.getByRole('button', { name: '뒤로', exact: true }).click();
-    else {
-      await page.getByRole('navigation', { name: '작업실', exact: true }).getByRole('button', { name: '홈', exact: true }).click();
-      await codingEntry.click();
-    }
+    if (phone) {
+      await titleNav.getByRole('button', { name: '뒤로', exact: true }).click();
+      await expect(page).toHaveURL(/#\/coding\/-$/);
+      await titleNav.getByRole('button', { name: '뒤로', exact: true }).click();
+    } else await titleNav.getByRole('button', { name: '프로젝트', exact: true }).click();
+    await expect(page).toHaveURL(/#\/scopes$/);
+    await codingEntry.click();
     await rail.getByTitle('새 작업 트리', { exact: true }).click();
     await expect(transcript.getByText(prompt, { exact: true })).toBeVisible();
     expect(coding.prompts).toHaveLength(1);
   });
 }
+
+test('command search names the unscoped destination instead of promising all coding', async ({ page }) => {
+  await openScreen(page, { name: 'coding search', route: () => '/', waits: () => [] }, 'light');
+  await page.getByRole('button', { name: '명령 검색', exact: true }).press('Enter');
+  const palette = page.getByRole('dialog');
+  await palette.getByRole('combobox').fill('샌드박스');
+  await palette.getByRole('option', { name: '프로젝트 없이 코딩', exact: true }).click();
+  await expect(page).toHaveURL(/#\/coding\/-$/);
+});
 
 test('project connection errors align with the tabs and can be retried', async ({ page }, info) => {
   const coding = await mockCodingSessions(page);

@@ -137,10 +137,9 @@
 .project-directory__subject { text-decoration: underline; text-decoration-color: var(--ghost-line-strong); text-underline-offset: 2px; }
 .project-directory__link:is(:hover, :focus-visible) .project-directory__subject { text-decoration-color: currentColor; }
 .project-directory__next time { color: var(--ghost-ink3); font-size: var(--text-caption); line-height: 1.45; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.project-directory__footer { margin-block-start: var(--ghost-space-4); }
 .project-directory__empty, .project-work__empty { padding: var(--ghost-space-4); }
 @media (pointer: coarse) {
-  .project-directory__link, .project-directory__footer a { min-height: var(--ghost-touch-target); }
+  .project-directory__link, .project-directory__head :is(a, button) { min-height: var(--ghost-touch-target); }
 }
 .project-empty { margin: 0; color: var(--ghost-ink3); font-size: var(--text-ui); }
 .project-empty--action { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }

@@ -52,6 +52,7 @@ export const routeLabels = {
   inbox: uiTerms.inbox,
   work: uiTerms.work,
   coding: '코딩',
+  unscopedCoding: '프로젝트 없이 코딩',
   mail: '메일',
   host: '호스트',
   scopes: '프로젝트',

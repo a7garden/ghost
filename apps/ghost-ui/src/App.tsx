@@ -307,12 +307,12 @@ function Shell() {
     { id: 'home', label: routeLabels.home, group: '이동', onSelect: go('/') },
     { id: 'inbox', label: uiTerms.inbox, group: '이동', onSelect: go('/inbox') },
     { id: 'work', label: uiTerms.work, group: '이동', onSelect: go('/work') },
-    { id: 'coding', label: routeLabels.coding, group: '이동', keywords: ['코딩 에이전트', uiTerms.noProject], onSelect: go(workbenchPath(null)) },
     { id: 'mail', label: '메일', group: '이동', onSelect: go('/mail') },
     { id: 'goals', label: uiTerms.goals, group: '이동', onSelect: go('/goals') },
     { id: 'scopes', label: routeLabels.scopes, group: '이동', onSelect: go('/scopes') },
     ...visibleGhosts(ghosts).map(ghost => ({ id: `ghost:${ghost.id}`, label: ghost.name, description: ghost.isDefault ? '메인 Ghost' : undefined, group: 'Ghost', onSelect: () => switchGhost(ghost.id) })),
-    ...state.scopes.map(space => ({ id: `space:${space.id}`, label: space.name, group: '프로젝트', onSelect: () => navigate(`/scopes/${space.id}`) })),
+    { id: 'unscoped-coding', label: routeLabels.unscopedCoding, group: routeLabels.scopes, keywords: ['코딩 에이전트', uiTerms.noProject, '샌드박스'], onSelect: go(workbenchPath(null)) },
+    ...state.scopes.map(space => ({ id: `space:${space.id}`, label: space.name, group: routeLabels.scopes, onSelect: () => navigate(`/scopes/${space.id}`) })),
     ...decisionItems,
     ...workItems,
     ...settingsGroups.flatMap(group => group.ids.map(id => ({ id, label: id === 'team' ? uiTerms.ghostSettings : settingsPages[id].label,
@@ -385,7 +385,8 @@ function Shell() {
               : section === 'work' ? (workMetricsOpen || path.split('/')[2] ? '/work' : '/conversations')
               : section === 'goals' || section === 'mail' ? '/conversations'
               : codingDetail ? codingBack
-              : section === 'scopes' && selectedScope ? '/conversations' : undefined}
+              : codingOpen && !codingProjectId ? '/scopes'
+              : section === 'scopes' ? '/conversations' : undefined}
             onBack={historyNav.back} onForward={historyNav.forward} navigate={navigate}/>}
           island={state && <ActivityIsland state={state} navigate={navigate} countDecisions={!projectScopeId}/>}
           duty={state && <DutySwitch state={state}/>}

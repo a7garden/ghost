@@ -1,5 +1,5 @@
 import { useState, type MouseEvent } from 'react';
-import { Columns2, Folder, Minus, PanelLeftClose, Pencil, Pin, Plus, Trash2 } from 'lucide-react';
+import { Columns2, Minus, PanelLeftClose, Pencil, Pin, Plus, Trash2 } from 'lucide-react';
 import type { CodingSession as Session } from '@ghost/contract';
 import { Button, ContextMenu, ContextMenuAction, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '../ui';
 import { shortcut } from '../ui/keys';
@@ -11,7 +11,6 @@ export const AGENT_DRAG = 'application/x-ghost-agent';
 
 type RailProps = {
   scopeId: string | null;
-  directoryLink: boolean;
   rows: readonly ProjectAgent[];
   folded: ReadonlySet<string>;
   activeId: string | null;
@@ -37,15 +36,14 @@ const wantsSplit = (event: MouseEvent) => event.metaKey || event.ctrlKey;
 
 /** One project's agents: the owner's and the ones its Ghosts started. */
 export function WorkbenchRail(props: RailProps) {
-  const { busy, onCollapse, directoryLink } = props;
+  const { busy, onCollapse } = props;
   const addAgent = <button type="button" className="workbench-agent-add" aria-current={props.launching ? 'true' : undefined} disabled={busy}
     onClick={event => props.newAgent(props.canSplit && wantsSplit(event))}><Plus size={16} aria-hidden="true"/>새 에이전트</button>;
   return <>
     {props.attentionAction}
-    {(directoryLink || onCollapse) && <div className="workbench-rail-head">
-      {directoryLink ? <Button asChild variant="ghost" size="sm"><a href="#/scopes"><Folder size={16} aria-hidden="true"/>프로젝트 목록</a></Button>
-        : <h2>에이전트</h2>}
-      {onCollapse && <Button variant="ghost" size="icon" type="button" aria-label="목록 접기" title={`목록 접기 · ${shortcut('B')}`} onClick={onCollapse}><PanelLeftClose aria-hidden="true"/></Button>}
+    {onCollapse && <div className="workbench-rail-head">
+      <h2>에이전트</h2>
+      <Button variant="ghost" size="icon" type="button" aria-label="목록 접기" title={`목록 접기 · ${shortcut('B')}`} onClick={onCollapse}><PanelLeftClose aria-hidden="true"/></Button>
     </div>}
     <div className="workbench-agent-list">
       {!props.canSplit && addAgent}

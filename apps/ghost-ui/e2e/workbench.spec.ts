@@ -255,7 +255,7 @@ test('switches projects from the sidebar and lists a newly created project witho
   try {
     await expect(page).toHaveURL(url => url.hash === `#/scopes/${newId}`);
     await expect(projects.getByRole('button', { name: '새 작업대 프로젝트', exact: true })).toHaveAttribute('aria-current', 'page');
-    await expect(projects.getByRole('button', { name: '코딩', exact: true })).not.toHaveAttribute('aria-current', 'page');
+    await expect(projects.getByRole('button', { name: '코딩', exact: true })).toHaveCount(0);
     await openProjectView(page, '맡긴 일');
     await expect(page).toHaveURL(url => url.hash === `#/scopes/${newId}?view=work`);
     await expect(page.getByRole('heading', { name: '새 작업대 프로젝트', level: 1 })).toBeVisible();
@@ -320,7 +320,7 @@ test('a Ghost’s agent shows with its face and can be opened without listing it
   const { service } = await mockWorkbench(page);
   await openScreen(page, { name: 'workbench ghost', route: () => '/coding', waits: () => ['새 에이전트'] }, 'light');
   await sidebar(page).getByRole('link', { name: '프로젝트', exact: true }).click();
-  await page.getByRole('link', { name: '프로젝트 없는 에이전트' }).click();
+  await page.getByRole('link', { name: '프로젝트 없이 코딩' }).click();
   await expect(page).toHaveURL(/#\/coding\/-$/);
   const row = page.getByRole('list', { name: '에이전트' }).getByRole('listitem').filter({ hasText: ghostSession.title });
   await expect(row.locator('.workbench-ghost')).toBeVisible();

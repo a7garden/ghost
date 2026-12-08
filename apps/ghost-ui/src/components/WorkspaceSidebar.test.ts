@@ -122,8 +122,8 @@ it('marks only the current project and does not list unscoped sessions among pro
   expect(scoped).toMatch(/aria-current="page" class="ghost-navigation-item sidebar-project"[^>]*>[\s\S]*?메모/);
 
   const unscoped = render({ section: 'coding', selectedScope: null, projectSignals: new Map([[null, 'waiting']]) });
-  expect(unscoped.match(/aria-current="page"/g)).toHaveLength(1);
-  expect(unscoped).toMatch(/aria-current="page" class="ghost-navigation-item"[^>]*>(?:(?!<\/button>)[\s\S])*?>코딩</);
+  expect(unscoped).not.toContain('aria-current="page"');
+  expect(unscoped).not.toContain('>코딩<');
   expect(unscoped).not.toContain('프로젝트 없음');
   expect(unscoped).toMatch(/href="#\/scopes"[^>]*>프로젝트<\/a>/);
 });
