@@ -86,6 +86,12 @@ Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` �
 3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
 4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
 
+### 짧은 답변과 선택지, 3.2.44 — 2026-12-08
+
+- [v3.2.44](https://github.com/a7garden/ghost/releases/tag/v3.2.44)(`4189eb4`, 구현 `963042c`). 짧은 답변은 결론부터 쓰고, 질문은 필요한 선택지만 몇 단어로 적도록 기본 지침과 도구 설명을 바꿨다. 대화의 선택지는 제목을 한 번만 표시하고 긴 설명은 펼쳐 읽는다. 설명을 열어도 선택이나 전송은 일어나지 않는다.
+- UI 단위 468개, Host 관련 77개, 타입 검사·빌드 통과. 격리 Host의 휴대전화 폭에서 키보드와 탭으로 펼침·접기를 확인했다. 기존 입력 테스트의 시각 비교 8장은 변경 전과 실제 캡처가 바이트 단위로 같았고 조작·전송 검사는 통과했다. [릴리스 CI](https://github.com/a7garden/ghost/actions/runs/48047488628) Host 1629 통과·47 생략, Mac 셸 35 통과.
+- 운영 `3.2.43-7268371` → `3.2.44-4189eb4`, `lastResult=installed`, 백업 `pre-3.2.44-4189eb4-1796729169768`. SHA-256·업데이터 서명·Developer ID·Mac 공증 티켓과 Gatekeeper, 단일 리스너·runtime ready, 기존 Ghost·대화·맡긴 일·프로젝트·기기 ID 보존, 제공 UI 번들을 확인했다. 설치 앱은 다른 Space에 있어 창을 앞으로 가져오지 않았다. 실모델 응답과 iPhone 실기기는 확인하지 않았다.
+
 ### 대화의 답변·승인 패널, 3.2.43 — 2026-12-08
 
 - [v3.2.43](https://github.com/a7garden/ghost/releases/tag/v3.2.43)(`7268371`, UI `b172e44`). Ghost와 코딩 대화의 답변·승인 패널을 같은 폭·모서리·여백으로 맞췄다. 대화 기록을 스크롤해도 패널은 입력창 위에 남는다. 긴 요청은 제목과 답변 버튼 사이에서 읽고, 여러 Ghost 요청은 같은 자리에서 앞뒤로 넘긴다.
