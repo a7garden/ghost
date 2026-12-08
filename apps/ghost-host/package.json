@@ -1,6 +1,6 @@
 {
   "name": "@ghost/host",
-  "version": "3.2.37",
+  "version": "3.2.38",
   "private": true,
   "type": "module",
   "bin": {
