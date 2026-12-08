@@ -185,7 +185,8 @@ export function Composer({
             {trailing}
             <Button type="button" size={showSubmitLabel ? "default" : "icon"} data-labeled={showSubmitLabel || undefined}
               aria-label={submitLabel} title={submitLabel} disabled={!canSubmit} onClick={submit}
-              className={cn("ghost-composer__send rounded-[var(--composer-action-radius,var(--radius-pill))] disabled:opacity-100 disabled:bg-hover-2 disabled:text-ink-3",
+              style={showSubmitLabel ? undefined : { borderRadius: 'var(--composer-send-radius, var(--radius-control))' }}
+              className={cn("ghost-composer__send disabled:opacity-100 disabled:bg-hover-2 disabled:text-ink-3",
                 showSubmitLabel ? "h-[var(--composer-action-size,34px)]" : "size-[var(--composer-action-size,34px)]")}>
               {showSubmitLabel && <span>{submitLabel}</span>}
               <ArrowUp aria-hidden="true" />

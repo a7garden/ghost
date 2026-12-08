@@ -332,7 +332,6 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
     attachments={entry.command.attachments ?? []} state={entry.state} note={note}
     onRetry={() => outbox.retry(entry.requestId)} onDiscard={() => takeBack(entry.requestId)}/>);
   return <OpenWorkProvider value={openThread}><div ref={layout} className="chat-layout" data-thread={threadId ? '' : undefined}
-    data-direct={projectId === null && !workspacePane || undefined}
     data-titlebar-tools={showHead && !!titleSlot || undefined}
     data-activity-space={showHead && width >= 800 && !activePane && !panelId || undefined}
     data-thread-overlay={threadOverlay || undefined} data-overlay={overlay ? activePane : undefined}>

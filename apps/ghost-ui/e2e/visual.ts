@@ -52,7 +52,7 @@ export async function openScreen(page: Page, screen: Screen, theme: Theme): Prom
   return state;
 }
 
-export async function screenshot(page: Page, name: string): Promise<void> {
+export async function screenshot(page: Page, name: string, maxDiffPixels?: number): Promise<void> {
   // The work's isolated checkout has a new temporary directory on each run.
   await page.locator('.work-aside__environment').filter({ hasText: /ghost-visual-regression-[^/]+\/primary\/projects/ })
     .evaluateAll(rows => { for (const row of rows) row.setAttribute('data-visual-text', '이 Mac · /Projects/ghost'); });
@@ -70,5 +70,6 @@ export async function screenshot(page: Page, name: string): Promise<void> {
     animations: 'disabled',
     caret: 'hide',
     threshold: 0.2,
+    maxDiffPixels,
   });
 }

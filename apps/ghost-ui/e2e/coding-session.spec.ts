@@ -42,7 +42,14 @@ for (const width of [1440, 390]) {
       const transcript = workspace.getByRole('region', { name: '코딩 기록' });
       const draft = page.getByRole('textbox', { name: '코딩 지시' });
       await expect(transcript.getByText(partialReply.text)).toBeVisible();
-      await expect(transcript.getByText('현재 로그인 흐름과 회귀 가능성을 살핀다.')).toBeHidden();
+      const thought = transcript.getByText('현재 로그인 흐름과 회귀 가능성을 살핀다.');
+      await expect(thought).toBeHidden();
+      const thinking = transcript.locator('.embedded-thinking > summary');
+      await thinking.press('Enter');
+      await expect(thought).toBeVisible();
+      await expect(thought).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await thinking.press('Space');
+      await expect(thought).toBeHidden();
       await api.item({ ...partialReply, streaming: false, text: '로그인 화면의 제목과 입력 순서를 정리했습니다.' });
       await api.item({ ...editTool, status: 'done', diff: loginDiff });
       await expect(transcript.getByRole('article', { name: '에이전트 응답' })).toHaveCount(1);
@@ -55,6 +62,9 @@ for (const width of [1440, 390]) {
       await transcript.getByText('다른 로그인 진입점 확인', { exact: true }).filter({ visible: true }).click();
       await expect(transcript.getByText('read src/routes.ts')).toBeVisible();
       await transcript.getByText('scout', { exact: true }).click();
+      await api.item({ ...editTool, status: 'error', output: '파일을 수정하지 못했습니다.' });
+      await expect(transcript.getByText('실패 1', { exact: true })).toBeVisible();
+      await expect(transcript.getByText('파일을 수정하지 못했습니다.')).toBeVisible();
 
       await page.getByRole('button', { name: '작업 변경' }).filter({ visible: true }).first().click();
       const changes = page.getByRole('dialog', { name: '작업 변경' });

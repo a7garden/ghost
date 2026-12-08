@@ -125,6 +125,22 @@
   text-decoration: underline;
 }
 
+/* Main chat replies read like prose; keep receipts and other Markdown surfaces unchanged. */
+:is(.chat-layout > .ghost-conversation, .embedded-workspace) :is(.ghost-conversation-message__content, .chat-live__text) > .message-body :where(p, li, blockquote) {
+  word-break: keep-all;
+  text-wrap: pretty;
+}
+:is(.chat-layout > .ghost-conversation, .embedded-workspace) :is(.ghost-conversation-message__content, .chat-live__text) > .message-body > :where(p, ul, ol, blockquote, .message-body__code, .message-body__tablewrap):not(:first-child) {
+  margin-block-start: 0.9em;
+}
+:is(.chat-layout > .ghost-conversation, .embedded-workspace) :is(.ghost-conversation-message__content, .chat-live__text) > .message-body > :where(h1, h2, h3, h4, h5, h6) {
+  font-weight: 650;
+  line-height: 1.36;
+}
+:is(.chat-layout > .ghost-conversation, .embedded-workspace) :is(.ghost-conversation-message__content, .chat-live__text) > .message-body > :where(h1, h2, h3, h4, h5, h6) + :where(p, ul, ol) {
+  margin-block-start: 0;
+}
+
 /* Inline code. Block code is reset inside .message-body__code below. */
 .message-body :not(pre) > code {
   font-family: var(--font-mono, ui-monospace, monospace);

@@ -227,6 +227,7 @@ export function TranscriptMessage({ message, speaker, onUiSubmit, onQuote, onReu
   if (silent(message)) return null;
   return <MessageMenu text={message.text} onQuote={onQuote}>
     <ConversationMessage role="assistant" label={speaker(message)}
+      data-kind={message.thinking && !message.text && message.attachments.length === 0 ? 'thinking' : undefined}
       actions={message.text ? <CopyButton label="메시지 복사" getText={() => message.text}/> : undefined}>
       {message.thinking && <Reasoning text={message.thinking}/>}
       {message.text && <MessageBody text={message.text}/>}

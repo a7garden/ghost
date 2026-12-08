@@ -5,9 +5,9 @@ import { mockShadeApi, mockStateDecisions, mockVaultApi, visualHandoffDecisionId
 import type { Decision, MemoryView, ProviderQuota, State } from '@ghost/contract';
 import { readRunState } from './run-state';
 
-async function capture(page: Page, name: string, theme: Theme, device: string) {
+async function capture(page: Page, name: string, theme: Theme, device: string, maxDiffPixels?: number) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-  await screenshot(page, `${name}-${theme}-${device}.png`);
+  await screenshot(page, `${name}-${theme}-${device}.png`, maxDiffPixels);
 }
 
 test('Ghost chat drafts a suggested next message without sending it', async ({ page }) => {
@@ -544,7 +544,15 @@ for (const theme of ['light', 'dark'] as const) {
         expect(headBounds.y + headBounds.height).toBeLessThanOrEqual((await transcript.boundingBox())!.y);
       }
       await capture(page, 'conversation-live', theme, info.project.name);
-      const trail = page.locator('.transcript-activity .trail').filter({ hasText: '세 가지 자료를 읽고 중요한 차이를 정리했습니다.' });
+      const reasoning = transcript.locator('.chat-live .reasoning');
+      await reasoning.locator('summary').press('Enter');
+      await expect(reasoning.getByText('자료의 날짜와 출처를 비교했습니다.')).toBeVisible();
+      await expect(reasoning.locator('.reasoning__body')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await reasoning.locator('summary').press('Space');
+      await expect(reasoning.getByText('자료의 날짜와 출처를 비교했습니다.')).toBeHidden();
+      const activity = transcript.locator('.transcript-activity').filter({ hasText: '세 가지 자료를 읽고 중요한 차이를 정리했습니다.' });
+      await expect(activity).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      const trail = activity.locator('.trail');
       await trail.locator('.trail__summary').click();
       await trail.locator('summary.trail__step').first().click();
       await expect(trail.locator('pre:visible').first()).toBeInViewport();
@@ -553,7 +561,8 @@ for (const theme of ['light', 'dark'] as const) {
         await transcript.dispatchEvent('touchmove');
         await showTranscriptElement(trail.locator('.trail__summary'));
       }
-      await capture(page, 'tool-trail', theme, info.project.name);
+      // Touch scroll can rasterize the diagonal check stroke a fraction of a pixel differently.
+      await capture(page, 'tool-trail', theme, info.project.name, info.project.name === 'iphone' ? 8 : undefined);
       // The compact desktop transcript can fit this fixture at full height.
       // Exercise the jump in a shorter window, where there is history to scroll.
       const viewport = page.viewportSize()!;

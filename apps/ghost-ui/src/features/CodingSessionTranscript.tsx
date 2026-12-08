@@ -1,5 +1,5 @@
 import { memo, useMemo, type ReactNode } from 'react';
-import { CircleAlert, GitFork } from 'lucide-react';
+import { ChevronRight, CircleAlert, GitFork } from 'lucide-react';
 import type { CodingDialog, CodingImage, CodingItem, CodingSession, CodingToolStatus } from '@ghost/contract';
 import { StateGlyph, type GlyphState } from '../components/agent/StateGlyph';
 import { MessageBody } from '../components/MessageBody';
@@ -25,9 +25,13 @@ function StepState({ status }: { status: StepStatus }) {
   return <StateGlyph size={15} state={toolGlyph[status]} accessibleLabel={toolLabel[status]}/>;
 }
 
+function DisclosureMark() {
+  return <ChevronRight className="embedded-disclosure" size={14} aria-hidden="true"/>;
+}
+
 function Step({ summary, children, status }: { summary: ReactNode; children?: ReactNode; status: StepStatus }) {
   return children ? <details className="embedded-step" data-status={status}>
-    <summary className="embedded-step__row">{summary}</summary>
+    <summary className="embedded-step__row">{summary}<DisclosureMark/></summary>
     <div className="embedded-step__body">{children}</div>
   </details> : <div className="embedded-step embedded-step__row" data-status={status}>{summary}</div>;
 }
@@ -68,6 +72,7 @@ function ToolRun({ id, tools, approvalId }: { id: string; tools: CodingToolItem[
   }
   return <details className="embedded-tool-run">
     <summary>
+      <DisclosureMark/>
       <span className="embedded-tool-run__summary">{codingToolSummary(tools)}</span>
       {(approval || failed > 0 || running > 0) && <span className="embedded-tool-run__states">
         {approval && <StateGlyph size={14} state="attention" label accessibleLabel={toolLabel.approval}/>}
@@ -83,7 +88,7 @@ function ToolRun({ id, tools, approvalId }: { id: string; tools: CodingToolItem[
 
 function Thinking({ item }: { item: Extract<CodingActivity, { kind: 'thinking' }> }) {
   return <details className="embedded-thinking" data-kind="thinking">
-    <summary>{item.streaming ? '생각 중' : '생각 과정'}</summary>
+    <summary><DisclosureMark/><span>{item.streaming ? '생각 중' : '생각 과정'}</span></summary>
     <p className="embedded-literal">{item.text}</p>
   </details>;
 }

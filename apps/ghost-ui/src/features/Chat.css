@@ -23,21 +23,59 @@
   .chat-layout :is(.ghost-conversation__transcript-frame, .ghost-conversation__dock)::before { display: none; }
   .chat-layout .ghost-conversation__transcript-content { padding-block: 20px 16px; }
   .chat-layout .ghost-conversation__dock { padding-block-start: 8px; }
-  :is(.chat-layout, .home) .ghost-composer__surface { box-shadow: inset 0 0 0 1px var(--ghost-line-strong); }
-  .chat-layout .chat-composer { --composer-surface-padding: 9px 10px; }
+  .home .ghost-composer__surface { box-shadow: inset 0 0 0 1px var(--ghost-line-strong); }
+  /* The project agent and Ghost share a writing surface without changing the launch or terminal UI. */
+  :is(.chat-layout > .ghost-conversation, .embedded-workspace) {
+    --chat-owner-fill: color-mix(in srgb, var(--ghost-owner-message) 78%, var(--ghost-canvas));
+    --composer-send-radius: var(--radius-pill);
+    --chat-prose-size: 16px;
+    --chat-prose-leading: 1.72;
+  }
+  :is(.chat-layout > .ghost-conversation, .embedded-workspace) .ghost-composer__surface {
+    border: 1px solid var(--ghost-line-strong);
+    outline: none;
+  }
+  :is(.chat-layout > .ghost-conversation, .embedded-workspace) .ghost-composer__surface:focus-within {
+    border-color: color-mix(in srgb, var(--ghost-ink3) 62%, var(--ghost-line-strong));
+  }
+  .chat-layout .chat-composer { --composer-surface-padding: 11px 10px 9px; --composer-text-padding: 4px 7px; }
+  .chat-layout .chat-composer__project { margin-inline-end: auto; }
   .chat-layout .composer-plus__trigger { background: none; }
   .chat-layout .composer-plus__trigger:is(:hover, [aria-expanded='true']) { color: var(--ghost-ink); background: var(--ghost-hover2); }
   .chat-readonly { margin: 0; padding: 8px 0; color: var(--ghost-ink2); font-size: var(--text-ui); }
   .chat-tools__receiver { max-width: min(9rem, 26vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ghost-ink2); font-size: var(--text-ui); }
-  .chat-layout .ghost-conversation__messages > [data-role='user'] + * { margin-block-start: 18px; }
-  .chat-layout .ghost-conversation__messages > * + [data-role='user'] { margin-block-start: 28px; }
+  .chat-layout .ghost-conversation__messages > [data-role='user'] + * { margin-block-start: 16px; }
+  .chat-layout .ghost-conversation__messages > * + [data-role='user'] { margin-block-start: 32px; }
   .chat-layout .ghost-conversation__messages > [data-kind='speaker'] + * { margin-block-start: 6px; }
   .chat-layout .ghost-conversation__messages > :is([data-role='assistant'], [data-kind='activity'], [data-kind='note']) + :is([data-role='assistant'], [data-kind='activity'], [data-kind='note']) { margin-block-start: 12px; }
-  .chat-layout .ghost-conversation-message[data-role='user'] .ghost-conversation-message__content {
-    padding: 9px 13px;
-    border-end-end-radius: var(--radius-control);
+  .chat-layout .ghost-conversation__messages > :is([data-kind='thinking'], [data-kind='activity']) + :is([data-kind='thinking'], [data-kind='activity']) { margin-block-start: 2px; }
+  .chat-layout > .ghost-conversation .ghost-conversation-message[data-role='assistant'] { font-size: var(--chat-prose-size); line-height: var(--chat-prose-leading); }
+  .chat-layout > .ghost-conversation .ghost-conversation-message[data-role='user'] .ghost-conversation-message__content {
+    max-width: min(86%, 34rem);
+    padding: 10px 15px;
+    border-radius: var(--radius-composer);
+    border-end-end-radius: 6px;
+    background: var(--chat-owner-fill);
+    word-break: keep-all;
   }
-  .chat-layout[data-direct] > .ghost-conversation .ghost-conversation-message[data-role='user'] .ghost-conversation-message__content { background: var(--ghost-owner-message); }
+  /* Disclosure labels stay readable on the canvas; only open evidence gets an inset. */
+  .chat-layout > .ghost-conversation :is(.reasoning__summary, .trail__summary) {
+    gap: 7px;
+    padding-inline: 2px 8px;
+    font-size: var(--text-ui);
+  }
+  .chat-layout > .ghost-conversation .reasoning { margin-block-end: 3px; }
+  .chat-layout > .ghost-conversation [data-kind='thinking'] .reasoning { margin-block-end: 0; }
+  .chat-layout > .ghost-conversation .reasoning__body {
+    margin: 2px 0 6px 8px;
+    padding: 4px 0 5px 14px;
+    border-inline-start: 1px solid var(--ghost-line-strong);
+    border-radius: 0;
+    background: none;
+    mask: none;
+  }
+  .chat-layout > .ghost-conversation .reasoning__body .message-body { font-size: var(--text-ui); }
+  .chat-layout > .ghost-conversation .trail__steps { margin-inline-start: 8px; }
   .chat-layout .ghost-conversation-message__actions { margin-block-start: 3px; }
   @media (hover: hover) and (pointer: fine) {
     @container (min-width: 50rem) {
@@ -133,7 +171,22 @@
   .transcript-activity :is(.outcome__reason, .outcome__files) { margin-inline-start: 29px; padding-inline-start: 0; }
   .transcript-activity :is(.thread-card > button, .outcome__head):focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
 
-  .transcript-activity:has(> :only-child.trail) { padding: 0; border: 0; background: none; }
+  .transcript-activity:has(> :only-child.trail),
+  .chat-layout > .ghost-conversation .transcript-activity {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .chat-layout > .ghost-conversation .transcript-activity { gap: 4px; }
+  .chat-layout > .ghost-conversation .transcript-activity > * + * { border-block-start: 0; }
+  .chat-layout > .ghost-conversation .transcript-activity :is(.thread-card > button, .outcome__head) {
+    padding-inline: 10px;
+    border: 1px solid var(--ghost-line);
+    border-radius: var(--radius-control);
+    background: var(--ghost-surface);
+  }
+  .chat-layout > .ghost-conversation .transcript-activity :is(.thread-card > button, .outcome__head):hover { background: var(--ghost-hover); }
+  .chat-layout > .ghost-conversation .transcript-activity .thread-card > button[aria-expanded='true'] { background: var(--ghost-hover2); }
 
   .transcript-event[data-kind='note'] { margin-inline: 0; color: var(--ghost-ink3); text-align: start; }
   .transcript-event[data-kind='note']:not(details), .transcript-event[data-kind='note'] > summary { padding-inline: 6px; }
@@ -145,13 +198,17 @@
     .chat-layout .ghost-conversation-message[data-role='user']:has(.touch-context__trigger) {
       display: grid; grid-template-columns: minmax(0, 1fr) var(--ghost-touch-target); align-items: end;
     }
-    .chat-layout .ghost-conversation-message[data-role='user']:has(.touch-context__trigger) .ghost-conversation-message__content {
-      width: fit-content; max-width: 100%; justify-self: end;
+    .chat-layout > .ghost-conversation .ghost-conversation-message[data-role='user']:has(.touch-context__trigger) .ghost-conversation-message__content {
+      width: fit-content; max-width: min(100%, 34rem); justify-self: end;
     }
     .chat-layout .ghost-conversation-message[data-role='assistant'] .ghost-conversation-message__actions { align-self: end; }
     .transcript-event[data-kind='note'] > summary,
     .transcript-activity .outcome__head, .transcript-activity .thread-card[data-settled] > button { min-height: 44px; }
-    .transcript-activity .touch-context--inline .thread-card > button { padding-inline-end: 54px; }
+    .transcript-activity .touch-context--inline .thread-card > button,
+    .chat-layout > .ghost-conversation .transcript-activity .touch-context--inline .thread-card > button { padding-inline-end: 54px; }
+  }
+  @media (forced-colors: active) {
+    :is(.chat-layout > .ghost-conversation, .embedded-workspace) .ghost-composer__surface:focus-within { outline: 2px solid Highlight; }
   }
   @media (prefers-reduced-motion: reduce) {
     .chat-layout > .ghost-conversation, .trail[open] > .trail__steps, .transcript-event__detail,
