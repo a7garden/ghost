@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Paperclip, Square } from 'lucide-react';
+import { CodeXml, Paperclip, Square } from 'lucide-react';
+import { ConversationStart } from '../components/ConversationStart';
 import type { CodingPrompt, CodingSession } from '@ghost/contract';
 import { AttachmentTray, type PendingAttachment } from '../components/composer/attachments';
 import { Button, Composer, InlineError } from '../ui';
@@ -10,6 +11,7 @@ type LocalImage = PendingAttachment & { file: File };
 const MAX_IMAGES = 8;
 const MAX_IMAGE_BYTES = 9_000_000; // 12,000,000 base64 characters in the contract.
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+const firstDrafts = ['이 코드의 동작을 설명해 줘.', '오류의 원인과 확인할 순서를 알려 줘.'];
 
 async function encodeImage({ file, name, type }: LocalImage): Promise<PromptImage> {
   // FileReader's data URL keeps this compatible with the ES2022 iPhone webview.
@@ -22,13 +24,16 @@ async function encodeImage({ file, name, type }: LocalImage): Promise<PromptImag
   return { data, mimeType: type, name: name.slice(0, 200) };
 }
 
-export function CodingSessionComposer({ state, disabled, stopping, onPrompt, onAbort, placeholder = '코딩 지시를 입력하세요', leadingTools, model }: {
+export function CodingSessionComposer({ state, disabled, stopping, onPrompt, onAbort, placeholder = '코딩 지시를 입력하세요', leadingTools, model, start, workContext }: {
   state: CodingSession['state']; disabled: boolean; stopping: boolean;
   onPrompt(prompt: CodingPrompt): Promise<{ disposition: 'started' | 'queued' }>; onAbort(): void;
   placeholder?: string;
   leadingTools?: ReactNode;
   /** Beside send: the model chip. */
   model?: ReactNode;
+  start?: boolean;
+  /** The selected working folder and isolation mode remain visible when editing. */
+  workContext?: ReactNode;
 }) {
   const [draft, setDraft] = useState('');
   const [images, setImages] = useState<LocalImage[]>([]);
@@ -37,6 +42,7 @@ export function CodingSessionComposer({ state, disabled, stopping, onPrompt, onA
   const [queued, setQueued] = useState(false);
   const [pending, setPending] = useState(false);
   const attaching = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const sending = useRef(false);
   const attached = useRef<LocalImage[]>([]);
   const busy = codingBusy(state);
@@ -89,11 +95,16 @@ export function CodingSessionComposer({ state, disabled, stopping, onPrompt, onA
   }
 
   return <>
+    {start && <ConversationStart title="어떤 작업부터 시작할까요?"
+      mark={<span className="conversation-start__code"><CodeXml size={20} aria-hidden="true"/></span>}
+      drafts={firstDrafts} locked={Boolean(draft) || disabled || pending}
+      onChoose={prompt => { setDraft(current => current || prompt); input.current?.focus({ preventScroll: true }); }}/>}
+    {workContext}
     {error && <InlineError>{error}</InlineError>}
     {attachmentError && <InlineError>{attachmentError}</InlineError>}
     {tooLong && <InlineError>지시는 24,000자까지 보낼 수 있습니다.</InlineError>}
     {queued && busy && <p className="embedded-prompt-status" role="status">후속 지시를 예약했습니다.</p>}
-    <Composer label="코딩 지시" placeholder={placeholder} value={draft} onValueChange={setDraft}
+    <Composer label="코딩 지시" placeholder={placeholder} value={draft} onValueChange={setDraft} inputRef={input}
       submitLabel={label} onSubmit={text => void send(text, mode)} disabled={disabled} pending={pending} running={state === 'working'}
       canSubmitEmpty={images.length > 0} onFiles={add}
       onKeyDown={event => {

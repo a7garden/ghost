@@ -62,6 +62,11 @@ test('an empty conversation previews the exact draft without sending it', async 
   const draft = page.getByRole('combobox', { name: '기록가에게 메시지', exact: true });
   await expect(draft).toBeFocused();
   await expect(draft).toHaveValue(prompt);
+  await expect(row).toBeDisabled();
+  await draft.fill('작성 중인 내 메시지');
+  await expect(row).toBeDisabled();
+  await draft.clear();
+  await expect(row).toBeEnabled();
   expect(sends).toEqual([]);
 });
 

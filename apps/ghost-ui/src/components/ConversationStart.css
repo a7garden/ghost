@@ -1,0 +1,57 @@
+@layer components {
+  .ghost-conversation__transcript-content:has(.conversation-start:only-child) {
+    display: grid;
+    min-height: 100%;
+    align-content: end;
+  }
+  .conversation-start { display: grid; gap: 12px; margin-block: 0 16px; min-width: 0; }
+  .conversation-start__lead { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .conversation-start__lead h2 {
+    min-width: 0;
+    margin: 0;
+    color: var(--ghost-ink);
+    font: 650 clamp(19px, 2.4vw, 26px)/1.24 var(--font-sans);
+    letter-spacing: -.035em;
+    overflow-wrap: anywhere;
+  }
+  .conversation-start__mark { display: grid; flex: none; place-items: center; width: 42px; height: 42px; }
+  .conversation-start__code {
+    display: grid;
+    width: 38px;
+    height: 38px;
+    place-items: center;
+    border: 1px solid var(--ghost-line-strong);
+    border-radius: var(--radius-control);
+    color: var(--ghost-ink2);
+  }
+  .conversation-start__drafts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+    column-gap: 16px;
+  }
+  .conversation-start__drafts button {
+    display: flex;
+    min-width: 0;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 4px;
+    border: 0;
+    border-block-start: 1px solid var(--ghost-line);
+    background: none;
+    color: var(--ghost-ink2);
+    font: 500 var(--text-ui)/1.5 var(--font-sans);
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .conversation-start__drafts svg { flex: none; color: var(--ghost-ink3); }
+  .conversation-start__drafts button:disabled { color: var(--ghost-ink3); cursor: default; }
+  @media (hover: hover) {
+    .conversation-start__drafts button:enabled:hover { color: var(--ghost-ink); background: var(--ghost-hover); }
+  }
+  .conversation-start__drafts button:focus-visible { outline: 2px solid var(--ghost-signal); outline-offset: -2px; }
+  .agent-launch .conversation-start { margin-block-end: 12px; }
+  :root[data-keyboard='open'] :is(.chat-layout, .workbench[data-compact]) .conversation-start { display: none; }
+}

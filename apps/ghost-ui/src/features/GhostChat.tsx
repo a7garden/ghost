@@ -1,13 +1,14 @@
 import { Fragment, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChatIdentitySlot, ChatNavigationSlot, CompactTitleSlot } from '../components/AppFrame';
-import { ArrowRight, CircleAlert, GitBranch, History, ListFilter, MessageSquare, MessageSquareMore, Monitor, PencilLine, X } from 'lucide-react';
+import { ArrowRight, CircleAlert, GitBranch, History, ListFilter, MessageSquare, MessageSquareMore, Monitor, X } from 'lucide-react';
 import { Button, Conversation, Popover, PopoverContent, PopoverTrigger, Row, SkeletonChat } from '../ui'
 import { TERMINAL_WORK_STATES, type Conversation as ConversationRow, type Ghost, type GhostTool, type Message, type State, type Work } from '@ghost/contract';
 import { GhostProfile } from '../components/GhostProfile';
 import { DutySwitch } from '../components/DutySwitch';
 import { projectGhostActivity } from '../components/AgentStatus';
-import { OpenWorkProvider, StateGlyph, ThreadCard, workGlyph } from '../components/agent';
+import { OpenWorkProvider, PresenceAvatar, StateGlyph, ThreadCard, workGlyph } from '../components/agent';
+import { ConversationStart } from '../components/ConversationStart';
 import { ActivityIsland } from '../components/agent/ActivityIsland';
 import { glyphLabel } from '../components/agent/StateGlyph';
 import { Transcript, type TranscriptExtra } from '../components/TranscriptMessage';
@@ -25,7 +26,7 @@ import { ThreadPanel } from './ThreadPanel';
 import { GhostAgenda } from './GhostAgenda';
 import { useConversationFeed } from './conversationFeed';
 import { useOutbox } from './outbox';
-import { conversationStarters } from './conversationSuggestions';
+import { conversationSuggestions } from './conversationSuggestions';
 import { profileSummary } from './profileSummary';
 import { ghostLiveWork, type DotState } from './ghostState';
 import { relativeTime, useNow } from './time';
@@ -368,11 +369,11 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
         {error && <div className="chat-error" role="alert"><CircleAlert size={15} aria-hidden="true"/><span>{error}</span><Button type="button" variant="ghost" size="icon" className="size-6 shrink-0" aria-label="오류 메시지 닫기" onClick={() => setError('')}><X size={14}/></Button></div>}
         <p id={keyboardHelpId} className="sr-only m-0">{touch ? '보내기 버튼으로 전송 · Return으로 줄바꿈' : 'Enter로 보내기 · Shift + Enter로 줄바꿈'}{busy ? ' · 추가 지시는 진행 중인 응답에 전달됩니다.' : ''}</p>
       </>}>
-      {!hasContent && !running && !loading && !error && extras.length === 0 && <div className="chat-empty">
-        <h2>{readOnly ? '대화 기록이 없습니다' : '무엇부터 이야기할까요?'}</h2>
-        {!readOnly && ghost.persona.trim() && <div className="chat-empty__starters" role="group" aria-label="대화 시작 제안">{conversationStarters(ghost.persona).map(({ prompt }) =>
-          <button type="button" key={prompt} onClick={() => { setDraft(prompt); inputRef.current?.focus(); }}><span>{prompt}</span><PencilLine size={15} aria-hidden="true"/></button>)}</div>}
-      </div>}
+      {!hasContent && !running && !loading && !error && extras.length === 0 && (readOnly
+        ? <ConversationStart title="대화 기록이 없습니다"/>
+        : <ConversationStart title="무엇부터 이야기할까요?" mark={<PresenceAvatar ghostId={ghost.id} state={presence} size={38}/>}
+            drafts={conversationSuggestions(ghost.persona)} locked={Boolean(draft)}
+            onChoose={prompt => { setDraft(current => current || prompt); inputRef.current?.focus({ preventScroll: true }); }}/>)}
       {loading && <SkeletonChat label="대화 기록을 읽는 중"/>}
       {conversationId && page.before && <div className="grid justify-items-center">
         <button type="button" className="link-quiet" disabled={olderLoading} onClick={loadOlder}>{olderLoading ? '불러오는 중…' : '이전 메시지'}</button>

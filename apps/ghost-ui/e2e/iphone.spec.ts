@@ -218,6 +218,27 @@ test('a bookmarked unscoped coding list can go up to Projects without history', 
   await expect(page.getByRole('link', { name: '프로젝트 없이 코딩' })).toBeVisible();
 });
 
+test('keeps a first-turn draft when the keyboard takes over the empty screen', async ({ page }) => {
+  await openScreen(page, { name: 'first Ghost message', route: state => `/ghosts/${state.scribeGhostId}`, waits: () => ['무엇부터 이야기할까요?'], prepare: mockIPhone }, 'light');
+  const start = page.getByRole('heading', { name: '무엇부터 이야기할까요?' });
+  const sample = page.getByRole('group', { name: '대화 시작 제안' }).getByRole('button').first();
+  const text = await sample.innerText();
+  await sample.tap();
+  const draft = page.getByRole('combobox', { name: '기록가에게 메시지', exact: true });
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue(text);
+  await page.evaluate(() => {
+    Object.defineProperty(window.visualViewport!, 'height', { configurable: true, value: 460 });
+    window.visualViewport!.dispatchEvent(new Event('resize'));
+  });
+  await expect(page.locator('html')).toHaveAttribute('data-keyboard', 'open');
+  await expect(start).toBeHidden();
+  await expect(draft).toHaveValue(text);
+  const send = page.getByRole('button', { name: '메시지 보내기', exact: true });
+  await expect(send).toBeInViewport({ ratio: 1 });
+  expect((await send.boundingBox())!.y + (await send.boundingBox())!.height).toBeLessThanOrEqual(460);
+});
+
 test('keeps the long chat draft and its actions within the keyboard viewport', async ({ page }) => {
   await openScreen(page, { name: 'conversation', route: state => `/ghosts/${state.researchGhostId}?conversation=${state.conversationB}`, waits: () => [], prepare: mockIPhone }, 'light');
   const composer = page.locator('#message-input');

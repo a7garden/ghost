@@ -50,20 +50,21 @@ export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume,
   const shown = allEarlier ? earlier : earlier.slice(0, EARLIER_SHOWN);
   const now = useNow();
 
+  const workContext = <div className="agent-launch__target">
+    {projectFolderHost === undefined ? <FolderChip {...folderOptions} onManageFolders={onManageFolders}/> : <>
+      <span className="agent-launch__folder-caption" title={folder ?? '폴더 없이 빈 샌드박스에서 작업'}>
+        {folder ? <Folder size={14} aria-hidden="true"/> : <Box size={14} aria-hidden="true"/>}
+        <span dir="auto">{folder ? directoryName(folder) : '샌드박스'}</span>
+      </span>
+      {projectFolderHost && createPortal(<ProjectLaunchFolders {...folderOptions}/>, projectFolderHost)}
+    </>}
+    {worktree ? <span className="agent-launch__placement"><GitBranch size={14} aria-hidden="true"/>별도 작업 공간에서 시작</span>
+      : workMode === 'direct' && busy ? <span className="agent-launch__placement">다른 에이전트와 같은 폴더에서 시작</span> : null}
+  </div>;
+
   return <div className="agent-launch">
     <div className="agent-launch__composer">
-      <div className="agent-launch__target">
-        {projectFolderHost === undefined ? <FolderChip {...folderOptions} onManageFolders={onManageFolders}/> : <>
-          <span className="agent-launch__folder-caption" title={folder ?? '폴더 없이 빈 샌드박스에서 작업'}>
-            {folder ? <Folder size={14} aria-hidden="true"/> : <Box size={14} aria-hidden="true"/>}
-            <span dir="auto">{folder ? directoryName(folder) : '샌드박스'}</span>
-          </span>
-          {projectFolderHost && createPortal(<ProjectLaunchFolders {...folderOptions}/>, projectFolderHost)}
-        </>}
-        {worktree ? <span className="agent-launch__placement"><GitBranch size={14} aria-hidden="true"/>별도 작업 공간에서 시작</span>
-          : workMode === 'direct' && busy ? <span className="agent-launch__placement">다른 에이전트와 같은 폴더에서 시작</span> : null}
-      </div>
-      <CodingSessionComposer state="idle" disabled={Boolean(disabled)} stopping={false} onAbort={() => {}} placeholder="새 에이전트에게 지시"
+      <CodingSessionComposer state="idle" start workContext={workContext} disabled={Boolean(disabled)} stopping={false} onAbort={() => {}} placeholder="새 에이전트에게 지시"
         leadingTools={<>{terminal?.(folder)}{paneMenu}</>} model={<CodingModelChip value={choice} onChange={setChoice}/>}
         onPrompt={prompt => onLaunch({ prompt, place: { folder, worktree }, choice })}/>
     </div>

@@ -60,8 +60,8 @@ export function CodingSession({ id, onUpdate, readingHeader, changesRevision: on
     composer={session && !closed && <>
       {dialog && <CodingSessionDialog key={dialog.id} sessionId={id} dialog={dialog} disabled={!connected}
         onAnswer={answer => client.answerCodingSession(id, dialog.id, answer)}/>}
-      {empty && <p className="embedded-muted embedded-start">아직 지시가 없습니다.</p>}
       <CodingSessionComposer state={session.state} disabled={!ready || !connected} stopping={pending}
+        start={empty && session.state === 'idle' && !error}
         model={<CodingModelChip value={{ model: session.model, thinking: session.thinking }} disabled={!connected || pending}
           onChange={next => void patch({ ...(next.model && { model: next.model }), ...(next.thinking && { thinking: next.thinking }) })}
           extra={<PiSessionSettings key={`${session.id}:${session.model.provider}:${session.model.model}:${session.thinking}`} session={session} disabled={!connected || pending}/>}/>}

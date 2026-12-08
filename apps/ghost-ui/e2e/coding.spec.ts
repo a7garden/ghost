@@ -39,11 +39,21 @@ for (const width of [1440, 390]) {
     if (!phone) await expect(titleNav.getByRole('button', { name: '프로젝트', exact: true })).toBeVisible();
     const launch = page.getByRole('region', { name: '새 에이전트', exact: true });
     await expect(launch.getByRole('button', { name: '작업 폴더: 샌드박스' })).toBeVisible();
-    const prompt = '이 코드의 동작을 설명해 줘';
-    await launch.getByPlaceholder('새 에이전트에게 지시').fill(prompt);
+    const draft = launch.getByRole('textbox', { name: '코딩 지시' });
+    const starters = launch.getByRole('group', { name: '대화 시작 제안' });
+    const example = '이 코드의 동작을 설명해 줘.';
+    await starters.getByRole('button', { name: example, exact: true }).click();
+    await expect(draft).toHaveValue(example);
+    await expect(draft).toBeFocused();
+    await expect(starters.getByRole('button').last()).toBeDisabled();
+    expect(coding.creates).toEqual([]);
+    expect(coding.prompts).toEqual([]);
+    const prompt = `${example} 특히 입력 검증 부분을 봐 줘.`;
+    await draft.fill(prompt);
     await launch.getByRole('button', { name: '지시 보내기' }).click();
     const transcript = page.getByRole('region', { name: '에이전트: 새 작업 트리', exact: true });
     await expect(transcript.getByText(prompt, { exact: true })).toBeVisible();
+    await expect(transcript.getByRole('group', { name: '대화 시작 제안' })).toHaveCount(0);
     expect(coding.creates).toEqual([{}]);
     expect(service.read().agents).toEqual([{ sessionId: 'new-1', scopeId: null }]);
     if (phone) {
