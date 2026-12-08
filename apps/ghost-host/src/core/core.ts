@@ -17,7 +17,6 @@ import { CodexCatalog } from "../integrations/codex-catalog.ts";
 import { Activities } from "./activities.ts";
 import type { ActivitySourcePort } from "../integrations/activity-sources.ts";
 import { Autonomy, type AutonomyDeps } from "./autonomy.ts";
-import { Adaptations } from "./adaptations.ts";
 import { DutyClock } from "./duty.ts";
 import { Team } from "./team.ts";
 import { Goals, ownerMessageKey } from "./goals.ts";
@@ -64,7 +63,6 @@ export class Core implements EngineEvents {
   readonly schedules: Schedules;
   readonly activities: Activities;
   readonly autonomy: Autonomy;
-  readonly adaptations: Adaptations;
   readonly team: Team;
   /** Long-term team directions and their milestone lines. */
   readonly goals: Goals;
@@ -108,7 +106,6 @@ export class Core implements EngineEvents {
     this.packages = new GhostPackages(deps.packagesRoot ?? null);
     this.activities = new Activities(this, this.activitySources);
     this.autonomy = new Autonomy(this, deps.autonomy);
-    this.adaptations = new Adaptations(this);
     this.team = new Team(this);
     this.goals = new Goals(this);
     this.calls = new Calls(this);

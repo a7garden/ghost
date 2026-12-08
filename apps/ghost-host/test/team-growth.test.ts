@@ -103,34 +103,6 @@ describe("Ghosts edit their own persona", () => {
   });
 });
 
-describe("Ghosts adapt to this environment", () => {
-  test("self_adapt keeps notes apart from the persona, in the Ghost's next instructions, with the previous text kept", async () => {
-    const t = team();
-    const adapt = t.use(t.mateDirect, "self_adapt");
-    expect((await adapt({ notes: "Docs live under docs/ in each Scope.", reason: "문서 경로가 달랐습니다." }, "a1")).isError).toBeFalsy();
-    await adapt({ notes: "Docs live under docs/; read large files with host_read offset.", reason: "큰 파일" }, "a2");
-    const saved = t.core.adaptations.get(t.mate.id)!;
-    expect(saved).toMatchObject({ by: "self", revision: 2, previous: "Docs live under docs/ in each Scope." });
-    expect(t.ledger.ghost(t.mate.id).persona).toBe("You research.");
-    expect(await t.tools.contextFor!(t.mateDirect, t.ledger.ghost(t.mate.id), null)).toContain("read large files with host_read offset");
-    // Another Ghost's context does not carry them.
-    expect(await t.tools.contextFor!(t.mainDirect, t.ledger.ghost(t.main.id), null)).not.toContain("host_read offset");
-    // The same notes again change nothing.
-    await adapt({ notes: "Docs live under docs/; read large files with host_read offset.", reason: "again" }, "a3");
-    expect(t.core.adaptations.get(t.mate.id)!.revision).toBe(2);
-  });
-
-  test("the main corrects a teammate's notes and the owner can clear them", async () => {
-    const t = team();
-    const update = t.use(t.mainDirect, "ghost_update");
-    expect((await update({ ghost_id: t.mate.id, notes: "Use document_read before web search for project facts.", notes_reason: "프로젝트 사실을 웹에서 찾았습니다." }, "u1")).isError).toBeFalsy();
-    expect(t.core.adaptations.get(t.mate.id)).toMatchObject({ by: "main" });
-    t.core.adaptations.set(t.mate.id, "", "owner", "");
-    expect(t.core.adaptations.get(t.mate.id)).toMatchObject({ notes: "", by: "owner" });
-    expect(await t.tools.contextFor!(t.mateDirect, t.ledger.ghost(t.mate.id), null)).not.toContain("What you learned");
-  });
-});
-
 describe("a missing capability is asked for, not failed on", () => {
   test("a teammate's tool request accepts main advice but only the owner grants before answering", async () => {
     const t = team();

@@ -691,16 +691,15 @@ test("direct project tool search cannot expose otherwise granted global-only too
     const project = scope("isolated-project");
     f.ledger.tx(() => {
       f.ledger.putScope(project);
-      f.ledger.putGhost({ ...f.ledger.ghost(f.ghost.id), tools: ["self_adapt"] });
     });
     const cid = f.core.createDirectConversation(f.ghost.id, "Project", project.id).id;
     const offerings: string[][] = [];
     f.faux.setResponses([
-      fauxAssistantMessage([fauxToolCall("tool_search", { query: "self_adapt" }), fauxToolCall("tool_search", { query: "self_persona" })], { stopReason: "toolUse" }),
-      context => { offerings.push(getCurrentTools(context.messages).map(tool => tool.name)); return fauxAssistantMessage("No project adaptation tool"); },
+      fauxAssistantMessage(fauxToolCall("tool_search", { query: "self_persona" }), { stopReason: "toolUse" }),
+      context => { offerings.push(getCurrentTools(context.messages).map(tool => tool.name)); return fauxAssistantMessage("No global persona tool"); },
     ]);
-    const done = message(f.engine, cid, m => m.text === "No project adaptation tool");
-    await f.engine.submit(cid, { text: "Look for self-adaptation", origin: "owner", requestId: "search-project-boundary" });
+    const done = message(f.engine, cid, m => m.text === "No global persona tool");
+    await f.engine.submit(cid, { text: "Look for the global persona editor", origin: "owner", requestId: "search-project-boundary" });
     await done;
     expect(offerings).toEqual([["tool_search"]]);
   } finally { await f.close(); }

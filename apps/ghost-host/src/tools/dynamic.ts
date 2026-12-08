@@ -16,7 +16,7 @@ export const mcpToolName = (serverId: string, tool: string): string => `mcp.${na
 export const connectionToolName = (id: string): string => `conn.${namespaceSegment(id)}`;
 const text = (value: string): ToolExecutionResult => ({ output: [{ type: "text", text: value.length > 48_000 ? `${value.slice(0, 47_960)}\n[content truncated]` : value }] });
 const BUILTINS: Readonly<Record<string, true>> = Object.fromEntries(GHOST_TOOLS.map(name => [name, true]));
-const CORE_TOOLS = new Set(["complete", "ask_owner", "ask_parent", "ask_peer", "answer_question", "work_create", "work_list", "work_inspect", "work_update", "work_cancel", "delegate", "subagent_run", "skill_read", "decision_settle", "work_status", "work_decide", "self_adapt", "capability_request", "plan_next", "verdict"]);
+const CORE_TOOLS = new Set(["complete", "ask_owner", "ask_parent", "ask_peer", "answer_question", "work_create", "work_list", "work_inspect", "work_update", "work_cancel", "delegate", "subagent_run", "skill_read", "decision_settle", "work_status", "work_decide", "capability_request", "plan_next", "verdict"]);
 const searchKey = (value: string): string => value.toLowerCase().replace(/[_.-]+/g, " ").trim().replace(/\s+/g, " ");
 const searchRank = (name: string, query: string): number => name === query ? 0 : name.startsWith(query) ? 1 : name.includes(query) ? 2 : 3;
 interface McpInput { serverId: string; tool: string; args: Record<string, unknown>; authority: string }

@@ -1,6 +1,6 @@
 import { defineTool } from "./define.ts";
 import { Type } from "typebox";
-import { ADAPTATION_MAX_CHARS, CAPABILITY_DECLINE, CAPABILITY_GRANT, GhostToolList, HOST_TOOLS, type CapabilityRequest, type GhostTool } from "@ghost/contract";
+import { CAPABILITY_DECLINE, CAPABILITY_GRANT, GhostToolList, HOST_TOOLS, type CapabilityRequest, type GhostTool } from "@ghost/contract";
 import { defineExtension, type Extension, type ToolExecutionResult } from "@earendil-works/pi-durable";
 import type { Core } from "../core/core.ts";
 import { updateGhost } from "../core/commands.ts";
@@ -8,16 +8,8 @@ import { reviseConfiguration } from "../core/configuration.ts";
 import { conflict, forbidden, invalid } from "../core/errors.ts";
 import { digestOf, idFor } from "../core/ids.ts";
 import { errorResult, scopeOf, type Scope } from "./shared.ts";
-import { projectOf } from "../core/conversation-scope.ts";
 
 const text = (message: string): ToolExecutionResult => ({ output: [{ type: "text", text: message }] });
-
-/**
- * 2026-11-10 owner decision: a Ghost shared from elsewhere meets an environment that differs a little. It does not
- * wait for someone to fix it: it finds what works, records it, and asks for a missing capability instead of failing.
- */
-export const ADAPT_INSTRUCTIONS = `Adapt to this environment. Your standing instructions and skills may have been written for a different setup. When a path, a command form, a tool or a site does not behave the way you expected, work out what does work and finish the goal with it: do not repeat a failing call. Then record the working way with self_adapt (your full notes: short, concrete, about this environment, never secrets), so you start there next time.
-When you lack a tool or PC execution that the goal genuinely needs, ask for it once with capability_request and a one-line reason, then end your turn; the answer arrives as a message and granted tools are yours from the next step. A refusal that names what is allowed tells you the way that works; take it instead of retrying.`;
 
 function requireActive(scope: Scope, name: string): void {
   if (scope.conversation.kind === "review") throw forbidden(`${name} does not run in a review conversation`);
@@ -29,7 +21,7 @@ const PERSONA_LIMIT = 8192;
 export function createSelfTools(core: Core): Extension {
   const selfPersona = defineTool({
     name: "self_persona",
-    description: "Edit only your own standing persona when the owner explicitly asks. Replace an exact passage or append a short rule. Keep unrelated text; use self_adapt for local facts. Tool grants and settings are unchanged.",
+    description: "Edit only your own standing persona when the owner explicitly asks. Replace an exact passage or append a short rule. Keep unrelated text; use memory for local facts. Tool grants and settings are unchanged.",
     parameters: Type.Object({
       before: Type.Optional(Type.String({ minLength: 1, maxLength: PERSONA_LIMIT, description: "Unique exact passage, or omit to append" })),
       after: Type.String({ maxLength: PERSONA_LIMIT, description: "New text; empty removes the quoted passage" }),
@@ -84,34 +76,6 @@ export function createSelfTools(core: Core): Extension {
     },
   });
 
-  const selfAdapt = defineTool({
-    name: "self_adapt",
-    description:
-      "Rewrite your notes about working in this owner's environment: what works here (paths, command forms, tools, sites, habits) where it differs from your persona or skills. " +
-      "Send the complete new notes, not a diff; your current notes are in your instructions. Keep only what changes how you work; never secrets. Notes do not change your tools.",
-    parameters: Type.Object({
-      notes: Type.String({ maxLength: ADAPTATION_MAX_CHARS, description: "Your full notes after this change; empty clears them" }),
-      reason: Type.String({ minLength: 1, maxLength: 500, description: "What happened that made this change worth keeping, in the owner's language" }),
-    }),
-    replay: "safe",
-    async execute(args, api) {
-      try {
-        const scope = scopeOf(core, api);
-        requireActive(scope, "self_adapt");
-        if (projectOf(core.ledger, scope.conversation, scope.work) !== null) throw forbidden("project conversations do not change unscoped adaptation notes");
-        return text(await core.effects.run({ conversationId: scope.conversation.id, callId: api.callId, tool: "self_adapt", input: args, summary: "Update adaptation notes" }, async () => {
-          const current = scopeOf(core, api);
-          requireActive(current, "self_adapt");
-          if (projectOf(core.ledger, current.conversation, current.work) !== null) throw forbidden("project conversations do not change unscoped adaptation notes");
-          const saved = core.adaptations.set(scope.ghost.id, args.notes, "self", args.reason, scope.conversation.id);
-          return saved.notes ? `Saved (revision ${saved.revision}); your next conversations start from these notes.` : "Cleared your notes.";
-        }));
-      } catch (error) {
-        return errorResult(error);
-      }
-    },
-  });
-
   const capabilityRequest = defineTool({
     name: "capability_request",
     description:
@@ -158,5 +122,5 @@ export function createSelfTools(core: Core): Extension {
     },
   });
 
-  return defineExtension({ name: "ghost.self", tools: [selfPersona, selfAdapt, capabilityRequest] });
+  return defineExtension({ name: "ghost.self", tools: [selfPersona, capabilityRequest] });
 }

@@ -155,14 +155,12 @@ test.describe('Ghost model route', () => {
     await page.setViewportSize({ width, height: 844 });
     const persona = ['검증할 역할과 원칙', ...Array.from({ length: 20 }, (_, i) => `원칙 ${i + 1}: 근거와 판단을 남깁니다.`)].join('\n');
     await send(page, { type: 'ghost.update', ghostId, persona });
-    await send(page, { type: 'ghost.adapt', ghostId, notes: '이전 환경 기록' });
-    await send(page, { type: 'ghost.adapt', ghostId, notes: '최근 환경 기록' });
     await page.goto(`${readRunState().baseUrl}/#/`);
     await page.getByRole('button', { name: '설정', exact: true }).click();
     if (width === 390) await page.getByRole('button', { name: 'Ghost', exact: true }).click();
     await page.getByRole('list', { name: '설정할 Ghost' }).getByRole('button', { name: '모델 경로 검증용' }).click();
     const personaRow = page.getByRole('region', { name: '페르소나', exact: true });
-    const adaptationRow = page.getByRole('region', { name: '환경 적응', exact: true });
+    await expect(page.getByRole('region', { name: '환경 적응', exact: true })).toHaveCount(0);
     await expect(personaRow).toContainText('검증할 역할과 원칙');
     await expect(personaRow).not.toContainText('원칙 20');
     const opener = personaRow.getByRole('button', { name: '페르소나 전문 보기' });
@@ -193,11 +191,7 @@ test.describe('Ghost model route', () => {
     await expect(edit).toBeFocused();
     expect((await storedGhost(page, ghostId)).persona).toBe('저장할 역할과 원칙');
 
-    await adaptationRow.getByRole('button', { name: '환경 적응 전문 보기' }).click();
-    await adaptationRow.getByRole('button', { name: '이전 기록으로 되돌리기' }).click();
-    await expect(adaptationRow).toContainText('이전 환경 기록');
     await page.reload();
-    await expect(adaptationRow).toContainText('이전 환경 기록');
     await expect(personaRow).toContainText('저장할 역할과 원칙');
   });
 });

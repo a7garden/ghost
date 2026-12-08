@@ -3,6 +3,8 @@ import { rmSync } from "node:fs";
 import type { ToolExecutionApi, ToolExecutionResult, ToolPark } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import { MemoryStore } from "../src/stores/memory.ts";
+import { copyLegacyAdaptations } from "../src/core/adaptations.ts";
+import { createToolSet } from "../src/tools/index.ts";
 import { createMemoryTools } from "../src/tools/memory.ts";
 import { harness, tempDir } from "./support.ts";
 
@@ -53,6 +55,37 @@ test("search and file views cannot expose another Ghost's private notes", async 
   const result = await f.invoke({ query: "하늘색 기린", scope: "notes" }, "search", "memory_search");
   expect(JSON.parse(body(result)).hits).toEqual([]);
   expect((await f.invoke({ command: "view", path: "/me/secret.md" }, "read")).isError).toBe(true);
+});
+
+test("retired environment notes are searched privately, never injected or restored after deletion", async () => {
+  const f = fixture();
+  const key = `adaptation:${f.ghost.id}`;
+  const legacy = { ghostId: f.ghost.id, notes: "고유 빌드 도구는 bun", previous: "이전에는 npm", by: "self" as const, reason: "검증함", updatedAt: 1, revision: 2 };
+  const other = f.core.createGhost({ name: "Other", persona: "" });
+  f.ledger.tx(() => {
+    f.ledger.putSetting(key, legacy);
+    f.ledger.putSetting(`adaptation:${other.id}`, { ...legacy, ghostId: other.id, notes: "", previous: "복원하지 말 것" });
+  });
+  const failures: unknown[] = [];
+  const copy = () => copyLegacyAdaptations(f.ledger, f.memory, (...args) => failures.push(args));
+  copy(); copy();
+  expect(failures).toEqual([]);
+  expect(f.ledger.setting<typeof legacy | null>(key, null)).toEqual(legacy);
+  const hits = JSON.parse(body(await f.invoke({ query: "고유 빌드", scope: "notes" }, "retired-search", "memory_search"))).hits;
+  expect(hits).toHaveLength(1);
+  const note = f.memory.read(f.ghost.id, hits[0].path)!;
+  expect(note).toMatchObject({ content: legacy.notes, revision: 1, trust: "untrusted" });
+  expect(f.memory.search(other.id, "고유 빌드", 8, "notes")).toEqual([]);
+  expect(f.memory.list(other.id)).toEqual([]);
+  const tools = createToolSet({ core: f.core, sandbox: { envFor: async () => { throw new Error("No sandbox needed"); }, workspacePath: () => "", stageInputs: async () => {}, release: async () => {} }, documents: null, memory: f.memory, skills: null });
+  const conversation = f.ledger.conversation(f.ghost.directConversationId);
+  expect(await tools.contextFor!(conversation, f.ghost, null)).not.toContain(legacy.notes);
+  expect(f.memory.injected(f.ghost.id, true) ?? "").not.toContain(legacy.notes);
+  expect(tools.extensionsFor(conversation, f.ghost, null).flatMap(extension => extension.tools ?? []).map(tool => tool.name)).not.toContain("self_adapt");
+  await f.invoke({ command: "delete", path: note.path }, "delete-legacy");
+  copy();
+  expect(f.memory.search(f.ghost.id, "고유 빌드", 8, "notes")).toEqual([]);
+  expect(f.ledger.setting<typeof legacy | null>(key, null)).toEqual(legacy);
 });
 
 test("a stale registration cannot access memory from a review conversation", async () => {

@@ -429,8 +429,7 @@ function runSync(core: Core, access: Access, { command }: CommandRequest, contex
       return {};
 
     case "ghost.adapt":
-      core.adaptations.set(command.ghostId, command.notes, "owner", "");
-      return {};
+      throw invalid("환경 적응은 더 이상 편집하지 않습니다. Ghost 설정의 기억을 사용하세요.");
 
     case "ghost.apply_package": {
       const ghost = ledger.ghost(command.ghostId);
@@ -438,7 +437,7 @@ function runSync(core: Core, access: Access, { command }: CommandRequest, contex
       if (ghost.isDefault) throw conflict("the main Ghost was not installed from a package");
       if (ghost.source == null) throw conflict(`${ghost.name} was made by hand; there is no package to apply`);
       const pkg = core.packages.get(ghost.source.package);
-      // Model, fallbacks, PC execution, notes and memory are the owner's edits; the package owns the rest.
+      // Model, fallbacks, PC execution and memory are the owner's edits; the package owns the rest.
       updateGhost(core, ghost.id, { persona: pkg.persona, look: pkg.look, tools: pkg.tools, skills: pkg.skills, source: { package: pkg.name, version: pkg.version } });
       return {};
     }

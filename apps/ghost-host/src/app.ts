@@ -12,6 +12,7 @@ import type { Engine } from "./core/ports.ts";
 import { createEngine, EngineStartupCleanupError } from "./engine/index.ts";
 import { createDocuments } from "./integrations/documents.ts";
 import { MemoryStore } from "./stores/memory.ts";
+import { copyLegacyAdaptations } from "./core/adaptations.ts";
 import { MemoryDreams } from "./memory/dreams.ts";
 import { createBrowser } from "./integrations/browser.ts";
 import { LocalAccounts } from "./integrations/local-accounts.ts";
@@ -202,6 +203,7 @@ export async function openApp(config: Config, { persistentTerminals = false } = 
     const localAccounts = new LocalAccounts();
     const desktop = (openedDesktop = createDesktop(config, { root: config.root }));
     const memory = (openedMemory = new MemoryStore(config.root));
+    copyLegacyAdaptations(ledger, memory, log);
     const notifyTerminal = terminalNotifier(core);
     const onEvent: typeof notifyTerminal = (view, event) => {
       try { notifyTerminal(view, event); }

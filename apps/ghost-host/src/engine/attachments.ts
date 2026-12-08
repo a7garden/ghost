@@ -7,8 +7,8 @@ const label = (ref: DocRef) => ref.kind === "skill" ? `skill:${ref.name}` : `pag
 const clean = (value: string) => value.replace(/[\r\n]/g, " ").slice(0, 256);
 
 /** Bodies are JSON quoted so attached text cannot close a delimiter or impersonate a Host instruction. */
-export async function attachmentLayer(name: string, refs: readonly DocRef[], documents: Pick<DocumentsPort, "readPage"> | null, skills: Pick<SkillsPort, "body"> | null, extra?: { title: string; body: string }): Promise<string> {
-  if (!refs.length && !extra?.body) return "";
+export async function attachmentLayer(name: string, refs: readonly DocRef[], documents: Pick<DocumentsPort, "readPage"> | null, skills: Pick<SkillsPort, "body"> | null): Promise<string> {
+  if (!refs.length) return "";
   const index: string[] = [];
   const bodies: string[] = [];
   let budget = ATTACHMENT_LAYER_CHARS;
@@ -23,7 +23,6 @@ export async function attachmentLayer(name: string, refs: readonly DocRef[], doc
     bodies.push(quoted);
     budget -= quoted.length + 1;
   };
-  if (extra?.body) add(extra.title, "adaptation_read", extra.body);
   for (const ref of refs.slice(0, 64)) {
     try {
       if (ref.kind === "skill") add(ref.name, label(ref), skills?.body(ref.name) ?? null);

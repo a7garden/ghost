@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, CircleSlash2, Crown, Lock, MessageCircle, Pause, Plus, Power, RotateCcw, Search, Square, Trash2, X } from 'lucide-react';
-import { ADAPTATION_MAX_CHARS, BROWSER_TOOLS, CODE_TOOLS, DESKTOP_TOOLS, FINANCE_TOOLS, GHOST_TOOLS, HOST_TOOLS, MAIL_TOOLS, VAULT_TOOLS, type Adaptation, type AutonomyPlan, type Command, type Ghost, type GhostPackageEntry, type GhostState, type GhostTool, type ModelRef, type SkillCatalog } from '@ghost/contract';
+import { BROWSER_TOOLS, CODE_TOOLS, DESKTOP_TOOLS, FINANCE_TOOLS, GHOST_TOOLS, HOST_TOOLS, MAIL_TOOLS, VAULT_TOOLS, type AutonomyPlan, type Command, type Ghost, type GhostPackageEntry, type GhostState, type GhostTool, type ModelRef, type SkillCatalog } from '@ghost/contract';
 import { Button, InlineError, SettingsGroup, SettingsRow, Switch } from '../ui';
 import { useHost } from '../host/context';
 import { useHostState } from '../host/store';
@@ -12,7 +12,6 @@ import { ghostAddPath } from './ghostRoutes';
 import { GhostDesignEditor } from './GhostDesign';
 import { GhostMemory } from './GhostMemory';
 import { toneFor } from './ghostState';
-import { relativeTime, useNow } from './time';
 import { uiTerms } from '../uiText';
 import './ghost-settings.css';
 import { blurTouchSearchOnEnter, useCompact } from '../ui/adaptive';
@@ -216,12 +215,6 @@ function planLine(plan: AutonomyPlan | undefined): ReactNode {
   return <>다음 <time dateTime={new Date(plan.nextAt).toISOString()}>{at}</time>{plan.intent ? ` · ${plan.intent}` : ''}</>;
 }
 
-/** Who last wrote a Ghost's 환경 적응 notes, when, and why. Pure; tests pin it. */
-export function adaptationLine(adaptation: Adaptation, now: number): string {
-  const by = { self: '스스로', main: '메인', owner: '소유자' }[adaptation.by];
-  return [by, relativeTime(adaptation.updatedAt, now), adaptation.reason].filter(Boolean).join(' · ');
-}
-
 /** One Ghost's sheet; exported for tests. */
 export function GhostSheet({ ghost, onChat }: { ghost: Ghost; onChat(): void }) {
   const { store, client } = useHost();
@@ -234,10 +227,8 @@ export function GhostSheet({ ghost, onChat }: { ghost: Ghost; onChat(): void }) 
   const modelPanel = useRef<HTMLDivElement>(null);
   const toolsPanel = useRef<HTMLDivElement>(null);
   const operationPanel = useRef<HTMLDivElement>(null);
-  const now = useNow();
   const sandbox = state?.sandboxes.find(item => item.ghostId === ghost.id);
   const plan = state?.autonomy?.find(item => item.ghostId === ghost.id);
-  const adaptation = state?.adaptations?.find(item => item.ghostId === ghost.id);
   const effectiveModel = ghost.model ?? state?.settings.defaultModel;
   const modelSummary = effectiveModel ? modelName(state?.settings, effectiveModel) : undefined;
   const toolCount = ghost.tools.filter(tool => knownGhostTools.has(tool)).length;
@@ -303,9 +294,6 @@ export function GhostSheet({ ghost, onChat }: { ghost: Ghost; onChat(): void }) 
       <GhostInstruction title={uiTerms.persona} description="이 Ghost의 역할과 일하는 원칙" text={ghost.persona} maxLength={8192}
         hint="첫 줄은 목록에 보이는 한 줄 소개입니다."
         onSave={persona => client.send({ type: 'ghost.update', ghostId: ghost.id, persona })}/>
-      <GhostInstruction title="환경 적응" description="이 Mac에서 일하며 쌓은 사용법과 습관" text={adaptation?.notes ?? ''}
-        empty="아직 기록이 없습니다." meta={adaptation && adaptationLine(adaptation, now)} previous={adaptation?.previous} maxLength={ADAPTATION_MAX_CHARS}
-        onSave={notes => client.send({ type: 'ghost.adapt', ghostId: ghost.id, notes })}/>
     </Panel>
     <Panel title="모델" targetRef={modelPanel}><ModelRoute ghost={ghost} save={save}/></Panel>
     {ghost.source && <Panel title="패키지"><PackageRow ghost={ghost} entry={packageEntry} saving={saving}/></Panel>}
@@ -439,7 +427,7 @@ function PackageRow({ ghost, entry, saving }: { ghost: Ghost; entry: GhostPackag
     </SettingsRow>
     {confirming && <ConfirmDialog title={drift === 'update' ? `${ghost.name} 업데이트` : '패키지대로 되돌리기'} confirmLabel={drift === 'update' ? '업데이트' : '되돌리기'}
       tone="default" onConfirm={() => client.send({ type: 'ghost.apply_package', ghostId: ghost.id })} onClose={() => setConfirming(false)}>
-      페르소나·모습·도구·스킬을 패키지대로 바꿉니다. 모델, PC 직접 실행, 환경 적응과 기억은 그대로입니다.
+      페르소나·모습·도구·스킬을 패키지대로 바꿉니다. 모델, PC 직접 실행 권한과 기억은 그대로입니다.
     </ConfirmDialog>}
   </>;
 }

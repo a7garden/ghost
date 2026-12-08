@@ -61,7 +61,7 @@ export const ExecutionTarget = Type.Union([
 ]);
 export type ExecutionTarget = Static<typeof ExecutionTarget>;
 
-/** Selectable Ghost grants. Lifecycle tools (including ask_parent/ask_peer/answer_question), self_adapt/capability_request, Host memory and main-only management/work_steer are fixed, not selectable. Host and desktop tools reach the owner's Mac outside the sandbox; finance tools read brokerage accounts. Host, desktop, mail and finance tools are never granted by default. */
+/** Selectable Ghost grants. Lifecycle tools (including ask_parent/ask_peer/answer_question), self_persona/capability_request, Host memory and main-only management/work_steer are fixed, not selectable. Host and desktop tools reach the owner's Mac outside the sandbox; finance tools read brokerage accounts. Host, desktop, mail and finance tools are never granted by default. */
 export const BuiltinGhostTool = Type.Union([
   Type.Literal("work_create"),
   Type.Literal("work_list"),
@@ -734,7 +734,7 @@ export const QUIET_REPLY = "[quiet]";
 /** First line of the Host's self-directed wake. */
 export const AUTONOMOUS_WAKE = "[Autonomous wake]";
 
-/** Longest adaptation notes a Ghost keeps; they ride along in every direct and work instruction. */
+/** Retained to decode legacy adaptation commands, snapshots and events. */
 export const ADAPTATION_MAX_CHARS = 4000;
 
 /**

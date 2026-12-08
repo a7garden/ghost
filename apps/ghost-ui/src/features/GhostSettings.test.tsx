@@ -1,9 +1,9 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { GHOST_TOOLS, type Adaptation, type Ghost } from '@ghost/contract';
+import { GHOST_TOOLS, type Ghost } from '@ghost/contract';
 import { HostProvider } from '../host/context';
-import { GhostSheet, adaptationLine, canRemoveGhost, editFallbacks, packageDrift, settingsRoster, toggleSkill, toolGroups } from './GhostSettings';
+import { GhostSheet, canRemoveGhost, editFallbacks, packageDrift, settingsRoster, toggleSkill, toolGroups } from './GhostSettings';
 import { toolLabels } from './toolLabels';
 
 const ghost = (patch: Partial<Ghost> = {}): Ghost => ({
@@ -48,22 +48,6 @@ describe('tool groups', () => {
   });
 });
 
-describe('환경 적응 meta line', () => {
-  const adaptation = (patch: Partial<Adaptation> = {}): Adaptation => ({
-    ghostId: 'g1', notes: '창작물은 ~/Works에 둔다', previous: null, by: 'self', reason: null, updatedAt: 0, revision: 0, ...patch,
-  });
-
-  it('names who changed the notes last, when, and the reason when present', () => {
-    expect(adaptationLine(adaptation({ by: 'self' }), 180_000)).toBe('스스로 · 3분 전');
-    expect(adaptationLine(adaptation({ by: 'main', reason: '메모 경로 정리' }), 30_000)).toBe('메인 · 방금 · 메모 경로 정리');
-    expect(adaptationLine(adaptation({ by: 'owner', reason: '명령을 bun으로 바꿈' }), 7_200_000)).toBe('소유자 · 2시간 전 · 명령을 bun으로 바꿈');
-  });
-
-  it('leaves the reason out when the last change had none', () => {
-    expect(adaptationLine(adaptation({ by: 'owner', reason: '' }), 45_000)).toBe('소유자 · 1분 전');
-  });
-});
-
 describe('Ghost lifecycle', () => {
   it('removes any Ghost but the main one, once', () => {
     expect(canRemoveGhost(ghost({ state: 'active' }))).toBe(true);
@@ -105,20 +89,19 @@ describe('settings roster', () => {
 });
 
 describe('GhostSheet contextual navigation', () => {
-  it('places model, tool and operation jumps above the two instruction summaries', () => {
+  it('places model, tool and operation jumps above the persona', () => {
     const markup = renderToStaticMarkup(createElement(HostProvider, null, createElement(GhostSheet, {
       ghost: ghost({ name: '분석가', persona: '긴 페르소나 본문', model: model('Alpha'), tools: ['read', 'write', 'mcp.custom.*' as Ghost['tools'][number]] }),
       onChat() {},
     })));
     const navIndex = markup.indexOf('aria-label="Ghost 설정 바로가기"');
     const personaIndex = markup.indexOf('>페르소나</h3>');
-    const adaptationIndex = markup.indexOf('>환경 적응</h3>');
     const modelIndex = markup.indexOf('>모델</h2>');
     const toolsIndex = markup.indexOf('>도구</h2>');
     expect(navIndex).toBeGreaterThan(-1);
     expect(personaIndex).toBeGreaterThan(navIndex);
-    expect(adaptationIndex).toBeGreaterThan(personaIndex);
-    expect(modelIndex).toBeGreaterThan(adaptationIndex);
+    expect(markup).not.toContain('환경 적응');
+    expect(modelIndex).toBeGreaterThan(personaIndex);
     expect(toolsIndex).toBeGreaterThan(modelIndex);
     expect(markup).toContain('>모델</span>');
     expect(markup).toContain('>Alpha</span>');

@@ -1,6 +1,6 @@
 import { defineTool } from "./define.ts";
 import { Type } from "typebox";
-import { ADAPTATION_MAX_CHARS, CODE_TOOLS, Command, DESKTOP_TOOLS, DocRefs, FallbackList, FINANCE_TOOLS, GhostState, GhostToolList, HOST_TOOLS, Look, ModelRef, SkillList, SkillName, nullable, parse, type Conversation, type Ghost, type GhostSource } from "@ghost/contract";
+import { CODE_TOOLS, Command, DESKTOP_TOOLS, DocRefs, FallbackList, FINANCE_TOOLS, GhostState, GhostToolList, HOST_TOOLS, Look, ModelRef, SkillList, SkillName, nullable, parse, type Conversation, type Ghost, type GhostSource } from "@ghost/contract";
 import { AssistantEntry, defineExtension, type EntryId, type Extension, type ToolExecutionApi, type ToolExecutionResult } from "@earendil-works/pi-durable";
 import { updateGhost } from "../core/commands.ts";
 import { fallbackListFor } from "../engine/fallback.ts";
@@ -37,7 +37,6 @@ function renderGhost(core: Core, ghost: Ghost): string {
       attachments: ghost.attachments,
       source: ghost.source ?? null,
       persona: ghost.persona,
-      notes: core.adaptations.get(ghost.id)?.notes ?? "",
       directConversationId: ghost.directConversationId,
       createdAt: ghost.createdAt,
       updatedAt: ghost.updatedAt,
@@ -68,7 +67,7 @@ const STEER_CHARS = 4000;
 function requireMain(core: Core, api: ToolExecutionApi, targetId: string): Scope & { target: Ghost } {
   const scope = requireMainCaller(core, api);
   const target = core.ledger.ghost(targetId);
-  if (target.id === scope.ghost.id) throw forbidden("a Ghost cannot manage itself; its own settings belong to the owner (your own notes: self_adapt)");
+  if (target.id === scope.ghost.id) throw forbidden("Use self_persona to edit your own persona; other settings belong to the owner");
   if (target.isDefault) throw forbidden("the main designation stays with the owner");
   return { ...scope, target };
 }
@@ -91,8 +90,6 @@ export function createMainTools(core: Core): Extension {
     ghostId: string;
     tool: "ghost_create" | "ghost_update";
     reason: string;
-    notes?: string;
-    notesReason?: string;
     selfDirected?: boolean;
     fingerprint: string;
     /** The package an installed Ghost records as its source; ghost.create only, resolved before planning. */
@@ -100,6 +97,7 @@ export function createMainTools(core: Core): Extension {
   }
   const identity = ({ fingerprint: _, ...input }: ManagedChange) => input;
   const plan = (input: ManagedChange, conversation: Conversation) => {
+    if ("notes" in input) throw conflict("Environment note editing has been retired; propose any other settings separately");
     const configured = planGhostConfiguration(core, conversation, input.command);
     const targetId = input.command.type === "ghost.update" ? input.command.ghostId : null;
     return {
@@ -107,7 +105,7 @@ export function createMainTools(core: Core): Extension {
       scopeId: configured.scopeId,
       fingerprint: digestOf({ configuration: configured.fingerprint,
         autonomy: targetId && input.selfDirected !== undefined ? core.autonomy.enabled(targetId) : null,
-        adaptation: targetId && input.notes !== undefined ? core.adaptations.get(targetId)?.revision ?? null : null }),
+        adaptation: null }), // Keep the fingerprint of pending proposals that did not edit notes.
     };
   };
   const apply = (conversationId: string, input: ManagedChange) => core.ledger.tx(() => {
@@ -135,7 +133,6 @@ export function createMainTools(core: Core): Extension {
         granted = macGrants(before, patch.tools, patch.hostExecution);
         changed = updateGhost(core, ghostId, patch);
         if (input.selfDirected !== undefined) core.autonomy.setEnabled(ghostId, input.selfDirected);
-        if (input.notes !== undefined) core.adaptations.set(ghostId, input.notes, "main", input.notesReason ?? input.reason, conversationId);
       }
       core.notify({
         id: `ghost-configured:${conversationId}:${input.entityId}:${input.fingerprint}`,
@@ -224,7 +221,7 @@ export function createMainTools(core: Core): Extension {
   });
   const ghostInspect = defineTool({
     name: "ghost_inspect",
-    description: "Show another Ghost's full configuration: name, persona, notes about this environment, look, model, state, PC execution and tool allow-list. Main Ghost only.",
+    description: "Show another Ghost's full configuration: name, persona, look, model, state, PC execution and tool allow-list. Main Ghost only.",
     parameters: Type.Object({
       ghost_id: Type.String({ minLength: 1, description: "The Ghost to inspect" }),
     }),
@@ -242,14 +239,13 @@ export function createMainTools(core: Core): Extension {
   const ghostUpdate = defineTool({
     name: "ghost_update",
     description:
-      "Change another Ghost's name, persona (who it is and how it works; line one is its introduction in lists), notes about this environment, model, fallback models, skills, look, state, tool allow-list (host tools included) or direct PC execution, and re-apply its conversations. " +
-      "Correct its notes when its results show it keeps working the wrong way here. Main Ghost only; credentials stay with the owner. Grant PC execution or host tools only when a concrete task needs them; the owner is told about every such grant.",
+      "Change another Ghost's name, persona, model, fallback models, skills, look, state, tool allow-list or direct PC execution. " +
+      "Main Ghost only; credentials stay with the owner. Grant PC execution or host tools only when a concrete task needs them; the owner is told about every such grant.",
     parameters: Type.Object({
       ghost_id: Type.String({ minLength: 1, description: "The Ghost to update" }),
       name: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
       persona: Type.Optional(Type.String({ maxLength: 8192 })),
-      notes: Type.Optional(Type.String({ maxLength: ADAPTATION_MAX_CHARS, description: "Its full notes about working in this environment; empty clears them" })),
-      notes_reason: Type.Optional(Type.String({ maxLength: 500, description: "Why you changed its notes, in the owner's language" })),
+      reason: Type.Optional(Type.String({ maxLength: 500, description: "Why the settings changed" })),
       model: Type.Optional(nullable(ModelRef)),
       look: Type.Optional(Look),
       state: Type.Optional(GhostState),
@@ -265,11 +261,11 @@ export function createMainTools(core: Core): Extension {
       try {
         const { target, ...scope } = requireMain(core, api, args.ghost_id);
         if (target.deletedAt !== null) throw forbidden(`${target.name} was deleted`);
-        const { ghost_id, host_execution, self_directed, notes, notes_reason, ...fields } = args;
+        const { ghost_id, host_execution, self_directed, reason, ...fields } = args;
         const command = parse(Command, { ...fields, type: "ghost.update", ghostId: ghost_id, ...(host_execution === undefined ? {} : { hostExecution: host_execution }) });
         if (command.type !== "ghost.update") throw invalid("Invalid Ghost update command");
         return text(change(scope, api, { command, entityId: target.id, ghostId: scope.ghost.id, tool: "ghost_update",
-          reason: notes_reason?.trim() || "Update Ghost configuration", notes, notesReason: notes_reason, selfDirected: self_directed, fingerprint: "" }));
+          reason: reason?.trim() || "Update Ghost configuration", selfDirected: self_directed, fingerprint: "" }));
       } catch (error) {
         return errorResult(error);
       }

@@ -454,7 +454,6 @@ class HostEngine implements Engine, MemoryEngine {
     const helperTools = conversation.kind === "subagent" ? this.core.ledger.setting<string[]>(`subagent:tools:${conversation.id}`, []) : null;
     return ({ name }) => {
       if (decisionWake && name !== "decision_settle" && !DECISION_READ_TOOLS[name] && !this.helperRead(name)) return false;
-      if (project !== null && name === "self_adapt") return false;
       if (name === "self_persona" && (conversation.kind !== "direct" || project !== null || ghost.state !== "active")) return false;
       if (helperTools && (!this.helperRead(name) || !helperTools.includes(name))) return false;
       if (SELECTABLE_TOOLS.has(name) || /^(mcp|conn)\./.test(name)) {
