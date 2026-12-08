@@ -306,8 +306,7 @@ export function askOwnerTool(core: Core) {
     description:
       "Ask only when the owner's answer is necessary to proceed. Batch related choices into one question; only one ordinary question can wait per conversation. Continue any unblocked work instead of asking again. The answer arrives as a new message. " +
       "The owner reads it on a phone card, in Korean unless they write otherwise: the first line is the question itself in one short plain sentence (it becomes the card's heading); " +
-      "the following lines give only the context needed to decide (Markdown lists welcome, no ids, paths, tool names or JSON). " +
-      "Each option is one complete, self-explanatory answer of a few words, mutually exclusive. " +
+      "Add a short paragraph only for a consequence or constraint that changes the answer. Give two or three options when enough, each a distinct answer in a few words, for example ‘PDF로 받기’ and ‘원본 받기’. Put any reason in the context, not in the option. " +
       "Set recommended to the option you would pick: the owner sees it first, and if the choice is reversible the main Ghost or the Host may take it when the owner does not answer in time. Leave recommended out when the choice spends money, sends something, deletes, or only the owner can know.",
     parameters: Type.Object({
       question: Type.String({ minLength: 1, maxLength: 8192, description: "First line: the question. Following lines: context." }),

@@ -58,7 +58,7 @@ export function toolExtension(files: CodingFiles, dialogs: Dialogs, ownerChoices
     });
     if (!ownerChoices) return;
     pi.registerTool(defineTool({
-      name: "ask_owner_choices", label: "Ask the owner", description: "Pause for the owner's choice. Image and HTML previews must be relative files in the current directory. HTML is static, without scripts.",
+      name: "ask_owner_choices", label: "Ask the owner", description: "Pause for the owner's choice. Ask one short question as the title and name each distinct option in a few words. Add a sentence only for a tradeoff the owner needs. Image and HTML previews must be relative files in the current directory. HTML is static, without scripts.",
       parameters: choices,
       async execute(_id, input, signal) {
         const used = new Set<string>();

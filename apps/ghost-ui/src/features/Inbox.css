@@ -56,7 +56,6 @@
   .inbox__evidence .decision__detail { font-size: var(--text-body); }
   .inbox__evidence .decision__option { min-height: 38px; border: 0; border-radius: var(--radius-control); }
   .inbox__evidence .decision__options { max-height: none; overflow: visible; }
-  .inbox__evidence .decision__answer-hint { display: none; }
   .inbox__evidence .decision__custom > summary { display: inline-flex; min-height: 36px; align-items: center; }
   .inbox__ack { min-width: 0; margin: 0; color: var(--ghost-ink2); font-size: var(--text-caption); line-height: 1.5; overflow-wrap: anywhere; }
   .inbox__ack:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

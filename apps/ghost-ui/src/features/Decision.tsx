@@ -355,7 +355,6 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
         </div>}
         {options.length > 0 || handoff
           ? <>
-            {!handoff?.live && !customOpen && <p className="decision__answer-hint">답변을 직접 적으려면 「직접 답하기」를 펼쳐 주세요.</p>}
             <details className="decision__custom" open={customOpen} onToggle={event => setCustomOpen(event.currentTarget.open)}><summary>직접 답하기</summary>
               <AnswerField answer={answer} onChange={setAnswer} busy={busy} onSend={() => resolve('answer', answer)}/>
             </details>

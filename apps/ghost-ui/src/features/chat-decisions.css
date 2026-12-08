@@ -21,7 +21,6 @@
   .chat-decisions .decision:focus-visible { outline-offset: -3px; }
   .chat-decisions .decision__body { min-block-size: min(36px, 10dvh); align-content: start; }
   .chat-decisions .decision__response { gap: 4px; }
-  .chat-decisions .decision__answer-hint { display: none; }
   .chat-decisions .decision__options { max-height: min(11rem, 23dvh); }
   .chat-decisions .decision__option { border: 0; }
   .chat-decisions .decision__custom > summary { padding: 4px 8px; }

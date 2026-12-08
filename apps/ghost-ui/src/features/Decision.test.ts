@@ -318,7 +318,7 @@ describe('answer field purpose', () => {
     const markup = renderToStaticMarkup(createElement(HostProvider, null, createElement(DecisionCard, {
       decision: card, ghostName: '세이지', onResolved() {},
     })));
-    expect(markup).toContain('답변을 직접 적으려면 「직접 답하기」를 펼쳐 주세요.');
+    expect(markup).not.toContain('답변을 직접 적으려면');
     expect(markup).toContain('직접 답하기');
   });
 

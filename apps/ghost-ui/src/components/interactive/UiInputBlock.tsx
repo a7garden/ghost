@@ -58,8 +58,8 @@ function restore(key: string, identity: string, block: InputBlock): InputState {
   return initial;
 }
 
-export function UiInputBlock({ ui, block, conversationId, messageId, onUiSubmit }: {
-  ui: InteractiveUi; block: InputBlock; conversationId: string; messageId: string; onUiSubmit?: UiSubmit;
+export function UiInputBlock({ ui, block, conversationId, messageId, onUiSubmit, sharedHeadingId }: {
+  ui: InteractiveUi; block: InputBlock; conversationId: string; messageId: string; onUiSubmit?: UiSubmit; sharedHeadingId?: string;
 }) {
   const storageKey = `ghost:ui:1:${JSON.stringify([conversationId, messageId, block.id])}`;
   const identity = JSON.stringify([ui.title, block]);
@@ -67,7 +67,8 @@ export function UiInputBlock({ ui, block, conversationId, messageId, onUiSubmit 
   const current = useRef(state);
   const inFlight = useRef(false);
   const mounted = useRef(true);
-  const headingId = useId();
+  const localHeadingId = useId();
+  const headingId = sharedHeadingId ?? localHeadingId;
   const feedbackId = useId();
   const radioName = useId();
   useEffect(() => {
@@ -108,7 +109,7 @@ export function UiInputBlock({ ui, block, conversationId, messageId, onUiSubmit 
   const inline = block.type === 'form' && block.fields.length === 1 && (block.fields[0].type === 'text' || block.fields[0].type === 'number');
   const submitHidden = shape === 'buttons';
   return <section className="ghost-ui-block" aria-labelledby={headingId}>
-    <h3 id={headingId}>{block.title}</h3>
+    {!sharedHeadingId && <h3 id={headingId}>{block.title}</h3>}
     <form className="ghost-ui-input" data-kind={block.type} data-shape={shape} data-inline={inline || undefined} aria-labelledby={headingId} aria-describedby={feedbackId} aria-busy={state.status === 'pending'} onSubmit={event => { event.preventDefault(); void submit(); }}>
       {block.type === 'choices' ? <ChoiceInput block={block} name={radioName} selected={String(state.values.choice ?? '')} disabled={disabled}
         // Pressing the chosen option again keeps its value, so a retry keeps its request id.

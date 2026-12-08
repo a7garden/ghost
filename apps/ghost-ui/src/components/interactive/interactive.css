@@ -53,7 +53,8 @@
 .ghost-ui-input[data-kind="choices"] .ghost-ui-input__actions { padding: 10px 12px; border-top: 1px solid var(--ghost-line); background: var(--ghost-inset); }
 .ghost-ui-choices { display: grid; margin: 0; padding: 0; min-width: 0; border: 0; }
 .ghost-ui-choice { display: flex; align-items: flex-start; gap: 10px; min-width: 0; min-height: 44px; padding: 12px; cursor: pointer; transition: background-color 150ms ease; }
-.ghost-ui-choice + .ghost-ui-choice { border-top: 1px solid var(--ghost-line); }
+.ghost-ui-choice-row { min-width: 0; }
+.ghost-ui-choice-row + .ghost-ui-choice-row { border-top: 1px solid var(--ghost-line); }
 .ghost-ui-choice:hover:not(:has(:checked)):not(:has(:disabled)) { background: var(--ghost-hover); }
 .ghost-ui-choice:has(:checked) { background: var(--ghost-hover2); }
 .ghost-ui-choice:has(:focus-visible) { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
@@ -62,7 +63,10 @@
 .ghost-ui-choice > input { flex-shrink: 0; width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--ghost-ink); }
 .ghost-ui-choice > span { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .ghost-ui-choice__label { font-size: var(--text-body); line-height: 1.55; font-weight: 500; }
-.ghost-ui-choice__description { font-size: var(--text-ui); line-height: 1.5; color: var(--ghost-ink2); white-space: pre-wrap; }
+.ghost-ui-choice__description { font-size: var(--text-ui); line-height: 1.5; color: var(--ghost-ink2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ghost-ui-choice__details { padding-inline: 38px 12px; }
+.ghost-ui-choice__details summary { width: fit-content; min-height: 32px; align-content: center; cursor: pointer; font-size: var(--text-caption); color: var(--ghost-ink2); }
+.ghost-ui-choice__details p { margin: 0 0 12px; }
 .ghost-ui-choices[data-shape="buttons"] { display: flex; flex-wrap: wrap; gap: 8px; }
 .ghost-ui-choice-btn { position: relative; display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 32px; padding: 5px 12px; border: 1px solid var(--ghost-line-strong); border-radius: var(--radius-control); background: var(--ghost-surface); color: var(--ghost-ink); font: 500 var(--text-ui)/1.45 var(--font-sans); text-align: left; overflow-wrap: anywhere; cursor: pointer; transition: background-color 150ms ease; }
 .ghost-ui-choice-btn > input { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -96,6 +100,7 @@
   .ghost-ui-chart__tick { font-size: 13px; }
   .ghost-ui-legend { font-size: 13px; gap: 10px 16px; }
   .ghost-ui-choice { padding: 14px 12px; }
+  .ghost-ui-choice__details summary { min-height: 44px; }
   .ghost-ui-input__actions { padding-block: 8px; }
   .ghost-ui-input__actions > button { min-height: 44px; }
   .ghost-ui-input__actions > button:first-child { flex: 1; }

@@ -472,11 +472,11 @@ Native controls own user interaction. Choice replies contain only visible labels
 and descriptions; forms submit their displayed fields. Neither is an approval or
 a privileged command, and messages sent during a run remain ordinary follow-ups.
 
-Choices use one aligned list of native radio rows rather than separate boxes.
-The option label and description share an edge; selection, submit and delivery
-feedback stay together. Forms keep familiar labeled controls without a nested
-panel. Selecting a radio never sends on its own: the explicit submit, retry identity,
-editing state and read-only boundary are unchanged.
+Choices lead with the question once, then the option labels. Short descriptions read
+under the label; long descriptions open under 「상세 설명」 without selecting or sending
+anything. Two or three plain options keep the quick reply; other choices use native
+radio rows with explicit send. Forms keep familiar labeled controls. Both preserve
+retry identity, editing state and the read-only boundary.
 
 Block choice is guided in the host prompt (`INTERACTIVE_INSTRUCTIONS`, direct
 conversations only): prefer a suitable block over long prose when it reduces reading,

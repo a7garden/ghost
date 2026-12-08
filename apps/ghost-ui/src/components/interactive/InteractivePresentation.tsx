@@ -16,7 +16,8 @@ export function InteractivePresentation({ ui, conversationId, messageId, onUiSub
       if (block.type === 'text') return <MessageBody key={block.id} text={block.text}/>;
       if (block.type === 'chart') return <ChartBlock key={block.id} block={block}/>;
       if (block.type === 'html') return <StaticHtmlBlock key={block.id} title={block.title} html={block.html}/>;
-      if (block.type === 'choices' || block.type === 'form') return <UiInputBlock key={block.id} ui={ui} block={block} conversationId={conversationId} messageId={messageId} onUiSubmit={onUiSubmit}/>;
+      if (block.type === 'choices' || block.type === 'form') return <UiInputBlock key={block.id} ui={ui} block={block} conversationId={conversationId} messageId={messageId} onUiSubmit={onUiSubmit}
+        sharedHeadingId={block.title.trim() === ui.title.trim() ? titleId : undefined}/>;
       return <section className="ghost-ui-block" key={block.id} aria-label={block.title}>
         <h3>{block.title}</h3>
         <div className="ghost-ui-scroll" role="region" aria-label={block.title} tabIndex={0}>

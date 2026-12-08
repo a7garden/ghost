@@ -95,7 +95,7 @@ const presentation: InteractiveUi = { version: 'ghost-ui/1', title: '주간 조�
   { type: 'form', id: 'form', title: '조사 범위', fields: [{ id: 'topic', type: 'text', label: '주제', required: true }, { id: 'count', type: 'number', label: '자료 수', value: 5, min: 1 }], submitLabel: '범위 보내기' },
   { type: 'html', id: 'html', title: '보고서 미리보기', html: '<article><h2>이번 주의 기록</h2><p>세 가지 자료를 비교하고 다음 확인 항목을 정리했습니다.</p><table><tr><th>항목</th><th>관찰</th></tr><tr><td>처리 시간</td><td>핵심 경로를 먼저 확인</td></tr></table></article>' },
 ] };
-export async function mockRichConversation(page: Page) {
+export async function mockRichConversation(page: Page, fixture: InteractiveUi = presentation) {
   // The interactive transcript fixtures don't exercise AI suggestions; keep the dock height stable.
   await page.route('**/api/suggestions?*', route => route.fulfill({ json: { suggestions: [] } }));
   await page.route('**/api/state', async route => {
@@ -124,7 +124,7 @@ export async function mockRichConversation(page: Page) {
     const conversationId = decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1)!);
     const base = { conversationId, toolCalls: [], origin: null, attachments: [], createdAt: 1 };
     const messages: Message[] = [
-      { ...base, id: 'mobile-presentation', role: 'tool', text: JSON.stringify(presentation), tool: { name: 'present_ui', callId: 'mobile-call', isError: false } },
+      { ...base, id: 'mobile-presentation', role: 'tool', text: JSON.stringify(fixture), tool: { name: 'present_ui', callId: 'mobile-call', isError: false } },
       { ...base, id: 'mobile-markdown', role: 'assistant', tool: null, text: '## 비교 메모\n\n| 항목 | 관찰 내용 | 다음 확인 | 담당 |\n| --- | --- | --- | --- |\n| 처리 시간 | 핵심 경로의 지연 | 실제 요청과 비교 | 연구원 |\n| 오류 기록 | 반복되는 실패 | 재현 조건 확인 | 기록가 |\n\n```ts\nconst observation = { latency: 42, source: "verified-sample", next: "compare" };\n```\n\n[참고 자료](https://example.com/report)' },
     ];
     messages[1].attachments = files.map(file => ({ name: file.name, mediaType: file.mediaType, digest: file.digest, size: new TextEncoder().encode(file.content).length }));

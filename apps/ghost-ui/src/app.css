@@ -205,7 +205,6 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 .decision__review p { margin: 0; overflow-wrap: anywhere; }
 .decision__review strong { margin-right: 4px; font-weight: 500; }
 .decision__review-auto { color: var(--ghost-ink2); }
-.decision__answer-hint { margin: 0; color: var(--ghost-ink3); font-size: var(--text-caption); line-height: 1.55; }
 .decision__custom { min-width: 0; }
 .decision__custom > summary { width: fit-content; padding: 4px 0; color: var(--ghost-ink2); font-size: var(--text-caption); cursor: pointer; }
 .decision__custom[open] > summary { margin-bottom: 6px; }

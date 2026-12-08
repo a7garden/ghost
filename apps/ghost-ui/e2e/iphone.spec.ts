@@ -18,6 +18,32 @@ const screens: Screen[] = [
   { name: 'devices', route: () => '/settings?tab=devices', waits: () => ['나의 iPhone', '확인 요청', '알림 허용'], prepare: mockIPhone },
 ];
 
+test('a choice question appears once and its long explanation opens without choosing', async ({ page }) => {
+  const question = '어떤 형식으로 받을까요?';
+  const description = '브라우저에서 바로 읽을 수 있습니다.\n원본 편집 파일은 포함하지 않습니다.';
+  await openScreen(page, {
+    name: 'choice details', route: state => `/ghosts/${state.defaultGhostId}`, waits: () => [],
+    prepare: page => mockRichConversation(page, { version: 'ghost-ui/1', title: question, blocks: [
+      { type: 'choices', id: 'format', title: question, options: [
+        { id: 'pdf', label: 'PDF로 받기', description }, { id: 'original', label: '원본 받기' },
+      ] },
+    ] }),
+  }, 'light');
+  const card = page.getByRole('group', { name: question, exact: true });
+  await expect(card.getByRole('heading', { name: question, exact: true })).toHaveCount(1);
+  const option = card.getByRole('radio', { name: 'PDF로 받기', exact: true });
+  const detail = card.getByText('원본 편집 파일은 포함하지 않습니다.', { exact: false });
+  await expect(option).toBeVisible();
+  await expect(detail).toBeHidden();
+  const toggle = card.locator('summary').filter({ hasText: '상세 설명' });
+  await toggle.focus();
+  await toggle.press('Enter');
+  await expect(detail).toBeVisible();
+  await expect(option).not.toBeChecked();
+  await toggle.tap();
+  await expect(detail).toBeHidden();
+});
+
 test('compact workspace menu aligns action labels with icons and shows the duty state', async ({ page }) => {
   await openScreen(page, { name: 'mobile chat', route: seed => `/ghosts/${seed.defaultGhostId}`, waits: () => [], prepare: mockIPhone }, 'light');
   await page.setViewportSize({ width: 320, height: 690 });
