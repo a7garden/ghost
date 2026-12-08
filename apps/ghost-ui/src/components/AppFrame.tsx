@@ -72,7 +72,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
   </button>;
   const destinations = [
     { id: 'home', path: '/', label: routeLabels.home, icon: House, sections: ['home'] },
-    { id: 'conversations', path: '/conversations', label: routeLabels.conversations, icon: MessageCircle, sections: ['conversations', 'workspace', 'ghosts', 'scopes', 'work', 'goals', 'mail'] },
+    { id: 'conversations', path: '/conversations', label: routeLabels.conversations, icon: MessageCircle, sections: ['conversations', 'workspace', 'ghosts', 'scopes', 'coding', 'work', 'goals', 'mail'] },
     { id: 'inbox', path: '/inbox', label: routeLabels.inbox, icon: Inbox, sections: ['inbox'] },
   ];
   const settings = !desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label={routeLabels.settings} title={routeLabels.settings}

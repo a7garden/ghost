@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type RefObject } from 'react';
-import { BriefcaseBusiness, Folder, House, Inbox, Plus, Settings2 } from 'lucide-react';
+import { BriefcaseBusiness, CodeXml, Folder, House, Inbox, Plus, Settings2 } from 'lucide-react';
 import { Navigation, NavigationGroup, NavigationItem, ScrollRail } from '../ui';
 import type { Ghost, Scope, State } from '@ghost/contract';
 import { ghostPresence, idlePresence, visibleGhosts } from '../features/ghostState';
@@ -7,6 +7,7 @@ import type { Attention } from '../features/WorkbenchAttention';
 import { AttentionMark } from '../features/WorkbenchPane';
 import { ghostAddPath } from '../features/ghostRoutes';
 import { scopeDigests, type ScopeDigest } from '../features/scopeState';
+import { workbenchPath } from '../features/workbenchRoute';
 import { PresenceAvatar } from './agent';
 import { RosterGhostMenu } from './RosterGhostMenu';
 import { RosterProjectMenu } from './RosterProjectMenu';
@@ -80,6 +81,9 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
         </NavigationItem>
         <NavigationItem current={section === 'work'} onClick={() => navigate('/work')}>
           <span className="sidebar-row-icon"><BriefcaseBusiness aria-hidden="true"/></span><span className="sidebar-row-label">{uiTerms.work}</span>
+        </NavigationItem>
+        <NavigationItem current={section === 'coding'} onClick={() => navigate(workbenchPath(null))}>
+          <span className="sidebar-row-icon"><CodeXml aria-hidden="true"/></span><span className="sidebar-row-label">{routeLabels.coding}</span>
         </NavigationItem>
       </div>
       <div className="sidebar-scroll-frame">

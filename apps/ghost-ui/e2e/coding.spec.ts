@@ -9,6 +9,48 @@ import { readRunState } from './run-state';
 import { mockWorkbench } from './workbench-mock';
 import { openProjectView, projectMenu, projectTitle } from './project-title';
 
+for (const width of [1440, 390]) {
+  test(`starts and resumes a coding conversation without a project at ${width}px`, async ({ page }) => {
+    const phone = width === 390;
+    await page.setViewportSize({ width, height: 900 });
+    const coding = await mockCodingSessions(page);
+    const { service } = await mockWorkbench(page, coding.creates);
+    await page.route('**/api/state', async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), scopes: [] } });
+    });
+    await openScreen(page, { name: 'unscoped coding entry', route: () => '/', waits: () => [] }, 'light');
+    const dock = page.getByRole('navigation', { name: '주요 화면' });
+    if (phone) await dock.getByRole('button', { name: '대화', exact: true }).click();
+    const codingEntry = phone ? page.getByRole('link', { name: '코딩', exact: true })
+      : page.getByRole('navigation', { name: '작업실', exact: true }).getByRole('button', { name: '코딩', exact: true });
+    await codingEntry.click();
+    await expect(page).toHaveURL(/#\/coding\/-$/);
+    const rail = page.getByRole('complementary', { name: '작업대 탐색' });
+    if (phone) {
+      await expect(dock.getByRole('button', { name: '대화', exact: true })).toHaveAttribute('aria-current', 'page');
+      await rail.getByRole('button', { name: '새 에이전트', exact: true }).click();
+    } else await expect(codingEntry).toHaveAttribute('aria-current', 'page');
+    const launch = page.getByRole('region', { name: '새 에이전트', exact: true });
+    await expect(launch.getByRole('button', { name: '작업 폴더: 샌드박스' })).toBeVisible();
+    const prompt = '이 코드의 동작을 설명해 줘';
+    await launch.getByPlaceholder('새 에이전트에게 지시').fill(prompt);
+    await launch.getByRole('button', { name: '지시 보내기' }).click();
+    const transcript = page.getByRole('region', { name: '에이전트: 새 작업 트리', exact: true });
+    await expect(transcript.getByText(prompt, { exact: true })).toBeVisible();
+    expect(coding.creates).toEqual([{}]);
+    expect(service.read().agents).toEqual([{ sessionId: 'new-1', scopeId: null }]);
+    if (phone) await page.getByRole('button', { name: '뒤로', exact: true }).click();
+    else {
+      await page.getByRole('navigation', { name: '작업실', exact: true }).getByRole('button', { name: '홈', exact: true }).click();
+      await codingEntry.click();
+    }
+    await rail.getByTitle('새 작업 트리', { exact: true }).click();
+    await expect(transcript.getByText(prompt, { exact: true })).toBeVisible();
+    expect(coding.prompts).toHaveLength(1);
+  });
+}
+
 test('project connection errors align with the tabs and can be retried', async ({ page }, info) => {
   const coding = await mockCodingSessions(page);
   await mockWorkbench(page, coding.creates);

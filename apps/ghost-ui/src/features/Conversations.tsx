@@ -10,9 +10,10 @@ import { ghostPresence, liveWork, pendingDecisions, visibleGhosts } from './ghos
 import { absoluteTime, relativeTime, useNow } from './time';
 import { scopeDigests } from './scopeState';
 import { ghostAddPath } from './ghostRoutes';
+import { workbenchPath } from './workbenchRoute';
 import './Roster.css';
 
-const destinations = [['/work', uiTerms.work], ['/goals', uiTerms.goals], ['/mail', routeLabels.mail]] as const;
+const destinations = [[workbenchPath(null), routeLabels.coding], ['/work', uiTerms.work], ['/goals', uiTerms.goals], ['/mail', routeLabels.mail]] as const;
 type RosterVisit = { top: number; query: string; row: string };
 
 export function Conversations({ state, navigate, openGhost }: { state: State; navigate(path: string): void; openGhost(id: string): void }) {
@@ -83,7 +84,7 @@ export function Conversations({ state, navigate, openGhost }: { state: State; na
   return <section className="conversations" aria-labelledby="conversations-heading">
     <h1 id="conversations-heading" className="sr-only">{routeLabels.conversations}</h1>
     <nav className="roster-links" aria-label="작업실">
-      {destinations.map(([path, label]) => <a key={path} id={`roster${path.replace('/', '-')}`} className="roster-link" href={`#${path}`}
+      {destinations.map(([path, label]) => <a key={path} id={`roster${path.replaceAll('/', '-')}`} className="roster-link" href={`#${path}`}
         onClick={event => follow(event, path)}>{label}</a>)}
     </nav>
     {searchable && <input type="search" className="mobile-list-search roster-search" aria-label="Ghost 찾기" placeholder="Ghost 찾기"
