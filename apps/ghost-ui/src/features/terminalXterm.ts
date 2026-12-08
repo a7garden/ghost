@@ -4,6 +4,7 @@ import '@xterm/xterm/css/xterm.css';
 
 Terminal.strings.promptLabel = '터미널 입력';
 Terminal.strings.tooMuchOutput = '터미널 출력이 너무 많습니다.';
+const symbolsFont = '"Ghost Terminal Symbols"';
 
 function terminalTheme(node: HTMLElement): ITheme {
   const css = getComputedStyle(node);
@@ -31,5 +32,11 @@ export function openXterm(node: HTMLElement, options: ITerminalOptions & ITermin
   terminal.open(node);
   const appearance = new MutationObserver(() => { terminal.options.theme = terminalTheme(node); });
   appearance.observe(document.documentElement, { attributeFilter: ['class'] });
-  return { terminal, fit, dispose: () => { appearance.disconnect(); terminal.dispose(); } };
+  let disposed = false;
+  // Keep slow or failed font downloads out of the shell's connection path. Setting
+  // fontFamily after loading also clears xterm's cached fallback glyph widths.
+  void document.fonts.load(`14px ${symbolsFont}`, '\uE0A0').then(faces => {
+    if (!disposed && faces.length) terminal.options.fontFamily = `${symbolsFont}, ${terminal.options.fontFamily}`;
+  }, () => { /* The terminal keeps its regular monospace stack if the asset fails. */ });
+  return { terminal, fit, dispose: () => { disposed = true; appearance.disconnect(); terminal.dispose(); } };
 }

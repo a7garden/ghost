@@ -181,7 +181,7 @@ for (const width of [1440, 390]) {
       await expect(draft).toHaveValue('초안 유지');
     });
 
-    test('opens the terminal from the composer and returns to the draft', async ({ page }, info) => {
+    test('renders Nerd Font symbols in the project terminal and returns to the draft', async ({ page, browserName }, info) => {
       await openScreen(page, { name: 'projects', route: () => '/scopes', waits: () => ['비행 기록'] }, 'dark');
       await page.locator('.project-directory').getByRole('button', { name: '비행 기록', exact: true }).click();
       const pane = page.locator('[data-workspace-pane]');
@@ -207,7 +207,32 @@ for (const width of [1440, 390]) {
         await expect(toggle).toHaveAttribute('aria-pressed', 'true');
         await expect(draft).toBeVisible();
       }
-      await expect(terminal.getByRole('textbox', { name: '터미널 입력' })).toBeVisible();
+      const input = terminal.getByRole('textbox', { name: '터미널 입력' });
+      await expect(input).toBeVisible();
+      await expect(async () => {
+        await input.focus();
+        await page.keyboard.type("printf '\\356\\202\\240 \\363\\260\\211\\213 AW\\n'\n");
+        await expect(terminal.locator('.xterm-rows')).toContainText('\uE0A0 \u{F024B} AW', { timeout: 2500 });
+      }).toPass({ timeout: 30_000 });
+      const sample = terminal.locator('.xterm-rows > div').filter({ hasText: '\uE0A0 \u{F024B} AW' }).last();
+      await expect(sample).toHaveCSS('font-family', /Ghost Terminal Symbols/);
+      if (browserName === 'chromium') {
+        // Chrome can identify the actual glyph sources, not just the font-family string.
+        await sample.evaluate(node => node.setAttribute('data-nerd-font-probe', ''));
+        const cdp = await page.context().newCDPSession(page);
+        try {
+          await cdp.send('DOM.enable');
+          await cdp.send('CSS.enable');
+          const { root } = await cdp.send('DOM.getDocument');
+          const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '[data-nerd-font-probe]' });
+          const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+          expect(fonts).toEqual(expect.arrayContaining([
+            expect.objectContaining({ familyName: 'Symbols Nerd Font Mono', isCustomFont: true, glyphCount: 2 }),
+            expect.objectContaining({ familyName: 'JetBrains Mono', isCustomFont: true }),
+          ]));
+        } finally { await cdp.detach(); }
+      }
+      await page.screenshot({ path: info.outputPath(`project-terminal-symbols-${width}.png`), animations: 'disabled' });
       if (phone) await hide.tap();
       else await hide.press('Enter');
       await expect(terminal).toHaveCount(0);

@@ -1,3 +1,13 @@
+@font-face {
+  font-family: 'Ghost Terminal Symbols';
+  src: url('./fonts/symbols-nerd-font-mono.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  /* Give Nerd Fonts only the icon slots, never text or standard Unicode symbols. */
+  unicode-range: U+E000-F8FF, U+F0000-FFFFD, U+100000-10FFFD;
+}
+
 @layer components {
   .terminal-pane {
     display: grid;
