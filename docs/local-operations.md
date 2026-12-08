@@ -86,6 +86,12 @@ Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` �
 3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
 4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
 
+### 자기 페르소나 편집과 스킬 경량화, 3.2.39 — 2026-12-08
+
+- [v3.2.39](https://github.com/a7garden/ghost/releases/tag/v3.2.39)(`ef58142`). 프로젝트 밖 직접 대화에서 소유자가 요청하면 메인과 설치형 Ghost가 자기 페르소나의 한 구절만 바꾸거나 짧은 규칙을 덧붙인다. 권한·모델은 건드리지 않고 변경 기록과 동일 호출 영수증을 남긴다. 지정한 스킬은 평소 이름·사용 조건만 싣고 필요할 때 본문을 읽는다. 직접 첨부한 스킬 본문은 기존 한도를 유지한다.
+- 격리 Pi 대화에서 도구 발견, 페르소나 저장과 다음 프롬프트 반영, 결정 및 프로젝트 대화의 차단, 스킬 본문의 지연 로딩과 명시 첨부를 확인했다. 로컬 Host 1619 통과·46 생략(첫 실행의 `agent-reach` PID 파일 타이밍 실패는 단독 및 전체 재실행에서 통과), UI 470 통과. [릴리스 CI](https://github.com/a7garden/ghost/actions/runs/48030557287) Host 1630 통과·47 생략, UI 470·Mac 셸 35 통과. 공급자 비용과 실모델의 페르소나 편집 성공률은 측정하지 않았다.
+- 운영 `3.2.38-439f504` → `3.2.39-ef58142`, `lastResult=installed`, 백업 `pre-3.2.39-ef58142-1796723057640`. 다운로드한 묶음의 SHA-256·Developer ID 서명과 Mac 앱 공증 티켓·Gatekeeper, 62062 단일 리스너·runtime ready·기존 Ghost 32/대화 750/맡긴 일 204개 ID 보존 및 제공 UI 번들의 일치를 확인했다. 설치된 Mac 앱 창은 다른 Space에서 접근성 트리까지만 관찰했고 설정 클릭은 AX 창 식별 오류로 확인하지 못했다. 운영 페르소나를 검증용으로 바꾸지 않았으며 iPhone 실기기는 확인하지 않았다.
+
 ### Ghost·프로젝트 에이전트 대화 마감, 3.2.38 — 2026-12-08
 
 - [v3.2.38](https://github.com/a7garden/ghost/releases/tag/v3.2.38)(`439f504`, 대화 변경 `a48f168`). 사용자 메시지는 오른쪽 말풍선으로, 답변은 16px 본문으로 통일했다. 생각 과정과 도구 기록은 바탕 없이 표시하고, 펼치면 들여쓰기와 가는 선으로 구분한다. 실패 상태, 도구 출력, 파일 차이와 Work 카드는 유지한다. 채팅 입력창은 같은 폭에서 둥근 전송 버튼을 쓰며 터미널과 새 에이전트 시작 화면은 바꾸지 않았다.
