@@ -362,9 +362,9 @@ class HostEngine implements Engine, MemoryEngine {
     const work = conversation.workId ? this.core.ledger.work(conversation.workId) : null;
     const scopeId = boundScope(conversation, meta.scopeId === undefined ? work?.scopeId : meta.scopeId);
     if (scopeId !== null) this.core.ledger.scope(scopeId);
-    const active = this.core.ledger.setting<{ requestId?: string } | null>(`context:${state.hostId}`, null);
-    if (active?.requestId === record.requestId) return;
-    this.core.ledger.tx(() => this.core.ledger.putSetting(`context:${state.hostId}`, { scopeId, docAttachments: meta.docAttachments ?? work?.attachments ?? [], requestId: record.requestId }));
+    const active = this.core.ledger.setting<{ requestId?: string; origin?: OriginRecord["origin"] } | null>(`context:${state.hostId}`, null);
+    if (active?.requestId === record.requestId && active?.origin === meta.origin) return;
+    this.core.ledger.tx(() => this.core.ledger.putSetting(`context:${state.hostId}`, { scopeId, docAttachments: meta.docAttachments ?? work?.attachments ?? [], requestId: record.requestId, origin: meta.origin }));
     for (const source of meta.sourceConversationIds ?? []) markPolicyRead(this.core, state.hostId, policyTaint(this.core, source));
   }
 
@@ -455,6 +455,7 @@ class HostEngine implements Engine, MemoryEngine {
     return ({ name }) => {
       if (decisionWake && name !== "decision_settle" && !DECISION_READ_TOOLS[name] && !this.helperRead(name)) return false;
       if (project !== null && name === "self_adapt") return false;
+      if (name === "self_persona" && (conversation.kind !== "direct" || project !== null || ghost.state !== "active")) return false;
       if (helperTools && (!this.helperRead(name) || !helperTools.includes(name))) return false;
       if (SELECTABLE_TOOLS.has(name) || /^(mcp|conn)\./.test(name)) {
         // The ghost-guide is available to the default Ghost outside a Work; inside one, grants and boundaries decide.

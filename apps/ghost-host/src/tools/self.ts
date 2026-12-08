@@ -3,8 +3,10 @@ import { Type } from "typebox";
 import { ADAPTATION_MAX_CHARS, CAPABILITY_DECLINE, CAPABILITY_GRANT, GhostToolList, HOST_TOOLS, type CapabilityRequest, type GhostTool } from "@ghost/contract";
 import { defineExtension, type Extension, type ToolExecutionResult } from "@earendil-works/pi-durable";
 import type { Core } from "../core/core.ts";
-import { forbidden, invalid } from "../core/errors.ts";
-import { idFor } from "../core/ids.ts";
+import { updateGhost } from "../core/commands.ts";
+import { reviseConfiguration } from "../core/configuration.ts";
+import { conflict, forbidden, invalid } from "../core/errors.ts";
+import { digestOf, idFor } from "../core/ids.ts";
 import { errorResult, scopeOf, type Scope } from "./shared.ts";
 import { projectOf } from "../core/conversation-scope.ts";
 
@@ -22,8 +24,66 @@ function requireActive(scope: Scope, name: string): void {
   if (scope.ghost.state !== "active") throw forbidden(`${scope.ghost.name} is ${scope.ghost.state}`);
 }
 
-/** Fixed in direct and work conversations: a Ghost's own notes and its way to ask for what it lacks. */
+const PERSONA_LIMIT = 8192;
+
 export function createSelfTools(core: Core): Extension {
+  const selfPersona = defineTool({
+    name: "self_persona",
+    description: "Edit only your own standing persona when the owner explicitly asks. Replace an exact passage or append a short rule. Keep unrelated text; use self_adapt for local facts. Tool grants and settings are unchanged.",
+    parameters: Type.Object({
+      before: Type.Optional(Type.String({ minLength: 1, maxLength: PERSONA_LIMIT, description: "Unique exact passage, or omit to append" })),
+      after: Type.String({ maxLength: PERSONA_LIMIT, description: "New text; empty removes the quoted passage" }),
+      reason: Type.String({ minLength: 1, maxLength: 500 }),
+    }, { additionalProperties: false }),
+    replay: "safe",
+    async execute(args, api) {
+      try {
+        const scope = scopeOf(core, api);
+        requireActive(scope, "self_persona");
+        const { conversation, ghost } = scope;
+        const ledger = core.ledger;
+        const input = ledger.setting<{ origin?: string; scopeId?: string | null }>(`context:${conversation.id}`, {});
+        if (conversation.kind !== "direct" || conversation.scopeId != null || input.scopeId != null || input.origin !== "owner") {
+          throw forbidden("Persona edits require an owner turn in a direct conversation outside projects");
+        }
+        const requestId = idFor(conversation.id, `${api.callId}:self-persona`);
+        const digest = digestOf(args);
+        const principal = `ghost:${ghost.id}`;
+        return ledger.tx(() => {
+          const receipt = ledger.request(requestId);
+          if (receipt) {
+            if (receipt.principal !== principal || receipt.digest !== digest) throw conflict("This call already has different input");
+            return text(String(receipt.outcome.text));
+          }
+          const current = ghost.persona;
+          let persona: string;
+          if (args.before === undefined) {
+            const addition = args.after.trim();
+            if (!addition) throw invalid("Append non-empty text or quote the passage to remove");
+            const separator = current.endsWith("\n\n") ? "" : current.endsWith("\n") ? "\n" : "\n\n";
+            persona = current.trim() ? current + separator + addition : addition;
+          } else {
+            const at = current.indexOf(args.before);
+            if (!args.before || at < 0 || current.indexOf(args.before, at + 1) >= 0) throw conflict("Quote one exact passage in the current persona");
+            persona = current.slice(0, at) + args.after + current.slice(at + args.before.length);
+          }
+          if (persona.length > PERSONA_LIMIT) throw invalid("The persona would exceed 8192 characters");
+          const reason = args.reason.trim();
+          if (!reason) throw invalid("Give a short reason for the edit");
+          if (persona !== current) {
+            const command = { type: "ghost.update" as const, ghostId: ghost.id, persona };
+            reviseConfiguration(core, { kind: "ghost", ghostId: ghost.id }, command, () => updateGhost(core, ghost.id, { persona }, conversation.id), reason);
+          }
+          const outcome = persona === current ? "Persona unchanged." : "Persona saved.";
+          ledger.putRequest(requestId, principal, digest, { text: outcome });
+          return text(outcome);
+        });
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  });
+
   const selfAdapt = defineTool({
     name: "self_adapt",
     description:
@@ -98,5 +158,5 @@ export function createSelfTools(core: Core): Extension {
     },
   });
 
-  return defineExtension({ name: "ghost.self", tools: [selfAdapt, capabilityRequest] });
+  return defineExtension({ name: "ghost.self", tools: [selfPersona, selfAdapt, capabilityRequest] });
 }

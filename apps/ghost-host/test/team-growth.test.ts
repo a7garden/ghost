@@ -79,6 +79,30 @@ describe("the main Ghost grows the team", () => {
   });
 });
 
+describe("Ghosts edit their own persona", () => {
+  test("applies small edits once with configuration history, without changing capabilities", async () => {
+    const t = team();
+    try {
+      for (const [ghost, conversation] of [[t.main, t.mainDirect], [t.mate, t.mateDirect]] as const) {
+        t.ledger.putSetting(`context:${conversation.id}`, { origin: "owner", scopeId: null });
+        const edit = t.use(conversation, "self_persona");
+        const args = { after: "Keep reports brief.", reason: "소유자가 간단한 보고를 요청함" };
+        expect(textOf(await edit(args, "append"))).toBe("Persona saved.");
+        expect(textOf(await edit(args, "append"))).toBe("Persona saved.");
+        expect((await edit({ ...args, after: "Different input" }, "append")).isError).toBe(true);
+        expect((await edit({ before: "stale", after: "", reason: "삭제" }, "stale")).isError).toBe(true);
+        expect((await edit({ after: "L".repeat(8192), reason: "크기 한도" }, "long")).isError).toBe(true);
+        const saved = t.ledger.ghost(ghost.id);
+        expect(saved).toEqual({ ...ghost, persona: `${ghost.persona}\n\nKeep reports brief.`, updatedAt: saved.updatedAt });
+        const revisions = t.ledger.configRevisions("ghost", ghost.id);
+        expect(revisions).toHaveLength(1);
+        expect(revisions[0]).toMatchObject({ actor: { kind: "ghost", id: ghost.id }, before: { persona: ghost.persona }, after: { persona: saved.persona }, reason: args.reason });
+        expect(t.ledger.pendingDecisions()).toHaveLength(0);
+      }
+    } finally { t.core.stop(); await t.core.idle(); t.ledger.close(); }
+  });
+});
+
 describe("Ghosts adapt to this environment", () => {
   test("self_adapt keeps notes apart from the persona, in the Ghost's next instructions, with the previous text kept", async () => {
     const t = team();

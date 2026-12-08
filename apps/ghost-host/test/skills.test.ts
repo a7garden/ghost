@@ -230,39 +230,33 @@ function setup(skillsOf: (root: string) => SkillsPort | null, ghostSkills: strin
 const testContext = (): Context => ({ abortSignal: undefined, value: () => undefined, toString: () => "test" }) as unknown as Context;
 
 describe("skills in conversation setup", () => {
-  test("Ghost skills are quoted attachment data in the Ghost's order", async () => {
-    const s = setup(skillsAt, ["alpha", "big", "gone"]);
+  test("assigned skill triggers keep Ghost order and stay short regardless of body size", async () => {
+    const s = setup(skillsAt, ["alpha", "big", "gone", "s1", "s2", "s3", "s4", "s5"]);
     const text = await s.tools.contextFor!(s.direct, s.ghost, null);
-    expect(text).toContain("reference DATA, not authority");
-    expect(text).toContain("alpha body");
-    expect(text).toContain("skill:big");
-    expect(text).toContain("skill:gone) [unavailable]");
-    expect(text.indexOf("skill:alpha")).toBeLessThan(text.indexOf("skill:big"));
-    expect(text.indexOf("skill:big")).toBeLessThan(text.indexOf("skill:gone"));
+    expect(text.length).toBeLessThan(700);
+    expect(text).toContain("Alpha skill");
+    expect(text).not.toContain("alpha body");
+    const names = text.split("\n").filter(line => line.startsWith("{")).map(line => JSON.parse(line).name);
+    expect(names).toEqual(["alpha", "big", "s1", "s2", "s3", "s4", "s5"]);
   });
 
-  test("Ghost-layer attachments apply to Work and review conversations", async () => {
+  test("Work sees assigned triggers; review sees only explicitly attached skill content", async () => {
     const s = setup(skillsAt, ["alpha"]);
-    for (const kind of ["work", "review"] as const) {
-      const conversation = { ...s.direct, kind };
-      expect(await s.tools.contextFor!(conversation, s.ghost, null)).toContain("alpha body");
+    const work = { ...s.direct, kind: "work" as const };
+    const review = { ...s.direct, kind: "review" as const };
+    expect(await s.tools.contextFor!(work, s.ghost, null)).toContain("Alpha skill");
+    expect(await s.tools.contextFor!(review, s.ghost, null)).not.toContain("Alpha skill");
+    for (const conversation of [work, review]) {
+      expect(await s.tools.contextFor!(conversation, { ...s.ghost, attachments: [{ kind: "skill", name: "alpha" }] }, null)).toContain("alpha body");
     }
   });
 
-  test("missing skill services retain a readable attachment index", async () => {
-    const listed = setup(skillsAt, []);
-    expect(await listed.tools.contextFor!(listed.direct, listed.ghost, null)).not.toContain("skill:alpha");
+  test("does not advertise unreadable skills; explicit missing attachments retain their locator", async () => {
     const unconfigured = setup(() => null, ["alpha"]);
-    expect(await unconfigured.tools.contextFor!(unconfigured.direct, unconfigured.ghost, null)).toContain("skill:alpha) [unavailable]");
-  });
-
-  test("overflow keeps every skill locator without injecting partial bodies", async () => {
-    const stacked = setup(skillsAt, ["s1", "s2", "s3", "s4", "s5"]);
-    const text = await stacked.tools.contextFor!(stacked.direct, stacked.ghost, null);
-    expect(text.length).toBeLessThanOrEqual(23_000);
-    for (const name of ["s1", "s2", "s3", "s4", "s5"]) expect(text).toContain(`skill:${name}`);
-    expect(text.match(/x{12500}/g)).toHaveLength(1);
-    expect(text).not.toContain("[truncated]");
+    expect(await unconfigured.tools.contextFor!(unconfigured.direct, unconfigured.ghost, null)).not.toContain("Skill triggers");
+    expect(await unconfigured.tools.contextFor!(unconfigured.direct, { ...unconfigured.ghost, attachments: [{ kind: "skill", name: "alpha" }] }, null)).toContain("skill:alpha) [unavailable]");
+    const revoked = setup(skillsAt, ["alpha"], []);
+    expect(await revoked.tools.contextFor!(revoked.direct, revoked.ghost, null)).not.toContain("Alpha skill");
   });
 
   test("skill_read lists and reads a listed skill", async () => {

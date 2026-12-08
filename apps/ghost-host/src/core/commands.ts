@@ -600,7 +600,7 @@ export interface GhostPatch {
  * The single Ghost-editing rule set, shared by the owner's `ghost.update` command and the main
  * Ghost's `ghost_update` tool. Re-opens the Ghost's live conversations so tool changes apply at once.
  */
-export function updateGhost(core: Core, ghostId: string, patch: GhostPatch): Ghost {
+export function updateGhost(core: Core, ghostId: string, patch: GhostPatch, exceptConversationId?: string): Ghost {
   const ghost = core.ledger.ghost(ghostId);
   if (ghost.deletedAt !== null) throw conflict(`${ghost.name} was deleted`);
   if (patch.state && patch.state !== "active" && ghost.isDefault) throw conflict("the main Ghost stays active");
@@ -629,7 +629,7 @@ export function updateGhost(core: Core, ghostId: string, patch: GhostPatch): Gho
     const main = core.ledger.conversation(ghost.directConversationId);
     if (next.name !== ghost.name && main.title === ghost.name) core.ledger.putConversation({ ...main, title: next.name });
   });
-  core.refreshGhost(ghost.id);
+  core.refreshGhost(ghost.id, exceptConversationId);
   return next;
 }
 

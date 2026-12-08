@@ -556,6 +556,79 @@ test("direct chat loads one requested tool, then drops it before a queued owner 
   } finally { release.resolve(); await f.close(); }
 });
 
+test("direct owner chat discovers and edits its persona, but decision turns cannot edit it", async () => {
+  const f = await fixture(undefined, core => createToolSet({ core, sandbox, documents: null, memory: null, skills: null }));
+  const cid = f.ghost.directConversationId;
+  try {
+    f.faux.setResponses([
+      context => {
+        expect(getCurrentTools(context.messages).map(tool => tool.name)).toEqual(["tool_search"]);
+        return fauxAssistantMessage(fauxToolCall("tool_search", { query: "persona" }), { stopReason: "toolUse" });
+      },
+      context => {
+        expect(getCurrentTools(context.messages).map(tool => tool.name)).toContain("self_persona");
+        return fauxAssistantMessage(fauxToolCall("self_persona", { before: "Be exact.", after: "Be brief and exact.", reason: "Requested shorter replies" }), { stopReason: "toolUse" });
+      },
+      fauxAssistantMessage("Preference saved"),
+      fauxAssistantMessage(fauxToolCall("tool_search", { query: "self_persona" }), { stopReason: "toolUse" }),
+      fauxAssistantMessage(fauxToolCall("self_persona", { after: "Do not save this", reason: "Not an owner turn" }), { stopReason: "toolUse" }),
+      context => {
+        expect(getCurrentSystemPrompt(context.messages)).toContain("Be brief and exact.");
+        return fauxAssistantMessage("Decision handled");
+      },
+    ]);
+    const first = message(f.engine, cid, m => m.text === "Preference saved");
+    await f.engine.submit(cid, { text: "앞으로 더 짧게 답해. 기억 말고 페르소나를 고쳐.", origin: "owner", requestId: "owner-persona" });
+    await first;
+    const second = message(f.engine, cid, m => m.text === "Decision handled");
+    await f.engine.submit(cid, { text: "A decision arrived", origin: "decision", requestId: "decision-not-persona" });
+    await second;
+    expect(f.ledger.ghost(f.ghost.id).persona).toBe("Be brief and exact.");
+    expect((await f.engine.page(cid, null, 100)).messages.find(item => item.tool?.name === "self_persona" && item.text.includes("require an owner turn"))).toBeDefined();
+  } finally { await f.close(); }
+});
+
+test("assigned skills inject their triggers without bodies; explicitly attached skills still inline", async () => {
+  let bodyReads = 0;
+  let toolReads = 0;
+  const f = await fixture(undefined, core => createToolSet({ core, sandbox, documents: null, memory: null, skills: {
+    catalog: () => [{ name: "agents-md", description: "Review instruction files" }],
+    body: () => { bodyReads++; return "FULL_SKILL_PROCEDURE"; },
+    list: () => ["SKILL.md"],
+    readFile: () => { toolReads++; return "FULL_SKILL_PROCEDURE"; },
+  } }));
+  const cid = f.ghost.directConversationId;
+  try {
+    f.ledger.tx(() => f.ledger.putGhost({ ...f.ghost, skills: ["agents-md"], tools: ["skill_read"] }));
+    f.faux.setResponses([
+      context => {
+        const prompt = getCurrentSystemPrompt(context.messages);
+        expect(prompt).toContain("Review instruction files");
+        expect(prompt).not.toContain("FULL_SKILL_PROCEDURE");
+        expect(bodyReads).toBe(0);
+        return fauxAssistantMessage(fauxToolCall("tool_search", { query: "skill_read" }), { stopReason: "toolUse" });
+      },
+      fauxAssistantMessage(fauxToolCall("skill_read", { name: "agents-md", path: "SKILL.md" }), { stopReason: "toolUse" }),
+      fauxAssistantMessage("Read on demand"),
+      context => {
+        const prompt = getCurrentSystemPrompt(context.messages);
+        expect(prompt).toContain("FULL_SKILL_PROCEDURE");
+        expect(prompt).not.toContain("Review instruction files");
+        return fauxAssistantMessage("Read the attachment");
+      },
+    ]);
+    const onDemand = message(f.engine, cid, m => m.text === "Read on demand");
+    await f.engine.submit(cid, { text: "Review the instructions", origin: "owner", requestId: "skill-on-demand" });
+    await onDemand;
+    expect(toolReads).toBe(1);
+    expect(bodyReads).toBe(0);
+    const attached = message(f.engine, cid, m => m.text === "Read the attachment");
+    await f.engine.submit(cid, { text: "See the attached skill", origin: "owner", requestId: "skill-attached", docAttachments: [{ kind: "skill", name: "agents-md" }] });
+    await attached;
+    expect(bodyReads).toBeGreaterThan(0);
+  } finally { await f.close(); }
+});
+
 test("direct chat adds only the discovered tool's procedure and leaves the persona intact", async () => {
   const f = await fixture(undefined, core => createToolSet({ core, sandbox, documents: null, memory: null, skills: null }));
   const cid = f.ghost.directConversationId;
@@ -612,7 +685,7 @@ test("a direct turn retains a discovered builtin when the Host reopens it", asyn
   } finally { await f.close(); }
 }, 10_000);
 
-test("direct project tool search cannot expose an otherwise granted global-only tool", async () => {
+test("direct project tool search cannot expose otherwise granted global-only tools", async () => {
   const f = await fixture(undefined, core => createToolSet({ core, sandbox, documents: null, memory: null, skills: null }));
   try {
     const project = scope("isolated-project");
@@ -623,7 +696,7 @@ test("direct project tool search cannot expose an otherwise granted global-only 
     const cid = f.core.createDirectConversation(f.ghost.id, "Project", project.id).id;
     const offerings: string[][] = [];
     f.faux.setResponses([
-      fauxAssistantMessage(fauxToolCall("tool_search", { query: "self_adapt" }), { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("tool_search", { query: "self_adapt" }), fauxToolCall("tool_search", { query: "self_persona" })], { stopReason: "toolUse" }),
       context => { offerings.push(getCurrentTools(context.messages).map(tool => tool.name)); return fauxAssistantMessage("No project adaptation tool"); },
     ]);
     const done = message(f.engine, cid, m => m.text === "No project adaptation tool");

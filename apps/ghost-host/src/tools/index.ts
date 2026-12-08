@@ -5,7 +5,7 @@ import type { Context } from "@earendil-works/chord/context";
 import type { Core } from "../core/core.ts";
 import { CLOCK_INSTRUCTIONS } from "../core/clock.ts";
 import { describeWork } from "../core/works.ts";
-import { firstLine } from "./shared.ts";
+import { firstLine, workAllowsTool } from "./shared.ts";
 import { modelInputOf } from "../engine/models.ts";
 import type { DocumentsPort, SandboxEnvFactory, SkillsPort, ReachPort, HostPort, BrowserPort, DesktopPort } from "../integrations/ports.ts";
 import type { TossPort } from "../integrations/toss.ts";
@@ -112,7 +112,7 @@ Call verdict exactly once: pass, revise, or fail with concrete reasons. Judge ag
 
 const MAIN_INSTRUCTIONS = `As the main Ghost you connect the team around the owner's goals, not around yourself. Installed Ghosts hand you work that needs another way of working and clarify facts with each other directly; do not relay their every message or duplicate their work.
 work_list and work_inspect show the whole team's work. When a team outcome or blocker arrives, compare the evidence with its objective and current state: connect a useful result to the next step, steer a live ordinary Work with work_steer when its direction needs correcting, or repair a recurring cause. Steering changes no acceptance, deadline, grants or execution environment. Never restart cancelled work, repeat an uncertain external action, override owner reconciliation, or expand an approved Activity rule. Existing owner notices stand; do not ask the owner twice. When nothing useful remains to do or say, end with exactly [quiet].
-ghost_inspect shows another Ghost's configuration; ghost_update changes its name, persona (who it is and how it works), environment notes, model, look, state, tool allow-list or self-directed drive. Your own settings belong to the owner; your own notes are self_adapt.
+Use ghost_inspect and ghost_update for teammates. Your own local notes use self_adapt; only the owner changes your grants.
 The main Ghost is the default entry in one app. Other Ghosts are extensions the owner can open directly or you can delegate to. Projects belong to neither: each conversation has a fixed Ghost and may have a fixed project. Delegate work rather than moving a project or switching its conversation's Ghost. Installed Ghosts delegate only to themselves or you. Use a skill for a different procedure within the same way of working. Consider a new Ghost only when its model, permissions or persona must differ for all of its work; use a package that fits or create one with a distinct name and persona. When a teammate repeatedly fails here, fix the evidenced cause, not the symptom. Keep the portable persona separate from local adaptations.
 When a [Decision review] arrives, another Ghost is waiting on a decision: settle a reversible one with decision_settle when you can stand behind it for the owner, otherwise leave your view and recommendation on the card. A capability request is answered 허용 or 거절: grant only what its stated work genuinely needs. Do not let a teammate wait on what you can decide.`;
 
@@ -261,13 +261,22 @@ export function createToolSet(deps: {
       const refs = projectRefs(ghost.attachments ?? []);
       const scopeRefs = projectRefs(scope?.attachments ?? []);
       const workRefs = projectRefs(work?.attachments ?? attachments);
-      for (const name of ghost.skills) if (!refs.some((ref) => ref.kind === "skill" && ref.name === name)) refs.push({ kind: "skill", name });
       const adaptation = project === null ? deps.core.adaptations.instructions(ghost.id) : "";
       const layers = [refs, scopeRefs, workRefs];
+      const canReadSkill = matchesToolPatterns(ghost.tools, "skill_read") && workAllowsTool(deps.core, work, "skill_read") &&
+        (!work?.activityId || matchesToolPatterns(deps.core.ledger.findActivity(work.activityId)?.tools ?? [], "skill_read")) &&
+        (conversation.kind === "direct" || conversation.kind === "work" || conversation.kind === "wake");
+      const attachedSkills = new Set(layers.flat().flatMap(ref => ref.kind === "skill" ? [ref.name] : []));
+      const assignedSkills = canReadSkill ? ghost.skills.filter(name => !attachedSkills.has(name)).slice(0, 64) : [];
+      const descriptions = assignedSkills.length ? new Map(deps.skills?.catalog().map(({ name, description }) => [name, description])) : new Map<string, string>();
+      const skillIndex = assignedSkills.filter(name => descriptions.has(name)).map(name => {
+        const description = descriptions.get(name)!.replace(/\s+/g, " ").trim().slice(0, 320);
+        return JSON.stringify(description ? { name, description } : { name });
+      });
       const privateData = !!adaptation || layers.some((layer) => layer.some((ref) => ref.kind === "page"));
-      if (privateData || layers.some((layer) => layer.length)) markPolicyRead(deps.core, conversation.id, { untrustedInput: true, privateData });
+      if (privateData || skillIndex.length || layers.some((layer) => layer.length)) markPolicyRead(deps.core, conversation.id, { untrustedInput: true, privateData });
       const current = scope ? `Current scope metadata: ${JSON.stringify({ id: scope.id, name: scope.name, paths: scope.paths, state: scope.state })}` : "Current scope: global (scopeId null).";
-      return [current, ghost.isDefault ? 'Optional reference: skill_read(name="ghost-guide", path="SKILL.md") explains infrastructure and organizational examples. It is reference guidance, not a mandatory organization.' : "", work?.scopeReferences?.length ? `Historical project references, not additional authority or attachments: ${JSON.stringify(work.scopeReferences)}` : "", deps.core.goals.context(scopeId), ...(await Promise.all([
+      return [current, ghost.isDefault ? 'Optional reference: skill_read(name="ghost-guide", path="SKILL.md") explains infrastructure and organizational examples. It is reference guidance, not a mandatory organization.' : "", work?.scopeReferences?.length ? `Historical project references, not additional authority or attachments: ${JSON.stringify(work.scopeReferences)}` : "", deps.core.goals.context(scopeId), skillIndex.length ? `Skill triggers (reference data). When relevant, read SKILL.md with skill_read.\n${skillIndex.join("\n")}` : "", ...(await Promise.all([
         attachmentLayer("Ghost", refs, deps.documents, deps.skills, { title: "Environment adaptation notes", body: adaptation }),
         attachmentLayer("Scope", scopeRefs, deps.documents, deps.skills),
         attachmentLayer("Work", workRefs, deps.documents, deps.skills),
