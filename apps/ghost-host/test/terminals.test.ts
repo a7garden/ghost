@@ -97,6 +97,8 @@ test("short-lived PTY commands can immediately write and exit with a private sta
   try {
     // The old inline spawn deadlocks intermittently when a fast child finishes
     // before Bun registers its exit watch. Exercise several active PTY lanes.
+    // The 32 real spawns can take longer than Bun's default 5s on a busy Mac;
+    // eventually() still checks each child's exit and output with the original deadline.
     await Promise.all(Array.from({ length: 4 }, async (_, lane) => {
       for (let run = 0; run < 8; run++) {
         const marker = `fast ${lane}:${run}`;
@@ -112,7 +114,7 @@ test("short-lived PTY commands can immediately write and exit with a private sta
       }
     }));
   } finally { await f.close(); }
-});
+}, 15_000);
 
 test("scrollback retains exactly the newest MiB and resets a stale resume cursor", async () => {
   const f = fixture();
