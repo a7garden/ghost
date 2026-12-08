@@ -401,9 +401,9 @@ function Shell() {
               : <Banner variant="warning">{status.label}</Banner>}
           </div>}
           <UpdatePrompt monitor={update} navigate={navigate}/>
-          {runtimeDown && state && section !== 'home' && section !== 'coding' && !(section === 'settings' && (params.get('tab') === 'models' || params.get('tab') === 'host')) && <Banner variant="warning" className="mb-4" action={<Button variant="outline" onClick={() => navigate('/settings?tab=models')}>모델 설정</Button>}>{`Ghost가 지금 대화를 실행할 수 없습니다. ${state.runtime.detail}`}</Banner>}
+          {runtimeDown && state && section !== 'home' && section !== 'coding' && !(section === 'settings' && (settingsTab === 'models' || settingsTab === 'providers' || settingsTab === 'host')) && <Banner variant="warning" className="mb-4" action={<Button variant="outline" onClick={() => navigate('/settings?tab=models')}>모델 설정</Button>}>{`Ghost가 지금 대화를 실행할 수 없습니다. ${state.runtime.detail}`}</Banner>}
           {section === 'settings' && !orchestrationOpen && !legacySettings && (state || settingsTab === 'host') &&
-            <Settings tab={settingsTab} navigate={navigate} preferences={preferences} updatePreferences={updatePreferences}
+            <Settings tab={settingsTab} providerId={params.get('provider')} navigate={navigate} preferences={preferences} updatePreferences={updatePreferences}
               storageError={storageError} pages={settingsPagesContent} monitor={update}/>}
           {!state && !(section === 'settings' && settingsTab === 'host') && loadingView}
           {state && <>

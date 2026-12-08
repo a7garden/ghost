@@ -205,18 +205,26 @@
   .ghost-panel .ghost-settings-row__control { justify-content: flex-end; }
   .ghost-panel .ghost-settings-row__description { overflow-wrap: anywhere; }
 
-  .ghost-panel .persona-note { border-radius: 0; background: none; box-shadow: none; }
-  .ghost-panel .persona-note[data-reading] { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 10px 12px; }
-  .persona-note__copy { display: grid; min-width: 0; gap: 4px; }
-  .persona-note__text { margin: 0; color: var(--ghost-ink); font-size: 15px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .persona-note__empty, .adaptation-note__meta { margin: 0; color: var(--ghost-ink3); font-size: 12px; overflow-wrap: anywhere; }
-  .persona-note__row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
-  .ghost-panel .persona-note:not([data-reading]) { gap: 6px; padding: 8px 12px; }
-  .ghost-panel .persona-note textarea { padding: 8px; border-radius: var(--radius-control); background: var(--ghost-hover); }
-  .ghost-panel .persona-note textarea:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
-  .persona-note__hint, .persona-note:not([data-reading]) .adaptation-note__meta { margin: 0 8px; color: var(--ghost-ink3); font-size: 12px; }
-  .ghost-panel .persona-note .persona-note__actions { padding: 0; }
-  @container ghost-settings-group (max-width: 22rem) {
-    .persona-note__row-actions { flex-direction: column-reverse; }
+  .ghost-instruction { display: grid; gap: 8px; padding: 12px; min-width: 0; }
+  .ghost-instruction + .ghost-instruction { border-block-start: 1px solid var(--ghost-line); }
+  .ghost-instruction__head { display: flex; justify-content: space-between; align-items: start; gap: 8px; flex-wrap: wrap; }
+  .ghost-instruction__head h3 { margin: 0 0 2px; font-size: 15px; font-weight: 650; }
+  .ghost-instruction__head p, .ghost-instruction__meta, .ghost-instruction__count {
+    margin: 0; color: var(--ghost-ink3); font-size: var(--text-caption); overflow-wrap: anywhere;
+  }
+  .ghost-instruction__meta:empty { display: none; }
+  .ghost-instruction__text { min-width: 0; font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ghost-instruction__text[data-empty] { color: var(--ghost-ink3); font-size: var(--text-ui); }
+  .ghost-instruction[data-mode="read"] .ghost-instruction__text,
+  .ghost-instruction textarea {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--ghost-line); border-radius: var(--radius-control);
+    background: var(--ghost-canvas); color: var(--ghost-ink); max-height: min(40dvh, 26rem); overflow: auto;
+  }
+  .ghost-instruction__editor { display: grid; min-width: 0; gap: 8px; }
+  .ghost-instruction textarea { resize: vertical; min-height: 5rem; font-size: 16px; line-height: 1.55; }
+  .ghost-instruction__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+  .ghost-instruction__count { margin-inline-end: auto; font-variant-numeric: tabular-nums; }
+  @media (pointer: coarse) {
+    .ghost-instruction__actions button { min-height: var(--ghost-touch-target); }
   }
 }

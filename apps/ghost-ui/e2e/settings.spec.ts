@@ -123,7 +123,9 @@ test.describe('Ghost model route', () => {
 
     const sheet = page.locator('.ghost-sheet');
     const panels = sheet.locator('.ghost-panel .ghost-settings-group__title');
-    await expect(panels.nth(0)).toHaveText('페르소나');
+    await expect(panels.nth(0)).toHaveText('지침');
+    await expect(sheet.getByRole('button', { name: '페르소나 전문 보기' })).toBeVisible();
+    await expect(sheet.getByText('역할 원칙 28:', { exact: false })).toHaveCount(0);
     await expect(panels.nth(1)).toHaveText('모델');
 
     const nav = sheet.getByRole('navigation', { name: 'Ghost 설정 바로가기', exact: true });
@@ -148,6 +150,56 @@ test.describe('Ghost model route', () => {
     await page.keyboard.press('Tab');
     await expect(sheet.locator('.capabilities__head').first()).toBeFocused();
   });
+
+  for (const width of [1440, 390]) test(`reads and edits Ghost instructions without losing context at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const persona = ['검증할 역할과 원칙', ...Array.from({ length: 20 }, (_, i) => `원칙 ${i + 1}: 근거와 판단을 남깁니다.`)].join('\n');
+    await send(page, { type: 'ghost.update', ghostId, persona });
+    await send(page, { type: 'ghost.adapt', ghostId, notes: '이전 환경 기록' });
+    await send(page, { type: 'ghost.adapt', ghostId, notes: '최근 환경 기록' });
+    await page.goto(`${readRunState().baseUrl}/#/`);
+    await page.getByRole('button', { name: '설정', exact: true }).click();
+    if (width === 390) await page.getByRole('button', { name: 'Ghost', exact: true }).click();
+    await page.getByRole('list', { name: '설정할 Ghost' }).getByRole('button', { name: '모델 경로 검증용' }).click();
+    const personaRow = page.getByRole('region', { name: '페르소나', exact: true });
+    const adaptationRow = page.getByRole('region', { name: '환경 적응', exact: true });
+    await expect(personaRow).toContainText('검증할 역할과 원칙');
+    await expect(personaRow).not.toContainText('원칙 20');
+    const opener = personaRow.getByRole('button', { name: '페르소나 전문 보기' });
+    await opener.click();
+    const reader = personaRow.getByRole('region', { name: '페르소나 전문' });
+    await expect(reader).toContainText('원칙 20');
+    await expect(reader).toBeFocused();
+    await reader.press('Escape');
+    await expect(opener).toBeFocused();
+
+    const edit = personaRow.getByRole('button', { name: '페르소나 편집' });
+    await edit.click();
+    const field = personaRow.getByRole('textbox', { name: '페르소나' });
+    await expect(field).toHaveValue(persona);
+    await field.fill('저장할 역할과 원칙');
+    await field.press('Escape');
+    await expect(edit).toBeFocused();
+    await expect(personaRow).toContainText('검증할 역할과 원칙');
+    await edit.click();
+    await field.fill('저장할 역할과 원칙');
+    await page.route('**/api/commands', route => route.fulfill({ status: 503, json: { ok: false, error: { code: 'unavailable', message: '검증용 저장 실패' } } }));
+    await personaRow.getByRole('button', { name: '저장', exact: true }).click();
+    await expect(personaRow.getByRole('alert')).toContainText('검증용 저장 실패');
+    await expect(field).toHaveValue('저장할 역할과 원칙');
+    await page.unroute('**/api/commands');
+    await personaRow.getByRole('button', { name: '저장', exact: true }).click();
+    await expect(personaRow).toContainText('저장할 역할과 원칙');
+    await expect(edit).toBeFocused();
+    expect((await storedGhost(page, ghostId)).persona).toBe('저장할 역할과 원칙');
+
+    await adaptationRow.getByRole('button', { name: '환경 적응 전문 보기' }).click();
+    await adaptationRow.getByRole('button', { name: '이전 기록으로 되돌리기' }).click();
+    await expect(adaptationRow).toContainText('이전 환경 기록');
+    await page.reload();
+    await expect(adaptationRow).toContainText('이전 환경 기록');
+    await expect(personaRow).toContainText('저장할 역할과 원칙');
+  });
 });
 
 test('provider setup retains a rejected key draft and edits the saved account inline at 390px', async ({ page }) => {
@@ -158,6 +210,9 @@ test('provider setup retains a rejected key draft and edits the saved account in
   const server = `http://127.0.0.1:${run.mockPort}/v1`;
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${run.baseUrl}/#/settings?tab=models`);
+  await page.getByRole('link', { name: 'Visual Mock 인증·모델 관리' }).click();
+  await expect(page).toHaveURL(/tab=providers&provider=visual_mock$/);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Visual Mock' })).toBeFocused();
   try {
     await page.getByRole('button', { name: '제공자 추가', exact: true }).click();
     const picker = page.getByRole('region', { name: '제공자 추가', exact: true });
@@ -201,6 +256,9 @@ test('provider setup retains a rejected key draft and edits the saved account in
     await expect(edit.getByRole('button', { name: `${label} 제공자 삭제`, exact: true })).toBeVisible();
     await edit.getByRole('button', { name: '취소', exact: true }).click();
     await expect(edit).toHaveCount(0);
+    await expect(record.getByRole('button', { name: `${label} 설정`, exact: true })).toBeFocused();
+    await page.getByRole('link', { name: '모델 경로에서 사용할 모델 선택' }).click();
+    await expect(page.getByRole('combobox', { name: '기본 모델', exact: true })).toBeVisible();
   } finally {
     await page.unroute('**/api/commands');
     await send(page, { type: 'provider.delete', providerId }).catch(() => {});
@@ -221,7 +279,7 @@ test('provider device login shows the code and completion under the provider, wi
       authUrl: null, expiresAt: Date.now() + 180_000, message: null,
     } });
   });
-  await page.goto(`${readRunState().baseUrl}/#/settings?tab=models`);
+  await page.goto(`${readRunState().baseUrl}/#/settings?tab=providers`);
   try {
     await send(page, { type: 'provider.upsert', id: providerId, kind: 'openai', name, models: [] });
     const provider = page.locator('.provider-record').filter({ hasText: name });

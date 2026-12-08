@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Download, KeyRound, LogIn, Minus, Plus, RefreshCw, ShieldOff } from 'lucide-react';
-import { Button, SettingsGroup, InlineError, SelectField, SegmentedControl, Switch } from '../ui';
+import { ArrowRight, Check, Download, KeyRound, LogIn, Pencil, RefreshCw, ShieldOff } from 'lucide-react';
+import { Button, Input, SettingsGroup, InlineError, SelectField, SegmentedControl, Switch } from '../ui';
 import type { LocalAuthResult, LocalAuthSource, Provider, ProviderPreset, Thinking } from '@ghost/contract';
 import { useHost } from '../host/context';
 import { useHostState } from '../host/store';
@@ -8,11 +8,12 @@ import { Modal } from '../components/Modal';
 import { StateGlyph } from '../components/agent/StateGlyph';
 import { ChatGptLogin } from './ChatGptLogin';
 import { LocalAuthImport } from './LocalAuthImport';
-import { NO_MODEL, modelDisplayName, modelFromKey, modelSelectOptions } from './ModelPicker';
+import { NO_MODEL, modelDisplayName, modelFromKey, modelSelectOptions, modelShortName } from './ModelPicker';
 import { ProviderEditor, type ProviderSave } from './ProviderEditor';
 import { ProviderUsage, useProviderQuotas } from './ProviderQuota';
 import { FallbackSteps, editFallbacks, type FallbackAction } from '../features/fallbacks';
 import { oauthName, OAUTH_KINDS } from '../uiText';
+import { settingsPath } from './settingsNavigation';
 import '../features/SettingsPages.css';
 import './ModelSettings.css';
 
@@ -25,7 +26,8 @@ const roles = [
 type ModelField = 'defaultModel' | typeof roles[number]['field'];
 type Change = ModelField | 'thinking' | 'fallbacks' | 'suggestions' | 'delete';
 
-export function ModelSettings() {
+export function ModelSettings({ page, providerId }: { page: 'models' | 'providers'; providerId: string | null }) {
+  const managing = page === 'providers';
   const { store, client } = useHost();
   const { state, connection } = useHostState(store);
   const settings = state?.settings;
@@ -37,20 +39,33 @@ export function ModelSettings() {
   const [importAuth, setImportAuth] = useState(false);
   const [pending, setPending] = useState(''), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [lastChange, setLastChange] = useState<Change>();
+  const [query, setQuery] = useState('');
   const [savedProvider, setSavedProvider] = useState<{ id: string; message: string }>();
   const returnFocus = useRef<HTMLElement | null>(null);
   const savedRow = useRef<HTMLDivElement>(null);
   const focusAfterSave = useRef(false);
+  const linkedRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!managing || !providerId) return;
+    const frame = requestAnimationFrame(() => linkedRow.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [managing, providerId]);
   const options = modelSelectOptions(settings);
   const providers = settings?.providers ?? [];
   const providerIds = providers.map(provider => provider.id);
-  const { quotas, error: quotaError, loading: quotaLoading, now, refresh: refreshQuota } = useProviderQuotas();
+  const { quotas, error: quotaError, loading: quotaLoading, now, refresh: refreshQuota } = useProviderQuotas(managing);
   const quotasById = new Map(quotas.map(quota => [quota.id, quota]));
   const standaloneQuotas = quotas.filter(quota => !providerIds.includes(quota.id));
   const primary = settings?.defaultModel ?? null;
   const fallbacks = settings?.defaultFallbacks ?? [];
   const setupLocked = pending !== '' || !!editor || !!login || importAuth;
   const adding = !!editor && !editor.initial;
+  const primaryProvider = providers.find(provider => provider.id === primary?.provider);
+  const providersLink = `#${settingsPath('providers')}${primaryProvider ? `&provider=${encodeURIComponent(primaryProvider.id)}` : ''}`;
+  const needle = query.trim().toLocaleLowerCase();
+  const matches = (name: string, id: string) => !needle || `${name} ${id}`.toLocaleLowerCase().includes(needle);
+  const shownProviders = providers.filter(provider => matches(provider.name, provider.id));
+  const shownQuotas = standaloneQuotas.filter(quota => matches(quota.name, quota.id));
 
   useEffect(() => {
     if (!focusAfterSave.current || !savedRow.current || login) return;
@@ -68,13 +83,14 @@ export function ModelSettings() {
   };
 
   useEffect(() => {
+    if (!managing) return;
     let alive = true;
     setCatalogLoading(true); setCatalogError('');
     void client.providerCatalog().then(presets => { if (alive) setCatalog(presets); }).catch(reason => {
       if (alive) setCatalogError(reason instanceof Error ? reason.message : '제공자 목록을 불러오지 못했습니다.');
     }).finally(() => { if (alive) setCatalogLoading(false); });
     return () => { alive = false; };
-  }, [client, catalogAttempt]);
+  }, [client, catalogAttempt, managing]);
 
   const run = async (label: Change, work: () => Promise<unknown>, done: string) => {
     setLastChange(label); setPending(label); setError(''); setNotice('');
@@ -103,14 +119,14 @@ export function ModelSettings() {
       await client.send({ type: 'provider.upsert', id: draft.id, kind: draft.kind, name: draft.name, baseUrl: draft.baseUrl, models: draft.models,
         ...(apiKey === undefined ? {} : { apiKey }),
       });
-      setEditor(undefined);
+      setEditor(undefined); setQuery('');
       focusAfterSave.current = true;
       setSavedProvider({ id: draft.id, message: '설정 저장됨' });
       if (startLogin) setLogin({ ...draft, hasCredential: false });
     } finally { setPending(''); }
   };
   const authImported = (result: LocalAuthResult, source: LocalAuthSource) => {
-    setImportAuth(false);
+    setImportAuth(false); setQuery('');
     focusAfterSave.current = true;
     setSavedProvider({ id: result.providerId, message: `${source.agentName}에서 인증 정보를 가져왔습니다.` });
   };
@@ -147,6 +163,9 @@ export function ModelSettings() {
         </ol>
         <p className="model-meta model-route-caption">연결 오류나 사용 한도에 걸리면 대체 모델을 순서대로 씁니다. Ghost별 경로가 있으면 그 경로를 우선합니다.</p>
       </div>
+      {primaryProvider && <div className="model-route-provider">
+        <Button asChild variant="ghost" size="sm"><a href={providersLink}>{primaryProvider.name} 인증·모델 관리<ArrowRight aria-hidden="true"/></a></Button>
+      </div>}
       {primary && <div className="model-thinking">
         <span className="model-row-title" title="답하기 전에 추론하는 정도">생각 수준</span>
         <SegmentedControl aria-label="생각 수준" value={primary.thinking ?? 'off'} onValueChange={thinkingCommand}
@@ -155,8 +174,8 @@ export function ModelSettings() {
       {lastChange !== 'delete' && !roleChanged && feedback}
     </SettingsGroup>
   );
-  return <section className="settings-ledger model-settings" aria-label="모델 설정">
-    <div className="settings-verdict" data-tone={ready === false ? 'warning' : undefined} role="status">
+  return <section className="settings-ledger model-settings" aria-label={managing ? '제공자 설정' : '모델 설정'}>
+    {!managing && <div className="settings-verdict" data-tone={ready === false ? 'warning' : undefined} role="status">
       <span aria-hidden="true"><StateGlyph state={ready ? 'done' : ready === false ? 'attention' : 'queued'} size={20}/></span>
       <div className="settings-verdict__copy">
         <strong>{state
@@ -165,10 +184,10 @@ export function ModelSettings() {
         {state && ready === false && <small>{state.runtime.detail}</small>}
         {state && connection !== 'live' && <small>마지막으로 받은 설정 기준</small>}
       </div>
-    </div>
-
-    {options.length > 0 && modelRoute}
-    <SettingsGroup className="model-providers" title="제공자" actions={<>
+      {(ready === false || options.length === 0) && <Button asChild variant="outline" size="sm"><a href={providersLink}>{providers.length ? '제공자 확인' : '제공자 설정'}<ArrowRight aria-hidden="true"/></a></Button>}
+    </div>}
+    {!managing && modelRoute}
+    {managing && <SettingsGroup className="model-providers" title="제공자" actions={<>
       {quotas.length > 0 && <Button variant="ghost" size="icon" type="button" aria-label="사용량 새로고침" title="사용량 새로고침"
         disabled={quotaLoading} onClick={refreshQuota}><RefreshCw size={15} aria-hidden="true"/></Button>}
       <Button variant="ghost" type="button" aria-expanded={importAuth} disabled={setupLocked || !settings}
@@ -179,13 +198,19 @@ export function ModelSettings() {
       {catalogError && <InlineError pending={catalogLoading} onRetry={() => setCatalogAttempt(value => value + 1)} retryLabel="다시 불러오기">{catalogError}</InlineError>}
       {importAuth && <LocalAuthImport onClose={closeSetup} onImported={authImported}/>}
       {adding && <ProviderEditor presets={catalog} providerIds={providerIds} busy={pending !== ''} onClose={closeSetup} onSave={saveProvider}/>}
-      {(providers.length > 0 || standaloneQuotas.length > 0) && <div className="provider-ledger" role="list" aria-label="제공자 목록">
-        {providers.map(provider => {
+      {(providers.length + standaloneQuotas.length > 5 || query) && <Input className="provider-filter" type="search" aria-label="등록된 제공자 찾기" placeholder="등록된 제공자 찾기" disabled={setupLocked}
+        value={query} onChange={event => setQuery(event.target.value)}/>}
+      {needle && !shownProviders.length && !shownQuotas.length && <p className="model-meta" role="status">일치하는 제공자가 없습니다.</p>}
+      {(shownProviders.length > 0 || shownQuotas.length > 0) && <div className="provider-ledger" role="list" aria-label="제공자 목록">
+        {shownProviders.map(provider => {
           const editing = editor?.initial?.id === provider.id;
           const signingIn = login?.id === provider.id;
           const quota = quotasById.get(provider.id);
           return <div key={provider.id} className="provider-record" role="listitem" tabIndex={-1}
-            ref={provider.id === savedProvider?.id ? savedRow : undefined}>
+            ref={node => {
+              if (provider.id === savedProvider?.id) savedRow.current = node;
+              if (provider.id === providerId) linkedRow.current = node;
+            }}>
             <div className="provider-ledger__row" data-selected={editing || signingIn || undefined} data-attention={!provider.hasCredential || undefined}>
               <span className="provider-ledger__mark" aria-hidden="true">{provider.hasCredential ? <KeyRound size={16}/> : <ShieldOff size={16}/>}</span>
               <div className="provider-ledger__copy">
@@ -194,6 +219,7 @@ export function ModelSettings() {
                   {provider.hasCredential ? provider.authType === 'oauth' ? `${oauthName(provider.kind)} 인증 저장됨` : 'API 키 저장됨' : '인증 정보 없음'}
                   {' · '}모델 {provider.models.length}개
                 </span>
+                {primary && provider.id === primary.provider && <span className="provider-ledger__in-use">기본 모델 · {modelShortName(settings, primary)}</span>}
                 {provider.id === savedProvider?.id && !signingIn && <small className="model-meta text-success" role="status">{savedProvider.message}</small>}
               </div>
               {quota && <ProviderUsage quota={quota} now={now}/>}
@@ -204,7 +230,7 @@ export function ModelSettings() {
                 <Button variant="ghost" size="sm" type="button" disabled={pending !== '' || !!login || importAuth || (!!editor && !editing)}
                   aria-expanded={editing} aria-label={`${provider.name} 설정`}
                   onClick={event => { if (editing) closeSetup(); else { beginSetup(event.currentTarget); setEditor({ initial: provider }); } }}>
-                  설정{editing ? <Minus size={14} aria-hidden="true"/> : <Plus size={14} aria-hidden="true"/>}
+                  <Pencil size={14} aria-hidden="true"/>{editing ? '편집 중' : '설정'}
                 </Button>
               </div>
             </div>
@@ -213,7 +239,7 @@ export function ModelSettings() {
             {signingIn && login && <ChatGptLogin provider={login} onClose={closeSetup}/>}
           </div>;
         })}
-        {standaloneQuotas.map(quota => <div key={quota.id} className="provider-record" role="listitem">
+        {shownQuotas.map(quota => <div key={quota.id} className="provider-record" role="listitem">
           <div className="provider-ledger__row">
             <span className="provider-ledger__mark" aria-hidden="true"><KeyRound size={16}/></span>
             <div className="provider-ledger__copy"><span className="model-row-title">{quota.name}</span>
@@ -226,10 +252,12 @@ export function ModelSettings() {
       {settings && !providers.length && !adding && !importAuth && !catalogLoading && <p className="model-meta">연결된 제공자가 없습니다.</p>}
       {quotaError && <InlineError pending={quotaLoading} onRetry={refreshQuota} retryLabel="다시 불러오기">{quotaError}</InlineError>}
       {lastChange === 'delete' && feedback}
-    </SettingsGroup>
-    {!options.length && modelRoute}
+      {providers.some(provider => provider.models.length > 0 && provider.hasCredential) && <div className="provider-next">
+        <Button asChild variant="ghost" size="sm"><a href={`#${settingsPath('models')}`}>모델 경로에서 사용할 모델 선택<ArrowRight aria-hidden="true"/></a></Button>
+      </div>}
+    </SettingsGroup>}
 
-    <SettingsGroup className="model-role-group" title="역할별 모델">
+    {!managing && <SettingsGroup className="model-role-group" title="역할별 모델">
       <label className="model-thinking model-suggestions" htmlFor="suggestions-switch">
         <span className="model-row-title">다음 메시지 제안
           <small className="model-meta" id="suggestions-extra-request">제안마다 요청이 한 번 더 나갑니다.</small>
@@ -245,7 +273,7 @@ export function ModelSettings() {
           </tr>)}</tbody>
       </table>
       {roleChanged && feedback}
-    </SettingsGroup>
+    </SettingsGroup>}
     {remove && <Modal title="제공자 삭제" focusClose onClose={() => { if (!pending) { setRemove(undefined); setError(''); } }}>
       <p className="m-0">{remove.name}의 서버 설정과 저장된 인증 정보를 삭제합니다.</p>
       {error && <div className="mt-3"><InlineError>{error}</InlineError></div>}

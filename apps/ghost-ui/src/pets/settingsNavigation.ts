@@ -8,7 +8,8 @@ export const connectionStatusPath = '/settings?tab=host';
 const page = (label: string, icon: LucideIcon, keywords?: string) => ({ label, icon, keywords });
 export const settingsPages = {
   team: page('Ghost', Users, uiTerms.ghostSettings),
-  models: page('모델', Cpu, '기본 모델 제공자'),
+  models: page('모델', Cpu, '기본 모델 대체 경로'),
+  providers: page('제공자', KeyRound, '프로바이더 모델 API 키 인증 로그인'),
   slots: page(uiTerms.modelCombos, Layers),
   approvals: page('승인', ShieldCheck, '자동 승인 직접 승인'),
   rules: page(uiTerms.rules, ListChecks),
@@ -23,7 +24,7 @@ export const settingsPages = {
   voice: page('음성', Mic, '통화 목소리'),
   update: page('업데이트', RefreshCw),
   coding: page(routeLabels.coding, Bot, '내장 코딩 Pi'),
-  orchestration: page(uiTerms.orchestration, Workflow),
+  orchestration: page(uiTerms.orchestration, Workflow, '코딩 에이전트 위임 하네스'),
   limits: page(uiTerms.limits, Gauge),
   mcp: page(uiTerms.mcp, Wrench, 'MCP'),
   history: page(uiTerms.configHistory, History),
@@ -35,14 +36,15 @@ export const settingsPath = (id: SettingsId) => id === 'orchestration' ? orchest
 
 export const settingsGroups: { label: string; folded?: boolean; ids: readonly SettingsId[] }[] = [
   { label: 'Ghost와 일', ids: ['team', 'models', 'approvals', 'activities'] },
+  { label: '코딩', ids: ['coding', 'orchestration'] },
   { label: '연결과 기기', ids: ['connections', 'vault', 'devices'] },
   { label: '앱', ids: ['appearance', 'voice', 'update'] },
-  { label: uiTerms.advanced, folded: true, ids: ['coding', 'orchestration', 'limits', 'mcp', 'history'] },
+  { label: uiTerms.advanced, folded: true, ids: ['limits', 'mcp', 'history'] },
 ];
 
 /** The old detail URLs still work. These siblings share one directory row, not one stored setting. */
 export const settingsFamilies: ReadonlyArray<{ parent: SettingsId; parts: readonly { id: SettingsId; label: string }[] }> = [
-  { parent: 'models', parts: [{ id: 'models', label: '기본값과 제공자' }, { id: 'slots', label: uiTerms.modelCombos }] },
+  { parent: 'models', parts: [{ id: 'models', label: '모델 경로' }, { id: 'providers', label: '제공자' }, { id: 'slots', label: uiTerms.modelCombos }] },
   { parent: 'approvals', parts: [{ id: 'approvals', label: '자동 승인' }, { id: 'rules', label: uiTerms.rules }] },
   { parent: 'activities', parts: [{ id: 'activities', label: uiTerms.activities }, { id: 'schedules', label: uiTerms.schedules }, { id: 'duty', label: '근무 시간' }] },
   { parent: 'appearance', parts: [{ id: 'appearance', label: '화면과 언어' }, { id: 'desktop', label: settingsPages.desktop.label }] },

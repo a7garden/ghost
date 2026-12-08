@@ -1023,7 +1023,7 @@ curl -fsS http://127.0.0.1:62062/api/health
 
 ## 제공자 설정
 
-웹·Mac UI에서 **설정 → 모델 → 제공자 추가**를 열고 OpenAI, Anthropic, Google Gemini, Z.AI Coding Plan, MiniMax 또는 OpenAI 호환 서버를 선택한다. 구현 변경은 위의 자동 운영 반영 절차로 설치한다.
+웹·Mac UI에서 **설정 → 모델 → 제공자 → 제공자 추가**를 열고 OpenAI, Anthropic, Google Gemini, Z.AI Coding Plan, MiniMax 또는 OpenAI 호환 서버를 선택한다. 구현 변경은 위의 자동 운영 반영 절차로 설치한다.
 
 - 기본 이름·ID·주소를 채워 준다. API 키를 저장하면 해당 공식 접점의 모델이 대화·Ghost 모델 선택기에 자동으로 나타난다. 제공자 설정에서 모델을 하나씩 켤 필요는 없다. **API 키 발급**은 각 제공자의 공식 키 관리 페이지를 연다.
 - 모델은 [models.dev](https://models.dev/api.json)에서 자동 갱신한다. 기동 시와 매시간 확인하며, 마지막 성공 후 6시간이 지나면 다시 가져온다. 신규 호환 모델은 Ghost 코드 수정·재배포 없이 반영된다. Z.AI Coding Plan과 일반 API 목록은 구분한다. 목록은 계정의 실제 호출 권한을 보증하지 않는다. OpenAI 호환 서버·사용자 지정 주소는 모델 ID를 직접 등록한다.

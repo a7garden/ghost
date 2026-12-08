@@ -1,14 +1,16 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Download, Plus, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, Download, List, Workflow } from 'lucide-react';
 import {
   ORCHESTRATION_MAX_CONCURRENCY, ORCHESTRATION_MAX_DEPTH, OrchestrationConfig as ConfigSchema, SESSION_MODEL_ROLE, orchestrationIssues, validate,
   type CodingSession, type OrchestrationConfig, type OrchestrationImportPreview, type OrchestrationImportSource,
   type OrchestrationImportSourceInfo, type OrchestrationView,
 } from '@ghost/contract';
 import { useHost } from '../host/context';
-import { Button, InlineError, SkeletonRows } from '../ui';
+import { Button, InlineError, SegmentedControl, SkeletonRows } from '../ui';
+import { usePaneWidth } from '../ui/adaptive';
 import { uiTerms } from '../uiText';
 import { OrchestrationGraph } from './OrchestrationGraph';
+import { OrchestrationRoster } from './OrchestrationRoster';
 import { OrchestrationInspector } from './OrchestrationInspector';
 import { addNode, connectAgents, issueText, moveNode, nodeId, removeNode, renameNode, type NodeKey } from './OrchestrationModel';
 import { mergeImport, selectableItems, type ImportSelection } from './OrchestrationImport';
@@ -20,6 +22,7 @@ export function Orchestration({ importRequested, onImportOpened }: { importReque
   const [stored, setStored] = useState<OrchestrationView | null>(null);
   const [draft, setDraft] = useState<OrchestrationConfig | null>(null);
   const [selected, setSelected] = useState<NodeKey | null>(null);
+  const [view, setView] = useState<'list' | 'map'>();
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [reload, setReload] = useState(0);
@@ -31,16 +34,18 @@ export function Orchestration({ importRequested, onImportOpened }: { importReque
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState('');
   const inspector = useRef<HTMLDivElement>(null);
+  const importTrigger = useRef<HTMLButtonElement>(null);
   const layout = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLElement>(null);
+  const wide = usePaneWidth(root) > 810; // Keep in sync with the layout's container query.
+  const mode = view ?? (wide ? 'map' : 'list');
   const restoreFocus = useRef<NodeKey | null | undefined>(undefined);
   const { sessions, activity } = useOrchestrationActivity(client);
   useEffect(() => {
     const abort = new AbortController();
     void client.orchestration(abort.signal).then(view => {
       if (abort.signal.aborted) return;
-      setStored(view); setDraft(view.config);
-      const agent = view.config.agents[0];
-      setSelected(agent ? { kind: 'agents', name: agent.name } : { kind: 'roles', name: SESSION_MODEL_ROLE });
+      setStored(view); setDraft(view.config); setSelected(null);
     }).catch(() => { if (!abort.signal.aborted) setError('오케스트레이션 설정을 불러오지 못했습니다.'); });
     return () => abort.abort();
   }, [client, reload]);
@@ -53,7 +58,7 @@ export function Orchestration({ importRequested, onImportOpened }: { importReque
     const root = layout.current;
     if (!root) return;
     const wanted = node && root.querySelector<HTMLElement>(`button[data-node="${CSS.escape(nodeId(node))}"]`);
-    (wanted ?? root.querySelector<HTMLElement>('button.orchestration-node:not(.orchestration-fallback-node)'))?.focus();
+    (wanted ?? root.querySelector<HTMLElement>('button[data-node]'))?.focus();
   }, [selected]);
 
   const config = draft;
@@ -65,9 +70,8 @@ export function Orchestration({ importRequested, onImportOpened }: { importReque
 
   function select(node: NodeKey, showInspector = false) {
     setSelected(node);
-    // 810px matches the container query that stacks the detail below the graph.
-    if (showInspector && layout.current && layout.current.clientWidth <= 810) {
-      requestAnimationFrame(() => inspector.current?.scrollIntoView({ block: 'start' }));
+    if (showInspector && !wide) {
+      requestAnimationFrame(() => inspector.current?.focus());
     }
   }
   function change(next: OrchestrationConfig) {
@@ -84,6 +88,7 @@ export function Orchestration({ importRequested, onImportOpened }: { importReque
   }
   function closeImport() {
     setSources(null); setSource(null); setPreview(null); setSelection(null); setImportError('');
+    requestAnimationFrame(() => importTrigger.current?.focus());
   }
   async function loadPreview(next: OrchestrationImportSource) {
     setImporting(true); setImportError(''); setSource(next); setPreview(null); setSelection(null);
@@ -120,32 +125,54 @@ export function Orchestration({ importRequested, onImportOpened }: { importReque
   const toggle = (list: string[], name: string) => list.includes(name) ? list.filter(item => item !== name) : [...list, name];
   const available = sources?.filter(entry => entry.available) ?? [];
 
-  return <section className="orchestration" aria-label={uiTerms.orchestration}>
+  return <section ref={root} className="orchestration" aria-label={uiTerms.orchestration}>
     <header className="orchestration-heading">
       <a href="#/settings" className="orchestration-back" aria-label="설정으로"><ArrowLeft size={17}/></a>
       <h1>{uiTerms.orchestration}</h1>
-      {config && <label className="orchestration-master"><input type="checkbox" role="switch" checked={config.enabled} disabled={!editable}
-        onChange={event => change({ ...config, enabled: event.target.checked })}/>위임 사용</label>}
     </header>
-    {error && <InlineError>{error}</InlineError>}
-    {!config && (error ? <Button onClick={() => { setError(''); setReload(value => value + 1); }}>다시 불러오기</Button> : <SkeletonRows label="설정 불러오는 중…" rows={4}/>)}
+    {!config && (error ? <><InlineError>{error}</InlineError><Button onClick={() => { setError(''); setReload(value => value + 1); }}>다시 불러오기</Button></> : <SkeletonRows label="설정 불러오는 중…" rows={4}/>)}
     {config && stored && <>
-      <div className="orchestration-toolbar">
-        <div className="orchestration-actions">
-          <Button variant="add" size="sm" disabled={!editable || config.agents.length >= 128} onClick={() => {
-            const result = addNode(config, 'agents'); change(result.config); select(result.node, true);
-          }}>에이전트</Button>
-          <Button variant="add" size="sm" disabled={!editable || Object.keys(config.modelRoles).length >= 128} onClick={() => {
-            const result = addNode(config, 'roles', stored.models[0]); change(result.config); select(result.node, true);
-          }}>모델 역할</Button>
-          <Button variant="ghost" size="sm" disabled={!editable || importing} onClick={() => void openImport()}><Download size={15}/>{uiTerms.importHarness}</Button>
+      <div className="orchestration-policy" aria-label="공통 위임 설정">
+        <div className="orchestration-policy__state">
+          <label className="orchestration-master"><input type="checkbox" role="switch" aria-describedby="orchestration-stored-state" checked={config.enabled} disabled={!editable}
+            onChange={event => change({ ...config, enabled: event.target.checked })}/>위임 사용</label>
+          <small id="orchestration-stored-state">{stored.config.enabled ? '현재 켜짐' : '현재 꺼짐'}{config.enabled !== stored.config.enabled && ` · 저장하면 ${config.enabled ? '켜짐' : '꺼짐'}`}</small>
         </div>
-        <div className="orchestration-actions orchestration-save">
-          <span role="status">{saved && !dirty ? '저장됨' : ''}</span>
-          {dirty && <Button variant="ghost" size="sm" disabled={saving} onClick={() => { change(stored.config); setSelected(null); }}>변경 취소</Button>}
-          <Button size="sm" disabled={saving || !dirty || !valid || structural.length > 0} onClick={() => void save()}>{saving ? '저장 중…' : '저장'}</Button>
+        <div className="orchestration-limits" aria-label="실행 한도">
+          <label>동시 실행<input type="number" min={1} max={ORCHESTRATION_MAX_CONCURRENCY} value={config.limits.maxConcurrency || ''} disabled={!editable}
+            onChange={event => change({ ...config, limits: { ...config.limits, maxConcurrency: Number(event.target.value) } })}/></label>
+          <label>위임 깊이<input type="number" min={1} max={ORCHESTRATION_MAX_DEPTH} value={config.limits.maxDepth || ''} disabled={!editable}
+            onChange={event => change({ ...config, limits: { ...config.limits, maxDepth: Number(event.target.value) } })}/></label>
         </div>
       </div>
+      <div className="orchestration-toolbar" data-dirty={dirty || undefined}>
+        <SegmentedControl aria-label="오케스트레이션 보기" value={mode} onValueChange={setView} options={[
+          { value: 'list', label: <><List size={14} aria-hidden="true"/>목록</> },
+          { value: 'map', label: <><Workflow size={14} aria-hidden="true"/>지도</> },
+        ]}/>
+        <div className="orchestration-actions orchestration-save">
+          <span role="status">{dirty ? '저장하지 않은 변경' : saved ? '저장됨' : ''}</span>
+          {dirty && <Button variant="ghost" size="sm" disabled={saving} onClick={() => {
+            if (selected && !(selected.kind === 'agents' ? stored.config.agents.some(agent => agent.name === selected.name) : Object.hasOwn(stored.config.modelRoles, selected.name))) {
+              restoreFocus.current = null; setSelected(null);
+            }
+            change(stored.config);
+          }}>변경 취소</Button>}
+          <Button size="sm" disabled={saving || !dirty || !valid || structural.length > 0} onClick={() => void save()}>{saving ? '저장 중…' : '저장'}</Button>
+        </div>
+        {error && <div className="orchestration-save-feedback"><InlineError>{error}</InlineError></div>}
+        {dirty && (!valid || structural[0]) && <p className="orchestration-save-feedback orchestration-invalid" role="status">{structural[0] ? `${structural[0].name}: ${issueText(structural[0])}` : '비어 있거나 범위를 벗어난 설정을 확인하세요.'}</p>}
+      </div>
+      <div className="orchestration-actions orchestration-node-actions">
+        <Button variant="add" size="sm" disabled={!editable || config.agents.length >= 128} onClick={() => {
+          const result = addNode(config, 'agents'); change(result.config); select(result.node, true);
+        }}>에이전트 추가</Button>
+        <Button variant="add" size="sm" disabled={!editable || Object.keys(config.modelRoles).length >= 128} onClick={() => {
+          const result = addNode(config, 'roles', stored.models[0]); change(result.config); select(result.node, true);
+        }}>모델 역할 추가</Button>
+        <Button ref={importTrigger} variant="ghost" size="sm" aria-expanded={!!sources} disabled={!editable || importing} onClick={() => void openImport()}><Download size={15} aria-hidden="true"/>{uiTerms.importHarness}</Button>
+      </div>
+      {importError && !sources && <InlineError>{importError}</InlineError>}
       {sources && <section className="orchestration-import" aria-label="하네스 가져오기">
         <div className="orchestration-import-head">
           <strong>하네스 가져오기</strong>
@@ -206,15 +233,18 @@ export function Orchestration({ importRequested, onImportOpened }: { importReque
         </>}
       </section>}
       <p className="orchestration-selection" role="status">{selected ? `${selected.name === SESSION_MODEL_ROLE ? '세션 모델' : selected.name} ${selected.kind === 'agents' ? '에이전트' : '모델 역할'} 선택` : ''}</p>
-      <div ref={layout} className="orchestration-layout" data-detail={selected ? true : undefined}>
+      <div ref={layout} className="orchestration-layout" data-view={mode} data-detail={selected ? true : undefined}>
         <div className="orchestration-diagram">
+          {mode === 'list' ? <OrchestrationRoster config={config} models={stored.models} issues={issues} activity={activity} selected={selected} onSelect={node => select(node, true)}/> : <>
           <OrchestrationGraph config={config} selected={selected} issues={issues} activity={activity} editable={editable}
             onSelect={node => select(node, true)} onMove={(node, position) => change(moveNode(config, node, position))}
             onConnect={(from, to) => change(connectAgents(config, from, to))}/>
           <div className="orchestration-legend"><span><i/>사용 모델</span><span><i data-line="delegate"/>위임</span><span><i data-line="fallback"/>대체 순서</span></div>
+          </>}
         </div>
-        <div ref={inspector} className="orchestration-inspector-slot">
-          <OrchestrationInspector key={selected ? `${selected.kind}:${selected.name}` : 'empty'} selected={selected} config={config} models={stored.models} issues={issues} preview={!editable}
+        <div ref={inspector} className="orchestration-inspector-slot" tabIndex={selected ? -1 : undefined}
+          aria-label={selected ? `${selected.name === SESSION_MODEL_ROLE ? '세션 모델' : selected.name} 설정` : undefined}>
+          <OrchestrationInspector key={selected ? `${selected.kind}:${selected.name}` : 'empty'} selected={selected} config={config} models={stored.models} issues={issues} preview={!editable} backToList={!wide && mode === 'list'}
             onConfig={change} onClose={() => { restoreFocus.current = selected; setSelected(null); }}
             onRemove={() => { if (selected) { change(removeNode(config, selected)); restoreFocus.current = null; setSelected(null); } }}
             onRename={name => {
@@ -225,18 +255,8 @@ export function Orchestration({ importRequested, onImportOpened }: { importReque
               return true;
             }}/>
         </div>
-        <div className="orchestration-followups">
-          <div className="orchestration-limits" aria-label="실행 한도">
-            <SlidersHorizontal size={15} aria-hidden="true"/>
-            <label>동시 실행<input type="number" min={1} max={ORCHESTRATION_MAX_CONCURRENCY} value={config.limits.maxConcurrency || ''} disabled={!editable}
-              onChange={event => change({ ...config, limits: { ...config.limits, maxConcurrency: Number(event.target.value) } })}/></label>
-            <label>위임 깊이<input type="number" min={1} max={ORCHESTRATION_MAX_DEPTH} value={config.limits.maxDepth || ''} disabled={!editable}
-              onChange={event => change({ ...config, limits: { ...config.limits, maxDepth: Number(event.target.value) } })}/></label>
-          </div>
-          <SessionPolicy sessions={sessions} globalEnabled={stored.config.enabled}/>
-          {dirty && (!valid || structural[0]) && <p className="orchestration-invalid" role="status">{structural[0] ? `${structural[0].name}: ${issueText(structural[0])}` : '비어 있거나 범위를 벗어난 설정을 확인하세요.'}</p>}
-        </div>
       </div>
+      <SessionPolicy sessions={sessions} globalEnabled={stored.config.enabled}/>
     </>}
   </section>;
 }
@@ -256,20 +276,21 @@ function SessionPolicy({ sessions, globalEnabled }: { sessions: CodingSession[];
     return () => abort.abort();
   }, [client, sessionId]);
   const available = sessions.some(session => session.id === sessionId);
-  return <details className="orchestration-session-policy">
-    <summary>코딩 세션별 위임</summary>
+  return <section className="orchestration-session-policy" aria-labelledby="orchestration-session-title">
+    <h2 id="orchestration-session-title">코딩 세션별 위임</h2>
     {sessions.length === 0 ? <p>열린 코딩 세션이 없습니다.</p> : <>
       <label>코딩 세션<select value={available ? sessionId : ''} disabled={busy} onChange={event => { setEnabled(null); setError(''); setSessionId(event.target.value); }}>
         <option value="">세션 선택</option>{sessions.map(session => <option key={session.id} value={session.id}>{session.title}</option>)}
       </select></label>
+      {available && enabled === null && !error && <p role="status">세션 설정을 불러오는 중…</p>}
       {available && enabled !== null && <label className="orchestration-check"><input type="checkbox" role="switch" checked={enabled} disabled={busy}
         onChange={event => {
           setBusy(true); setError('');
           void client.orchestrationForSession(sessionId, event.target.checked).then(result => setEnabled(result.enabled))
             .catch(() => setError('세션 위임 설정을 저장하지 못했습니다.')).finally(() => setBusy(false));
         }}/> 이 세션에서 위임 허용</label>}
-      {!globalEnabled && <p>전체 위임이 꺼져 있습니다.</p>}
+      {!globalEnabled && <p>전체 위임이 꺼져 있어 세션에서 허용해도 실행되지 않습니다.</p>}
     </>}
     {error && <InlineError>{error}</InlineError>}
-  </details>;
+  </section>;
 }

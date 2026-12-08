@@ -36,17 +36,22 @@ export function ProviderEditor({ initial, presets, providerIds, busy, onClose, o
 }) {
   const [preset, setPreset] = useState<ProviderPreset>();
   const [query, setQuery] = useState('');
+  const picked = useRef<string | null>(null);
+  const choices = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (!preset && picked.current) choices.current?.querySelector<HTMLButtonElement>(`[data-preset="${CSS.escape(picked.current)}"]`)?.focus();
+  }, [preset]);
   const visible = presets.filter(item => `${item.name} ${providerKindLabel(item.kind)}`.toLowerCase().includes(query.trim().toLowerCase()));
   if (initial) return <ProviderForm initial={initial} presets={presets} providerIds={providerIds} busy={busy} onClose={onClose} onSave={onSave} onDelete={onDelete}/>;
   return <section className="provider-enrollment" aria-label="제공자 추가"
     onKeyDown={event => { if (!preset && event.key === 'Escape' && !event.nativeEvent.isComposing && !busy) onClose(); }}>
     {!preset && <div className="provider-enrollment__tools">
       <div className="relative min-w-0 flex-1"><Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3"/>
-        <Input aria-label="제공자 검색" placeholder="제공자 검색" value={query} autoFocus onChange={event => setQuery(event.target.value)} className="pl-9"/>
+        <Input aria-label="제공자 검색" placeholder="제공자 검색" value={query} autoFocus={!picked.current} onChange={event => setQuery(event.target.value)} className="pl-9"/>
       </div>
       <Button variant="ghost" type="button" disabled={busy} onClick={onClose}>취소</Button>
     </div>}
-    <ul className="provider-enrollment__choices" aria-label="제공자 목록">
+    <ul ref={choices} className="provider-enrollment__choices" aria-label="선택할 제공자">
       {(preset ? [preset] : visible).map(item => <li key={item.id} className="provider-enrollment__choice">
         {preset ? <>
           <div className="provider-enrollment__identity">
@@ -55,7 +60,7 @@ export function ProviderEditor({ initial, presets, providerIds, busy, onClose, o
           </div>
           <ProviderForm preset={item} presets={presets} providerIds={providerIds} busy={busy}
             onClose={onClose} onBack={() => setPreset(undefined)} onSave={onSave}/>
-        </> : <button type="button" className="provider-enrollment__identity provider-enrollment__pick" disabled={busy} onClick={() => setPreset(item)}>
+        </> : <button type="button" className="provider-enrollment__identity provider-enrollment__pick" data-preset={item.id} disabled={busy} onClick={() => { picked.current = item.id; setPreset(item); }}>
           <span className="provider-enrollment__mark" aria-hidden="true">{item.name.slice(0, 1)}</span>
           <span className="min-w-0 flex-1 font-medium">{item.name}</span><Plus size={15} className="flex-none text-ink-3" aria-hidden="true"/>
         </button>}
@@ -123,18 +128,21 @@ function ProviderForm({ initial, preset, presets, providerIds, busy, onClose, on
   return <section className="setup-route provider-setup" aria-label={initial ? `${initial.name} 설정` : `${preset!.name} 연결`} tabIndex={-1} ref={surface}
     onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing && !locked) onClose(); }}>
     <form className="setup-route__body" aria-busy={locked} onSubmit={event => { event.preventDefault(); void save(); }}>
-      {oauthAllowed && <SegmentedControl aria-label="인증 방법" value={method} onValueChange={chooseMethod}
-        options={[{ value: 'oauth', label: `${oauthName(value.kind)} 구독`, disabled: locked }, { value: 'api_key', label: 'API 키', disabled: locked }]}/>}
       {value.kind === 'openai_compatible' && <FormField label="서버 주소">{control => <Input {...control} type="url" value={value.baseUrl ?? ''} placeholder="https://api.example.com/v1" required disabled={locked} onChange={event => patch({ baseUrl: event.target.value.trim() || null })}/>}</FormField>}
-      {effectiveMethod === 'oauth'
-        ? null
-        : <div className="setup-route__credential"><FormField label={initial?.hasCredential && initial.authType !== 'oauth' ? '새 API 키' : 'API 키'} description={initial?.hasCredential && initial.authType !== 'oauth' ? '비워 두면 저장된 API 키를 유지합니다.' : undefined}>
-          {control => <Input {...control} type="password" value={apiKey} maxLength={4096} autoComplete="new-password" disabled={locked || removeKey} onChange={event => setApiKey(event.target.value)}/>}
-          </FormField>
-          {currentPreset?.credentialUrl && <ExternalAnchor href={currentPreset.credentialUrl} target="_blank" rel="noopener noreferrer" className="setup-route__link">API 키 발급<ExternalLink size={12} aria-hidden="true"/></ExternalAnchor>}
-        </div>}
-      {automatic ? <details>
-        <summary className="connection-advanced">모델 목록</summary>
+      <fieldset className="provider-auth">
+        <legend>인증</legend>
+        {oauthAllowed && <SegmentedControl aria-label="인증 방법" value={method} onValueChange={chooseMethod}
+          options={[{ value: 'oauth', label: `${oauthName(value.kind)} 구독`, disabled: locked }, { value: 'api_key', label: 'API 키', disabled: locked }]}/>}
+        {effectiveMethod === 'oauth'
+          ? <p className="model-meta">{initial?.hasCredential && initial.authType === 'oauth' ? '저장된 로그인을 유지합니다.' : '계정에 로그인해 인증을 완료합니다.'}</p>
+          : <div className="setup-route__credential"><FormField label={initial?.hasCredential && initial.authType !== 'oauth' ? '새 API 키' : 'API 키'} description={initial?.hasCredential && initial.authType !== 'oauth' ? '비워 두면 저장된 API 키를 유지합니다.' : undefined}>
+            {control => <Input {...control} type="password" value={apiKey} maxLength={4096} autoComplete="new-password" disabled={locked || removeKey} onChange={event => setApiKey(event.target.value)}/>}
+            </FormField>
+            {currentPreset?.credentialUrl && <ExternalAnchor href={currentPreset.credentialUrl} target="_blank" rel="noopener noreferrer" className="setup-route__link">API 키 발급<ExternalLink size={12} aria-hidden="true"/></ExternalAnchor>}
+          </div>}
+      </fieldset>
+      {automatic ? <details className="provider-catalog">
+        <summary className="connection-advanced">모델 목록 <span>자동 갱신</span></summary>
         <ProviderModels catalog={catalog} selected={value.models} automatic disabled={locked} onChange={models => patch({ models })}/>
         <p className="m-0 text-caption text-ink-3">모델 목록은 자동으로 갱신됩니다. 사용 가능 여부는 계정의 권한을 따릅니다.</p>
       </details> : <ProviderModels catalog={catalog} selected={value.models} disabled={locked} onChange={models => patch({ models })}/>}

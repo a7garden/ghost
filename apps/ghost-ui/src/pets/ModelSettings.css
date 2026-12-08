@@ -11,6 +11,12 @@
   .model-settings :is(.model-providers, .model-route-group, .model-role-group) > .ghost-settings-group__rows > :is(.model-meta, [role="status"], [data-slot="inline-error"]) {
     margin: 0 10px 6px;
   }
+  .model-settings .settings-verdict > :last-child:not(.settings-verdict__copy) { margin-inline-start: auto; }
+  .provider-filter { width: calc(100% - 20px); margin: 0 10px; }
+  .provider-record:focus { outline: 2px solid var(--ghost-signal); outline-offset: -2px; }
+  .provider-next { border-block-start: 1px solid var(--ghost-line); padding: 6px 8px; }
+  .provider-ledger__in-use { display: block; margin-block-start: 2px; color: var(--ghost-ink2); font-size: var(--text-caption); overflow-wrap: anywhere; }
+  .model-route-provider { padding: 0 6px 4px 36px; }
   .model-settings .provider-record + .provider-record { border-block-start: 1px solid var(--ghost-line); }
   .provider-ledger__row {
     display: grid;
@@ -33,7 +39,10 @@
   .model-settings .provider-setup .ghost-settings-group, .model-settings .provider-enrollment__choices { background: none; box-shadow: none; }
   .model-settings .provider-enrollment { margin-inline: 10px; }
   .model-settings .provider-enrollment__identity { min-height: 48px; padding-inline: 10px; font-size: 15px; font-weight: 560; }
-  .model-provider__advanced { padding-block-start: 6px; border-block-start: 1px solid var(--ghost-line); }
+  .model-provider__advanced, .provider-catalog { padding-block-start: 6px; border-block-start: 1px solid var(--ghost-line); }
+  .provider-auth { display: grid; min-width: 0; gap: 8px; padding: 4px 0 0; margin: 0; border: 0; }
+  .provider-auth legend { padding: 0; color: var(--ghost-ink2); font-weight: 600; font-size: var(--text-caption); }
+  .provider-catalog summary span { margin-inline-start: 6px; color: var(--ghost-ink3); font-weight: 400; }
 
   .model-quota { grid-area: quota; display: grid; min-width: 0; gap: 3px; }
   .model-quota__windows { min-width: 0; margin: 0; padding: 0; list-style: none; }

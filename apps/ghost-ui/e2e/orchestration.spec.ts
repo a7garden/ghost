@@ -44,10 +44,10 @@ for (const width of [1440, 390]) {
       try {
         expect((await write(seeded)).ok()).toBe(true);
         await page.goto(`${baseUrl}/#/settings`);
-        await page.locator(width === 390 ? '.settings-index-fold > summary' : '.ghost-settings__fold').click();
         await page.getByRole(width === 390 ? 'button' : 'tab', { name: '오케스트레이션', exact: true }).click();
         await expect(page).toHaveURL(/#\/settings\/orchestration$/);
         await expect(page.getByRole('heading', { name: '오케스트레이션' })).toBeVisible();
+        await page.getByRole('radio', { name: '지도' }).click();
         await sessions.patch({ state: 'working' });
         await sessions.item(active);
         const activeNode = page.locator('[data-agent="scout"]');
@@ -56,7 +56,7 @@ for (const width of [1440, 390]) {
         if (captures) await page.screenshot({ path: join(captures, `orchestration-${width}.png`), animations: 'disabled' });
         await sessions.item({ ...active, status: 'done', summary: '흐름 확인 완료' });
         await expect(activeNode).toContainText('완료');
-        await page.getByRole('button', { name: '에이전트', exact: true }).click();
+        await page.getByRole('button', { name: '에이전트 추가', exact: true }).click();
         await page.getByRole('textbox', { name: '이름', exact: true }).fill('display-reader');
         await page.getByRole('textbox', { name: '이름', exact: true }).press('Enter');
         await page.getByRole('textbox', { name: '설명' }).fill('로그 읽기');
@@ -134,15 +134,16 @@ for (const width of [1440, 390]) {
         const scout = page.locator('[data-agent="focus-scout"]');
         const worker = page.locator('[data-agent="focus-worker"]');
         const detail = page.getByRole('complementary', { name: '노드 설정' });
+        await page.getByRole('radio', { name: '지도' }).click();
+        await scout.click();
         await expect(detail.getByRole('heading', { name: 'focus-scout', exact: true })).toBeVisible();
         await expect(detail.getByText('에이전트', { exact: true })).toBeVisible();
         if (width === 390) {
-          // The detail sits right after the graph, before the limits and session settings.
           const graph = await page.locator('.orchestration-viewport').boundingBox();
           const panel = await page.locator('.orchestration-inspector-slot').boundingBox();
           const limits = await page.locator('.orchestration-limits').boundingBox();
           expect(panel!.y).toBeGreaterThan(graph!.y);
-          expect(limits!.y).toBeGreaterThan(panel!.y);
+          expect(limits!.y).toBeLessThan(graph!.y);
         }
         await detail.getByRole('button', { name: '노드 설정 닫기' }).click();
         await expect(detail).toBeHidden();
@@ -159,6 +160,46 @@ for (const width of [1440, 390]) {
       } finally { await request.put(endpoint, { data: original, headers }); }
     });
 
+    test('edits from the readable roster and separates a draft from what is running', async ({ page, request }) => {
+      const endpoint = `${readRunState().baseUrl}/api/orchestration/config`;
+      const { token } = JSON.parse(readFileSync(join(process.env.GHOST_VISUAL_RUN_ROOT!, 'primary/host/host.json'), 'utf8')) as { token: string };
+      const headers = { Authorization: `Bearer ${token}` };
+      const read = async () => (await (await request.get(endpoint, { headers })).json()).config as OrchestrationConfig;
+      const original = await read();
+      const seeded = { ...original, enabled: true };
+      try {
+        expect((await request.put(endpoint, { data: seeded, headers })).ok()).toBe(true);
+        await page.goto(`${readRunState().baseUrl}/#/settings`);
+        await page.getByRole(width === 390 ? 'button' : 'tab', { name: '오케스트레이션', exact: true }).click();
+        const list = page.getByRole('radio', { name: '목록' });
+        if (width === 390) await expect(list).toBeChecked();
+        else await list.click();
+        const roster = page.getByRole('region', { name: '에이전트 목록' });
+        const worker = roster.getByRole('button', { name: /^worker/ });
+        await worker.click();
+        const detail = page.getByRole('complementary', { name: '노드 설정' });
+        await expect(detail.getByRole('heading', { name: 'worker', exact: true })).toBeVisible();
+        if (width === 390) await expect(roster).toBeHidden();
+        const description = detail.getByRole('textbox', { name: '설명' });
+        await description.fill('검증할 변경 사항을 정리합니다.');
+        await page.getByRole('switch', { name: '위임 사용' }).uncheck();
+        await expect(page.getByText('현재 켜짐 · 저장하면 꺼짐')).toBeVisible();
+        expect((await read()).enabled).toBe(true);
+        await page.route('**/api/orchestration/config', route => route.request().method() === 'PUT' ? route.abort() : route.continue());
+        const save = page.getByRole('button', { name: '저장', exact: true });
+        await save.click();
+        await expect(page.getByRole('alert')).toContainText('화면의 변경은 남아 있습니다.');
+        await expect(description).toHaveValue('검증할 변경 사항을 정리합니다.');
+        await page.unroute('**/api/orchestration/config');
+        await save.click();
+        await expect(page.getByText('저장됨')).toBeVisible();
+        await expect(page.getByText('현재 꺼짐', { exact: true })).toBeVisible();
+        expect((await read()).agents.find(agent => agent.name === 'worker')?.description).toBe('검증할 변경 사항을 정리합니다.');
+        await detail.getByRole('button', { name: width === 390 ? '목록으로' : '노드 설정 닫기', exact: true }).click();
+        await expect(worker).toBeFocused();
+      } finally { await request.put(endpoint, { data: original, headers }); }
+    });
+
     test('opens import from orchestration and keeps the import deep link', async ({ page }) => {
       const { baseUrl } = readRunState();
       const imported = { name: 'omp-auditor', description: 'omp 검토', modelRole: 'session', instructions: '', tools: ['read' as const], readOnly: true, canDelegateTo: [] };
@@ -171,7 +212,6 @@ for (const width of [1440, 390]) {
       await page.goto(`${baseUrl}/#/settings`);
       const settingsRow = width === 390 ? 'button' : 'tab';
       await expect(page.getByRole(settingsRow, { name: '하네스 가져오기', exact: true })).toHaveCount(0);
-      await page.locator(width === 390 ? '.settings-index-fold > summary' : '.ghost-settings__fold').click();
       await page.getByRole(settingsRow, { name: '오케스트레이션', exact: true }).click();
       await page.getByRole('button', { name: '하네스 가져오기', exact: true }).click();
       const panel = page.getByRole('region', { name: '하네스 가져오기' });

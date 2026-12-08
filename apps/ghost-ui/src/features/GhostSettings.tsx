@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, CircleSlash2, Crown, Lock, MessageCircle, Pause, Pencil, Plus, Power, RotateCcw, Search, Square, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, CircleSlash2, Crown, Lock, MessageCircle, Pause, Plus, Power, RotateCcw, Search, Square, Trash2, X } from 'lucide-react';
 import { ADAPTATION_MAX_CHARS, BROWSER_TOOLS, CODE_TOOLS, DESKTOP_TOOLS, FINANCE_TOOLS, GHOST_TOOLS, HOST_TOOLS, MAIL_TOOLS, VAULT_TOOLS, type Adaptation, type AutonomyPlan, type Command, type Ghost, type GhostPackageEntry, type GhostState, type GhostTool, type ModelRef, type SkillCatalog } from '@ghost/contract';
 import { Button, InlineError, SettingsGroup, SettingsRow, Switch } from '../ui';
 import { useHost } from '../host/context';
@@ -20,6 +20,7 @@ import { FallbackSteps, ModelChoice, editFallbacks, modelName, type FallbackActi
 import { toolLabels } from './toolLabels';
 import { PatternGrants } from './PatternGrants';
 import { GhostAttachments } from './GhostAttachments';
+import { GhostInstruction } from './GhostInstruction';
 import './GhostSettings.css';
 
 export { MAX_FALLBACKS, editFallbacks, type FallbackAction } from './fallbacks';
@@ -232,6 +233,8 @@ export function GhostSheet({ ghost, onChat }: { ghost: Ghost; onChat(): void }) 
   const [packageEntry, setPackageEntry] = useState<GhostPackageEntry>();
   const modelPanel = useRef<HTMLDivElement>(null);
   const toolsPanel = useRef<HTMLDivElement>(null);
+  const operationPanel = useRef<HTMLDivElement>(null);
+  const now = useNow();
   const sandbox = state?.sandboxes.find(item => item.ghostId === ghost.id);
   const plan = state?.autonomy?.find(item => item.ghostId === ghost.id);
   const adaptation = state?.adaptations?.find(item => item.ghostId === ghost.id);
@@ -289,21 +292,29 @@ export function GhostSheet({ ghost, onChat }: { ghost: Ghost; onChat(): void }) 
           <span className="ghost-sheet__jump-value tabular">{toolCount}개</span>
           <ArrowDown className="ghost-sheet__jump-arrow" aria-hidden="true"/>
         </button>
+        <button type="button" className="ghost-sheet__jump" onClick={() => jumpTo(operationPanel.current)}>
+          <span className="ghost-sheet__jump-label">운영</span>
+          <ArrowDown className="ghost-sheet__jump-arrow" aria-hidden="true"/>
+        </button>
       </nav>
     </header>
     {error && <div className="ghost-sheet__feedback" role="status"><InlineError>{error}</InlineError></div>}
-    {ghost.source && <Panel title="패키지"><PackageRow ghost={ghost} entry={packageEntry} saving={saving}/></Panel>}
-    <Panel title={uiTerms.persona}><PersonaNote key={ghost.persona} persona={ghost.persona} onSave={persona => update({ persona })}/></Panel>
-    <Panel title="모델" targetRef={modelPanel}><ModelRoute ghost={ghost} save={save}/></Panel>
-    <Panel title="환경 적응">
-      <AdaptationNote key={adaptation?.notes ?? ''} adaptation={adaptation} onSave={notes => save({ type: 'ghost.adapt', ghostId: ghost.id, notes })}/>
+    <Panel title="지침">
+      <GhostInstruction title={uiTerms.persona} description="이 Ghost의 역할과 일하는 원칙" text={ghost.persona} maxLength={8192}
+        hint="첫 줄은 목록에 보이는 한 줄 소개입니다."
+        onSave={persona => client.send({ type: 'ghost.update', ghostId: ghost.id, persona })}/>
+      <GhostInstruction title="환경 적응" description="이 Mac에서 일하며 쌓은 사용법과 습관" text={adaptation?.notes ?? ''}
+        empty="아직 기록이 없습니다." meta={adaptation && adaptationLine(adaptation, now)} previous={adaptation?.previous} maxLength={ADAPTATION_MAX_CHARS}
+        onSave={notes => client.send({ type: 'ghost.adapt', ghostId: ghost.id, notes })}/>
     </Panel>
+    <Panel title="모델" targetRef={modelPanel}><ModelRoute ghost={ghost} save={save}/></Panel>
+    {ghost.source && <Panel title="패키지"><PackageRow ghost={ghost} entry={packageEntry} saving={saving}/></Panel>}
     <SkillsPanel catalog={catalog} skills={ghost.skills} onChange={skills => void update({ skills })}/>
     <Panel title="도구" targetRef={toolsPanel}><CapabilityBoard tools={ghost.tools} onChange={tools => void update({ tools })}/></Panel>
     <Panel title={uiTerms.advanced}><PatternGrants key={JSON.stringify(ghost.tools)} tools={ghost.tools} onSave={tools => update({ tools })}/></Panel>
     <Panel title="붙임"><GhostAttachments key={JSON.stringify(ghost.attachments)} ghost={ghost}/></Panel>
     <Panel title="기억"><GhostMemory ghost={ghost}/></Panel>
-    <Panel title="운영">
+    <Panel title="운영" targetRef={operationPanel}>
       {ghost.isDefault
         ? <SettingsRow label="상태" description="메인 Ghost는 늘 사용 중입니다."><span className="ghost-sheet__locked"><Lock aria-hidden="true"/>사용 중</span></SettingsRow>
         : <SettingsRow label="사용" description={ghost.state === 'active' ? undefined : '끄면 말을 걸거나 일을 맡길 수 없습니다. 기억과 설정은 그대로입니다.'}>
@@ -474,86 +485,6 @@ function NameField({ name, onSave }: { name: string; onSave(name: string): Promi
       if (event.key === 'Enter') event.currentTarget.blur();
       if (event.key === 'Escape') { cancelling.current = true; setDraft(name); event.currentTarget.blur(); }
     }}/>;
-}
-
-/**
- * The persona — who this Ghost is and how it works (docs/concept.md) — reads as text first; 「편집」 opens it for editing,
- * and saving or cancelling closes it.
- * 2026.11.11 : 늘 열린 입력칸이라 설정을 훑다가 실수로 고치기 쉬웠다. 읽기가 기본이고 편집은 고르는 일로 바꿨다.
- * 이 글은 Host 가 정한 기본 지시 앞에 붙는 Ghost 의 몫이다 — 기본 지시를 갈아 끼우지 않는다.
- */
-function PersonaNote({ persona, onSave }: { persona: string; onSave(persona: string): Promise<boolean> }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(persona);
-  const area = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { const node = area.current; if (!node) return; node.style.height = 'auto'; node.style.height = `${node.scrollHeight}px`; }, [draft, editing]);
-  useEffect(() => { if (editing) area.current?.focus(); }, [editing]);
-  const changed = draft !== persona;
-  const cancel = () => { setDraft(persona); setEditing(false); };
-  const commit = async () => {
-    if (!changed) { setEditing(false); return; }
-    if (draft.trim() && await onSave(draft)) setEditing(false);
-  };
-  if (!editing) return <div className="persona-note" data-reading>
-    <p className="persona-note__text">{persona}</p>
-    <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}><Pencil aria-hidden="true"/>편집</Button>
-  </div>;
-  return <div className="persona-note" data-changed={changed || undefined}>
-    <textarea ref={area} aria-label={uiTerms.persona} aria-describedby="ghost-persona-hint" value={draft} maxLength={8192} rows={3} onChange={event => setDraft(event.target.value)}
-      onKeyDown={event => {
-        if ((event.metaKey || event.ctrlKey) && event.key === 's') { event.preventDefault(); void commit(); }
-        if (event.key === 'Escape') { event.preventDefault(); cancel(); }
-      }}/>
-    <p className="persona-note__hint" id="ghost-persona-hint">첫 줄은 목록에 보이는 한 줄 소개입니다.</p>
-    <div className="persona-note__actions">
-      {changed && <Button type="button" variant="ghost" size="icon" onClick={() => setDraft(persona)} aria-label="되돌리기" title="되돌리기"><RotateCcw aria-hidden="true"/></Button>}
-      <Button type="button" variant="outline" size="sm" onClick={cancel}>취소</Button>
-      <Button type="button" size="sm" disabled={!draft.trim()} onClick={() => void commit()}>저장</Button>
-    </div>
-  </div>;
-}
-
-/** 환경 적응 notes: the role editor's note, a quiet line about the last change, and 되돌리기 back to the previous notes. */
-function AdaptationNote({ adaptation, onSave }: { adaptation: Adaptation | undefined; onSave(notes: string): Promise<boolean> }) {
-  const notes = adaptation?.notes ?? '';
-  const previous = adaptation?.previous ?? null;
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(notes);
-  const area = useRef<HTMLTextAreaElement>(null);
-  const now = useNow();
-  useLayoutEffect(() => {
-    const node = area.current;
-    if (!node) return;
-    node.style.height = 'auto';
-    node.style.height = `${node.scrollHeight}px`;
-  }, [draft, editing]);
-  useEffect(() => { if (editing) area.current?.focus(); }, [editing]);
-  const changed = draft !== notes;
-  const cancel = () => { setDraft(notes); setEditing(false); };
-  const commit = async () => { if (changed && await onSave(draft)) setEditing(false); };
-  const meta = adaptation && <p className="adaptation-note__meta">{adaptationLine(adaptation, now)}</p>;
-  if (!editing) return <div className="persona-note" data-reading>
-    <div className="persona-note__copy">
-      {notes ? <p className="persona-note__text">{notes}</p> : <p className="persona-note__empty">기록 없음</p>}
-      {meta}
-    </div>
-    <div className="persona-note__row-actions">
-      {previous !== null && <Button type="button" variant="ghost" size="sm" onClick={() => void onSave(previous)}>되돌리기</Button>}
-      <Button type="button" variant="outline" size="sm" aria-label="환경 적응 편집" onClick={() => setEditing(true)}><Pencil aria-hidden="true"/>편집</Button>
-    </div>
-  </div>;
-  return <div className="persona-note" data-changed={changed || undefined}>
-    <textarea ref={area} aria-label="환경 적응" value={draft} maxLength={ADAPTATION_MAX_CHARS} rows={3} placeholder="이 Mac에서 배운 사용법과 습관" onChange={event => setDraft(event.target.value)}
-      onKeyDown={event => {
-        if ((event.metaKey || event.ctrlKey) && event.key === 's') { event.preventDefault(); void commit(); }
-        if (event.key === 'Escape') { event.preventDefault(); cancel(); }
-      }}/>
-    {meta}
-    <div className="persona-note__actions">
-      <Button type="button" variant="outline" size="sm" onClick={cancel}>취소</Button>
-      <Button type="button" size="sm" disabled={!changed} onClick={() => void commit()}>저장</Button>
-    </div>
-  </div>;
 }
 
 /** Every selectable tool as a switch-pill, grouped by purpose; a group label toggles the whole group. */

@@ -106,8 +106,9 @@ function GeneralSettings({ preferences, update, storageError }: { preferences: P
   </div>;
 }
 
-export function Settings({ tab: requested, navigate, preferences, updatePreferences, storageError, pages, monitor }: {
+export function Settings({ tab: requested, providerId, navigate, preferences, updatePreferences, storageError, pages, monitor }: {
   tab: string | null;
+  providerId: string | null;
   navigate: (path: string) => void;
   preferences: Preferences;
   updatePreferences: (p: Partial<Preferences>) => void;
@@ -137,6 +138,7 @@ export function Settings({ tab: requested, navigate, preferences, updatePreferen
           : undefined;
   const statuses: Partial<Record<SettingsId, SettingsStatus>> = {
     models: modelStatus,
+    providers: missingProviders ? { glyph: 'attention', label: '제공자 인증 필요', count: missingProviders } : undefined,
     host: host.state === 'offline' ? { glyph: 'failed', label: host.label }
       : host.state === 'reconnecting' && !host.quiet ? { glyph: 'attention', label: host.label } : undefined,
     update: offer && !updatePollingPhase(update.status?.phase) ? { glyph: 'verifying', label: '업데이트 가능' } : undefined,
@@ -177,7 +179,7 @@ export function Settings({ tab: requested, navigate, preferences, updatePreferen
         }}>{part.label}</a>)}
     </nav>}
     {pages[tab]}
-    {tab === 'models' && <ModelSettings/>}
+    {(tab === 'models' || tab === 'providers') && <ModelSettings key={tab} page={tab} providerId={providerId}/>}
     {tab === 'approvals' && <ApprovalSettings/>}
     {tab === 'appearance' && <GeneralSettings preferences={preferences} update={updatePreferences} storageError={storageError}/>}
   </SettingsLayout>;

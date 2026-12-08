@@ -57,13 +57,13 @@ export function ProviderModels({ catalog, selected, onChange, automatic = false,
 
   return <fieldset className="provider-models" disabled={disabled}>
     <legend>모델 · {automatic ? merged.length : selected.length}개</legend>
-    <div className="flex min-w-0 items-center gap-2">
+    {(rows.length > 6 || query) && <div className="flex min-w-0 items-center gap-2">
       <Input aria-label="모델 검색" placeholder="모델 검색" value={query} maxLength={200} spellCheck={false}
         className="min-w-0 flex-1" disabled={disabled}
         onChange={event => setQuery(event.target.value)}/>
       {query && <Button variant="ghost" size="icon" type="button" aria-label="검색 지우기" disabled={disabled}
         onClick={() => setQuery('')}><X size={15}/></Button>}
-    </div>
+    </div>}
     <div className="provider-models__list">
       {visible.map(row => {
         const rowId = `${idPrefix}-m${row.index}`;
@@ -87,7 +87,7 @@ export function ProviderModels({ catalog, selected, onChange, automatic = false,
         </Row>;
       })}
       {needle && !visible.length && <p className="m-0 py-2 text-caption text-ink-3">"{query.trim()}" 검색 결과가 없습니다.</p>}
-      {!needle && !rows.length && <p className="m-0 py-2 text-caption text-ink-3">카탈로그에 모델이 없습니다. 모델 ID를 직접 추가해 사용해 주세요.</p>}
+      {!needle && !rows.length && <p className="m-0 py-2 text-caption text-ink-3">{automatic ? '카탈로그에 아직 모델이 없습니다.' : '사용할 모델의 ID를 추가해 주세요.'}</p>}
     </div>
     {selected.length >= 256 && <p className="m-0 text-caption text-ink-3">모델은 최대 256개까지 선택할 수 있습니다.</p>}
     <details className="shrink-0">

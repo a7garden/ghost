@@ -22,7 +22,7 @@ function Window({ window, now }: { window: ProviderQuotaWindow; now: number }) {
 }
 
 /** Quota readings are joined to provider rows by the Host's provider id. */
-export function useProviderQuotas() {
+export function useProviderQuotas(enabled = true) {
   const { client } = useHost();
   const now = useNow();
   const [quotas, setQuotas] = useState<ProviderQuota[]>([]);
@@ -37,10 +37,11 @@ export function useProviderQuotas() {
   }, [client]);
 
   useEffect(() => {
+    if (!enabled) return;
     void load(false);
     const timer = setInterval(() => void load(false), POLL_MS);
     return () => clearInterval(timer);
-  }, [load]);
+  }, [enabled, load]);
 
   return { quotas, error, loading, now, refresh: () => void load(true) };
 }

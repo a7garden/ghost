@@ -172,7 +172,7 @@ test('connection diagnostics can open without a cached Host state', async ({ pag
   await expect(page.getByRole('region', { name: '연결 상태', exact: true }).getByText('연결됨', { exact: true })).toBeVisible();
 });
 
-test('model settings lead with provider setup when no model can be selected', async ({ page }) => {
+test('model settings lead to provider setup when no model can be selected', async ({ page }) => {
   await openScreen(page, { name: 'unconfigured models', route: () => '/settings?tab=models', waits: () => [], prepare: page =>
     page.route('**/api/state', async route => {
       const response = await route.fetch();
@@ -180,9 +180,10 @@ test('model settings lead with provider setup when no model can be selected', as
       await route.fulfill({ response, json: { ...state, settings: { ...state.settings, providers: [], defaultModel: null } } });
     }) }, 'light');
   const models = page.getByRole('region', { name: '모델 설정', exact: true });
-  await expect(models.getByRole('heading').first()).toHaveText('제공자');
-  await models.getByRole('button', { name: '제공자 추가', exact: true }).click();
-  await expect(models.getByRole('textbox', { name: '제공자 검색' })).toBeVisible();
+  await models.getByRole('link', { name: '제공자 설정', exact: true }).click();
+  const providers = page.getByRole('region', { name: '제공자 설정', exact: true });
+  await providers.getByRole('button', { name: '제공자 추가', exact: true }).click();
+  await expect(providers.getByRole('textbox', { name: '제공자 검색' })).toBeVisible();
 });
 
 test('the roster shows the lone main Ghost unbadged with Ghost 추가 beside it', async ({ page }, info) => {
@@ -393,7 +394,7 @@ for (const theme of ['light', 'dark'] as const) {
       expect(await page.locator('header[data-tauri-drag-region]').evaluate(element => getComputedStyle(element).getPropertyValue('--ghost-titlebar-macos-inset').trim())).toBe('80px');
       await capture(page, 'tauri-home', theme, info.project.name);
     });
-    for (const tab of ['team', 'models', 'vault', 'devices', 'schedules', 'activities', 'connections', 'host', 'coding', 'appearance']) {
+    for (const tab of ['team', 'models', 'providers', 'vault', 'devices', 'schedules', 'activities', 'connections', 'host', 'coding', 'appearance']) {
       test(`settings ${tab}`, async ({ page }, info) => {
         await openScreen(page, { name: tab, route: () => `/settings?tab=${tab}`, waits: () => [], prepare: async page => {
           await mockIPhone(page);
@@ -411,7 +412,7 @@ for (const theme of ['light', 'dark'] as const) {
               { source: 'gh', serviceId: 'github', login: 'ghost-owner', scopes: ['gist', 'repo'], connectionId: null },
             ] } }));
           }
-          if (tab === 'models') {
+          if (tab === 'providers') {
             // Never turn the Mac account's live quota into a visual baseline.
             const { fixedNow } = readRunState();
             const hour = 60 * 60 * 1000;
@@ -434,7 +435,7 @@ for (const theme of ['light', 'dark'] as const) {
           }
         } }, theme);
         await expect(page.locator('.ghost-settings__content-inner')).not.toBeEmpty();
-        if (tab === 'models') {
+        if (tab === 'providers') {
           const provider = page.getByRole('listitem').filter({ hasText: 'Visual Mock' });
           await expect(provider.getByRole('meter', { name: '월간 사용량' })).toHaveAttribute('aria-valuenow', '92');
           if (info.project.name === 'desktop') {

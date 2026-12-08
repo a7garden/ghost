@@ -1,11 +1,11 @@
-import { useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, GripVertical, Plus, Trash2, X } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
+import { ArrowDown, ArrowLeft, ArrowUp, GripVertical, Trash2, X } from 'lucide-react';
 import { ORCHESTRATION_READ_TOOLS, ORCHESTRATION_TOOLS, SESSION_MODEL_ROLE, type OrchestrationAgent, type OrchestrationConfig, type OrchestrationFallback, type OrchestrationIssue, type OrchestrationModelRef, type OrchestrationView } from '@ghost/contract';
 import { Button } from '../ui';
 import { connectAgents, issueText, nodeId, reorderFallback, type NodeKey } from './OrchestrationModel';
 
-export function OrchestrationInspector({ selected, config, models, issues, preview, onConfig, onRename, onRemove, onClose }: {
-  selected: NodeKey | null; config: OrchestrationConfig; models: OrchestrationView['models']; issues: OrchestrationIssue[]; preview: boolean;
+export function OrchestrationInspector({ selected, config, models, issues, preview, backToList, onConfig, onRename, onRemove, onClose }: {
+  selected: NodeKey | null; config: OrchestrationConfig; models: OrchestrationView['models']; issues: OrchestrationIssue[]; preview: boolean; backToList: boolean;
   onConfig(config: OrchestrationConfig): void; onRename(name: string): boolean; onRemove(): void; onClose(): void;
 }) {
   if (!selected) return null;
@@ -21,7 +21,10 @@ export function OrchestrationInspector({ selected, config, models, issues, previ
   const updateChain = (next: OrchestrationFallback[]) => onConfig({ ...config, fallbackChains: { ...config.fallbackChains, [name]: next } });
   const kindLabel = agent ? '에이전트' : '모델 역할';
   return <aside className="orchestration-inspector" aria-label="노드 설정">
-    <header><h2>{title}</h2><span className="orchestration-inspector-kind">{kindLabel}</span><Button variant="ghost" size="icon" aria-label="노드 설정 닫기" onClick={onClose}><X size={16}/></Button></header>
+    {backToList && <Button variant="ghost" size="sm" className="orchestration-inspector-back" onClick={onClose}><ArrowLeft size={16} aria-hidden="true"/>목록으로</Button>}
+    <header><h2>{title}</h2><span className="orchestration-inspector-kind">{kindLabel}</span>
+      {!backToList && <Button variant="ghost" size="icon" aria-label="노드 설정 닫기" onClick={onClose}><X size={16}/></Button>}
+    </header>
     {notes.length > 0 && <ul className="orchestration-issues">{notes.map((issue, i) => <li key={i} data-warning={['model', 'thinking', 'credential'].includes(issue.code) || undefined}>{issueText(issue)}</li>)}</ul>}
     <fieldset disabled={preview}>
       {!fixed && <Rename key={nodeId(selected)} name={name} onRename={onRename}/>}
@@ -31,7 +34,13 @@ export function OrchestrationInspector({ selected, config, models, issues, previ
           {!Object.hasOwn(config.modelRoles, agent.modelRole) && <option value={agent.modelRole}>{agent.modelRole} (없음)</option>}
           {Object.keys(config.modelRoles).map(roleName => <option key={roleName} value={roleName}>{roleName === SESSION_MODEL_ROLE ? '세션 모델' : roleName}</option>)}
         </select></label>
-        <label>지시<textarea value={agent.instructions} maxLength={40_000} rows={4} onChange={event => updateAgent({ instructions: event.target.value })}/></label>
+        <div className="orchestration-fields orchestration-inspector-section" role="group" aria-label="위임 대상"><h3>위임 대상</h3>
+          {config.agents.filter(target => target.name !== name).map(target => <label key={target.name} className="orchestration-check">
+            <input type="checkbox" checked={agent.canDelegateTo.includes(target.name)} onChange={event => onConfig(connectAgents(config, name, target.name, event.target.checked))}/>{target.name}
+          </label>)}
+          {config.agents.length === 1 && <p>다른 에이전트를 추가하면 연결할 수 있습니다.</p>}
+        </div>
+        <label className="orchestration-inspector-section">지시<textarea value={agent.instructions} maxLength={40_000} rows={4} onChange={event => updateAgent({ instructions: event.target.value })}/></label>
         <label className="orchestration-check"><input type="checkbox" checked={agent.readOnly} onChange={event => {
           const readOnly = event.target.checked;
           updateAgent({ readOnly, tools: readOnly ? agent.tools.filter(tool => (ORCHESTRATION_READ_TOOLS as readonly string[]).includes(tool)) : agent.tools });
@@ -41,12 +50,6 @@ export function OrchestrationInspector({ selected, config, models, issues, previ
             <input type="checkbox" checked={agent.tools.includes(tool)} disabled={agent.readOnly && !(ORCHESTRATION_READ_TOOLS as readonly string[]).includes(tool)}
               onChange={event => updateAgent({ tools: event.target.checked ? [...agent.tools, tool] : agent.tools.filter(item => item !== tool) })}/>{tool}
           </label>)}</div>
-        </div>
-        <div className="orchestration-fields" role="group" aria-label="위임 대상"><h3>위임 대상</h3>
-          {config.agents.filter(target => target.name !== name).map(target => <label key={target.name} className="orchestration-check">
-            <input type="checkbox" checked={agent.canDelegateTo.includes(target.name)} onChange={event => onConfig(connectAgents(config, name, target.name, event.target.checked))}/>{target.name}
-          </label>)}
-          {config.agents.length === 1 && <p>다른 에이전트를 추가하면 연결할 수 있습니다.</p>}
         </div>
       </>}
       {role && <>
@@ -71,18 +74,24 @@ function Rename({ name, onRename }: { name: string; onRename(name: string): bool
 const thinkingNames = { off: '끔', low: '낮음', medium: '중간', high: '높음' } as const;
 function ModelFields({ model, models, onChange }: { model: OrchestrationModelRef; models: OrchestrationView['models']; onChange(model: OrchestrationModelRef): void }) {
   const reference = models.find(row => row.provider === model.provider && row.model === model.model);
+  const [custom, setCustom] = useState(false);
+  const useCustom = custom || !reference;
+  const ids = useId();
   const matching = models.filter(row => row.provider === model.provider);
   const key = `${model.provider}/${model.model}`;
   const options = reference?.thinking ?? (Object.keys(thinkingNames) as (keyof typeof thinkingNames)[]);
   return <>
-    {models.length > 0 && <label>등록된 모델<select value={reference ? key : ''} onChange={event => {
+    {models.length > 0 && <label>등록된 모델<select value={useCustom ? '' : key} onChange={event => {
       const selected = models.find(row => `${row.provider}/${row.model}` === event.target.value);
+      setCustom(!selected);
       if (selected) onChange({ provider: selected.provider, model: selected.model, thinking: null });
     }}><option value="">직접 입력</option>{models.map(row => <option key={`${row.provider}/${row.model}`} value={`${row.provider}/${row.model}`}>{row.name} · {row.provider}</option>)}</select></label>}
-    <label>제공자<input value={model.provider} maxLength={120} onChange={event => onChange({ ...model, provider: event.target.value })} aria-invalid={!model.provider || undefined}/></label>
-    <label>모델<input value={model.model} maxLength={240} list={matching.length ? 'orchestration-model-ids' : undefined}
-      onChange={event => onChange({ ...model, model: event.target.value })} aria-invalid={!model.model || undefined}/></label>
-    {matching.length > 0 && <datalist id="orchestration-model-ids">{matching.map(row => <option key={row.model} value={row.model}/>)}</datalist>}
+    {useCustom && <>
+      <label>제공자 ID<input value={model.provider} maxLength={120} onChange={event => { setCustom(true); onChange({ ...model, provider: event.target.value }); }} aria-invalid={!model.provider || undefined}/></label>
+      <label>모델 ID<input value={model.model} maxLength={240} list={matching.length ? ids : undefined}
+        onChange={event => { setCustom(true); onChange({ ...model, model: event.target.value }); }} aria-invalid={!model.model || undefined}/></label>
+      {matching.length > 0 && <datalist id={ids}>{matching.map(row => <option key={row.model} value={row.model}/>)}</datalist>}
+    </>}
     <label>사고 수준<select value={model.thinking ?? ''} onChange={event => {
       const thinking = event.target.value as OrchestrationModelRef['thinking'];
       onChange({ ...model, thinking: thinking || null });
@@ -137,7 +146,7 @@ function FallbackEditor({ chain, roles, models, onChange }: {
         {roles.map(role => <option key={role} value={role}>{role === SESSION_MODEL_ROLE ? '세션 모델' : role}</option>)}
         {'role' in entry && !roles.includes(entry.role) && <option value={entry.role}>{entry.role}</option>}
       </select></label>
-      {!('role' in entry) && <ModelFields model={entry} models={models} onChange={next => onChange(chain.map((row, index) => index === selected ? next : row))}/>}
+      {!('role' in entry) && <ModelFields key={selected} model={entry} models={models} onChange={next => onChange(chain.map((row, index) => index === selected ? next : row))}/>}
     </div>}
     <Button type="button" size="sm" variant="outline" disabled={chain.length >= 32} onClick={() => {
       const first = models[0];
