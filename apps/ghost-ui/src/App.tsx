@@ -10,7 +10,7 @@ import { useHistoryNav } from './features/historyNav';
 import { ActivityIsland, glyphLabel, workGlyph } from './components/agent';
 import { PortraitAppearances } from './components/DotAvatar';
 import { Settings } from './pets/Settings';
-import { connectionStatusPath, legacySettingsDestination, orchestrationPath, settingsGroups, settingsPages, settingsPath, workMetricsPath } from './pets/settingsNavigation';
+import { connectionStatusPath, ghostSettingsDetail, ghostSettingsPath, legacySettingsDestination, orchestrationPath, settingsGroups, settingsPages, settingsPath, workMetricsPath } from './pets/settingsNavigation';
 import { AvatarProvider } from './pets/AvatarProvider';
 import { usePreferences } from './pets/preferences';
 import type { Notification } from '@ghost/contract';
@@ -318,8 +318,9 @@ function Shell() {
     ...settingsGroups.flatMap(group => group.ids.map(id => ({ id, label: id === 'team' ? uiTerms.ghostSettings : settingsPages[id].label,
       keywords: settingsPages[id].keywords ? [settingsPages[id].keywords] : undefined,
       group: group.folded ? uiTerms.advanced : uiTerms.settings, onSelect: go(settingsPath(id)) }))),
-    ...(['duty', 'schedules', 'rules', 'slots', 'host', ...(desktopShell ? ['desktop' as const] : [])] as const).map(id => ({
-      id, label: settingsPages[id].label, group: uiTerms.settings, onSelect: go(settingsPath(id)),
+    ...(['duty', 'schedules', 'rules', 'slots', 'host', 'voice', ...(desktopShell ? ['desktop' as const] : [])] as const).map(id => ({
+      id, label: settingsPages[id].label, keywords: settingsPages[id].keywords ? [settingsPages[id].keywords] : undefined,
+      group: uiTerms.settings, onSelect: go(settingsPath(id)),
     })),
     { id: 'metrics', label: uiTerms.metrics, group: uiTerms.work, onSelect: go(workMetricsPath) },
     { id: 'import-harness', label: uiTerms.importHarness, group: uiTerms.advanced, onSelect: go(`${orchestrationPath}?import=1`) },
@@ -330,8 +331,8 @@ function Shell() {
   const portraits = Object.fromEntries(ghosts.map(ghost => [ghost.id, { body: ghost.look.body, shape: ghost.look.shape, face: ghost.look.face, mark: ghost.look.mark }]));
 
   const settingsPagesContent: React.ComponentProps<typeof Settings>['pages'] = {
-    team: <GhostSettings onChat={switchGhost} onSelect={id => navigate(`/settings?tab=team&ghost=${encodeURIComponent(id)}`)}
-      selectedGhostId={params.get('ghost') ?? undefined}/>,
+    team: <GhostSettings onChat={switchGhost} navigate={navigate}
+      selectedGhostId={params.get('ghost') ?? undefined} selectedDetail={ghostSettingsDetail(params.get('detail'))}/>,
     duty: <DutySettings/>,
     vault: <VaultView/>,
     devices: <MobilePairing/>,
@@ -380,7 +381,8 @@ function Shell() {
             }}>원래 창으로 합치기</Button>
             : <TitleNav crumbs={agentCrumbs ?? crumbsFor(route, state)} canBack={historyNav.canBack} canForward={historyNav.canForward}
             compactBack={orchestrationOpen ? '/settings'
-              : section === 'settings' && params.has('tab') ? (params.get('tab') === 'team' && params.has('ghost') ? '/settings?tab=team' : '/settings')
+              : section === 'settings' && params.has('tab') ? (params.get('tab') === 'team' && params.has('ghost')
+                ? ghostSettingsPath(ghostSettingsDetail(params.get('detail')) ? params.get('ghost') ?? undefined : undefined) : '/settings')
               : section === 'ghosts' ? crumbsFor(route, state).at(-2)?.path ?? '/conversations'
               : section === 'work' ? (workMetricsOpen || path.split('/')[2] ? '/work' : '/conversations')
               : section === 'goals' || section === 'mail' ? '/conversations'

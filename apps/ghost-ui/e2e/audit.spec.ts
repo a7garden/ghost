@@ -128,7 +128,7 @@ test('settings group automation, approvals and model combinations without losing
   const row = info.project.name === 'iphone' ? 'button' : 'tab';
   const automation = directory.getByRole(row, { name: '자동화', exact: true });
   await expect(automation).toBeVisible();
-  for (const name of ['근무 시간', '반복 작업', '승인 규칙', '모델 조합', '연결 상태', '성과와 비용', '하네스 가져오기']) {
+  for (const name of ['근무 시간', '반복 작업', '승인 규칙', '모델 조합', '음성', '연결 상태', '성과와 비용', '하네스 가져오기']) {
     await expect(directory.getByRole(row, { name, exact: true })).toHaveCount(0);
   }
   await automation.click();
@@ -144,6 +144,10 @@ test('settings group automation, approvals and model combinations without losing
   await page.goto(`${baseUrl}/#/settings?tab=appearance`);
   await expect(page.getByRole('radiogroup', { name: '테마' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: '받아 볼 언어' })).toBeVisible();
+  const voice = page.getByRole('navigation', { name: '일반 세부 설정' }).getByRole('link', { name: '음성', exact: true });
+  await voice.click();
+  await expect(page).toHaveURL(/tab=voice$/);
+  await expect(voice).toHaveAttribute('aria-current', 'page');
   await page.goto(`${baseUrl}/#/settings?tab=approvals`);
   await expect(page.getByRole('combobox', { name: '받아 볼 언어' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: '승인 규칙', exact: true })).toBeVisible();
@@ -475,11 +479,16 @@ for (const theme of ['light', 'dark'] as const) {
           const roster = page.getByRole('list', { name: '설정할 Ghost' });
           if (info.project.name === 'iphone') await roster.getByRole('button', { name: '도우미', exact: true }).tap();
           else await expect(roster.getByRole('button', { name: '도우미', exact: true })).toHaveAttribute('aria-pressed', 'true');
-          for (const name of ['페르소나', '도구', '운영']) {
-            const panel = page.locator('.ghost-panel').filter({ has: page.getByText(name, { exact: true }) });
-            await panel.first().scrollIntoViewIfNeeded();
-            await capture(page, `ghost-${name}`, theme, info.project.name);
-          }
+          await capture(page, 'ghost-페르소나', theme, info.project.name);
+          const sheet = page.getByRole('region', { name: 'Ghost 설정' });
+          await sheet.getByRole('link', { name: /^도구와 스킬/ }).click();
+          await expect(sheet.getByRole('heading', { name: '도구와 스킬' })).toBeFocused();
+          await capture(page, 'ghost-도구', theme, info.project.name);
+          await sheet.getByRole('link', { name: '개요', exact: true }).click();
+          await sheet.getByRole('link', { name: /^기억 파일명/ }).click();
+          await expect(sheet.getByRole('button', { name: 'MEMORY 열기', exact: true })).toBeVisible();
+          await capture(page, 'ghost-기억', theme, info.project.name);
+          await sheet.getByRole('link', { name: '개요', exact: true }).click();
           await page.getByRole('button', { name: '도우미 꾸미기', exact: true }).click();
           await expect(page.getByRole('dialog', { name: '도우미 꾸미기' })).toBeVisible();
           if (info.project.name === 'iphone') {

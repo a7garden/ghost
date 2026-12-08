@@ -89,24 +89,20 @@ describe('settings roster', () => {
 });
 
 describe('GhostSheet contextual navigation', () => {
-  it('places model, tool and operation jumps above the persona', () => {
+  it('keeps the overview about the Ghost and links to each detailed editor', () => {
     const markup = renderToStaticMarkup(createElement(HostProvider, null, createElement(GhostSheet, {
       ghost: ghost({ name: '분석가', persona: '긴 페르소나 본문', model: model('Alpha'), tools: ['read', 'write', 'mcp.custom.*' as Ghost['tools'][number]] }),
-      onChat() {},
+      navigate() {}, onChat() {},
     })));
-    const navIndex = markup.indexOf('aria-label="Ghost 설정 바로가기"');
     const personaIndex = markup.indexOf('>페르소나</h3>');
-    const modelIndex = markup.indexOf('>모델</h2>');
-    const toolsIndex = markup.indexOf('>도구</h2>');
-    expect(navIndex).toBeGreaterThan(-1);
-    expect(personaIndex).toBeGreaterThan(navIndex);
-    expect(markup).not.toContain('환경 적응');
-    expect(modelIndex).toBeGreaterThan(personaIndex);
-    expect(toolsIndex).toBeGreaterThan(modelIndex);
-    expect(markup).toContain('>모델</span>');
-    expect(markup).toContain('>Alpha</span>');
-    expect(markup).toContain('>도구 권한</span>');
-    expect(markup).toContain('>2개</span>');
-    expect(markup).toContain('>운영</span>');
+    const navIndex = markup.indexOf('aria-label="Ghost 세부 설정"');
+    expect(personaIndex).toBeGreaterThan(-1);
+    expect(navIndex).toBeGreaterThan(personaIndex);
+    for (const detail of ['model', 'access', 'memory', 'attachments']) expect(markup).toContain(`detail=${detail}`);
+    expect(markup).toContain('>Alpha</small>');
+    expect(markup).toContain('스스로 일하기');
+    expect(markup).not.toContain('기억 파일을 불러오는 중');
+    expect(markup).not.toContain('파일 읽기');
+    expect(markup).not.toContain('대체 모델 추가');
   });
 });

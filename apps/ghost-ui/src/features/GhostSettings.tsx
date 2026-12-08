@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, CircleSlash2, Crown, Lock, MessageCircle, Pause, Plus, Power, RotateCcw, Search, Square, Trash2, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
+import { ArrowLeft, ArrowRight, CircleSlash2, Crown, Lock, MessageCircle, Pause, Plus, Power, RotateCcw, Search, Square, Trash2, X } from 'lucide-react';
 import { BROWSER_TOOLS, CODE_TOOLS, DESKTOP_TOOLS, FINANCE_TOOLS, GHOST_TOOLS, HOST_TOOLS, MAIL_TOOLS, VAULT_TOOLS, type AutonomyPlan, type Command, type Ghost, type GhostPackageEntry, type GhostState, type GhostTool, type ModelRef, type SkillCatalog } from '@ghost/contract';
-import { Button, InlineError, SettingsGroup, SettingsRow, Switch } from '../ui';
+import { Button, InlineError, Input, SettingsGroup, SettingsRow, SkeletonRows, Switch } from '../ui';
+import { ghostSettingsDetails, ghostSettingsPath, type GhostSettingsDetail } from '../pets/settingsNavigation';
 import { useHost } from '../host/context';
 import { useHostState } from '../host/store';
 import { DotAvatar } from '../components/DotAvatar';
@@ -45,16 +46,16 @@ export const toolGroups: readonly { title: string; tools: readonly GhostTool[]; 
   { title: 'PC 조작', tools: [...DESKTOP_TOOLS], privileged: true },
   { title: '자산', tools: [...FINANCE_TOOLS], privileged: true },
 ];
-const knownGhostTools = new Set<string>(GHOST_TOOLS);
-/** 대화 종류에 따라 항상 쓰는 도구. 선택 목록에 없고 끌 수 없다. */
-const alwaysTools = ['소유자에게 묻기', '위임한 Ghost에게 묻기', '자식 일에 답하기', '일 완료 보고', '일 상태 보고', '결과물 읽기', '실행 기록 보기', '관측 근거 읽기', '검토 판정'];
+const groupedTools = new Set<GhostTool>(toolGroups.flatMap(group => [...group.tools]));
+const otherTools = GHOST_TOOLS.filter(tool => !groupedTools.has(tool));
+const allToolGroups = [...toolGroups, ...(otherTools.length ? [{ title: '기타', tools: otherTools, privileged: false }] : [])];
 const states = [
   { value: 'active', label: '사용 중', icon: Power },
   { value: 'paused', label: '일시 중지', icon: Pause },
   { value: 'retired', label: '은퇴', icon: CircleSlash2 },
 ] as const;
 const ghostSplitQuery = '(min-width: 64rem)';
-const ghostRosterRoute = '/settings?tab=team';
+const ghostRosterRoute = ghostSettingsPath();
 type RosterPosition = { scroll: number; query: string; row: string };
 type GhostSettingsHistory = { ghostSettingsRoster?: RosterPosition; ghostSettingsFromRoster?: boolean };
 
@@ -74,10 +75,11 @@ export function settingsRoster(ghosts: readonly Ghost[]): Ghost[] {
     .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.createdAt - b.createdAt);
 }
 
-export function GhostSettings({ onChat, onSelect, selectedGhostId }: {
+export function GhostSettings({ onChat, navigate, selectedGhostId, selectedDetail }: {
   onChat(id: string): void;
-  onSelect(id: string): void;
+  navigate(path: string): void;
   selectedGhostId?: string;
+  selectedDetail?: GhostSettingsDetail;
 }) {
   const { store } = useHost();
   const { state } = useHostState(store);
@@ -87,7 +89,7 @@ export function GhostSettings({ onChat, onSelect, selectedGhostId }: {
   const [query, setQuery] = useState(() => typeof history === 'undefined' ? '' : (history.state as GhostSettingsHistory | null)?.ghostSettingsRoster?.query ?? '');
   const needle = query.trim().toLocaleLowerCase();
   const shown = needle ? ghosts.filter(ghost => ghost.name.toLocaleLowerCase().includes(needle)) : ghosts;
-  const selected = ghosts.find(ghost => ghost.id === selectedGhostId) ?? (split ? ghosts[0] : undefined);
+  const selected = selectedGhostId ? ghosts.find(ghost => ghost.id === selectedGhostId) : split ? ghosts[0] : undefined;
   const showingDetail = selectedGhostId !== undefined;
   const root = useRef<HTMLElement>(null);
   const detail = useRef<HTMLDivElement>(null);
@@ -113,9 +115,9 @@ export function GhostSettings({ onChat, onSelect, selectedGhostId }: {
     history.replaceState({ ...history.state, ghostSettingsRoster: { scroll, query, row } }, '');
   };
   const select = (id: string) => {
-    if (split && id === selectedGhostId) return;
+    if (split && id === selectedGhostId && !selectedDetail) return;
     rememberRoster(`settings-ghost-${id}`);
-    onSelect(id);
+    navigate(ghostSettingsPath(id));
     if (!split) history.replaceState({ ...history.state, ghostSettingsFromRoster: true }, '');
   };
 
@@ -154,7 +156,7 @@ export function GhostSettings({ onChat, onSelect, selectedGhostId }: {
         if ((history.state as GhostSettingsHistory | null)?.ghostSettingsFromRoster) { event.preventDefault(); history.back(); }
       }}><ArrowLeft aria-hidden="true"/>Ghost 목록</a>}
       {selected
-        ? <GhostSheet key={selected.id} ghost={selected} onChat={() => onChat(selected.id)}/>
+        ? <GhostSheet key={selected.id} ghost={selected} detail={selectedDetail} navigate={navigate} onChat={() => onChat(selected.id)}/>
         : state && showingDetail && <p className="roster__empty" role="status">이 Ghost를 찾을 수 없습니다.</p>}
     </div>}
   </section>;
@@ -185,12 +187,6 @@ export function toggleSkill(skills: readonly string[], name: string, on: boolean
   return on ? (skills.includes(name) ? [...skills] : [...skills, name]) : skills.filter(skill => skill !== name);
 }
 
-/** The exact command a skill toggle saves; the list stays unique and in picking order. */
-export function skillsCommand(ghostId: string, skills: readonly string[], name: string, on: boolean):
-  { type: 'ghost.update'; ghostId: string; skills: string[] } {
-  return { type: 'ghost.update', ghostId, skills: toggleSkill(skills, name, on) };
-}
-
 /** 제거 is for every Ghost but the main one. Pure; tests pin it. */
 export function canRemoveGhost(ghost: Ghost): boolean {
   return !ghost.isDefault && ghost.deletedAt === null;
@@ -209,48 +205,43 @@ export function packageDrift(ghost: Pick<Ghost, 'persona' | 'tools' | 'skills' |
 /** When and why a Ghost looks again on its own. */
 function planLine(plan: AutonomyPlan | undefined): ReactNode {
   if (!plan) return undefined;
-  if (!plan.enabled) return '말을 걸 때만 움직입니다.';
+  if (!plan.enabled) return '스스로 다음 점검을 예약하지 않습니다.';
   if (plan.nextAt === null) return undefined;
   const at = new Date(plan.nextAt).toLocaleString('ko-KR', { month: 'short', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' });
   return <>다음 <time dateTime={new Date(plan.nextAt).toISOString()}>{at}</time>{plan.intent ? ` · ${plan.intent}` : ''}</>;
 }
 
 /** One Ghost's sheet; exported for tests. */
-export function GhostSheet({ ghost, onChat }: { ghost: Ghost; onChat(): void }) {
+export function GhostSheet({ ghost, detail, navigate, onChat }: {
+  ghost: Ghost; detail?: GhostSettingsDetail; navigate(path: string): void; onChat(): void;
+}) {
   const { store, client } = useHost();
   const { state } = useHostState(store);
   const { save, error, saving } = useSaver();
   const [designing, setDesigning] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [catalog, setCatalog] = useState<SkillCatalog | null>(null);
   const [packageEntry, setPackageEntry] = useState<GhostPackageEntry>();
-  const modelPanel = useRef<HTMLDivElement>(null);
-  const toolsPanel = useRef<HTMLDivElement>(null);
-  const operationPanel = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const priorDetail = useRef<GhostSettingsDetail | undefined>(undefined);
   const sandbox = state?.sandboxes.find(item => item.ghostId === ghost.id);
   const plan = state?.autonomy?.find(item => item.ghostId === ghost.id);
   const effectiveModel = ghost.model ?? state?.settings.defaultModel;
   const modelSummary = effectiveModel ? modelName(state?.settings, effectiveModel) : undefined;
-  const toolCount = ghost.tools.filter(tool => knownGhostTools.has(tool)).length;
-  const jumpTo = (target: HTMLElement | null) => {
-    if (!target) return;
-    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    target.scrollIntoView?.({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
-    const heading = target.querySelector<HTMLElement>('h2');
-    if (heading) {
-      heading.tabIndex = -1;
-      heading.focus({ preventScroll: true });
-    } else {
-      target.focus({ preventScroll: true });
-    }
+  useLayoutEffect(() => {
+    const previous = priorDetail.current;
+    priorDetail.current = detail;
+    if (previous === detail) return;
+    const scroller = sheet.current?.closest('.ghost-settings__content');
+    if (scroller) scroller.scrollTop = 0;
+    if (detail) sheet.current?.querySelector<HTMLElement>('[data-ghost-detail-heading]')?.focus({ preventScroll: true });
+    else sheet.current?.querySelector<HTMLElement>(`[data-ghost-detail-link="${previous}"]`)?.focus({ preventScroll: true });
+  }, [detail]);
+  const follow = (event: MouseEvent<HTMLAnchorElement>, path: string) => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    event.preventDefault(); navigate(path);
   };
   const update = (patch: Partial<Pick<Ghost, 'name' | 'persona' | 'state' | 'tools' | 'fallbacks' | 'skills' | 'hostExecution'>> & { model?: ModelRef | null }) =>
     save({ type: 'ghost.update', ghostId: ghost.id, ...patch });
-  useEffect(() => {
-    let alive = true;
-    client.skills().then(found => { if (alive) setCatalog(found); }).catch(() => { if (alive) setCatalog(null); });
-    return () => { alive = false; };
-  }, [client]);
   useEffect(() => {
     if (!ghost.source) return;
     let alive = true;
@@ -258,7 +249,7 @@ export function GhostSheet({ ghost, onChat }: { ghost: Ghost; onChat(): void }) 
     client.ghostPackages().then(found => { if (alive) setPackageEntry(found.packages.find(item => item.name === name)); }).catch(() => {});
     return () => { alive = false; };
   }, [client, ghost.source?.package, ghost.source?.version]);
-  return <div className="ghost-sheet" aria-busy={saving}>
+  return <div ref={sheet} className="ghost-sheet" aria-busy={saving}>
     <header className="ghost-sheet__identity">
       <button type="button" className="ghost-sheet__portrait" aria-label={`${ghost.name} 꾸미기`} title="꾸미기" onClick={() => setDesigning(true)}>
         <DotAvatar profileId={ghost.id} tone={toneFor(ghost.id)} size={48}/>
@@ -267,61 +258,57 @@ export function GhostSheet({ ghost, onChat }: { ghost: Ghost; onChat(): void }) 
         <NameField key={ghost.name} name={ghost.name} onSave={name => update({ name })}/>
         <div className="ghost-sheet__marks">
           {ghost.isDefault && <span className="main-mark"><Crown aria-hidden="true"/>메인</span>}
-          {ghost.source && <span className="ghost-sheet__source">{packageEntry?.title ?? ghost.source.package} 패키지</span>}
-          <GhostStateWord state={ghost.state}/>
+          {(!ghost.isDefault || ghost.state !== 'active') && <GhostStateWord state={ghost.state}/>}
         </div>
       </div>
       <Button type="button" variant="outline" className="ghost-sheet__chat" onClick={onChat}><MessageCircle aria-hidden="true"/>대화</Button>
-      <nav className="ghost-sheet__jumps" aria-label="Ghost 설정 바로가기">
-        <button type="button" className="ghost-sheet__jump" onClick={() => jumpTo(modelPanel.current)}>
-          <span className="ghost-sheet__jump-label">모델</span>
-          {modelSummary && <span className="ghost-sheet__jump-value">{modelSummary}</span>}
-          <ArrowDown className="ghost-sheet__jump-arrow" aria-hidden="true"/>
-        </button>
-        <button type="button" className="ghost-sheet__jump" onClick={() => jumpTo(toolsPanel.current)}>
-          <span className="ghost-sheet__jump-label">도구 권한</span>
-          <span className="ghost-sheet__jump-value tabular">{toolCount}개</span>
-          <ArrowDown className="ghost-sheet__jump-arrow" aria-hidden="true"/>
-        </button>
-        <button type="button" className="ghost-sheet__jump" onClick={() => jumpTo(operationPanel.current)}>
-          <span className="ghost-sheet__jump-label">운영</span>
-          <ArrowDown className="ghost-sheet__jump-arrow" aria-hidden="true"/>
-        </button>
-      </nav>
     </header>
     {error && <div className="ghost-sheet__feedback" role="status"><InlineError>{error}</InlineError></div>}
-    <Panel title="지침">
-      <GhostInstruction title={uiTerms.persona} description="이 Ghost의 역할과 일하는 원칙" text={ghost.persona} maxLength={8192}
-        hint="첫 줄은 목록에 보이는 한 줄 소개입니다."
-        onSave={persona => client.send({ type: 'ghost.update', ghostId: ghost.id, persona })}/>
-    </Panel>
-    <Panel title="모델" targetRef={modelPanel}><ModelRoute ghost={ghost} save={save}/></Panel>
-    {ghost.source && <Panel title="패키지"><PackageRow ghost={ghost} entry={packageEntry} saving={saving}/></Panel>}
-    <SkillsPanel catalog={catalog} skills={ghost.skills} onChange={skills => void update({ skills })}/>
-    <Panel title="도구" targetRef={toolsPanel}><CapabilityBoard tools={ghost.tools} onChange={tools => void update({ tools })}/></Panel>
-    <Panel title={uiTerms.advanced}><PatternGrants key={JSON.stringify(ghost.tools)} tools={ghost.tools} onSave={tools => update({ tools })}/></Panel>
-    <Panel title="붙임"><GhostAttachments key={JSON.stringify(ghost.attachments)} ghost={ghost}/></Panel>
-    <Panel title="기억"><GhostMemory ghost={ghost}/></Panel>
-    <Panel title="운영" targetRef={operationPanel}>
-      {ghost.isDefault
-        ? <SettingsRow label="상태" description="메인 Ghost는 늘 사용 중입니다."><span className="ghost-sheet__locked"><Lock aria-hidden="true"/>사용 중</span></SettingsRow>
-        : <SettingsRow label="사용" description={ghost.state === 'active' ? undefined : '끄면 말을 걸거나 일을 맡길 수 없습니다. 기억과 설정은 그대로입니다.'}>
+    {detail ? <>
+      <div className="ghost-sheet__subhead">
+        <a href={`#${ghostSettingsPath(ghost.id)}`} onClick={event => follow(event, ghostSettingsPath(ghost.id))}><ArrowLeft aria-hidden="true"/>개요</a>
+        <h2 tabIndex={-1} data-ghost-detail-heading>{ghostSettingsDetails[detail]}</h2>
+      </div>
+      {detail === 'memory' && <GhostMemory ghost={ghost}/>}
+      {detail === 'model' && <div className="ghost-sheet__model"><ModelRoute ghost={ghost} save={save}/></div>}
+      {detail === 'access' && <GhostAccess ghost={ghost} saving={saving} update={update}/>}
+      {detail === 'attachments' && <div className="ghost-sheet__model"><GhostAttachments key={JSON.stringify(ghost.attachments)} ghost={ghost}/></div>}
+    </> : <>
+      <div className="ghost-sheet__persona">
+        <GhostInstruction title={uiTerms.persona} description="이 Ghost의 역할과 일하는 원칙" text={ghost.persona} maxLength={8192}
+          hint="첫 줄은 목록에 보이는 한 줄 소개입니다."
+          onSave={persona => client.send({ type: 'ghost.update', ghostId: ghost.id, persona })}/>
+      </div>
+      <Panel title="작동 방식">
+        {!ghost.isDefault && <SettingsRow label="사용" description={ghost.state === 'active' ? undefined : '끄면 말을 걸거나 일을 맡길 수 없습니다. 기억과 설정은 그대로입니다.'}>
           <Switch checked={ghost.state === 'active'} disabled={saving} aria-label="사용"
             onCheckedChange={next => void update({ state: next ? 'active' : 'paused' })}/>
         </SettingsRow>}
-      <SettingsRow label="스스로 일하기" description={planLine(plan)}>
-        <Switch checked={plan?.enabled !== false} disabled={saving} aria-label="스스로 일하기"
-          onCheckedChange={next => void save({ type: 'autonomy.set', ghostId: ghost.id, enabled: next })}/>
-      </SettingsRow>
-      <SettingsRow label="PC 직접 실행" description="이 Ghost가 보호 장치 없이 이 Mac의 파일과 명령을 직접 실행합니다. Mac 전체와 인터넷에 영향을 줄 수 있습니다. 끄면 진행 중인 PC 작업도 멈춥니다.">
-        <Switch checked={ghost.hostExecution === true} disabled={saving} aria-label="PC 직접 실행 허용"
-          onCheckedChange={next => void update({ hostExecution: next })}/>
-      </SettingsRow>
-      {canRemoveGhost(ghost) && <SettingsRow label="Ghost 제거" description="프로젝트와 지난 대화·일의 기록은 그대로 남습니다.">
+        <SettingsRow label="스스로 일하기" description={planLine(plan)}>
+          <Switch checked={plan?.enabled !== false} disabled={saving} aria-label="스스로 일하기"
+            onCheckedChange={next => void save({ type: 'autonomy.set', ghostId: ghost.id, enabled: next })}/>
+        </SettingsRow>
+      </Panel>
+      <nav className="ghost-sheet__links" aria-label="Ghost 세부 설정">
+        {([
+          ['model', modelSummary ? `${ghost.model ? '' : '기본 모델 · '}${modelSummary}` : '지정되지 않음'],
+          ['access', ghost.hostExecution ? 'PC 직접 실행 허용됨' : '기본 권한과 개별 설정'],
+          ['memory', '파일명과 본문 검색'],
+          ['attachments', ghost.attachments.length ? `${ghost.attachments.length}개 첨부됨` : '첨부 없음'],
+        ] as const).map(([id, value]) => {
+          const path = ghostSettingsPath(ghost.id, id);
+          return <a key={id} className="ghost-detail-link" data-ghost-detail-link={id}
+            href={`#${path}`} onClick={event => follow(event, path)}>
+            <span>{ghostSettingsDetails[id]}</span><small>{value}</small><ArrowRight aria-hidden="true"/>
+          </a>;
+        })}
+      </nav>
+      {ghost.source && <Panel title="패키지"><PackageRow ghost={ghost} entry={packageEntry} saving={saving}/></Panel>}
+      {sandbox && sandbox.state !== 'none' && <Panel title="샌드박스"><SandboxStrip ghostId={ghost.id} state={sandbox.state} detail={sandbox.detail}/></Panel>}
+      {canRemoveGhost(ghost) && <Panel title="관리"><SettingsRow label="Ghost 제거" description="프로젝트와 지난 대화·일의 기록은 그대로 남습니다.">
         <Button type="button" variant="destructive" size="sm" onClick={() => setDeleting(true)}><Trash2 aria-hidden="true"/>제거</Button>
-      </SettingsRow>}
-    </Panel>
-    {sandbox && sandbox.state !== 'none' && <Panel title="샌드박스"><SandboxStrip ghostId={ghost.id} state={sandbox.state} detail={sandbox.detail}/></Panel>}
+      </SettingsRow></Panel>}
+    </>}
 
     {designing && <Modal title={`${ghost.name} 꾸미기`} onClose={() => setDesigning(false)} className="sm:max-w-[760px]"><GhostDesignEditor ghostId={ghost.id}/></Modal>}
     {deleting && <DeleteDialog ghost={ghost} onClose={() => setDeleting(false)}/>}
@@ -380,33 +367,94 @@ function ModelRoute({ ghost, save }: { ghost: Ghost; save(command: Command): Pro
   </div>;
 }
 
-/** 스킬 catalog가 없거나 비어 있으면 패널 자체를 숨긴다. */
-export function SkillsPanel({ catalog, skills, onChange }: {
-  catalog: SkillCatalog | null;
-  skills: readonly string[];
-  onChange(skills: string[]): void;
+function GhostAccess({ ghost, saving, update }: { ghost: Ghost; saving: boolean;
+  update(patch: Partial<Pick<Ghost, 'tools' | 'skills' | 'hostExecution'>>): Promise<boolean>;
 }) {
-  if (!catalog?.skills.length) return null;
-  return <Panel title="스킬"><SkillBoard catalog={catalog.skills} skills={skills} onChange={onChange}/></Panel>;
+  const [editor, setEditor] = useState<'tools' | 'skills' | null>(null);
+  const [savedTools, setSavedTools] = useState<{ base: Ghost['tools']; value: Ghost['tools'] }>();
+  const [savedSkills, setSavedSkills] = useState<{ base: Ghost['skills']; value: Ghost['skills'] }>();
+  // The command response and snapshot travel separately. Preserve a successful edit
+  // until a newer snapshot arrives, so the next edit cannot start from the old list.
+  const tools = savedTools?.base === ghost.tools ? savedTools.value : ghost.tools;
+  const skills = savedSkills?.base === ghost.skills ? savedSkills.value : ghost.skills;
+  const saveTools = async (value: Ghost['tools']) => {
+    if (!await update({ tools: value })) return false;
+    setSavedTools({ base: ghost.tools, value }); return true;
+  };
+  const saveSkills = async (value: Ghost['skills']) => {
+    if (await update({ skills: value })) setSavedSkills({ base: ghost.skills, value });
+  };
+  return <div className="ghost-access">
+    <div className="ghost-access__context">
+      <strong>{ghost.source ? '설치한 패키지로 시작' : ghost.isDefault ? '메인 Ghost 기본 설정으로 시작' : '이 Ghost에 지정된 도구와 스킬 사용'}</strong>
+      <p>Ghost는 맡긴 일에 맞는 도구와 스킬을 골라 씁니다. 권한이 더 필요하면 Ghost가 요청할 수 있습니다.</p>
+    </div>
+    <Panel title="개별 설정">
+      <SettingsRow label="도구 권한" description="가능한 행동의 범위입니다. 계정 연결과 실행 승인은 별도로 적용됩니다.">
+        <Button type="button" variant="outline" size="sm" aria-expanded={editor === 'tools'} onClick={() => setEditor(editor === 'tools' ? null : 'tools')}>
+          {editor === 'tools' ? '도구 닫기' : '도구 검토'}
+        </Button>
+      </SettingsRow>
+      {editor === 'tools' && <div className="ghost-access__editor">
+        <CapabilityBoard tools={tools} disabled={saving} onChange={next => void saveTools(next)}/>
+        <PatternGrants key={JSON.stringify(tools.filter(tool => !groupedTools.has(tool)))} tools={tools} disabled={saving} onSave={saveTools}/>
+      </div>}
+      <SettingsRow label="스킬" description={skills.length ? `${skills.length}개 지정됨 · 일을 처리하는 절차` : '지정된 스킬 없음'}>
+        <Button type="button" variant="outline" size="sm" aria-expanded={editor === 'skills'} onClick={() => setEditor(editor === 'skills' ? null : 'skills')}>
+          {editor === 'skills' ? '스킬 닫기' : '스킬 관리'}
+        </Button>
+      </SettingsRow>
+      {editor === 'skills' && <div className="ghost-access__editor">
+        <SkillBoard skills={skills} disabled={saving} onChange={next => void saveSkills(next)}/>
+      </div>}
+    </Panel>
+    <Panel title="이 Mac에 접근">
+      <SettingsRow label="PC 직접 실행" description="별도 격리 없이 이 Mac의 파일과 명령을 실행합니다. Mac 전체와 인터넷에 영향을 줄 수 있습니다. 끄면 진행 중인 PC 작업도 멈춥니다.">
+        <Switch checked={ghost.hostExecution === true} disabled={saving} aria-label="PC 직접 실행 허용"
+          onCheckedChange={next => void update({ hostExecution: next })}/>
+      </SettingsRow>
+    </Panel>
+  </div>;
 }
 
-/** Skills as toggle pills; touch keeps the description in the pill rather than behind hover. */
-export function SkillBoard({ catalog, skills, onChange }: {
-  catalog: readonly { name: string; description: string }[];
-  skills: readonly string[];
-  onChange(skills: string[]): void;
+function SkillBoard({ skills, disabled, onChange }: {
+  skills: readonly string[]; disabled: boolean; onChange(skills: string[]): void;
 }) {
-  const known = new Map(catalog.map(skill => [skill.name, skill.description]));
-  const toggle = (name: string, on: boolean) => onChange(toggleSkill(skills, name, on));
-  return <div className="skills">
-    {catalog.map(skill => {
-      const on = skills.includes(skill.name);
-      return <button key={skill.name} type="button" className="skill" aria-pressed={on} disabled={!on && skills.length >= 16}
-        title={skill.description || undefined} onClick={() => toggle(skill.name, !on)}>{skill.name}{skill.description && <span className="skill__description">{skill.description}</span>}</button>;
+  const { client } = useHost();
+  const [catalog, setCatalog] = useState<SkillCatalog | null>(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [query, setQuery] = useState('');
+  const [all, setAll] = useState(false);
+  const [limit, setLimit] = useState(8);
+  useEffect(() => {
+    let alive = true;
+    client.skills().then(found => { if (alive) setCatalog(found); }).catch(() => { if (alive) setError(true); });
+    return () => { alive = false; };
+  }, [client, attempt]);
+  if (error) return <InlineError onRetry={() => { setError(false); setAttempt(value => value + 1); }} retryLabel="다시 불러오기">스킬을 불러오지 못했습니다.</InlineError>;
+  if (!catalog) return <SkeletonRows label="스킬을 불러오는 중…" rows={2}/>;
+  const byName = new Map(catalog.skills.map(skill => [skill.name, skill.description]));
+  const needle = query.trim().toLocaleLowerCase();
+  const names = (all || needle ? [...new Set([...skills, ...byName.keys()])] : skills).filter(name =>
+    !needle || `${name} ${byName.get(name) ?? ''}`.toLocaleLowerCase().includes(needle));
+  return <>
+    <div className="ghost-access__search">
+      <Input type="search" aria-label="스킬 검색" placeholder="이름 또는 설명 검색" value={query} enterKeyHint="search"
+        onKeyDown={blurTouchSearchOnEnter} onChange={event => { setQuery(event.target.value); setLimit(8); }}/>
+      <Button type="button" variant="ghost" size="sm" aria-pressed={all} onClick={() => { setAll(!all); setLimit(8); }}>전체 스킬</Button>
+    </div>
+    {names.slice(0, limit).map(name => {
+      const on = skills.includes(name);
+      return <SettingsRow key={name} label={name} description={byName.has(name) ? byName.get(name) : '이 Host에 설치되지 않음'}>
+        <Switch aria-label={`${name} 사용`} checked={on} disabled={disabled || (!on && skills.length >= 16)}
+          onCheckedChange={next => onChange(toggleSkill(skills, name, next))}/>
+      </SettingsRow>;
     })}
-    {[...skills].filter(name => !known.has(name)).map(name => <button key={name} type="button" className="skill" data-unavailable
-      aria-pressed title="카탈로그에 없는 스킬" onClick={() => toggle(name, false)}>{name}</button>)}
-  </div>;
+    {!names.length && <p className="ghost-access__empty" role="status">{needle ? '일치하는 스킬이 없습니다.' : all ? '설치된 스킬이 없습니다.' : '지정된 스킬이 없습니다.'}</p>}
+    {names.length > limit && <Button type="button" variant="ghost" size="sm" onClick={() => setLimit(value => value + 8)}>스킬 더 보기</Button>}
+    {skills.length >= 16 && <p className="ghost-access__empty">최대 16개까지 지정할 수 있습니다.</p>}
+  </>;
 }
 
 /** 패키지 row: which package and version, and 되돌리기/업데이트 when the Ghost has left it. Re-applying keeps model, PC grant, notes and memory. */
@@ -452,9 +500,8 @@ function DeleteDialog({ ghost, onClose }: { ghost: Ghost; onClose(): void }) {
   </Modal>;
 }
 
-function Panel({ title, targetRef, children }: { title: string; targetRef?: RefObject<HTMLDivElement | null>; children: ReactNode }) {
-  const group = <SettingsGroup title={title} className="ghost-panel">{children}</SettingsGroup>;
-  return targetRef ? <div ref={targetRef} className="ghost-panel-target" tabIndex={-1}>{group}</div> : group;
+function Panel({ title, children }: { title: string; children: ReactNode }) {
+  return <SettingsGroup title={title} className="ghost-panel">{children}</SettingsGroup>;
 }
 
 /** The name reads as the heading and edits in place; Enter or leaving the field saves, Escape restores. */
@@ -475,37 +522,26 @@ function NameField({ name, onSave }: { name: string; onSave(name: string): Promi
     }}/>;
 }
 
-/** Every selectable tool as a switch-pill, grouped by purpose; a group label toggles the whole group. */
-function CapabilityBoard({ tools, onChange }: { tools: readonly GhostTool[]; onChange(tools: GhostTool[]): void }) {
-  // Optimistic: pills flip at once; the stored list catches up through the host snapshot.
-  const [shown, setShown] = useState<readonly GhostTool[]>(tools);
-  useEffect(() => setShown(tools), [tools]);
-  const set = (changes: readonly GhostTool[], on: boolean) => {
-    const next = [...new Set([...shown, ...changes])].filter(tool => changes.includes(tool) ? on : shown.includes(tool));
-    setShown(next);
-    onChange(next);
-  };
-  const grouped = new Set<GhostTool>(toolGroups.flatMap(group => [...group.tools]));
-  const groups = [...toolGroups, ...(GHOST_TOOLS.some(tool => !grouped.has(tool)) ? [{ title: '기타', tools: GHOST_TOOLS.filter(tool => !grouped.has(tool)) }] : [])];
-  return <div className="capabilities">
-    {groups.map(group => {
-      const enabled = group.tools.filter(tool => shown.includes(tool)).length;
-      const all = enabled === group.tools.length;
-      return <div key={group.title} className="capabilities__group" data-privileged={group.privileged || undefined}>
-        <button type="button" className="capabilities__head" aria-pressed={all} onClick={() => set(group.tools, !all)}>
-          <span aria-hidden="true"><StateGlyph state={all ? 'done' : enabled ? 'verifying' : 'queued'} mark={enabled ? 'dot' : 'ring'} size={16}/></span>
-          {group.title}<span className="tabular">{enabled}/{group.tools.length}</span>
-          {group.privileged && <Lock className="capabilities__lock" aria-label="소유자 전용"/>}
-        </button>
-        <div className="capabilities__pills">
-          {group.tools.map(tool => <button key={tool} type="button" className="capability" aria-pressed={shown.includes(tool)} onClick={() => set([tool], !shown.includes(tool))}>
-            <span className="capability__dot" aria-hidden="true"/>{toolLabels[tool]}
-          </button>)}
-        </div>
-      </div>;
-    })}
-    <p className="capabilities__always"><span>항상</span>{alwaysTools.join(' · ')}</p>
-  </div>;
+/** Inspect one area without changing its grants. Only individual switches write. */
+function CapabilityBoard({ tools, disabled, onChange }: { tools: readonly GhostTool[]; disabled: boolean; onChange(tools: GhostTool[]): void }) {
+  const [area, setArea] = useState<string>();
+  const group = allToolGroups.find(item => item.title === area);
+  return <>
+    <label className="ghost-access__category">
+      <span>도구 범위</span>
+      <select value={area ?? ''} onChange={event => setArea(event.target.value)}>
+        <option value="">범위 선택</option>
+        {allToolGroups.map(entry => <option key={entry.title} value={entry.title}>
+          {entry.title} · 직접 허용 {entry.tools.filter(tool => tools.includes(tool)).length}/{entry.tools.length}
+        </option>)}
+      </select>
+    </label>
+    {group?.privileged && <p className="ghost-access__empty"><Lock size={14} aria-hidden="true"/>소유자 또는 페어링한 기기만 허용할 수 있습니다.</p>}
+    {group?.tools.map(tool => <SettingsRow key={tool} label={toolLabels[tool]}>
+      <Switch aria-label={toolLabels[tool]} checked={tools.includes(tool)} disabled={disabled}
+        onCheckedChange={on => onChange(on ? [...tools, tool] : tools.filter(item => item !== tool))}/>
+    </SettingsRow>)}
+  </>;
 }
 
 function SandboxStrip({ ghostId, state, detail }: { ghostId: string; state: string; detail: string }) {

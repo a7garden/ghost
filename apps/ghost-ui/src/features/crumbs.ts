@@ -2,7 +2,7 @@ import type { State, Work } from '@ghost/contract';
 import { routeLabels, uiTerms } from '../uiText';
 import { ghostAddPath } from './ghostRoutes';
 import { workbenchPath } from './workbenchRoute';
-import { isSettingsId, settingsPages, settingsParent } from '../pets/settingsNavigation';
+import { ghostSettingsDetail, ghostSettingsDetails, ghostSettingsPath, isSettingsId, settingsPages, settingsParent } from '../pets/settingsNavigation';
 
 /** One step of where a page sits; `path` is null for the page itself. */
 export interface Crumb { label: string; path: string | null }
@@ -89,10 +89,12 @@ export function crumbsFor(route: string, state: State | null): Crumb[] {
       const tab = params.get('tab');
       const ghost = tab === 'team' && params.get('ghost') ? state?.ghosts.find(item => item.id === params.get('ghost')) : undefined;
       if (!isSettingsId(tab)) return [{ label: uiTerms.settings, path: null }];
+      const detail = ghost ? ghostSettingsDetail(params.get('detail')) : undefined;
       return [
         { label: uiTerms.settings, path: '/settings' },
-        { label: settingsPages[settingsParent(tab)].label, path: ghost ? `/settings?tab=${tab}` : null },
-        ...(ghost ? [{ label: ghost.name, path: null }] : []),
+        { label: settingsPages[settingsParent(tab)].label, path: ghost ? ghostSettingsPath() : null },
+        ...(ghost ? [{ label: ghost.name, path: detail ? ghostSettingsPath(ghost.id) : null }] : []),
+        ...(detail ? [{ label: ghostSettingsDetails[detail], path: null }] : []),
       ];
     }
     default:

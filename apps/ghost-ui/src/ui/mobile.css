@@ -177,9 +177,7 @@
   .chat-layout .ghost-conversation-message[data-role="assistant"] .ghost-conversation-message__actions { gap: 2px; margin-top: 2px; }
   .touch-context__body[data-slot="context-menu-trigger"], [data-slot="context-menu-trigger"] { -webkit-touch-callout: none; }
   .skill { flex-wrap: wrap; text-align: left; }
-  .skill__description { display: block; flex-basis: 100%; font-weight: 400; color: var(--ghost-ink3); font-size: 12px; }
   .touch-context--inline .ghost-conversation-message__actions { opacity: 1; }
   .touch-context--inline .thread-card > button:first-child { padding-inline-end: 54px; }
   .touch-context--inline .thread-card > .touch-context__trigger { position: absolute; top: 50%; right: 6px; width: 44px; max-width: 44px; height: 44px; min-height: 44px; padding: 0; transform: translateY(-50%); border: 0; background: none; color: var(--ghost-ink3); justify-content: center; }
 }
-@media (hover: hover) and (pointer: fine) { .skill__description { display: none; } }

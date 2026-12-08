@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, FileText, History, Pencil, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Check, History, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import type { Ghost, MemoryFile, MemoryRevision, MemoryView } from '@ghost/contract';
-import { Button, InlineError, Input, SettingsRow, SkeletonRows } from '../ui';
+import { Button, InlineError, Input, SkeletonRows } from '../ui';
+import { blurTouchSearchOnEnter } from '../ui/adaptive';
 import { Modal } from '../components/Modal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useHost } from '../host/context';
@@ -25,12 +26,26 @@ export function validMemoryPath(path: string): boolean {
   return segments.every(segment => segment !== '' && segment !== '.' && segment !== '..');
 }
 
-const draftIsDirty = (draft: Draft) => (draft.isNew ? draft.content !== '' : draft.content !== draft.original);
+const draftIsDirty = (draft: Draft) => draft.isNew ? draft.path !== '/me/' || draft.content !== '' : draft.content !== draft.original;
+const pageSize = 6;
+
+/** Match every query term against the path or body of the loaded files, newest first. */
+export function matchingMemoryFiles(files: readonly MemoryFile[], query: string): MemoryFile[] {
+  const normalize = (text: string) => text.normalize('NFC').toLocaleLowerCase();
+  const terms = normalize(query.trim()).split(/\s+/u).filter(Boolean);
+  return files.filter(file => {
+    if (!terms.length) return true;
+    const text = normalize(`${file.path}\n${file.content}`);
+    return terms.every(term => text.includes(term));
+  }).sort((a, b) => b.updatedAt - a.updatedAt || a.path.localeCompare(b.path));
+}
+
+const memoryTitle = (path: string) => path === '/owner.md' ? '소유자 프로필' : (path.split('/').at(-1) ?? path).replace(/\.md$/u, '');
+const memoryFolder = (path: string) => path.slice(0, path.lastIndexOf('/'));
 
 /**
- * Ghost의 호스트 기억 패널: 기억 파일을 보고 고치고 지우고, 버전 기록과 정리 실행 내역을 본다.
- * 편집 중인 내용은 저장에 성공할 때까지 어떤 새로고침에도 닫히지 않고, 충돌하면 서버 내용과
- * 나란히 비교해 불러오거나 덮어쓸지 고른다.
+ * Search the Ghost's visible memory files. The reader holds onto the search and list position.
+ * Refreshing the list never rewrites a draft; saves still compare the exact stored hash.
  */
 export function GhostMemory({ ghost }: { ghost: Ghost }) {
   const { client } = useHost();
@@ -42,9 +57,13 @@ export function GhostMemory({ ghost }: { ghost: Ghost }) {
   const [notice, setNotice] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [conflict, setConflict] = useState<MemoryFile | null>(null);
-  const [pendingOpen, setPendingOpen] = useState<Draft | null>(null);
-  const [pendingClose, setPendingClose] = useState(false);
+  const [pendingClose, setPendingClose] = useState<'editor' | 'file' | null>(null);
   const [revisionsFor, setRevisionsFor] = useState<string | null>(null);
+  const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [showRuns, setShowRuns] = useState(false);
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(0);
+  const search = useRef<HTMLInputElement>(null);
   const [confirming, setConfirming] = useState<MemoryFile | null>(null);
   const [busy, setBusy] = useState(false);
   const [awaiting, setAwaiting] = useState<number | null>(null);
@@ -65,12 +84,16 @@ export function GhostMemory({ ghost }: { ghost: Ghost }) {
   }, [client, ghost.id]);
 
   useEffect(() => {
-    setView(null); setDraft(null); setConflict(null); setActionError(''); setNotice(''); setAwaiting(null); setLoading(true);
     void reload();
   }, [reload]);
 
   const editable = ghost.state === 'active';
   const files = view?.files ?? [];
+  const matches = useMemo(() => matchingMemoryFiles(view?.files ?? [], query), [view, query]);
+  const lastPage = Math.max(0, Math.ceil(matches.length / pageSize) - 1);
+  const currentPage = Math.min(page, lastPage);
+  const first = currentPage * pageSize;
+  const selectedFile = files.find(file => file.path === selectedPath);
   const runs = view?.runs ?? [];
   const running = runs.some(row => row.state === 'running');
 
@@ -88,10 +111,16 @@ export function GhostMemory({ ghost }: { ghost: Ghost }) {
     if (awaiting !== null && latestRunAt >= awaiting) setAwaiting(null);
   }, [awaiting, latestRunAt]);
 
-  const updateDraft = (next: Draft) => { setConflict(null); setDraft(next); };
-  const closeDraft = () => { setDraft(null); setConflict(null); };
-  /** 다른 파일을 열 때 저장하지 않은 내용이 있으면 먼저 물어본다. */
-  const openDraft = (next: Draft) => (draft !== null && draftIsDirty(draft) ? setPendingOpen(next) : updateDraft(next));
+  const editFile = (next: Draft) => { setConflict(null); setActionError(''); setNotice(''); setDraft(next); };
+  const finishClose = (target: 'editor' | 'file') => {
+    setDraft(null); setConflict(null); setActionError('');
+    if (target === 'file' || draft?.isNew) setSelectedPath(null);
+  };
+  const requestClose = (target: 'editor' | 'file') => {
+    if (busy) return;
+    if (draft && draftIsDirty(draft)) setPendingClose(target);
+    else finishClose(target);
+  };
 
   const fail = (reason: unknown, reloadAfter = true) => {
     const message = reason instanceof Error && reason.message ? `요청을 처리하지 못했습니다 · ${reason.message}` : '요청을 처리하지 못했습니다.';
@@ -110,8 +139,10 @@ export function GhostMemory({ ghost }: { ghost: Ghost }) {
         await reload();
         return;
       }
-      setDraft({ path: saved.path, content: draft.content, original: draft.content, hash: saved.hash, isNew: false });
-      setNotice(draft.isNew ? '기억 파일을 만들었습니다.' : '기억 파일을 저장했습니다.');
+      setView(previous => previous ? { ...previous, files: [...previous.files.filter(file => file.path !== saved.path), saved] } : previous);
+      setSelectedPath(saved.path);
+      setDraft(null); setConflict(null);
+      setNotice(draft.isNew ? '기억을 추가했습니다.' : '변경을 저장했습니다.');
       await reload();
     } catch (reason) {
       if (reason instanceof HostError && reason.code === 'conflict') {
@@ -147,77 +178,107 @@ export function GhostMemory({ ghost }: { ghost: Ghost }) {
     setBusy(true); setActionError(''); setNotice('');
     try {
       await client.memoryDelete(ghost.id, file.path, file.hash);
-      if (draft?.path === file.path) closeDraft();
-      setNotice('기억 파일을 삭제했습니다. 버전 기록은 남습니다.');
-      await reload();
+      setView(previous => previous ? { ...previous, files: previous.files.filter(item => item.path !== file.path) } : previous);
+      finishClose('file');
+      setNotice('기억을 삭제했습니다. 버전 기록은 남습니다.');
+      void reload();
+      window.requestAnimationFrame(() => search.current?.focus({ preventScroll: true }));
     } catch (reason) {
-      fail(reason);
+      void reload();
+      throw reason;
     } finally {
       setBusy(false);
     }
   };
 
+  const showingFile = selectedPath !== null || draft !== null;
+  const feedback = <>
+    {actionError && <InlineError>{actionError}</InlineError>}
+    {notice && <p className="memory-notice" role="status"><Check size={14} aria-hidden="true"/>{notice}</p>}
+  </>;
   return <div className="memory" aria-busy={busy}>
     {loadError && <InlineError pending={loading} onRetry={() => { setLoading(true); void reload(); }} retryLabel="다시 불러오기">{loadError}</InlineError>}
-    {actionError && <InlineError>{actionError}</InlineError>}
-    {notice && <p className="m-0 flex items-start gap-1.5 text-caption text-success" role="status"><Check size={14} className="mt-0.5 flex-none"/>{notice}</p>}
-
-    {draft && <MemoryDraft draft={draft} busy={busy} editable={editable} conflict={conflict} now={now}
-      onChange={updateDraft}
-      onSave={() => void saveDraft(draft.hash)}
-      onOverwrite={() => void saveDraft(conflict?.hash ?? draft.hash)}
-      onLoadServer={() => conflict && updateDraft({ ...draft, content: conflict.content, original: conflict.content, hash: conflict.hash })}
-      onCloseRequest={() => (draftIsDirty(draft) ? setPendingClose(true) : closeDraft())}/>}
-
-    {!draft && editable && <div className="memory-new">
-      <Button type="button" variant="secondary" size="sm" onClick={() => openDraft({ path: '/me/', content: '', original: '', hash: null, isNew: true })}>
-        <Plus aria-hidden="true"/>새 기억 파일
-      </Button>
-    </div>}
-
+    {!showingFile && !showRuns && feedback}
+    <div className="memory-toolbar">
+      <Input ref={search} type="search" aria-label="기억 검색" placeholder="파일명이나 본문 검색" value={query} enterKeyHint="search"
+        onKeyDown={blurTouchSearchOnEnter} onChange={event => { setQuery(event.target.value); setPage(0); }}/>
+      {editable && <Button type="button" variant="outline" disabled={!view} onClick={() => editFile({ path: '/me/', content: '', original: '', hash: null, isNew: true })}>
+        <Plus aria-hidden="true"/>기억 추가
+      </Button>}
+    </div>
     {loading && !view && !loadError && <SkeletonRows label="기억 파일을 불러오는 중…" rows={2}/>}
-
-    {!loading && !loadError && files.length === 0 && <div className="calm"><FileText size={16} aria-hidden="true"/><p>아직 기억 파일이 없습니다. Ghost가 일하면서 기록을 쌓습니다.</p></div>}
-
-    {files.map(file => <SettingsRow key={file.path}
-      label={<span className="memory-file__path">{file.path}</span>}
-      description={<>{file.path === '/owner.md' ? '소유자 프로필 · ' : ''}v{file.revision} · {relativeTime(file.updatedAt, now)} 수정</>}>
-      <span className="memory-file__actions">
-        <Button type="button" variant="ghost" size="icon" aria-label={`${file.path} 버전 기록`} title="버전 기록" onClick={() => setRevisionsFor(file.path)}><History aria-hidden="true"/></Button>
-        {editable && <Button type="button" variant="ghost" size="icon" aria-label={`${file.path} 편집`} title="편집"
-          onClick={() => openDraft({ path: file.path, content: file.content, original: file.content, hash: file.hash, isNew: false })}><Pencil aria-hidden="true"/></Button>}
-        {editable && <Button type="button" variant="ghost" size="icon" className="hover:text-red" aria-label={`${file.path} 삭제`} title="삭제" onClick={() => setConfirming(file)}><Trash2 aria-hidden="true"/></Button>}
-      </span>
-    </SettingsRow>)}
-
-    {!editable && <p className="memory-locked">활성 상태의 Ghost만 기억을 고칠 수 있습니다. 지금은 읽기만 할 수 있어요.</p>}
-
-    <div className="memory-runs">
-      <div className="memory-runs__head">
-        <p className="memory-runs__title">기억 정리{awaiting !== null ? ' · 요청됨, 시작을 기다리는 중' : ''}</p>
-        {editable && <Button type="button" variant="secondary" size="sm" disabled={busy || awaiting !== null}
-          onClick={() => void requestDream()}>
-          <Sparkles aria-hidden="true"/>지금 정리하기
-        </Button>}
+    {view && <>
+      <div className="memory-list-head">
+        <p role="status">{query.trim() ? `검색 결과 ${matches.length}개` : `최근 수정 · 전체 ${files.length}개`}</p>
+        {!editable && <span>읽기 전용</span>}
       </div>
-      {view && runs.length === 0 && <p className="memory-runs__empty">아직 정리 기록이 없습니다. 대화가 쌓이면 Host가 찾을 때마다 정리합니다.</p>}
-      {runs.map(runRow => <div key={runRow.id} className="memory-run" data-state={runRow.state}>
-        <p className="memory-run__line">
-          <span className="memory-run__state">{runLabel[runRow.state]}</span>
-          <span className="memory-run__at">{relativeTime(runRow.startedAt, now)}</span>
-        </p>
-        {(runRow.report || runRow.error) && <pre className="memory-run__report">{runRow.error ?? runRow.report}</pre>}
-      </div>)}
+      {!matches.length && <p className="memory-empty">{files.length ? '일치하는 기억이 없습니다.' : '아직 저장된 기억이 없습니다.'}</p>}
+      {!!matches.length && <ul className="memory-list" aria-label="기억 목록">
+        {matches.slice(first, first + pageSize).map(file => <li key={file.path}>
+          <button type="button" className="memory-list__row" aria-label={`${memoryTitle(file.path)} 열기`} title={file.path} onClick={() => {
+            setSelectedPath(file.path); setActionError(''); setNotice('');
+          }}>
+            <span className="memory-list__name">{memoryTitle(file.path)}</span>
+            {memoryFolder(file.path).length > 3 && <span className="memory-list__path">{memoryFolder(file.path)}</span>}
+            <span className="memory-list__time">{relativeTime(file.updatedAt, now)}</span><ArrowRight aria-hidden="true"/>
+          </button>
+        </li>)}
+      </ul>}
+      {lastPage > 0 && <nav className="memory-pagination" aria-label="기억 목록 페이지">
+        <Button type="button" variant="ghost" size="sm" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>이전</Button>
+        <span role="status">{first + 1}–{Math.min(first + pageSize, matches.length)} / {matches.length}</span>
+        <Button type="button" variant="ghost" size="sm" disabled={currentPage === lastPage} onClick={() => setPage(currentPage + 1)}>다음</Button>
+      </nav>}
+    </>}
+    <div className="memory-maintenance">
+      <Button type="button" variant="ghost" size="sm" onClick={() => { setShowRuns(true); setActionError(''); setNotice(''); }}><History aria-hidden="true"/>정리 기록</Button>
+      {(running || awaiting !== null) && <span role="status">{running ? '정리 중' : '시작 대기 중'}</span>}
     </div>
 
+    {showingFile && <Modal title={draft?.isNew ? '기억 추가' : memoryTitle(selectedPath ?? '')} className="memory-reader sm:max-w-[640px]" focusClose onClose={() => requestClose('file')}>
+      {feedback}
+      {draft ? <MemoryDraft draft={draft} busy={busy} editable={editable} conflict={conflict} now={now}
+        onChange={setDraft} onSave={() => void saveDraft(draft.hash)}
+        onOverwrite={() => void saveDraft(conflict?.hash ?? draft.hash)}
+        onLoadServer={() => {
+          if (!conflict) return;
+          setDraft({ ...draft, content: conflict.content, original: conflict.content, hash: conflict.hash });
+          setConflict(null); setActionError('');
+        }}
+        onCloseRequest={() => requestClose('editor')}/>
+        : selectedFile ? <>
+          <p className="memory-reader__meta">{selectedFile.path} · v{selectedFile.revision}</p>
+          <pre className="memory-reader__text">{selectedFile.content}</pre>
+          <div className="memory-reader__actions">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setRevisionsFor(selectedFile.path)}><History aria-hidden="true"/>버전 기록</Button>
+            {editable && <>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setConfirming(selectedFile)}><Trash2 aria-hidden="true"/>삭제</Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => editFile({ path: selectedFile.path, content: selectedFile.content, original: selectedFile.content, hash: selectedFile.hash, isNew: false })}><Pencil aria-hidden="true"/>편집</Button>
+            </>}
+          </div>
+        </> : <p className="memory-empty">이 기억은 더 이상 목록에 없습니다.</p>}
+    </Modal>}
+    {showRuns && <Modal title="기억 정리 기록" className="sm:max-w-[560px]" focusClose onClose={() => { if (!busy) setShowRuns(false); }}>
+      {feedback}
+      <div className="memory-runs">
+        <div className="memory-runs__head">
+          {loadError && <InlineError onRetry={() => void reload()} retryLabel="다시 불러오기">{loadError}</InlineError>}
+          {!loadError && view && !runs.length && <p className="memory-runs__empty">아직 정리 기록이 없습니다.</p>}
+          {editable && <Button type="button" variant="secondary" size="sm" disabled={busy || running || awaiting !== null} onClick={() => void requestDream()}>
+            <Sparkles aria-hidden="true"/>지금 정리하기
+          </Button>}
+        </div>
+        {runs.map(run => <div key={run.id} className="memory-run" data-state={run.state}>
+          <p className="memory-run__line"><span className="memory-run__state">{runLabel[run.state]}</span><span className="memory-run__at">{relativeTime(run.startedAt, now)}</span></p>
+          {(run.report || run.error) && <pre className="memory-run__report">{run.error ?? run.report}</pre>}
+        </div>)}
+      </div>
+    </Modal>}
     {revisionsFor !== null && <RevisionHistory ghostId={ghost.id} path={revisionsFor} now={now} onClose={() => setRevisionsFor(null)}/>}
     {confirming && <ConfirmDelete file={confirming} busy={busy} onConfirm={() => removeFile(confirming)} onClose={() => setConfirming(null)}/>}
-    {pendingOpen && <ConfirmDialog title="편집 버리기" confirmLabel="버리고 열기" tone="destructive"
-      onConfirm={() => { updateDraft(pendingOpen); setPendingOpen(null); }}
-      onClose={() => setPendingOpen(null)}>저장하지 않은 편집 내용은 남지 않습니다.</ConfirmDialog>}
     {pendingClose && <ConfirmDialog title="편집 버리기" confirmLabel="버리고 닫기" tone="destructive"
-      onConfirm={() => { closeDraft(); setPendingClose(false); }}
-      onClose={() => setPendingClose(false)}>저장하지 않은 편집 내용은 남지 않습니다.</ConfirmDialog>}
+      onConfirm={() => { finishClose(pendingClose); setPendingClose(null); }}
+      onClose={() => setPendingClose(null)}>저장하지 않은 편집 내용은 남지 않습니다.</ConfirmDialog>}
   </div>;
 }
 
@@ -235,7 +296,7 @@ function MemoryDraft({ draft, busy, editable, conflict, now, onChange, onSave, o
   onCloseRequest(): void;
 }) {
   const area = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { const node = area.current; if (!node) return; node.style.height = 'auto'; node.style.height = `${node.scrollHeight}px`; }, [draft.content]);
+  useEffect(() => { if (!draft.isNew) area.current?.focus({ preventScroll: true }); }, [draft.isNew]);
   const pathOk = !draft.isNew || validMemoryPath(draft.path);
   return <div className="memory-editor">
     {draft.isNew
@@ -249,9 +310,8 @@ function MemoryDraft({ draft, busy, editable, conflict, now, onChange, onSave, o
       <textarea ref={area} aria-label={`${draft.path} 내용`} value={draft.content} rows={5} maxLength={32768}
         disabled={!editable || busy} onChange={event => onChange({ ...draft, content: event.target.value })}/>
       <div className="persona-note__actions">
-        <Button type="button" variant="ghost" size="icon" aria-label="닫기" disabled={busy} onClick={onCloseRequest}><X aria-hidden="true"/></Button>
-        <Button type="button" variant="ghost" size="icon" aria-label="되돌리기" disabled={busy} onClick={() => onChange({ ...draft, content: draft.original })}><RotateCcw aria-hidden="true"/></Button>
-        <Button type="button" size="sm" disabled={busy || !editable || !draft.path || !pathOk} onClick={onSave}>저장</Button>
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCloseRequest}>취소</Button>
+        <Button type="button" size="sm" disabled={busy || !editable || !pathOk || conflict !== null} onClick={onSave}>저장</Button>
       </div>
     </div>
     {conflict && <div className="memory-conflict">

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import type { Command, Ghost, State } from '@ghost/contract';
+import type { Command, Ghost, MemoryFile, State } from '@ghost/contract';
 import { readRunState } from './run-state';
 
 async function send(page: Page, command: Command): Promise<Record<string, unknown>> {
@@ -24,7 +24,18 @@ async function storedGhost(page: Page, id: string): Promise<Ghost> {
   }, id);
 }
 
-test.describe('Ghost model route', () => {
+async function writeMemory(page: Page, ghostId: string, path: string, content: string, expectedHash: string | null = null): Promise<MemoryFile> {
+  return page.evaluate(async ({ ghostId, path, content, expectedHash }) => {
+    const response = await fetch(`/api/memory/${ghostId}`, {
+      method: 'PUT', headers: { authorization: `Bearer ${window.__GHOST_TOKEN__}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ requestId: crypto.randomUUID(), path, content, expectedHash }),
+    });
+    if (!response.ok) throw new Error(await response.text());
+    return response.json();
+  }, { ghostId, path, content, expectedHash });
+}
+
+test.describe('Ghost settings', () => {
   let ghostId: string;
   let extraGhostIds: string[] = [];
   const provider = 'settings_test';
@@ -53,6 +64,7 @@ test.describe('Ghost model route', () => {
   });
 
   test('excludes used alternatives and persists add, reorder, replacement and inheritance', async ({ page }) => {
+    await page.getByRole('link', { name: /^모델 Alpha/ }).click();
     await page.getByRole('button', { name: '대체 모델 추가', exact: true }).click();
     await expect(page.getByRole('button', { name: /^Alpha/ })).toBeDisabled();
     await expect(page.getByRole('button', { name: /^Beta/ })).toBeDisabled();
@@ -80,6 +92,7 @@ test.describe('Ghost model route', () => {
   });
 
   test('keeps the saved route on failure and allows an explicit next edit without replay', async ({ page }) => {
+    await page.getByRole('link', { name: /^모델 Alpha/ }).click();
     let attempts = 0;
     await page.route('**/api/commands', async route => {
       if (route.request().postDataJSON()?.command?.fallbacks) {
@@ -115,40 +128,123 @@ test.describe('Ghost model route', () => {
     await expect(page.getByRole('textbox', { name: '설정할 Ghost 찾기', exact: true })).toHaveCount(0);
   });
 
-  test('jumps from Ghost identity to model and tool permissions with keyboard focus while keeping persona in place', async ({ page }) => {
+  test('opens model and targeted tool overrides with keyboard focus and preserves other grants', async ({ page }) => {
     const longPersona = Array.from({ length: 28 }, (_, index) => `역할 원칙 ${index + 1}: 확인 가능한 근거와 결과를 중심으로 정리합니다.`).join('\n');
     await send(page, { type: 'ghost.update', ghostId, persona: longPersona, tools: ['read', 'write'] });
     await page.reload();
     await expect(page.getByRole('textbox', { name: '이름', exact: true })).toHaveValue('모델 경로 검증용');
 
     const sheet = page.locator('.ghost-sheet');
-    const panels = sheet.locator('.ghost-panel .ghost-settings-group__title');
-    await expect(panels.nth(0)).toHaveText('지침');
     await expect(sheet.getByRole('button', { name: '페르소나 전문 보기' })).toBeVisible();
     await expect(sheet.getByText('역할 원칙 28:', { exact: false })).toHaveCount(0);
-    await expect(panels.nth(1)).toHaveText('모델');
-
-    const nav = sheet.getByRole('navigation', { name: 'Ghost 설정 바로가기', exact: true });
-    const modelJump = nav.getByRole('button', { name: /모델/ });
-    const toolsJump = nav.getByRole('button', { name: /도구 권한/ });
-    await expect(modelJump).toContainText('Alpha');
-    await expect(toolsJump).toContainText('2개');
-
-    await modelJump.focus();
-    await modelJump.press('Enter');
+    await expect(sheet.getByRole('searchbox', { name: '기억 검색' })).toHaveCount(0);
+    const nav = sheet.getByRole('navigation', { name: 'Ghost 세부 설정', exact: true });
+    const model = nav.getByRole('link', { name: /^모델 Alpha/ });
+    const access = nav.getByRole('link', { name: /^도구와 스킬/ });
+    await model.press('Enter');
     const modelHeading = sheet.getByRole('heading', { name: '모델', exact: true });
     await expect(modelHeading).toBeFocused();
     await expect(modelHeading).toBeInViewport();
     await page.keyboard.press('Tab');
     await expect(sheet.getByRole('button', { name: /^기본 모델 선택:/ })).toBeFocused();
+    await page.goBack();
+    await expect(model).toBeFocused();
 
-    await toolsJump.focus();
-    await toolsJump.press('Enter');
-    const toolsHeading = sheet.getByRole('heading', { name: '도구', exact: true });
-    await expect(toolsHeading).toBeFocused();
-    await expect(toolsHeading).toBeInViewport();
-    await page.keyboard.press('Tab');
-    await expect(sheet.locator('.capabilities__head').first()).toBeFocused();
+    await access.press('Enter');
+    await expect(sheet.getByRole('heading', { name: '도구와 스킬', exact: true })).toBeFocused();
+    const read = sheet.getByRole('switch', { name: '파일 읽기', exact: true });
+    await expect(read).toHaveCount(0);
+    await expect(sheet.getByRole('switch', { name: 'PC 직접 실행 허용' })).not.toBeChecked();
+    await sheet.getByRole('button', { name: '도구 검토' }).click();
+    await sheet.getByRole('combobox', { name: '도구 범위' }).selectOption('파일과 명령');
+    await expect(read).toBeChecked();
+    expect((await storedGhost(page, ghostId)).tools).toEqual(['read', 'write']);
+    await read.click();
+    await expect(read).not.toBeChecked();
+    expect((await storedGhost(page, ghostId)).tools).toEqual(['write']);
+    await sheet.getByRole('button', { name: '스킬 관리' }).click();
+    await expect(read).toHaveCount(0);
+    await expect(sheet.getByRole('alert')).toContainText('스킬을 불러오지 못했습니다.');
+    await page.route('**/api/skills', route => route.fulfill({ json: { skills: [
+      { name: 'sample-review', description: '보고서를 검토하는 절차' }, { name: 'sample-draft', description: '초안 작성' },
+    ] } }));
+    await sheet.getByRole('button', { name: '다시 불러오기' }).click();
+    await sheet.getByRole('searchbox', { name: '스킬 검색' }).fill('검토');
+    await expect(sheet.getByRole('switch', { name: 'sample-draft 사용' })).toHaveCount(0);
+    await sheet.getByRole('switch', { name: 'sample-review 사용' }).click();
+    await expect.poll(async () => (await storedGhost(page, ghostId)).skills).toEqual(['sample-review']);
+    await sheet.getByRole('link', { name: '개요', exact: true }).click();
+    await expect(access).toBeFocused();
+  });
+
+  for (const width of [1440, 390]) test(`searches memory and returns to the same results at ${width}px`, async ({ page }) => {
+    for (let i = 1; i <= 8; i++) await writeMemory(page, ghostId, `/me/운영-${i}.md`, i === 1 ? '백업 확인 키워드는 오로라' : `작업 기록 ${i}`);
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`${readRunState().baseUrl}/#/`);
+    await page.getByRole('button', { name: '설정', exact: true }).click();
+    if (width === 390) await page.getByRole('button', { name: 'Ghost', exact: true }).click();
+    await page.getByRole('list', { name: '설정할 Ghost' }).getByRole('button', { name: '모델 경로 검증용' }).click();
+    await page.getByRole('link', { name: /^기억 파일명/ }).click();
+    const search = page.getByRole('searchbox', { name: '기억 검색' });
+    const list = page.getByRole('list', { name: '기억 목록' });
+    const opener = list.getByRole('button', { name: '운영-1 열기', exact: true });
+    await expect(list.getByRole('listitem')).toHaveCount(6);
+    await expect(opener).toHaveCount(0);
+    await page.getByRole('button', { name: '다음', exact: true }).click();
+    await expect(opener).toBeVisible();
+    await search.fill('검색에 없는 말');
+    await expect(page.getByText('일치하는 기억이 없습니다.')).toBeVisible();
+    await search.fill('오로라');
+    await expect(list.getByRole('listitem')).toHaveCount(1);
+    await opener.click();
+    const file = page.getByRole('dialog', { name: '운영-1', exact: true });
+    await expect(file).toContainText('백업 확인 키워드는 오로라');
+    await file.getByRole('button', { name: '버전 기록' }).click();
+    const versions = page.getByRole('dialog', { name: '/me/운영-1.md 버전 기록' });
+    await expect(versions).toContainText('백업 확인 키워드는 오로라');
+    await versions.getByRole('button', { name: '닫기' }).click();
+    await file.getByRole('button', { name: '편집' }).click();
+    const edit = file.getByRole('textbox', { name: '/me/운영-1.md 내용' });
+    await edit.fill('오로라와 북극성');
+    await file.getByRole('button', { name: '취소' }).click();
+    const discard = page.getByRole('dialog', { name: '편집 버리기' });
+    await discard.getByRole('button', { name: '닫기', exact: true }).last().click();
+    await expect(edit).toHaveValue('오로라와 북극성');
+    await file.getByRole('button', { name: '저장', exact: true }).click();
+    await expect(file.getByText('오로라와 북극성', { exact: true })).toBeVisible();
+    await file.getByRole('button', { name: '닫기', exact: true }).click();
+    await expect(search).toHaveValue('오로라');
+    await expect(opener).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.getByRole('button', { name: '정리 기록', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: '기억 정리 기록' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(search).toHaveValue('오로라');
+  });
+
+  test('protects memory edits from a concurrent save and confirms deletion of the current version', async ({ page }) => {
+    const path = '/me/경합.md';
+    const seeded = await writeMemory(page, ghostId, path, '원본');
+    await page.getByRole('link', { name: /^기억 파일명/ }).click();
+    await page.getByRole('button', { name: '경합 열기' }).click();
+    const file = page.getByRole('dialog', { name: '경합', exact: true });
+    await file.getByRole('button', { name: '편집' }).click();
+    const draft = file.getByRole('textbox', { name: `${path} 내용` });
+    await draft.fill('내 편집');
+    await writeMemory(page, ghostId, path, '서버 편집', seeded.hash);
+    await file.getByRole('button', { name: '저장', exact: true }).click();
+    await expect(file.getByRole('alert')).toContainText('다른 변경이 먼저 반영');
+    await expect(draft).toHaveValue('내 편집');
+    await expect(file.getByRole('button', { name: '저장', exact: true })).toBeDisabled();
+    await file.getByRole('button', { name: '서버 내용 불러오기' }).click();
+    await expect(draft).toHaveValue('서버 편집');
+    await file.getByRole('button', { name: '취소', exact: true }).click();
+    await expect(file.getByText('서버 편집', { exact: true })).toBeVisible();
+    await file.getByRole('button', { name: '삭제', exact: true }).click();
+    const confirmation = page.getByRole('dialog', { name: `${path} 삭제` });
+    await confirmation.getByRole('button', { name: '삭제', exact: true }).click();
+    await expect(page.getByText('아직 저장된 기억이 없습니다.')).toBeVisible();
+    await expect(page.getByRole('searchbox', { name: '기억 검색' })).toBeFocused();
   });
 
   for (const width of [1440, 390]) test(`reads and edits Ghost instructions without losing context at ${width}px`, async ({ page }) => {
