@@ -25,6 +25,7 @@
     position: sticky; z-index: 2; inset-block-start: 0; justify-content: space-between; padding-block: 8px;
     border-block-end: 1px solid var(--ghost-line); background: var(--ghost-canvas);
   }
+  .orchestration-toolbar .ghost-segmented-control__label { display: flex; align-items: center; gap: 5px; }
   .orchestration-save { margin-inline-start: auto; }
   .orchestration-save [role="status"] { color: var(--ghost-ink3); font-size: var(--text-caption); }
   .orchestration-toolbar[data-dirty] .orchestration-save [role="status"] { color: var(--ghost-amber-ink); }
