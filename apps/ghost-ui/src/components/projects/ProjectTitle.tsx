@@ -1,23 +1,22 @@
 import { useContext, useEffect, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { ChatIdentitySlot } from '../AppFrame';
-import { ChevronDown, Pencil, Settings2 } from 'lucide-react';
+import { BriefcaseBusiness, ChevronDown, MessageSquare, Pencil, Settings2 } from 'lucide-react';
 import { Button, InlineError, Popover, PopoverContent, PopoverTrigger } from '../../ui';
 import { FolderList } from '../FolderPicker';
 import type { Scope } from '@ghost/contract';
 
-interface ProjectTab { id: string; label: string }
+const views = [
+  { id: 'conversation', label: '대화', icon: MessageSquare },
+  { id: 'work', label: '맡긴 일', icon: BriefcaseBusiness },
+  { id: 'settings', label: '프로젝트 설정', icon: Settings2 },
+] as const;
 
-/** Project destinations and the conversation picker share a row. */
-export function ProjectBar({ scope, tabs, active, detached, onTab, onManage, toolsRef, workspacePickerRef, launchFolderRef, onUpdate }: {
+export function ProjectTitle({ scope, active, detached, onView, launchFolderRef, onUpdate }: {
   scope: Scope;
-  tabs: ProjectTab[];
   active: string;
   detached?: boolean;
-  onTab(id: string): void;
-  onManage(): void;
-  toolsRef?: Ref<HTMLDivElement>;
-  workspacePickerRef: Ref<HTMLDivElement>;
+  onView(id: string): void;
   launchFolderRef: Ref<HTMLDivElement>;
   onUpdate(patch: Partial<Pick<Scope, 'name' | 'paths'>>): Promise<void>;
 }) {
@@ -27,6 +26,8 @@ export function ProjectBar({ scope, tabs, active, detached, onTab, onManage, too
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState<'name' | 'paths' | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; error: boolean } | null>(null);
+  const titleTrigger = useRef<HTMLButtonElement>(null);
+  const restoreTitleFocus = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const renameTrigger = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (editing) input.current?.select(); }, [editing]);
@@ -43,17 +44,34 @@ export function ProjectBar({ scope, tabs, active, detached, onTab, onManage, too
       setFeedback({ text: reason instanceof Error ? reason.message : '저장하지 못했습니다.', error: true });
     } finally { setSaving(null); }
   };
-  const identity = <div className="project-bar__id">
-    {detached ? <h1 className="project-bar__name">{scope.name}</h1> : <Popover open={projectOpen} onOpenChange={open => {
-      setProjectOpen(open);
-      if (!open) { setEditing(false); setFeedback(null); }
-    }}>
-      <h1 className="project-bar__name">
-        <PopoverTrigger asChild><button type="button" className="project-bar__title-trigger" title="프로젝트 작업 폴더">
-          <span>{scope.name}</span><ChevronDown size={13} aria-hidden="true"/>
+  const changeOpen = (open: boolean) => {
+    setProjectOpen(open);
+    if (!open) { setEditing(false); setFeedback(null); }
+  };
+  const section = active === 'work' ? '맡긴 일' : active === 'settings' ? '설정' : active === 'documents' ? '문서' : null;
+  const identity = <div className="project-title">
+    {detached ? <h1>{scope.name}</h1> : <Popover open={projectOpen} onOpenChange={changeOpen}>
+      <h1>
+        <PopoverTrigger asChild><button ref={titleTrigger} type="button" className="project-title__trigger" title="프로젝트 메뉴">
+          <span className="project-title__name" dir="auto">{scope.name}</span>
+          {section && <span className="project-title__section"><span aria-hidden="true">/</span> {section}</span>}
+          <ChevronDown size={13} aria-hidden="true"/>
         </button></PopoverTrigger>
       </h1>
-      <PopoverContent side="bottom" align="center" sideOffset={6} className="project-title-menu w-[min(25rem,calc(100vw-1rem))] gap-0 p-3" aria-label="프로젝트 작업 폴더">
+      <PopoverContent side="bottom" align="center" sideOffset={6} className="project-title-menu w-[min(25rem,calc(100vw-1rem))] gap-0 p-3" aria-label="프로젝트 메뉴"
+        onEscapeKeyDown={() => { restoreTitleFocus.current = true; }}
+        onCloseAutoFocus={event => {
+          if (!restoreTitleFocus.current) return;
+          restoreTitleFocus.current = false;
+          if (event.defaultPrevented || !titleTrigger.current?.isConnected) return;
+          event.preventDefault();
+          titleTrigger.current.focus({ preventScroll: true });
+        }}>
+        <div className="project-title-menu__identity" dir="auto">{scope.name}</div>
+        <nav className="project-title-menu__views" aria-label="프로젝트 화면">
+          {views.map(({ id, label, icon: Icon }) => <Button key={id} variant="ghost" aria-current={active === id ? 'page' : undefined}
+            onClick={() => { changeOpen(false); if (active !== id) onView(id); }}><Icon aria-hidden="true"/>{label}</Button>)}
+        </nav>
         <div ref={launchFolderRef} className="project-title-menu__launch"/>
         <section className="project-title-menu__folders" aria-label="등록된 프로젝트 폴더">
           <h2>프로젝트 폴더</h2>
@@ -67,7 +85,7 @@ export function ProjectBar({ scope, tabs, active, detached, onTab, onManage, too
             const name = draft.trim();
             if (name && name !== scope.name) void update('name', { name });
           }}>
-            <input ref={input} className="project-bar__input" aria-label="프로젝트 이름" value={draft} maxLength={128}
+            <input ref={input} className="project-title__input" aria-label="프로젝트 이름" value={draft} maxLength={128}
               autoComplete="off" disabled={saving !== null} onChange={event => setDraft(event.target.value)}/>
             <Button type="button" size="sm" variant="ghost" disabled={saving !== null} onClick={stopEditing}>취소</Button>
             <Button type="submit" size="sm" disabled={saving !== null || !draft.trim() || draft.trim() === scope.name}>저장</Button>
@@ -77,25 +95,7 @@ export function ProjectBar({ scope, tabs, active, detached, onTab, onManage, too
         </div>
       </PopoverContent>
     </Popover>}
-    {scope.state === 'paused' && <span className="project-bar__paused">멈춤</span>}
+    {scope.state === 'paused' && <span className="project-title__paused">멈춤</span>}
   </div>;
-  return <header className="project-bar">
-    {identitySlot && createPortal(identity, identitySlot)}
-    <div className="project-bar__top">
-      {!identitySlot && identity}
-      {!detached && <nav className="project-nav" aria-label="프로젝트 내용">
-        <div className="project-tabs">
-          {tabs.map(item => <button key={item.id} type="button" className="project-tab" aria-current={active === item.id ? 'page' : undefined} onClick={() => onTab(item.id)}>
-            {item.label}
-          </button>)}
-        </div>
-      </nav>}
-      <div ref={workspacePickerRef} className="project-bar__conversation" hidden={active !== 'conversation'}/>
-      {!detached && <div className="project-bar__actions">
-        <Button variant="ghost" className="project-bar__settings" aria-label="프로젝트 설정" title="프로젝트 설정"
-          aria-current={active === 'settings' ? 'page' : undefined} onClick={onManage}><Settings2 aria-hidden="true"/><span>설정</span></Button>
-        {active === 'conversation' && <div className="project-bar__chat-tools" ref={toolsRef}/>}
-      </div>}
-    </div>
-  </header>;
+  return identitySlot ? createPortal(identity, identitySlot) : identity;
 }

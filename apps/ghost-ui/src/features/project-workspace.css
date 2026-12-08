@@ -200,10 +200,8 @@
   .project-workspace-detached-row > button:first-child > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .project-workspace-detached-row > button:disabled { color: var(--ghost-ink3); cursor: default; }
   .project-workspace-detached-row > button:not(:disabled):hover { background: var(--ghost-hover); }
-  @container project-bar (max-width: 30rem) {
-    .project-workspace-picker { min-height: var(--ghost-touch-target); }
-  }
   @media (pointer: coarse) {
+    .project-workspace-picker { min-height: var(--ghost-touch-target); }
     .project-workspace-menu__list :is(button, input) { min-height: 44px; }
     .project-workspace-choices input { font-size: 16px; }
     .project-workspace__divider[aria-orientation='vertical']::after { inset-inline: -11px; }

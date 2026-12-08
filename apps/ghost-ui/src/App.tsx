@@ -427,14 +427,14 @@ function Shell() {
               ? <EmptyState icon={<CircleAlert/>} title="이 Ghost의 대화를 찾을 수 없습니다"
                 action={<Button variant="outline" onClick={() => switchGhost(openGhost.id)}>기본 대화</Button>}/>
               : ghostNotFound)}
-            {(section === 'scopes' || codingProjectId && !legacyAgentIndex) && <ScopesView key={`${projectScopeId ?? 'empty'}:${params.get('new') ?? ''}`} selectedScope={projectScopeId} navigate={navigate}
+            {(section === 'scopes' || codingProjectId && !legacyAgentIndex) && <ScopesView key={`${projectScopeId ?? 'empty'}:${params.get('new') ?? ''}`} selectedScope={projectScopeId} navigate={navigate} route={route}
               detached={Boolean(workspaceWindow)} windowTabId={workspaceWindow?.scopeId === projectScopeId ? workspaceWindow?.tabId : undefined}
               section={workspaceWindow ? undefined : params.get('view') ?? undefined} onSectionChange={view => navigate(`/scopes/${encodeURIComponent(projectScopeId!)}?view=${view}`)}
               agent={codingProjectId ? workbench : undefined}
               codingByDefault={Boolean(selectedScope && !workspaceWindow && routeConversationId === null && !params.has('newChat') && !params.has('legacyChat'))}
               projectConversation={selectedScope
-                ? (id, onOpen, folderHost) => <Workbench key={id ?? 'new'} scopes={state.scopes} works={state.works} ghosts={state.ghosts} compact={compact}
-                    scopeId={selectedScope} onProjectSignals={setProjectSignals} detail sessionId={id} inProject projectFolderHost={folderHost}
+                ? (id, onOpen, folderHost, paneMenu) => <Workbench key={id ?? 'new'} scopes={state.scopes} works={state.works} ghosts={state.ghosts} compact={compact}
+                    scopeId={selectedScope} onProjectSignals={setProjectSignals} detail sessionId={id} inProject projectFolderHost={folderHost} projectPaneMenu={paneMenu}
                     navigate={(target, options) => {
                       const [destination, search] = target.split('?');
                       const session = new URLSearchParams(search).get('session');

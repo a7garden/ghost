@@ -210,7 +210,7 @@
   .workbench-error { padding: 8px 12px 0; }
   .project .workbench-error {
     width: 100%;
-    max-width: calc(var(--project-bar-measure) + 2 * var(--ghost-layout-page-gutter));
+    max-width: calc(var(--project-reading-width) + 2 * var(--ghost-layout-page-gutter));
     margin-inline: auto;
     padding-inline: var(--ghost-layout-page-gutter);
   }

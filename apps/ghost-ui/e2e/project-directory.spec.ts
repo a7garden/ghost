@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openProjectView } from './project-title';
 import type { Decision, Scope, State, Work } from '@ghost/contract';
 import { readRunState, type VisualRunState } from './run-state';
 
@@ -115,7 +116,7 @@ test('directory offers each project its own next step and routes both destinatio
   await expect(page.locator('.project__body')).not.toContainText('장비 재고 정리와 견적 비교');
 
   // The ledger inside the project stays its own: the other project's result never leaks in.
-  await page.getByRole('navigation', { name: '프로젝트 내용' }).getByRole('button', { name: '맡긴 일', exact: true }).click();
+  await openProjectView(page, '맡긴 일');
   const workPage = page.locator('.project__page');
   await expect(workPage).not.toContainText('비행 기록 등록 마무리');
   await workPage.getByRole('button', { name: /장비 재고 정리/ }).click();

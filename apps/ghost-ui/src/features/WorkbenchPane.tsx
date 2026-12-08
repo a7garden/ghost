@@ -121,15 +121,22 @@ export function AgentMenu({ projects, currentScopeId, actions, onRename }: {
   projects: readonly Scope[]; currentScopeId: string | null; actions: PaneActions; onRename(): void;
 }) {
   const [menu, setMenu] = useState<'main' | 'move' | null>(null);
+  const renameAfterClose = useRef(false);
   const run = (action?: () => void) => () => { setMenu(null); action?.(); };
   return <Popover open={menu !== null} onOpenChange={open => setMenu(open ? 'main' : null)}>
     <PopoverTrigger asChild><Button variant="ghost" size="icon" type="button" aria-label="에이전트 메뉴"><Ellipsis aria-hidden="true"/></Button></PopoverTrigger>
-    <PopoverContent className="workbench-menu" align="end" aria-label={menu === 'move' ? '옮길 프로젝트' : '에이전트 메뉴'}>
+    <PopoverContent className="workbench-menu" align="end" aria-label={menu === 'move' ? '옮길 프로젝트' : '에이전트 메뉴'}
+      onCloseAutoFocus={event => {
+        if (!renameAfterClose.current) return;
+        renameAfterClose.current = false;
+        event.preventDefault();
+        onRename();
+      }}>
       {menu === 'move' ? <>
         {projects.map(scope => <button key={scope.id} type="button" disabled={scope.id === currentScopeId} onClick={run(() => actions.move?.(scope.id))}>{scope.name}</button>)}
         <button type="button" disabled={currentScopeId === null} onClick={run(() => actions.move?.(null))}>프로젝트 없음</button>
       </> : <>
-        <button type="button" onClick={run(onRename)}>이름 바꾸기</button>
+        <button type="button" onClick={() => { renameAfterClose.current = true; setMenu(null); }}>이름 바꾸기</button>
         {actions.openWork && <button type="button" onClick={run(actions.openWork)}>맡긴 일 보기</button>}
         {actions.pin && <button type="button" onClick={run(actions.pin)}>목록에 고정</button>}
         {actions.move && <button type="button" onClick={() => setMenu('move')}>다른 프로젝트로…</button>}

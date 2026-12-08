@@ -1,4 +1,5 @@
 import { test as base, expect, type Page } from '@playwright/test';
+import { openProjectView, projectMenu as titleMenu, projectTitle } from './project-title';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -83,9 +84,7 @@ test('scope, document, slot, MCP, policy and conflict-aware history use the real
   await page.goto(`${host.baseUrl}/#/scopes`);
   const createdId = String((await command(page, { type: 'scope.create', name: 'UI 검증 프로젝트', paths: [host.root] })).scopeId);
   await page.goto(`${host.baseUrl}/#/scopes/${createdId}`);
-  const projectTabs = page.getByRole('navigation', { name: '프로젝트 내용', exact: true });
-  await expect(projectTabs.getByRole('button')).toHaveText(['대화', '맡긴 일']);
-  await page.getByRole('button', { name: '프로젝트 설정', exact: true }).click();
+  await openProjectView(page, '프로젝트 설정');
   await expect(page.getByRole('button', { name: '문서 금고 경로: 선택 안 함', exact: true })).toBeVisible();
   const openDocuments = page.getByRole('button', { name: '문서 열기', exact: true });
   await expect(openDocuments).toHaveCount(0);
@@ -104,9 +103,9 @@ test('scope, document, slot, MCP, policy and conflict-aware history use the real
   const documentPane = page.getByRole('region', { name: '검증 문서' });
   await expect(documentPane.getByRole('textbox', { name: '제목', exact: true })).toHaveValue('검증 문서');
   if (!split) await documentPane.getByRole('button', { name: '문서 목록', exact: true }).click();
-  await page.locator('.project-bar').getByRole('button', { name: '프로젝트 설정', exact: true }).click();
-  await page.locator('.project-bar__name').getByRole('button').click();
-  const projectMenu = page.getByRole('dialog', { name: '프로젝트 작업 폴더', exact: true });
+  await openProjectView(page, '프로젝트 설정');
+  await projectTitle(page).click();
+  const projectMenu = titleMenu(page);
   await projectMenu.getByRole('button', { name: '이름 바꾸기', exact: true }).click();
   await projectMenu.getByRole('textbox', { name: '프로젝트 이름', exact: true }).fill('수정한 프로젝트');
   await page.keyboard.press('Enter');

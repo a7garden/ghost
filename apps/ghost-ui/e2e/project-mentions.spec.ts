@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { openScreen } from './visual';
 import { mockIPhone } from './iphone-fixtures';
 import { readRunState } from './run-state';
+import { openProjectView, projectTitle } from './project-title';
 
 for (const viewport of [
   { name: 'desktop', width: 1440, height: 900, isMobile: false, hasTouch: false },
@@ -34,7 +35,7 @@ for (const viewport of [
       await expect(title).toHaveValue('새 문서의 제목');
       await expect(source).toHaveValue('<h1>본문</h1>');
       if (!viewport.isMobile) {
-        await page.getByRole('navigation', { name: '프로젝트 내용' }).getByRole('button', { name: '맡긴 일', exact: true }).click();
+        await openProjectView(page, '맡긴 일');
         const discard = page.getByRole('dialog', { name: '저장하지 않은 변경' });
         await discard.press('Escape');
         await expect(source).toHaveValue('<h1>본문</h1>');
@@ -45,14 +46,12 @@ for (const viewport of [
       await expect(create).toBeFocused();
     });
 
-    test('project page opens on its conversation and switches tabs', async ({ page }, info) => {
+    test('project title switches views and returns to the same Ghost conversation', async ({ page }, info) => {
       const state = await openScreen(page, { name: 'projects', route: state => `/scopes/${state.scopeId}?conversation=${state.projectConversationId}`, waits: () => ['세 가지 요청'], prepare }, 'light');
       await page.screenshot({ path: info.outputPath(`project-page-${viewport.name}.png`), animations: 'disabled' });
-      const tabs = page.getByRole('navigation', { name: '프로젝트 내용' });
-      await expect(tabs.getByRole('button', { name: '대화', exact: true })).toHaveAttribute('aria-current', 'page');
-      const heading = page.locator('.project-bar');
-      const tools = heading.getByRole('button', { name: '대화 도구', exact: true });
-      await expect(heading.getByRole('button', { name: '프로젝트 설정', exact: true })).toBeVisible();
+      const title = projectTitle(page);
+      await expect(title).toHaveAccessibleName('비행 기록');
+      const tools = page.getByRole('button', { name: '대화 도구', exact: true });
       await tools.click();
       const toolsMenu = page.getByRole('dialog', { name: '대화 도구', exact: true });
       await expect(toolsMenu.getByRole('link', { name: 'Ghost에서 이 대화 열기', exact: true })).toBeVisible();
@@ -60,32 +59,26 @@ for (const viewport of [
       if (viewport.isMobile) await toolsMenu.getByRole('button', { name: '닫기', exact: true }).click();
       else await page.keyboard.press('Escape');
       await expect(toolsMenu).toBeHidden();
-      await expect.poll(() => heading.locator('.project-bar__top').evaluate(row => row.scrollWidth <= row.clientWidth + 1)).toBe(true);
-      await expect(tabs.getByRole('link', { name: /코딩 세션/ })).toHaveCount(0);
-      const workTab = tabs.getByRole('button', { name: '맡긴 일', exact: true });
-      await workTab.click();
+      await openProjectView(page, '맡긴 일');
       await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?view=work`);
-      await expect(workTab).toHaveAttribute('aria-current', 'page');
+      await expect(title).toHaveAccessibleName('비행 기록 맡긴 일');
       await expect(tools).toHaveCount(0);
-      await expect(page.getByRole('banner').getByRole('heading', { name: '비행 기록', exact: true })).toBeVisible();
       await expect(page.getByRole('link', { name: '에이전트에 지시' })).toHaveCount(0);
-      await expect(tabs.getByRole('button', { name: '목표', exact: true })).toHaveCount(0);
       await expect(page.locator('.project__page').getByRole('region', { name: '확인할 일', exact: true })).toHaveCount(0);
       await page.goBack();
-      await expect(tabs.getByRole('button', { name: '대화', exact: true })).toHaveAttribute('aria-current', 'page');
+      await expect(title).toHaveAccessibleName('비행 기록');
       // The seeded Work and its decision belong to no project, so this room neither lists them nor shows a progress strip.
       await expect(page.getByRole('region', { name: '이 프로젝트의 진행 상황' })).toHaveCount(0);
       await expect(page.locator('.project__body').getByText('회의 메모 요약')).toHaveCount(0);
-      await expect(tabs.getByRole('button')).toHaveText(['대화', '맡긴 일']);
-      await heading.getByRole('button', { name: '프로젝트 설정', exact: true }).click();
+      await openProjectView(page, '프로젝트 설정');
+      await expect(title).toHaveAccessibleName('비행 기록 설정');
       await page.getByRole('button', { name: '문서 열기', exact: true }).click();
       await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?view=documents`);
       await expect(page.getByText('비행 기록 노트', { exact: true })).toBeVisible();
-      const history = heading.getByRole('button', { name: '대화 목록', exact: true });
+      const history = page.getByRole('button', { name: '대화 목록', exact: true });
       await expect(history).toBeHidden();
-      await tabs.getByRole('button', { name: '대화', exact: true }).click();
-      await expect(page.getByPlaceholder('새 에이전트에게 지시')).toBeVisible();
-      await page.goto(`${state.baseUrl}/#/scopes/${state.scopeId}?conversation=${state.projectConversationId}`);
+      await openProjectView(page, '대화');
+      await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?conversation=${state.projectConversationId}`);
       const chat = page.getByRole('region', { name: '도우미와 대화', exact: true });
       await expect(chat.getByLabel('도우미에게 메시지', { exact: true })).toBeVisible();
       await history.click();
@@ -115,8 +108,8 @@ for (const viewport of [
       await chatDraft.fill('#비행');
       await expect(chat.getByRole('option', { name: '비행 기록', exact: true })).toHaveCount(0);
       await chatDraft.fill('이 대화의 초안');
-      await workTab.click();
-      await page.goBack();
+      await openProjectView(page, '맡긴 일');
+      await openProjectView(page, '대화');
       await expect(chatDraft).toHaveValue('이 대화의 초안');
       await expect(page).toHaveURL(`${state.baseUrl}/#/scopes/${state.scopeId}?conversation=${state.projectConversationId}`);
     });

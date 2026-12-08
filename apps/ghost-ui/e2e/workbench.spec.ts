@@ -7,6 +7,7 @@ import type { CodingDialog, CodingSession } from '@ghost/contract';
 import { mockCodingSessions, sampleSession } from './coding-session-mock';
 import { readRunState } from './run-state';
 import { openScreen } from './visual';
+import { openProjectView } from './project-title';
 import { mockWorkbench } from './workbench-mock';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -137,14 +138,13 @@ for (const width of [1440, 390]) {
       await coding.showApproval();
       await openScreen(page, { name: 'project agent', route: () => `/coding/${scopeId}`, waits: () => [sampleSession.title] }, 'light');
       await expect(page).toHaveURL(url => url.hash === `#/scopes/${scopeId}`);
-      const tabs = page.getByRole('navigation', { name: '프로젝트 내용' });
       const earlier = page.getByRole('region', { name: '이전 세션' }).getByRole('button', { name: new RegExp(sampleSession.title) });
       await expect(earlier).toBeVisible();
-      await tabs.getByRole('button', { name: '맡긴 일', exact: true }).click();
+      await openProjectView(page, '맡긴 일');
       await expect(page).toHaveURL(url => url.hash === `#/scopes/${scopeId}?view=work`);
       await expect(page.getByText(sampleSession.title, { exact: true })).toBeHidden();
       await expect(page.getByRole('link', { name: '에이전트에 지시' })).toHaveCount(0);
-      await tabs.getByRole('button', { name: '대화', exact: true }).click();
+      await openProjectView(page, '대화');
       await earlier.click();
       await expect(agentPane(page, sampleSession.title).getByRole('region', { name: '도구 실행 확인' })).toBeVisible();
       expect(coding.answers).toHaveLength(0);
@@ -254,7 +254,7 @@ test('switches projects from the sidebar and lists a newly created project witho
   try {
     await expect(page).toHaveURL(url => url.hash === `#/scopes/${newId}`);
     await expect(projects.getByRole('button', { name: '코딩', exact: true })).toHaveCount(0);
-    await page.getByRole('navigation', { name: '프로젝트 내용' }).getByRole('button', { name: '맡긴 일', exact: true }).click();
+    await openProjectView(page, '맡긴 일');
     await expect(page).toHaveURL(url => url.hash === `#/scopes/${newId}?view=work`);
     await expect(page.getByRole('heading', { name: '새 작업대 프로젝트', level: 1 })).toBeVisible();
     await expect(page.getByText('맡긴 일이 없습니다.', { exact: true })).toBeVisible();

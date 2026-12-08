@@ -19,7 +19,7 @@ const workModes = [{ value: 'auto', label: '자동' }, { value: 'direct', label:
 type WorkMode = (typeof workModes)[number]['value'];
 
 /** Start with a folder and an instruction; isolation only needs a choice when overriding the default. */
-export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume, disabled, onManageFolders, projectFolderHost, terminal }: {
+export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume, disabled, onManageFolders, projectFolderHost, terminal, paneMenu }: {
   folders: readonly string[];
   /** Folders another live agent works in directly: a new agent there starts in its own worktree by default. */
   busyFolders: ReadonlySet<string>;
@@ -31,6 +31,7 @@ export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume,
   /** null means the project owns the picker, but it is closed or another pane has focus. */
   projectFolderHost?: HTMLDivElement | null;
   terminal?(folder: string | null): ReactNode;
+  paneMenu?: ReactNode;
 }) {
   // Until the owner picks, the project's first folder (which may arrive after the pane opens).
   const [picked, setFolder] = useState<{ folder: string | null; adHoc: boolean }>();
@@ -63,7 +64,7 @@ export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume,
           : workMode === 'direct' && busy ? <span className="agent-launch__placement">다른 에이전트와 같은 폴더에서 시작</span> : null}
       </div>
       <CodingSessionComposer state="idle" disabled={Boolean(disabled)} stopping={false} onAbort={() => {}} placeholder="새 에이전트에게 지시"
-        leadingTools={terminal?.(folder)} model={<CodingModelChip value={choice} onChange={setChoice}/>}
+        leadingTools={<>{terminal?.(folder)}{paneMenu}</>} model={<CodingModelChip value={choice} onChange={setChoice}/>}
         onPrompt={prompt => onLaunch({ prompt, place: { folder, worktree }, choice })}/>
     </div>
     {earlier.length > 0 && <section className="agent-launch__earlier" aria-label="이전 세션">

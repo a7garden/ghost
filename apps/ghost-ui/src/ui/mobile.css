@@ -65,8 +65,8 @@
   .ghost-titlebar:is([data-focused-coding], [data-focused-chat]) { min-height: calc(48px + env(safe-area-inset-top)); }
   .ghost-titlebar :is(.title-nav__step, .shell-icon-button)::after { content: none; }
   .title-nav__step:nth-child(2), .title-nav__crumb:not(:last-child) { display: none; }
-  .shell:has(.project:not([data-doc-detail]) > .project-bar) .title-nav__crumb:first-child:not(:last-child) { display: flex; }
-  .shell:has(.project:not([data-doc-detail]) > .project-bar) .title-nav__crumb:first-child > button { min-height: 44px; }
+  .shell:has(.chat-title-identity .project-title) .title-nav__crumb:first-child:not(:last-child) { display: flex; }
+  .shell:has(.chat-title-identity .project-title) .title-nav__crumb:first-child > button { min-height: 44px; }
   .title-nav__step:first-child { display: inline-grid; }
   .title-nav:not(:has(.title-nav__steps)) [aria-current] { padding-left: 10px; }
   .title-nav__crumb:last-child { max-width: none; }

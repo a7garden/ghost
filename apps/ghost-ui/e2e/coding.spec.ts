@@ -7,6 +7,7 @@ import { mockCodingSessions, sampleSession } from './coding-session-mock';
 import { openScreen } from './visual';
 import { readRunState } from './run-state';
 import { mockWorkbench } from './workbench-mock';
+import { openProjectView, projectMenu, projectTitle } from './project-title';
 
 test('project connection errors align with the tabs and can be retried', async ({ page }, info) => {
   const coding = await mockCodingSessions(page);
@@ -22,10 +23,10 @@ test('project connection errors align with the tabs and can be retried', async (
   for (const width of [1663, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(async () => {
-      const bar = (await page.locator('.project-bar__top').boundingBox())!;
+      const body = (await page.locator('.project__body').boundingBox())!;
       const row = (await alert.boundingBox())!;
-      expect(row.x).toBeCloseTo(bar.x, 0);
-      expect(row.width).toBeCloseTo(bar.width, 0);
+      expect(row.x + row.width / 2).toBeCloseTo(body.x + body.width / 2, 0);
+      expect(row.width).toBeLessThanOrEqual(body.width);
     }).toPass({ timeout: 5000 });
     await page.screenshot({ path: info.outputPath(`project-error-${width}.png`) });
   }
@@ -52,21 +53,18 @@ test('a project opens a coding agent prompt without choosing a Ghost', async ({ 
   await expect(page.locator('.project-workspace__pane-head')).toHaveCount(2);
   await expect(page.getByRole('heading', { name: '새 에이전트', exact: true })).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  const projectBar = page.locator('.project-bar');
-  const settings = projectBar.getByRole('button', { name: '프로젝트 설정', exact: true });
-  const conversationTab = projectBar.getByRole('button', { name: '대화', exact: true });
   const folders = page.getByRole('region', { name: '기본 정보' });
-  await settings.click();
+  await openProjectView(page, '프로젝트 설정');
   await expect(folders).toBeVisible();
   await expect(folders.getByText('프로젝트 작업 폴더', { exact: true })).toBeVisible();
-  await conversationTab.click();
+  await openProjectView(page, '대화');
   await expect(page.getByPlaceholder('새 에이전트에게 지시')).toHaveCount(2);
   const active = page.locator('[data-workspace-pane][data-focused]');
   const inactive = page.locator('[data-workspace-pane]:not([data-focused])');
   await active.getByPlaceholder('새 에이전트에게 지시').fill('보내지 않은 지시');
   const title = page.locator('.ghost-titlebar__slot--center').getByRole('button', { name: '비행 기록', exact: true });
   await title.press('Enter');
-  const menu = page.getByRole('dialog', { name: '프로젝트 작업 폴더', exact: true });
+  const menu = projectMenu(page);
   await menu.getByRole('button', { name: '샌드박스', exact: true }).click();
   await expect(active.locator('.agent-launch__folder-caption')).toHaveText('샌드박스');
   await expect(inactive.locator('.agent-launch__folder-caption')).not.toHaveText('샌드박스');
@@ -90,20 +88,33 @@ for (const width of [1440, 390]) {
     const phone = width === 390;
     test.use({ viewport: { width, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone });
 
-    test('hands off work directly from the project work tab', async ({ page }, info) => {
+    test('opens Work from the title and hands off without a project toolbar', async ({ page }, info) => {
       const state = await openScreen(page, { name: 'projects', route: () => '/scopes', waits: () => ['비행 기록'] }, 'dark');
       await page.locator('.project-directory').getByRole('button', { name: '비행 기록', exact: true }).click();
-      const bar = page.locator('.project-bar');
       const draft = page.getByPlaceholder('새 에이전트에게 지시');
       await draft.fill('보내지 않은 지시');
-      await expect(bar.getByRole('button', { name: '프로젝트 설정' })).toBeVisible();
-      await expect(bar.getByRole('button', { name: /^(프로젝트|대화) 도구$/ })).toHaveCount(0);
-      const workTab = bar.getByRole('button', { name: '맡긴 일', exact: true });
-      await workTab.click();
-      await expect(workTab).toHaveAttribute('aria-current', 'page');
+      const titlebar = page.locator('.ghost-titlebar');
+      const pane = page.locator('[data-workspace-pane]');
+      await expect.poll(async () => {
+        const top = (await pane.boundingBox())!.y;
+        const bar = (await titlebar.boundingBox())!;
+        return top - (bar.y + bar.height);
+      }).toBeLessThanOrEqual(1);
+      await page.screenshot({ path: info.outputPath(`project-launch-${width}.png`), animations: 'disabled' });
+      const title = projectTitle(page);
+      if (phone) await title.tap(); else await title.press('Enter');
+      const menu = projectMenu(page);
+      const views = menu.getByRole('navigation', { name: '프로젝트 화면' });
+      await expect(views.getByRole('button', { name: '대화' })).toHaveAttribute('aria-current', 'page');
+      await expect(menu).toBeInViewport();
+      await page.screenshot({ path: info.outputPath(`project-menu-${width}.png`), animations: 'disabled' });
+      const work = views.getByRole('button', { name: '맡긴 일', exact: true });
+      if (phone) await work.tap(); else await work.press('Enter');
+      await expect(menu).toBeHidden();
+      await expect(title).toContainText('맡긴 일');
       const assign = page.getByRole('button', { name: '일 맡기기', exact: true });
       await expect(assign).toBeInViewport();
-      await expect(bar.getByRole('button', { name: /^(프로젝트|대화) 도구$/ })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: '대화 도구', exact: true })).toHaveCount(0);
       await page.screenshot({ path: info.outputPath(`project-work-${width}.png`), animations: 'disabled' });
       if (phone) await assign.tap(); else await assign.press('Enter');
       const form = page.getByRole('form', { name: '일 맡기기', exact: true });
@@ -118,7 +129,7 @@ for (const width of [1440, 390]) {
       await page.goBack();
       await expect(draft).toHaveValue('보내지 않은 지시');
 
-      await workTab.click();
+      await openProjectView(page, '맡긴 일');
       await assign.click();
       const [researcher] = await recipient.selectOption({ label: '연구원' });
       await form.getByRole('textbox', { name: '제목', exact: true }).fill('비행 기록 검토');
@@ -149,7 +160,7 @@ for (const width of [1440, 390]) {
       const draft = page.getByPlaceholder('새 에이전트에게 지시');
       await draft.fill('초안 유지');
       if (phone) await title.tap(); else await title.click();
-      const popover = page.getByRole('dialog', { name: '프로젝트 작업 폴더' });
+      const popover = projectMenu(page);
       const registered = popover.getByRole('region', { name: '등록된 프로젝트 폴더' });
       await expect(registered).toBeVisible();
       await expect(popover).toBeInViewport();
@@ -272,7 +283,7 @@ for (const width of [1664, 390]) {
       await expect(toggle).toBeFocused();
 
       if (phone) {
-        await page.locator('.project-bar').getByRole('button', { name: '패널 더 보기' }).tap();
+        await page.locator('.workbench-pane__actions').getByRole('button', { name: '패널 더 보기' }).tap();
         await page.getByRole('dialog', { name: '패널 메뉴' }).getByRole('button', { name: /^오른쪽에 패널 열기/ }).tap();
         await expect(name).toBeHidden();
         await expect(page.getByPlaceholder('새 에이전트에게 지시')).toBeVisible();

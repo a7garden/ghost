@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowRight, ChevronDown, Folder, FolderPlus, MessageSquarePlus } from 'lucide-react';
 import { Button, InlineError, Page, PageHeader, SkeletonText } from '../ui';
 import { usePaneWidth } from '../ui/adaptive';
@@ -11,7 +12,7 @@ import { visibleGhosts } from './ghostState';
 import { decisionHeading } from './decisionText';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DocumentIndex } from '../components/projects/DocumentIndex';
-import { ProjectBar } from '../components/projects/ProjectBar';
+import { ProjectTitle } from '../components/projects/ProjectTitle';
 import { ProjectWork } from '../components/projects/ProjectWork';
 import { StateGlyph, glyphLabel, type GlyphState } from '../components/agent';
 import { ScopeEditor } from './ScopeEditor';
@@ -49,13 +50,13 @@ function rowNext(state: State, digest: ScopeDigest | undefined): { term: string;
 }
 
 export function ScopesView({ selectedScope, onSelectScope, createRequested, onCreateClosed, navigate, section, onSectionChange, agent, projectConversation, codingByDefault,
-  detached, windowTabId, conversationId, requestedGhostId, newChatRequested, onConversationChange }: {
+  detached, windowTabId, conversationId, requestedGhostId, newChatRequested, route, onConversationChange }: {
   selectedScope?: string; onSelectScope?(id: string): void; createRequested?: boolean; onCreateClosed?(): void;
   navigate(path: string): void; section?: string; onSectionChange?(section: string): void;
-  conversationId: string | null; requestedGhostId: string | null; newChatRequested: boolean;
+  conversationId: string | null; requestedGhostId: string | null; newChatRequested: boolean; route: string;
   onConversationChange(id: string | null): void;
   agent?: ReactNode;
-  projectConversation?(sessionId: string | null, onOpen: (id: string) => void, folderHost?: HTMLDivElement | null): ReactNode;
+  projectConversation?(sessionId: string | null, onOpen: (id: string) => void, folderHost: HTMLDivElement | null | undefined, paneMenu: ReactNode): ReactNode;
   codingByDefault?: boolean;
   detached?: boolean;
   windowTabId?: string;
@@ -90,6 +91,10 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
   const focusedCodingSession = useRef<string | null>(null);
   const now = useNow();
   const active = agent ? 'agent' : tabOf(section, 'conversation');
+  const conversationRoute = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    if (active === 'conversation') conversationRoute.current = route;
+  }, [active, route]);
   const opened = open && open.scopeId === scope?.id ? open : undefined;
   const automaticId = (wide && !indexOnly || autoDirty) && !opened && defaultPage?.vaultPath === scope?.vaultPath ? defaultPage?.id : undefined;
   const editorPageId = opened ? opened.pageId : automaticId;
@@ -103,8 +108,9 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
   const changeSection = (id: string) => {
     if (id === 'conversation') {
       if (active !== 'conversation') leaveEditor(() => {
-        if (codingByDefault) select(scope!.id);
-        else onConversationChange(focusedConversation.current);
+        const back = conversationRoute.current;
+        if (back) navigate(back);
+        else select(scope!.id);
       });
       return;
     }
@@ -203,7 +209,9 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
         ? '이 프로젝트에서 해당 대화를 찾을 수 없습니다.'
         : requestedGhostId !== null && conversationId === null && (!requestDraft || !starter)
           ? '선택한 Ghost로 새 대화를 시작할 수 없습니다.' : null;
-    const tabs = [{ id: 'conversation', label: '대화' }, { id: 'work', label: '맡긴 일' }];
+    const hasChatTools = !codingByDefault && active === 'conversation' && !routeError;
+    const chatPaneMenu = (menu: ReactNode) => !menu ? null : toolsHost
+      ? createPortal(menu, toolsHost) : <div className="project-workspace__touch-actions">{menu}</div>;
     const editor = editorPageId !== undefined && <Suspense fallback={<section className="doc-pane" aria-label="문서">
       {!wide && <div className="doc-pane__bar"><Button variant="ghost" size="sm" onClick={closeEditor}>문서 목록</Button></div>}
       <SkeletonText label="편집기를 불러오는 중…" lines={6}/>
@@ -218,20 +226,20 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
         onDirtyChange={value => { dirty.current = value; if (!opened) setAutoDirty(value); }}/>
     </Suspense>;
     return <div className="project" data-view={active} data-doc-detail={documentDetail || undefined}>
-      {!agent && <ProjectBar scope={scope}
-        tabs={tabs} active={active} onTab={changeSection} toolsRef={setToolsHost} workspacePickerRef={setWorkspacePickerHost} launchFolderRef={setLaunchFolderHost}
-        detached={detached} onManage={() => changeSection('settings')}
-        onUpdate={async patch => { await client.send({ type: 'scope.update', scopeId: scope.id, ...patch }); }}/>}
+      {!agent && <ProjectTitle scope={scope} active={active} onView={changeSection} launchFolderRef={setLaunchFolderHost}
+        detached={detached} onUpdate={async patch => { await client.send({ type: 'scope.update', scopeId: scope.id, ...patch }); }}/>}
       <div className="project__body" ref={body}>
+        {hasChatTools && <div className="project-conversation-tools">
+          <div ref={setWorkspacePickerHost}/><div className="project-conversation-tools__chat" ref={setToolsHost}/>
+        </div>}
         {codingByDefault && projectConversation && <ProjectWorkspace scopeId={`coding:${scope.id}`} active={active === 'conversation'}
-          conversations={[]} routeConversationId={null} requestDraft={false} pickerHost={null} singlePaneMenuHost={() => workspacePickerHost} allowWindows={false} emptyPaneLabel="새 에이전트"
+          conversations={[]} routeConversationId={null} requestDraft={false} pickerHost={null} allowWindows={false} emptyPaneLabel="새 에이전트"
           onActivate={action => leaveEditor(action)} onConversationChange={() => {}} focusedConversationRef={focusedCodingSession}
-          renderPane={(pane, focused, visible, bind) => projectConversation(pane.conversationId, bind, focused && visible ? launchFolderHost : null)}/>}
+          renderPane={(pane, focused, visible, bind, paneMenu) => projectConversation(pane.conversationId, bind, focused && visible ? launchFolderHost : null, paneMenu)}/>}
         {active === 'conversation' && routeError && <div className="project__page project-empty project-empty--action">
           <p role="status">{routeError}</p><Button variant="outline" onClick={() => navigate(scopePath)}>프로젝트 대화 열기</Button>
         </div>}
         {!codingByDefault && <ProjectWorkspace scopeId={scope.id} active={active === 'conversation' && !routeError} pickerHost={workspacePickerHost} windowTabId={windowTabId}
-          singlePaneMenuHost={pane => pane.conversationId?.startsWith('coding:') ? workspacePickerHost : null}
           conversations={conversations.map(row => {
             const owner = state.ghosts.find(item => item.id === row.ghostId);
             const ghost = owner?.name ?? 'Ghost';
@@ -240,20 +248,20 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
           })}
           routeConversationId={routeError ? null : requested?.id ?? null} requestDraft={!routeError && requestDraft}
           onActivate={action => leaveEditor(action)} onConversationChange={onConversationChange} focusedConversationRef={focusedConversation}
-          renderPane={(pane, focused, visible, bindConversation) => {
+          renderPane={(pane, focused, visible, bindConversation, paneMenu) => {
             const codingId = pane.conversationId?.startsWith('coding:') ? pane.conversationId.slice('coding:'.length) : null;
             if (projectConversation && (codingId || (pane.conversationId === null && !requestDraft))) {
-              return projectConversation(codingId, id => bindConversation(`coding:${id}`), detached ? undefined : focused && visible ? launchFolderHost : null);
+              return projectConversation(codingId, id => bindConversation(`coding:${id}`), detached ? undefined : focused && visible ? launchFolderHost : null, paneMenu);
             }
             const current = conversations.find(row => row.id === pane.conversationId);
             const owner = state.ghosts.find(item => item.id === current?.ghostId);
-            if (current && owner) return <GhostChat key={current.id} ghost={owner} state={state} conversationId={current.id}
-              threadId={null} navigate={navigate} toolsHost={focused && visible ? toolsHost : null} workspacePane={{ focused }}/>;
+            if (current && owner) return <>{chatPaneMenu(paneMenu)}<GhostChat key={current.id} ghost={owner} state={state} conversationId={current.id}
+              threadId={null} navigate={navigate} toolsHost={!detached && focused && visible ? toolsHost : null} workspacePane={{ focused }}/></>;
             const preselected = requestDraft && focused ? starter : mainGhost;
             const lockedGhostId = requestDraft && focused ? requestedGhostId : null;
-            return <ProjectConversationStart key={`${pane.conversationId ?? 'draft'}:${lockedGhostId ?? ''}`}
+            return <>{chatPaneMenu(paneMenu)}<ProjectConversationStart key={`${pane.conversationId ?? 'draft'}:${lockedGhostId ?? ''}`}
               scope={scope} ghosts={ghosts} initialGhostId={preselected?.id} lockGhost={lockedGhostId !== null} unavailable={pane.conversationId !== null}
-              conversations={conversations} onOpen={bindConversation}/>;
+              conversations={conversations} onOpen={bindConversation}/></>;
           }}/>}
         {active === 'work' && <div className="project__page ghost-widget-container"><ProjectWork state={state} scope={scope} ghosts={ghosts} now={now} navigate={navigate}/></div>}
         {agent}

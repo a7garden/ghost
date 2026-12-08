@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Command } from '@ghost/contract';
 import { openScreen } from './visual';
+import { projectMenu, projectTitle } from './project-title';
 
 function command<T extends Record<string, unknown>>(page: Page, command: Command): Promise<T> {
   return page.evaluate(async command => {
@@ -182,8 +183,9 @@ test('project and Ghost links reopen one durable thread without changing its pro
         card.x <= composer.x && composer.x + composer.width <= card.x + card.width);
     }).toBe(true);
     await page.setViewportSize({ width: 1440, height: 900 });
-    const projectNav = page.getByRole('navigation', { name: '프로젝트 내용' });
-    await expect(projectNav.getByRole('button', { name: '맡긴 일', exact: true })).toBeVisible();
+    await projectTitle(page).click();
+    await expect(projectMenu(page).getByRole('button', { name: '맡긴 일', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: '대화 목록', exact: true }).click();
     await conversationList(page).getByRole('button', { name: '새 대화', exact: true }).click();
     await expect(page.getByRole('button', { name: /어떤 항목부터 조사할까요/ })).toHaveCount(0);

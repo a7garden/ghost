@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { GitBranch, GitCompare, PanelLeftOpen, Plus, SquareTerminal, X } from 'lucide-react';
 import type { CodingSession as Session, CodingSessionCreate, Ghost, Scope, Work, WorkbenchState } from '@ghost/contract';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -35,12 +35,13 @@ const ATTENTION_PRIORITY: Record<Attention, number> = { done: 1, failed: 2, wait
 const RAIL_KEY = 'ghost.workbench.rail';
 const layoutKey = (scopeId: string | null) => scopeId ?? '';
 
-export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, sessionId, navigate, onProjectSignals, inProject, projectFolderHost }: {
+export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, sessionId, navigate, onProjectSignals, inProject, projectFolderHost, projectPaneMenu }: {
   scopes: readonly Scope[]; works: readonly Work[]; ghosts: readonly Ghost[]; compact: boolean;
   scopeId: string | null | undefined;
   onProjectSignals(signals: ReadonlyMap<string | null, Attention | undefined>): void;
   inProject: boolean;
   projectFolderHost?: HTMLDivElement | null;
+  projectPaneMenu?: ReactNode;
   /** Phone: an agent or the launch pad is on screen; otherwise the roster is. */
   detail: boolean; sessionId: string | null; navigate(path: string, options?: { replace?: boolean }): void;
 }) {
@@ -483,14 +484,14 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
     const ghost = !inProject && session?.ghostId ? ghostMap.get(session.ghostId) ?? { id: session.ghostId, name: 'Ghost' } : undefined;
     return <PaneHead key={id} session={session} ghost={ghost} attention={attention.get(id)} projects={scopes} currentScopeId={scopeOf(id)}
       fallbackContext={compact && !inProject ? scope?.name ?? uiTerms.noProject : undefined} active={active} onClosePane={closePane}
-      actions={agentActions(id)} readingColumn={inProject}>{terminalToggle(id)}</PaneHead>;
+      actions={agentActions(id)} readingColumn={inProject}>{terminalToggle(id)}{projectPaneMenu}</PaneHead>;
   };
 
   const paneBody = (id: string, index: number) => id === LAUNCH
     // A launch pad belongs to its project: folder and model picks never carry over to another one.
     ? <AgentLaunch key={selected ?? 'none'} folders={launchFolders} busyFolders={busyFolders} earlier={earlier} disabled={!state} onLaunch={launch} onResume={resume}
       terminal={inProject ? folder => terminalToggle(id, true, folder) : undefined}
-      projectFolderHost={projectFolderHost}
+      projectFolderHost={projectFolderHost} paneMenu={projectPaneMenu}
       onManageFolders={projectFolderHost === undefined && inProject && selected ? () => navigate(`/scopes/${encodeURIComponent(selected)}?view=settings`) : undefined}/>
     : <CodingSession id={id} onUpdate={observer} readingHeader={inProject ? paneHead(id, index) : undefined}
       changesRevision={value => setChangeRevisions(all => all[id] === value ? all : { ...all, [id]: value })}/>;
