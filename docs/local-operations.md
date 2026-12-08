@@ -86,6 +86,12 @@ Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` �
 3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
 4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
 
+### 터미널의 Nerd Font 아이콘, 3.2.36 — 2026-12-08
+
+- [v3.2.36](https://github.com/a7garden/ghost/releases/tag/v3.2.36)(`890eb69`). 터미널의 사설 사용 영역 문자에만 번들된 Symbols Nerd Font Mono를 쓴다. 일반 글자는 기존 고정폭 글꼴을 유지하고, 웹폰트 로딩이 셸 연결을 막지 않는다.
+- Host 1629 통과·46 생략, UI 468·셸 35 통과. 기존 PTY 다중 생성 테스트는 바쁜 Mac에서 5초를 넘겼고, 테스트 전체 제한만 15초로 조정했다. 격리 Host에서 Chrome과 WebKit의 데스크톱·390px 렌더를 확인했다. Chrome에서 아이콘과 일반 글자가 서로 다른 의도한 글꼴에서 온 것을 확인했다.
+- 운영 `3.2.35-6019bce` → `3.2.36-890eb69`, `lastResult=installed`, 백업 `pre-3.2.36-890eb69-1796721186812`. GitHub Host SHA-256·Developer ID 서명, 단일 리스너·runtime ready·기존 ID 보존, 운영에서 제공한 WOFF2의 SHA-256과 `font/woff2` 응답을 확인했다. 설치 Mac 앱에서 터미널을 열고 종료했으며, 다른 Space의 캡처에서는 프롬프트 픽셀이 보이지 않아 아이콘 시각 검증은 격리 브라우저에서 했다. iPhone 실기기는 확인하지 않았다.
+
 ### 프로젝트 제목으로 화면 전환, 3.2.35 — 2026-12-08
 
 - [v3.2.35](https://github.com/a7garden/ghost/releases/tag/v3.2.35)(`6019bce`). 프로젝트 제목 아래의 탭 줄을 없앴다. 제목 메뉴에서 대화·맡긴 일·프로젝트 설정을 열고, 대화가 아니면 제목에 현재 화면을 표시한다. 대화에 돌아오면 직전 대화를 이어 간다. 휴대전화에서 단일 코딩 패널의 메뉴는 입력창이나 열린 세션 도구에 붙는다.
