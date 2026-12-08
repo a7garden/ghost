@@ -86,6 +86,12 @@ Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` �
 3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
 4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
 
+### 환경 적응 제거와 메모 보존, 3.2.41 — 2026-12-08
+
+- [v3.2.41](https://github.com/a7garden/ghost/releases/tag/v3.2.41)(`f7ffdd0`). Ghost 설정의 환경 적응, `self_adapt`와 상시 프롬프트 주입을 제거했다. 비워 두지 않은 기존 메모는 각 Ghost의 비공개 기억으로 복사해 검색할 수 있게 했고, 원문과 이전 이력은 원장에 남겼다.
+- 격리 Host에서 기존 메모의 보존·검색·Ghost 간 격리, 자동 주입 없음, 복사를 다시 실행해도 중복되거나 지운 기억이 되살아나지 않는 것을 확인했다. 격리 UI에서 설정의 페르소나 편집과 기억의 이전 메모 열기를 확인했다. 데스크톱·휴대전화 설정 및 시각 비교 6건 통과. 로컬 전체 검사에서 터미널 타이밍 실패가 있었고, 변경 전 `main`에서도 PTY 빠른 종료와 Claude 대기 검사가 실패했다. [릴리스 CI](https://github.com/a7garden/ghost/actions/runs/48036278166) Host 1629 통과·47 생략, UI 468·셸 35 통과.
+- 운영 `3.2.39-ef58142` → `3.2.41-f7ffdd0`, `lastResult=installed`, 백업 `pre-3.2.41-f7ffdd0-1796726228572`. SHA-256·Developer ID 서명·Mac 공증 티켓과 Gatekeeper, 62062 단일 리스너·runtime ready, 기존 Ghost 32·대화 750·맡긴 일 204개 ID 보존을 확인했다. 메인 메모 3,699자가 기억 파일에 원문 그대로 한 번만 복사됐다. 운영 Host의 브라우저 설정에서 환경 적응이 없고 페르소나와 이전 메모가 있는 것을 확인했다. 설치된 Mac 앱 창은 다른 Space에 있어 강제로 전면에 띄우지 않았고 iPhone 실기기는 보지 않았다.
+
 ### 자기 페르소나 편집과 스킬 경량화, 3.2.39 — 2026-12-08
 
 - [v3.2.39](https://github.com/a7garden/ghost/releases/tag/v3.2.39)(`ef58142`). 프로젝트 밖 직접 대화에서 소유자가 요청하면 메인과 설치형 Ghost가 자기 페르소나의 한 구절만 바꾸거나 짧은 규칙을 덧붙인다. 권한·모델은 건드리지 않고 변경 기록과 동일 호출 영수증을 남긴다. 지정한 스킬은 평소 이름·사용 조건만 싣고 필요할 때 본문을 읽는다. 직접 첨부한 스킬 본문은 기존 한도를 유지한다.
