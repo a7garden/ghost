@@ -192,7 +192,9 @@ test("detects a foreground omp in a shell, reports quiet once, and ignores an ag
   const f = fixture({ pollMs: 40, quietMs: 650, onEvent: (_terminal, event) => events.push(event) });
   try {
     const omp = join(f.cwd, "omp");
-    writeFileSync(omp, "#!/bin/sh\nprintf 'turn started\\n'\n/bin/sleep 2\n", { mode: 0o700 });
+    // Keep each phase alive until the process sampler observes it. The input releases
+    // the fixture without echoing new activity after the quiet notification.
+    writeFileSync(omp, "#!/bin/sh\nstty -echo\nprintf 'Working...\\n'\nIFS= read -r phase\nprintf '\\033[2J\\033[Hturn finished\\n'\nIFS= read -r phase\nstty echo\n", { mode: 0o700 });
     const id = f.terminals.create({ cwd: f.cwd, ...dimensions, command: "/bin/bash", args: ["--noprofile", "--norc", "-i"] });
     f.terminals.input(id, `/bin/sleep 0.35 # ${omp}\r`);
     const out = capture(f.terminals, id);
@@ -200,16 +202,18 @@ test("detects a foreground omp in a shell, reports quiet once, and ignores an ag
     expect(f.terminals.list()[0]?.agent).toBeNull();
     expect(f.terminals.busy()).toBe(false);
     f.terminals.input(id, `"${omp}"; printf 'RETURNED:%s\\n' TO_SHELL\r`);
-    await eventually(() => f.terminals.list()[0]?.agent === "omp" && f.terminals.list()[0]?.state === "working");
+    await eventually(() => out.text().includes("Working...") && f.terminals.list()[0]?.agent === "omp" && f.terminals.list()[0]?.state === "working");
     expect(f.terminals.busy()).toBe(true);
+    f.terminals.input(id, "finish\r");
     await eventually(() => events.length === 1);
     expect(events).toEqual([{ type: "finished", agent: "omp", reason: "quiet" }]);
     expect(f.terminals.list()[0]).toMatchObject({ agent: "omp", state: "idle" });
     expect(f.terminals.busy()).toBe(false);
+    f.terminals.input(id, "exit\r");
     await eventually(() => f.terminals.list()[0]?.agent === null && out.text().includes("RETURNED:TO_SHELL"));
     expect(events).toHaveLength(1);
   } finally { await f.close(); }
-});
+}, 20_000);
 
 test("a Claude permission dialog waits once; clearing it resumes work and allows a single completion", async () => {
   const events: TerminalAgentEvent[] = [];
