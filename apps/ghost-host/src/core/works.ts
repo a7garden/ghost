@@ -263,7 +263,9 @@ export class Works {
   update(workId: string, change: Partial<Pick<Work, "title" | "brief" | "acceptance" | "deadlineAt" | "budgetMinutes">>, authority: "owner" | "origin" = "owner"): Work {
     const work = this.ledger.work(workId);
     if (isTerminal(work)) throw conflict(`Work is ${work.state}`);
-    if (this.core.singleGhost && change.acceptance) this.checkReviewer(change.acceptance.reviewer, work.ghostId);
+    // A reviewer stored before the cutover may be sent back unchanged when the owner edits other fields.
+    const nextReviewer = change.acceptance?.reviewer;
+    if (this.core.singleGhost && nextReviewer?.kind === "ghost" && !(work.acceptance.reviewer?.kind === "ghost" && work.acceptance.reviewer.ghostId === nextReviewer.ghostId)) throw invalid('검토는 새 세션에서 합니다. 검토 모델을 지정하거나 기본 검토를 사용하세요.');
     if (authority !== "owner" && change.deadlineAt !== undefined) throw forbidden("only the owner sets or extends a due date");
     if (authority !== "owner" && change.budgetMinutes !== undefined && change.budgetMinutes > work.budgetMinutes) throw forbidden("the origin extends a paused budget once with work_decide");
     const resumesBudget = authority === "owner" && work.hold === "budget" && change.budgetMinutes !== undefined && change.budgetMinutes * 60_000 > budgetSpent(work);

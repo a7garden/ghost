@@ -12,7 +12,7 @@ const DEFAULT_HOURS: DutyHours = { start: '09:00', end: '18:00', days: [1, 2, 3,
 const clock = (at: number) => new Date(at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 
 /**
- * 근무 시간표. 시간표 밖에서는 모든 Ghost 가 스스로 새 일을 시작하지 않는다.
+ * 근무 시간표. 시간표 밖에서는 Ghost 가 스스로 새 일을 시작하지 않는다.
  * 제목 표시줄의 원버튼은 다음 시간표 경계까지만 시간표를 덮는다.
  */
 export function DutySettings() {

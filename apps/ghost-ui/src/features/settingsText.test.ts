@@ -12,12 +12,13 @@ describe('describeRule', () => {
     expect(text.subject).toBe('브라우저 클릭');
     expect(text.conditions).toEqual(['되돌릴 수 없는 일']);
     expect(text.outcome).toBe('막기');
-    expect(text.reach).toBe('모든 Ghost · 모든 프로젝트');
+    expect(text.reach).toBe('모든 프로젝트');
+    expect(describeRule(rule({ ghostId: 'g9' }), null).reach).toBe('Ghost · 모든 프로젝트');
   });
 
-  it('names who looks first and what happens on silence', () => {
+  it('reads a reviewer rule as the owner decision it resolves to, and keeps its limits', () => {
     const text = describeRule(rule({ tool: 'mail_send', decision: 'owner', reviewer: { kind: 'main' }, maxPerDay: 5, autoResolve: { afterMinutes: 90, answer: 'recommended' } }), null);
-    expect(text.outcome).toBe('메인 Ghost가 먼저 보고 내가 확인');
+    expect(text.outcome).toBe('내가 확인');
     expect(text.extras).toEqual(['하루 5번까지만', '90분 안에 답이 없으면 추천대로 진행']);
   });
 

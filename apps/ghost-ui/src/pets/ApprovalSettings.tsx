@@ -1,11 +1,9 @@
 import { useState } from 'react';
-import { Check, Crown } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { DEFAULT_APPROVAL_POLICY, DEFAULT_OWNER_LANGUAGE, type ApprovalPolicy } from '@ghost/contract';
-import { InlineError, SelectField, SettingsGroup, SettingsRow, Switch } from '../ui';
+import { InlineError, SelectField, SettingsGroup, SettingsRow } from '../ui';
 import { useHost } from '../host/context';
 import { useHostState } from '../host/store';
-import { DotAvatar } from '../components/DotAvatar';
-import { toneFor } from '../features/ghostState';
 import '../features/SettingsPages.css';
 
 /** Languages offered for what Ghosts write to the owner; Ghosts still think in whatever language suits them. */
@@ -20,13 +18,6 @@ export const autoWaits: readonly { value: string; label: string }[] = [
   { value: '10', label: '10분' }, { value: '30', label: '30분' },
   { value: '60', label: '1시간' }, { value: '120', label: '2시간' }, { value: '480', label: '8시간' },
 ];
-
-/** The policy with one Ghost's exception set; `auto` is the default, so it is stored as no exception. */
-export function withGhostRule(policy: ApprovalPolicy, ghostId: string, automatic: boolean): ApprovalPolicy {
-  const ghosts = { ...policy.ghosts };
-  if (automatic) delete ghosts[ghostId]; else ghosts[ghostId] = 'owner';
-  return { ...policy, ghosts };
-}
 
 function useSettingsSave() {
   const { store, client } = useHost();
@@ -59,9 +50,8 @@ export function OwnerLanguageSettings() {
 }
 
 export function ApprovalSettings() {
-  const { state, settings, pending, save, feedback } = useSettingsSave();
+  const { settings, pending, save, feedback } = useSettingsSave();
   const policy: ApprovalPolicy = settings?.approvals ?? DEFAULT_APPROVAL_POLICY;
-  const ghosts = (state?.ghosts ?? []).filter(ghost => ghost.state !== 'retired');
   return <section className="settings-ledger">
     <SettingsGroup title={<span className="sr-only">자동 승인</span>} className="settings-ledger__group" description="결제, 카드 입력, 메일·댓글 발송, 삭제는 직접 승인해야 합니다.">
       <SettingsRow className="settings-ledger__wide-value" label="답이 없을 때" description="추천안이 있는 질문이나 되돌릴 수 있는 요청을 추천대로 진행합니다.">
@@ -69,28 +59,7 @@ export function ApprovalSettings() {
           onValueChange={value => save({ approvals: { ...policy, autoMinutes: Number(value) } }, '자동 진행 시간을 저장했습니다.')}
           options={autoWaits.some(option => option.value === String(policy.autoMinutes)) ? [...autoWaits] : [...autoWaits, { value: String(policy.autoMinutes), label: `${policy.autoMinutes}분` }]}/>
       </SettingsRow>
-      <SettingsRow label="메인 Ghost가 먼저 검토" description="되돌릴 수 있는 요청은 대신 정하고, 직접 승인이 필요한 요청에는 의견만 남깁니다." htmlFor="delegate-switch">
-        <Switch id="delegate-switch" checked={policy.delegate === 'reversible'} disabled={pending || !settings}
-          onCheckedChange={checked => save({ approvals: { ...policy, delegate: checked ? 'reversible' : 'none' } }, checked ? '메인 Ghost가 먼저 검토합니다.' : '메인 검토 없이 직접 판단합니다.')}/>
-      </SettingsRow>
     </SettingsGroup>
-
-    {ghosts.length > 0 && <SettingsGroup title="Ghost별 자동 승인" className="settings-ledger__group"
-      description="메인 Ghost는 자기 요청을 검토하지 않습니다. 자동 진행 시간만 적용됩니다.">
-      <div className="approval-roster" role="group" aria-label="Ghost별 자동 승인">
-        {ghosts.map(ghost => {
-          const automatic = policy.ghosts?.[ghost.id] !== 'owner';
-          return <button key={ghost.id} type="button" className="approval-roster__row" aria-pressed={automatic} disabled={pending || !settings}
-            aria-label={`${ghost.name}: ${automatic ? '자동 승인' : '직접 승인'}`}
-            onClick={() => save({ approvals: withGhostRule(policy, ghost.id, !automatic) }, `${ghost.name}: ${automatic ? '늘 직접 승인' : '자동 승인 켬'}`)}>
-            <DotAvatar profileId={ghost.id} tone={toneFor(ghost.id)} size={24}/>
-            <span className="approval-roster__name">{ghost.name}{ghost.isDefault && <Crown aria-label="메인 Ghost"/>}</span>
-            <span className="approval-roster__mode">{automatic ? '자동 승인' : '직접 승인'}</span>
-          </button>;
-        })}
-      </div>
-    </SettingsGroup>}
-
     {feedback}
   </section>;
 }

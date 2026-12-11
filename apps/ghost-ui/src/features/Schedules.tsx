@@ -86,7 +86,7 @@ export function Schedules({ ghostId }: { ghostId?: string }) {
       }}/>}
       {editor === 'tell' && <TellRule main={talkingGhost} label="예약하고 싶은 일"
         placeholder="언제 어떤 일을 할까요?"
-        consequence={`${talkingGhost?.name ?? '메인 Ghost'}의 대화에 바로 예약할 수 있습니다. 반복 시작 시각을 정하려면 직접 예약해 주세요.`}
+        consequence={`${talkingGhost?.name ?? 'Ghost'}의 대화에 바로 예약할 수 있습니다. 반복 시작 시각을 정하려면 직접 예약해 주세요.`}
         requestText={words => `아래 요청을 이 대화에 schedule_create로 예약해 줘. 내 시간대는 ${Intl.DateTimeFormat().resolvedOptions().timeZone}야. 시각이나 간격이 모호하면 예약하기 전에 먼저 물어봐.\n\n${words}`}
         onClose={closeEditor}/>}
       {shownSchedules.length > 0 && <ul className="settings-list" role="list">{shownSchedules.map(schedule =>

@@ -7,7 +7,7 @@ import { liveWorks } from '../features/ghostState';
 const clock = (at: number) => new Date(at).toLocaleString('ko-KR', { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 
 /**
- * 출근 · 퇴근 원버튼. 퇴근하면 모든 Ghost 가 스스로 새 일을 시작하지 않는다(자율 깨우기 · 예약 · 활동 규칙).
+ * 출근 · 퇴근 원버튼. 퇴근하면 Ghost 가 스스로 새 일을 시작하지 않는다(자율 깨우기 · 예약 · 활동 규칙).
  * 진행 중인 일은 마저 끝낸다. 근무 시간표가 있으면 누른 상태는 다음 시간표 경계까지만 간다.
  */
 export function DutySwitch({ state }: { state: State }) {

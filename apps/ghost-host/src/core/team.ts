@@ -38,6 +38,8 @@ export class Team {
    * into a conversation of the main itself, where the ordinary origin report carries the outcome.
    */
   async report(work: Work): Promise<void> {
+    // One Ghost already receives every origin report; a second read-only look would only spend a wake.
+    if (this.core.singleGhost) return;
     if (!this.ordinary(work) || !isTerminal(work) || work.state === "cancelled") return;
     const main = this.main();
     if (!main) return;
@@ -48,6 +50,7 @@ export class Team {
 
   /** A blocked non-activity Work pulls the main's next look forward; blocked Work sends no origin report. */
   async blocked(work: Work): Promise<void> {
+    if (this.core.singleGhost) return;
     if (work.state !== "blocked" || work.activityId) return;
     await this.core.autonomy.teamChanged(work);
   }

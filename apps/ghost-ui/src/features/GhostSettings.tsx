@@ -252,7 +252,7 @@ function GhostAccess({ ghost, saving, update }: { ghost: Ghost; saving: boolean;
   };
   return <div className="ghost-access">
     <div className="ghost-access__context">
-      <strong>{ghost.source ? '설치한 패키지로 시작' : ghost.isDefault ? '메인 Ghost 기본 설정으로 시작' : '이 Ghost에 지정된 도구와 스킬 사용'}</strong>
+      <strong>{ghost.source ? '설치한 패키지로 시작' : '기본 설정으로 시작'}</strong>
       <p>Ghost는 맡긴 일에 맞는 도구와 스킬을 골라 씁니다. 권한이 더 필요하면 Ghost가 요청할 수 있습니다.</p>
     </div>
     <Panel title="개별 설정">

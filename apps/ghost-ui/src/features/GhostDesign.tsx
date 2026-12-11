@@ -12,7 +12,7 @@ import { PetSprite } from '../pets/PetSprite';
 import { spriteVersionOf } from '../pets/sprites';
 
 /**
- * 꾸미기: 한 Ghost의 모습만 고친다. 이름·메인·상태·모델·역할·도구·샌드박스는 Ghost 설정이 맡는다.
+ * 꾸미기: 한 Ghost의 모습만 고친다. 이름·상태·모델·역할·도구·샌드박스는 Ghost 설정이 맡는다.
  * 고른 모습은 바로 보이고 뒤에서 ghost.update로 저장되며, 마지막 선택이 남는다.
  */
 export function GhostDesignEditor({ ghostId }: { ghostId: string }) {

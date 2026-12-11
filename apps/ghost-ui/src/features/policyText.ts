@@ -25,8 +25,9 @@ export const targetKinds: { value: NonNullable<PolicyConditions['targetKind']>; 
 
 export const decisionLabels: Record<PolicyDecision, string> = { allow: '바로 진행', owner: '내가 확인', review: '검토 후 진행', deny: '막기' };
 
+/** One Ghost executes and never judges its own request, so a rule's reviewer has no one else to hand the request to: the owner decides. */
 export const decisionHints: Record<PolicyDecision, string> = {
-  allow: '묻지 않고 바로 진행합니다.', owner: '내가 승인해야 진행합니다.', review: '메인 Ghost나 지정한 검토자가 판단합니다.', deny: '항상 거절합니다.',
+  allow: '묻지 않고 바로 진행합니다.', owner: '내가 승인해야 진행합니다.', review: '검토할 별도 실행자가 없어 내가 승인해야 진행합니다.', deny: '항상 거절합니다.',
 };
 
 /** Yes/no conditions, worded as the owner would say them; `yes`/`no` complete "…인 일". */
@@ -43,9 +44,9 @@ export interface RuleText {
   subject: string;
   /** Narrowing conditions in plain words; empty when the rule covers everything about the subject. */
   conditions: string[];
-  /** What happens, e.g. 「막기」 or 「메인 Ghost가 검토 후 진행」. */
+  /** What happens, e.g. 「막기」 or 「내가 확인」. */
   outcome: string;
-  /** Who and where the rule applies, e.g. 「모든 Ghost · 모든 프로젝트」. */
+  /** Where the rule applies, e.g. 「모든 프로젝트」; an executor is named only for a rule bound to one. */
   reach: string;
   /** Limits and timeouts, plain words. */
   extras: string[];
@@ -63,10 +64,8 @@ export function describeRule(rule: PolicyRule, state: Pick<State, 'ghosts' | 'sc
   else if (when.targetId) conditions.push(when.targetId);
   if (when.access) conditions.push(when.access === 'read' ? '보기만 하는 일' : '바꾸는 일');
   for (const axis of conditionAxes) if (when[axis.key] !== undefined) conditions.push(when[axis.key] ? axis.yes : axis.no);
-  const reviewer = rule.reviewer ? rule.reviewer.kind === 'main' ? '메인 Ghost' : rule.reviewer.kind === 'ghost' ? ghostName(rule.reviewer.ghostId) : `모델 조합 ${rule.reviewer.slot}` : null;
-  const outcome = rule.decision === 'review' && reviewer ? `${reviewer}가 검토 후 진행`
-    : rule.decision === 'owner' && reviewer ? `${reviewer}가 먼저 보고 내가 확인` : decisionLabels[rule.decision];
-  const who = rule.ghostId ? ghostName(rule.ghostId) : '모든 Ghost';
+  const outcome = rule.decision === 'review' || rule.decision === 'owner' && rule.reviewer ? decisionLabels.owner : decisionLabels[rule.decision];
+  const who = rule.ghostId ? ghostName(rule.ghostId) : null;
   const where = rule.scopeId ? state?.scopes.find(scope => scope.id === rule.scopeId)?.name ?? '프로젝트' : '모든 프로젝트';
   const activity = rule.triggerId ? state?.activities?.find(item => item.id === rule.triggerId)?.name ?? '자동 활동' : null;
   const extras = [
