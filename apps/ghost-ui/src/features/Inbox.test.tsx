@@ -25,16 +25,16 @@ const state = {
 
 const render = (focus: string | null = null) => renderToStaticMarkup(createElement(HostProvider, null, createElement(InboxView, { state, navigate() {}, focusDecisionId: focus })));
 
-it('shows one actionable card, progress, and a separate ledger for the main Ghost', () => {
+it('shows one actionable card and its progress without delegating owner decisions', () => {
   const markup = render();
   expect(markup).toContain('data-recommended="true"');
   expect(markup).toContain('제품 검토');
-  expect(markup).toContain('메인에게 맡기기');
+  expect(markup).not.toContain('메인에게 맡기기');
   expect(markup).toContain('나중에');
   expect(markup).toContain('어느 쪽으로 할까요?');
   expect(markup).not.toContain('메일 보내기 승인');
   expect(markup).toContain('2건 중 1번째');
-  expect(markup).toContain('data-inbox-kind="handed-over"');
+  expect(markup).not.toContain('data-inbox-kind="handed-over"');
   expect(markup).toContain('자세한 근거');
 });
 

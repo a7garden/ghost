@@ -17,7 +17,7 @@ import { browserEffectEvidence, browserHandoffProposal, decisionChip, decisionHe
 import { goalError } from './goals/goalError';
 import { GoalClauses } from './goals/GoalStatement';
 import { pendingDecisions, toneFor } from './ghostState';
-import { canHandOver, deferDecision, fullTextOpen, ownerOrder, setFullTextOpen, useLater } from './decisionQueue';
+import { deferDecision, fullTextOpen, ownerOrder, setFullTextOpen, useLater } from './decisionQueue';
 import { relativeTime, useNow } from './time';
 import { uiTerms } from '../uiText';
 import { isMac, modKey } from '../ui/keys';
@@ -325,7 +325,7 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
 
     {!secureForm && handoff && <HandoffPanel decision={decision} handoff={handoff} busy={busy}/>}
 
-    {review?.mainNote && !isResult && <div className="decision__review"><p><strong>메인 의견</strong> {review.mainNote}</p></div>}
+    {review?.mainNote && !isResult && <div className="decision__review"><p><strong>이전 검토 의견</strong> {review.mainNote}</p></div>}
     </div>
 
     <div className={docked ? 'decision__response answer-panel__actions' : 'decision__response'}>
@@ -681,15 +681,6 @@ export function DecisionDeck({ state, navigate, focusId, overview = false, docke
     deferDecision(current.id); setPick({ id: pending[at + 1]?.id ?? null, index: at });
     setSettled({ id: current.id, text: '나중에 보도록 뒤로 보냈습니다', stays: true }); setFocusNext(true);
   };
-  const handOverCurrent = () => {
-    if (!current) return;
-    const id = current.id;
-    setError('');
-    void client.send({ type: 'decision.delegate', decisionId: id })
-      .then(() => setSettled({ id, text: '메인 Ghost에게 맡겼습니다' }))
-      .catch(e => setError(e instanceof Error ? e.message : '메인 Ghost에게 맡기지 못했습니다.'));
-    setFocusNext(true);
-  };
   const ghostName = state.ghosts.find(ghost => ghost.id === current?.ghostId)?.name ?? 'Ghost';
   const workTitle = current?.workId ? state.works.find(work => work.id === current.workId)?.title : undefined;
   const names = new Map(state.ghosts.map(ghost => [ghost.id, ghost.name]));
@@ -735,7 +726,6 @@ export function DecisionDeck({ state, navigate, focusId, overview = false, docke
     {current && (!docked || pending.length > 1) && <header className="deck__head">
       {!docked && <h2 className="section-title">확인 필요</h2>}
       <div className="deck__quick">
-        {canHandOver(current, state) && <button type="button" title="메인 Ghost가 대신 정합니다. 되돌릴 수 있는 결정만 맡길 수 있습니다." onClick={handOverCurrent}>메인에게 맡기기</button>}
         {canLater && <button type="button" title="나중에 (L)" aria-keyshortcuts="L" onClick={deferCurrent}>나중에</button>}
       </div>
       {pending.length > 1 && <div className="deck__nav">

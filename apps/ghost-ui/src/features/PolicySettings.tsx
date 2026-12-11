@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { PolicyConditions, PolicyDecision, PolicyReviewer, PolicyRule } from '@ghost/contract';
+import type { PolicyConditions, PolicyDecision, PolicyRule } from '@ghost/contract';
 import { Button, InlineError, SettingsGroup } from '../ui';
 import { useHost } from '../host/context';
 import { useHostState } from '../host/store';
@@ -85,7 +85,7 @@ function RuleEditor({ rule, scopeId: initialScope, onClose }: { rule: PolicyRule
   const { store, client } = useHost();
   const { state } = useHostState(store);
   const [scopeId, setScopeId] = useState(rule === null ? initialScope ?? '' : rule.scopeId ?? '');
-  const [ghostId, setGhostId] = useState(rule?.ghostId ?? '');
+  const ghostId = rule?.ghostId;
   const [triggerId, setTriggerId] = useState(rule?.triggerId ?? '');
   const choices = rule && !toolChoices.includes(rule.tool) && toolLabel(rule.tool) !== rule.tool ? [...toolChoices, rule.tool] : toolChoices;
   const knownTool = rule === null ? '*' : choices.includes(rule.tool) ? rule.tool : CUSTOM;
@@ -93,9 +93,6 @@ function RuleEditor({ rule, scopeId: initialScope, onClose }: { rule: PolicyRule
   const [customTool, setCustomTool] = useState(knownTool === CUSTOM ? rule?.tool ?? '' : '');
   const [when, setWhen] = useState<PolicyConditions>(rule?.when ?? {});
   const [decision, setDecision] = useState<PolicyDecision>(rule?.decision ?? 'owner');
-  const [reviewer, setReviewer] = useState<string>(rule?.reviewer?.kind ?? 'none');
-  const [reviewerGhost, setReviewerGhost] = useState(rule?.reviewer?.kind === 'ghost' ? rule.reviewer.ghostId : '');
-  const [reviewerSlot, setReviewerSlot] = useState(rule?.reviewer?.kind === 'slot' ? rule.reviewer.slot : '');
   const [daily, setDaily] = useState(rule?.maxPerDay?.toString() ?? '');
   const [amount, setAmount] = useState(rule?.maxAmount?.value.toString() ?? '');
   const [currency, setCurrency] = useState(rule?.maxAmount?.currency ?? 'KRW');
@@ -105,7 +102,7 @@ function RuleEditor({ rule, scopeId: initialScope, onClose }: { rule: PolicyRule
   const axis = <K extends keyof PolicyConditions>(key: K, value: PolicyConditions[K]) => setWhen(current => { const next = { ...current }; if (value === undefined || value === '') delete next[key]; else next[key] = value; return next; });
   const tool = (toolChoice === CUSTOM ? customTool : toolChoice).trim();
   const settled = decision === 'review' || decision === 'owner';
-  const review: PolicyReviewer | undefined = reviewer === 'main' ? { kind: 'main' } : reviewer === 'ghost' && reviewerGhost ? { kind: 'ghost', ghostId: reviewerGhost } : reviewer === 'slot' && reviewerSlot ? { kind: 'slot', slot: reviewerSlot } : undefined;
+  const review = decision === 'review' ? rule?.reviewer ?? undefined : undefined;
   const input = { scopeId: scopeId || undefined, ghostId: ghostId || undefined, triggerId: triggerId || undefined, tool, when, decision, reviewer: settled ? review : undefined,
     maxPerDay: daily ? Number(daily) : undefined, maxAmount: amount ? { value: Number(amount), currency } : undefined, autoResolve: minutes && settled ? { afterMinutes: Number(minutes), answer } : undefined };
   const preview = tool ? describeRule({ id: 'draft', revision: 1, createdBy: { kind: 'owner' }, ...input } as PolicyRule, state) : null;
@@ -113,11 +110,9 @@ function RuleEditor({ rule, scopeId: initialScope, onClose }: { rule: PolicyRule
     event.preventDefault(); setError(''); setBusy(true);
     try {
       if (!tool) throw new Error('어떤 행동에 대한 규칙인지 정해 주세요.');
-      if (decision === 'review' && !review) throw new Error('검토할 Ghost를 선택하세요.');
       await client.send(rule ? { type: 'rule.update', ruleId: rule.id, ...input, scopeId: input.scopeId ?? null, ghostId: input.ghostId ?? null, triggerId: input.triggerId ?? null, reviewer: input.reviewer ?? null, maxPerDay: input.maxPerDay ?? null, maxAmount: input.maxAmount ?? null, autoResolve: input.autoResolve ?? null } : { type: 'rule.create', ...input }); onClose();
     } catch (reason) { setError(errorText(reason)); } finally { setBusy(false); }
   };
-  const ghosts = (state?.ghosts ?? []).filter(ghost => !ghost.deletedAt);
   const narrowed = Boolean(when.targetId) || conditionAxes.some(item => when[item.key] !== undefined);
   return <form className="infra-editor" onSubmit={event => void save(event)} aria-label={rule ? `${uiTerms.rules} 편집` : `${uiTerms.rules} 추가`}>
     <fieldset disabled={busy} className="infra-form border-0 m-0 p-0">
@@ -138,15 +133,11 @@ function RuleEditor({ rule, scopeId: initialScope, onClose }: { rule: PolicyRule
       </details>
       <div className="infra-columns">
         <Choice label="프로젝트" value={scopeId} onChange={setScopeId} options={[{ value: '', label: '모든 프로젝트' }, ...(state?.scopes ?? []).map(scope => ({ value: scope.id, label: scope.name }))]}/>
-        <Choice label="실행하는 Ghost" value={ghostId} onChange={setGhostId} options={[{ value: '', label: '모든 Ghost' }, ...ghosts.map(ghost => ({ value: ghost.id, label: ghost.name }))]}/>
+        {ghostId && !state?.ghosts.some(ghost => ghost.id === ghostId && ghost.isDefault) && <p>보관된 실행자에만 적용된 규칙입니다.</p>}
       </div>
       {(state?.activities ?? []).some(activity => !activity.deletedAt) && <Choice label="자동 활동" value={triggerId} onChange={setTriggerId} options={[{ value: '', label: '모든 자동 활동' }, ...(state?.activities ?? []).filter(activity => !activity.deletedAt).map(activity => ({ value: activity.id, label: activity.name }))]}/>}
-      <Choice label="처리" value={decision} onChange={value => setDecision(value as PolicyDecision)} options={decisions} description={decisionHints[decision]}/>
+      <Choice label="처리" value={decision} onChange={value => setDecision(value as PolicyDecision)} options={decisions.filter(option => option.value !== 'review' || rule?.decision === 'review')} description={decisionHints[decision]}/>
       {settled && <>
-        <Choice label={decision === 'review' ? '검토자' : '먼저 의견을 낼 검토자'} value={reviewer} onChange={setReviewer}
-          options={[{ value: 'none', label: '없음' }, { value: 'main', label: '메인 Ghost' }, { value: 'ghost', label: 'Ghost 지정' }, ...(Object.keys(state?.settings.slots ?? {}).length ? [{ value: 'slot', label: uiTerms.modelCombos }] : [])]}/>
-        {reviewer === 'ghost' && <Choice label="검토할 Ghost" required value={reviewerGhost} onChange={setReviewerGhost} options={[{ value: '', label: '선택' }, ...ghosts.map(ghost => ({ value: ghost.id, label: ghost.name }))]}/>}
-        {reviewer === 'slot' && <Choice label="검토에 쓸 모델 조합" required value={reviewerSlot} onChange={setReviewerSlot} options={[{ value: '', label: '선택' }, ...Object.keys(state?.settings.slots ?? {}).map(name => ({ value: name, label: name }))]}/>}
         <div className="infra-columns">
           <TextField label="답이 없으면 몇 분 뒤 자동 처리" type="number" min={1} max={1440} value={minutes} onChange={setMinutes} description="비우면 자동 처리하지 않습니다."/>
           <Choice label="자동 처리 방식" value={answer} onChange={value => setAnswer(value as 'approve' | 'recommended')} options={[{ value: 'approve', label: '승인' }, { value: 'recommended', label: '추천대로 진행' }]}/>

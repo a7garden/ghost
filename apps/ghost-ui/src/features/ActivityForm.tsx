@@ -4,7 +4,7 @@ import type { Activity, ActivityConfig, ActivitySource, Connection, Ghost, Ghost
 import { FolderField } from '../components/FolderPicker';
 import { toolLabels } from './toolLabels';
 import { visibleGhosts } from './ghostState';
-import { activityToolChoices, buildActivityConfig, deliveryLabel, draftFromConfig, emptyDraft, executionLabel, intersectTools, DEFAULT_ACTIVITY_TOOLS, externalActionsLabel, policySummary, sourceKindLabel, sourceSummary } from './activity-config';
+import { activityToolChoices, buildActivityConfig, deliveryLabel, draftFromConfig, emptyDraft, executionLabel, externalActionsLabel, policySummary, sourceKindLabel, sourceSummary } from './activity-config';
 import { intervalLabel } from './Schedules';
 import { ruleError, ruleKeys } from './standing-rules';
 
@@ -99,23 +99,13 @@ export function ActivityRuleEditor({ state, connections, activity, initialScopeI
   const ghosts = formGhosts(state, activity);
   const [draft, setDraft] = useState(() => {
     if (activity) return draftFromConfig(activity);
-    // A project has no default Ghost: the main Ghost executes until the owner picks another.
-    const receiver = ghosts.find(ghost => ghost.isDefault) ?? ghosts[0] ?? null;
+    const receiver = ghosts.find(ghost => ghost.isDefault) ?? null;
     return { ...emptyDraft(receiver), scopeId: initialScopeId ?? '', commitScopeId: initialScopeId ?? '' };
   });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const ghost = ghosts.find(item => item.id === draft.ghostId);
   const set = (patch: Partial<typeof draft>) => setDraft(prev => ({ ...prev, ...patch }));
-
-  const selectGhost = (ghostId: string) => setDraft(prev => {
-    const next = ghosts.find(item => item.id === ghostId);
-    return {
-      ...prev, ghostId,
-      tools: intersectTools(DEFAULT_ACTIVITY_TOOLS, next?.tools ?? []),
-      ...(prev.executionKind === 'host' && next?.hostExecution !== true ? { executionKind: 'workspace' as const, hostCwd: '' } : {}),
-    };
-  });
 
   const sourceConnections = connections.filter(connection => draft.sourceKind === 'poll' ? connection.config.kind === 'api' : draft.sourceKind === 'mail'
     ? connection.config.kind === 'mail' : connection.config.kind === 'github' || connection.config.kind === 'gitea');
@@ -216,10 +206,6 @@ export function ActivityRuleEditor({ state, connections, activity, initialScopeI
       </>}
     </>} does={<>
       <div className="rule-inline">
-        <label className="rule-clause">
-          {choice('Ghost', draft.ghostId, selectGhost, <><option value="">Ghost 선택</option>{optionList(ghosts.map(item => ({ value: item.id, label: item.isDefault ? `${item.name} · 메인` : item.name })))}</>, !!activity || !ghosts.length)}
-          에게
-        </label>
         <label className="rule-clause">프로젝트
           {choice('프로젝트', draft.scopeId, scopeId => set({ scopeId }), <><option value="">전체</option>{optionList(scopes)}</>)}
         </label>

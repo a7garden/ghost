@@ -37,13 +37,13 @@ export function createAutonomyTools(core: Core): Extension {
     name: "ghost.autonomy",
     tools: [defineTool({
       name: "plan_next",
-      description: "Decide when you next look at your work on your own, and why. The Host wakes this conversation then, or earlier when a watched project changes. Replaces your previous plan. The main Ghost may plan another Ghost's next look with ghost_id.",
+      description: "Schedule the next read-only look, replacing the previous plan. A watched project's change can bring it forward.",
       parameters: Type.Object({
         after_minutes: Type.Optional(Type.Integer({ minimum: PLAN_MIN_MINUTES, maximum: PLAN_MAX_MINUTES, description: "Minutes from now" })),
         at: Type.Optional(Type.String({ minLength: 1, description: "Exact ISO 8601 time instead of after_minutes" })),
         intent: Type.String({ minLength: 1, maxLength: 1024, description: "What you will look at or do then, and why" }),
         watch_scope_ids: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { maxItems: 8, description: "Project Scopes whose new commits should wake you earlier; replaces the watched list" })),
-        ghost_id: Type.Optional(Type.String({ minLength: 1, description: "Main Ghost only: plan this teammate instead of yourself" })),
+        ...(core.singleGhost ? {} : { ghost_id: Type.Optional(Type.String({ minLength: 1, description: "Main Ghost only: plan this teammate instead of yourself" })) }),
       }),
       replay: "safe",
       async execute(args, api) {
@@ -61,7 +61,7 @@ export function createAutonomyTools(core: Core): Extension {
           const now = Date.now();
           const at = args.at === undefined ? now + args.after_minutes! * 60_000 : Date.parse(args.at);
           if (!Number.isFinite(at)) throw invalid("at must be an ISO 8601 time");
-          const plan = await core.autonomy.plan(scope.ghost, args.ghost_id ?? scope.ghost.id, { at, intent: args.intent, watch: args.watch_scope_ids }, now);
+          const plan = await core.autonomy.plan(scope.ghost, !core.singleGhost && typeof args.ghost_id === 'string' ? args.ghost_id : scope.ghost.id, { at, intent: args.intent, watch: args.watch_scope_ids }, now);
           const who = plan.ghostId === scope.ghost.id ? "You" : core.ledger.ghost(plan.ghostId).name;
           return { output: [{ type: "text", text: `${who} will look again at ${new Date(plan.nextAt!).toISOString()}${plan.watch.length ? `, earlier if a watched project changes` : ""}.` }] };
         } catch (error) {

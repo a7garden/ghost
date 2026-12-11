@@ -1,6 +1,5 @@
 import type { State, Work } from '@ghost/contract';
 import { routeLabels, uiTerms } from '../uiText';
-import { ghostAddPath } from './ghostRoutes';
 import { workbenchPath } from './workbenchRoute';
 import { ghostSettingsDetail, ghostSettingsDetails, ghostSettingsPath, isSettingsId, settingsPages, settingsParent } from '../pets/settingsNavigation';
 
@@ -20,8 +19,7 @@ function lineage(state: State, workId: string): Work[] {
 
 /**
  * The title bar's breadcrumb for a route: the destination, then the thing inside it, then what is
- * open inside that (a thread and the threads it was delegated from). Home is the sidebar's first
- * row, so trails start at the section, not at 홈.
+ * open inside that (a thread and the threads it was delegated from).
  */
 export function crumbsFor(route: string, state: State | null): Crumb[] {
   const [path = '', query = ''] = route.split('?');
@@ -29,11 +27,10 @@ export function crumbsFor(route: string, state: State | null): Crumb[] {
   const [, section = '', rawId] = path.split('/');
   const id = rawId ? decodeURIComponent(rawId) : null;
   switch (section) {
-    case '':
     case 'home':
-      return [{ label: routeLabels.home, path: null }];
-    case 'conversations':
       return [{ label: routeLabels.conversations, path: null }];
+    case 'conversations':
+      return [{ label: '대화 기록', path: null }];
     case 'workspace':
       return [{ label: routeLabels.conversations, path: '/conversations' }, { label: '작업실', path: null }];
     case 'inbox':
@@ -58,21 +55,16 @@ export function crumbsFor(route: string, state: State | null): Crumb[] {
         ...chain.map((work, index) => ({ label: work.title, path: index === chain.length - 1 ? null : `/work/${encodeURIComponent(work.id)}` })),
       ];
     }
+    case '':
     case 'ghosts': {
-      if (id === 'add') {
-        const name = path.split('/')[3];
-        if (!name) return [{ label: 'Ghost 추가', path: null }];
-        const installed = state?.ghosts.find(ghost => ghost.deletedAt === null && ghost.source?.package === decodeURIComponent(name));
-        return [{ label: 'Ghost 추가', path: ghostAddPath }, { label: installed?.name ?? '패키지', path: null }];
-      }
-      if (id === 'new') return [{ label: 'Ghost 추가', path: ghostAddPath }, { label: '직접 만들기', path: null }];
-      const ghost = state?.ghosts.find(item => item.id === id);
+      const ghost = state?.ghosts.find(item => id === null ? item.isDefault : item.id === id);
+      const origin = id && !ghost?.isDefault ? `/ghosts/${encodeURIComponent(id)}` : '/';
       const conversationId = params.get('conversation');
-      const base = `/ghosts/${encodeURIComponent(id ?? '')}${conversationId ? `?conversation=${encodeURIComponent(conversationId)}` : ''}`;
+      const base = `${origin}${conversationId ? `?conversation=${encodeURIComponent(conversationId)}` : ''}`;
       const threadId = params.get('thread');
       const conversation = conversationId && conversationId !== ghost?.directConversationId ? state?.conversations.find(item => item.id === conversationId) : undefined;
       const thread = threadId && state ? lineage(state, threadId) : [];
-      const crumbs: Crumb[] = [{ label: ghost?.name ?? routeLabels.ghosts, path: conversation || thread.length ? `/ghosts/${encodeURIComponent(id ?? '')}` : null }];
+      const crumbs: Crumb[] = [{ label: ghost && !ghost.isDefault ? `보관된 대화 · ${ghost.name}` : routeLabels.conversations, path: conversation || thread.length ? origin : null }];
       if (conversation) crumbs.push({ label: conversation.title || '이전 대화', path: thread.length ? base : null });
       thread.forEach((work, index) => crumbs.push({
         label: work.title,
@@ -87,13 +79,11 @@ export function crumbsFor(route: string, state: State | null): Crumb[] {
     case 'settings': {
       if (id === 'orchestration') return [{ label: uiTerms.settings, path: '/settings' }, { label: uiTerms.orchestration, path: null }];
       const tab = params.get('tab');
-      const ghost = tab === 'team' && params.get('ghost') ? state?.ghosts.find(item => item.id === params.get('ghost')) : undefined;
       if (!isSettingsId(tab)) return [{ label: uiTerms.settings, path: null }];
-      const detail = ghost ? ghostSettingsDetail(params.get('detail')) : undefined;
+      const detail = tab === 'team' ? ghostSettingsDetail(params.get('detail')) : undefined;
       return [
         { label: uiTerms.settings, path: '/settings' },
-        { label: settingsPages[settingsParent(tab)].label, path: ghost ? ghostSettingsPath() : null },
-        ...(ghost ? [{ label: ghost.name, path: detail ? ghostSettingsPath(ghost.id) : null }] : []),
+        { label: settingsPages[settingsParent(tab)].label, path: detail ? ghostSettingsPath() : null },
         ...(detail ? [{ label: ghostSettingsDetails[detail], path: null }] : []),
       ];
     }

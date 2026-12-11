@@ -9,15 +9,12 @@ import { mockStateDecisions, mockVaultApi, visualSecureDecisionId, visualHandoff
  */
 
 const screens: Screen[] = [
-  { name: 'home', route: () => '/', waits: () => ['위젯 편집', '어떤 항목부터 조사할까요?'] },
-  { name: 'main-chat', route: state => `/ghosts/${encodeURIComponent(state.defaultGhostId)}`, waits: () => [] },
+  { name: 'home', route: () => '/', waits: () => ['맡긴 일에서 볼 수 있어요'] },
   { name: 'inbox', route: () => '/inbox', waits: () => ['어떤 항목부터 조사할까요?'] },
   { name: 'work', route: () => '/work', waits: () => ['회의 메모 요약', '끝난 일'] },
   { name: 'work-detail', route: state => `/work/${encodeURIComponent(state.workDoneId)}`, waits: () => ['주간 보고 초안'] },
-  { name: 'conversation', route: state => `/ghosts/${encodeURIComponent(state.defaultGhostId)}`, waits: () => ['맡긴 일에서 볼 수 있어요'] },
-  { name: 'team', route: () => '/settings?tab=team', waits: () => ['연구원', '기록가', 'Ghost 추가'] },
-  { name: 'ghost-catalog', route: () => '/ghosts/add', waits: () => ['개발', '소설', '직접 만들기'] },
-  { name: 'ghost-install', route: () => '/ghosts/add/dev', waits: () => ['할 수 있는 일', '일하는 방식'] },
+  { name: 'conversation', route: state => `/?conversation=${encodeURIComponent(state.conversationB)}`, waits: () => ['새 조사를 시작하기 전에'] },
+  { name: 'team', route: () => '/settings?tab=team', waits: () => ['페르소나', '작동 방식'] },
   { name: 'projects', route: state => `/scopes/${encodeURIComponent(state.scopeId)}?view=documents`, waits: () => ['비행 기록 노트', '회의 정리'] },
   { name: 'project-chat', route: state => `/scopes/${encodeURIComponent(state.scopeId)}?conversation=${encodeURIComponent(state.projectConversationId)}`, waits: () => ['세 가지 요청'] },
   { name: 'vault', route: () => '/settings?tab=vault', waits: () => ['서비스 로그인', '업무 카드', '거래처 연락처', '배포 API 키'], prepare: page => mockVaultApi(page) },

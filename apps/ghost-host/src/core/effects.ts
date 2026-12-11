@@ -164,6 +164,7 @@ export class Effects {
    * Outside effects (`OWNER_CONFIRMS`: mail, services, purchases, clicks) and Host API commands stay with the owner.
    */
   selfCheckable(effect: Effect): boolean {
+    if (this.core.singleGhost && !this.ledger.ghost(this.ledger.conversation(effect.conversationId).ghostId).isDefault) return false;
     if (effect.tool in OWNER_CONFIRMS || (COMMAND_EFFECT_TOOLS as readonly string[]).includes(effect.tool)) return false;
     const receipt = this.ledger.setting<PolicyReceipt | null>(`policy:effect:${effect.id}`, null);
     if (receipt) return GHOST_INSPECTS[receipt.classification.target.kind] || (!receipt.classification.external && receipt.classification.reversible);
@@ -410,12 +411,12 @@ export class Effects {
     const ghost = this.ledger.ghost(conversation.ghostId);
     const work = effect.workId ? this.ledger.work(effect.workId) : null;
     if (ghost.state !== "active" || ghost.deletedAt !== null) throw new NoEffect("The executing Ghost is no longer active");
-    if (conversation.kind === "review" || conversation.kind === "subagent") throw new NoEffect("Read-only conversations cannot execute effects");
+    if (conversation.kind === "review" || conversation.kind === "subagent" || (this.core.singleGhost && conversation.kind === "wake")) throw new NoEffect("Read-only conversations cannot execute effects");
     if (conversation.kind === "wake" && this.ledger.setting<string | null>(`wake:decision:${conversation.id}`, null)) throw new NoEffect("Decision review wakes are read-only");
     if (["write", "edit", "bash", "code_run", "publish_artifact", "activity_action"].includes(effect.tool) && conversation.kind !== "work") throw new NoEffect("This tool requires a Work conversation");
     const tool = effect.tool === "document_write" ? "document_propose" : effect.tool;
     const managedGhost = tool === "ghost_create" || tool === "ghost_update";
-    if (managedGhost && (!ghost.isDefault || !["direct", "wake"].includes(conversation.kind))) throw new NoEffect("The main Ghost's configuration authority was revoked");
+    if (managedGhost && (this.core.singleGhost || !ghost.isDefault || !["direct", "wake"].includes(conversation.kind))) throw new NoEffect("The main Ghost's configuration authority was revoked");
     const internal = managedGhost || ["self_adapt", "activity_action"].includes(tool);
     // Only a grantable tool (a Ghost tool or a connection/MCP tool) has a grant to revoke, as in evaluateStoredPolicy;
     // Host-registered internal proposers are authorized by the rules and live checks below.

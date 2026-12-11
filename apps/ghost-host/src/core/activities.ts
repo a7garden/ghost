@@ -110,7 +110,7 @@ export class Activities {
   private checkConfig(config: ActivityConfig) {
     if (!validate(ActivityConfig, config)) throw invalid("invalid activity configuration");
     const ghost = this.ledger.ghost(config.ghostId);
-    if (ghost.deletedAt !== null || ghost.state !== "active") throw conflict("the activity Ghost is not active");
+    if (ghost.deletedAt !== null || ghost.state !== "active" || (this.core.singleGhost && !ghost.isDefault)) throw conflict("the activity executor is unavailable");
     if (config.execution.kind === "host" && (!ghost.hostExecution || !isAbsolute(config.execution.cwd))) throw forbidden("unrestricted PC access requires the owner's current Ghost grant and an absolute cwd");
     if (config.scopeId != null) this.ledger.scope(config.scopeId);
     if (config.source.kind === "commit") this.ledger.scope(config.source.scopeId);
@@ -296,6 +296,7 @@ export class Activities {
   pause(id: string, paused: boolean, cancelRunning = false): Activity {
     const activity = this.ledger.activity(id);
     if (activity.deletedAt !== null) throw conflict("activity was deleted");
+    if (!paused && this.core.singleGhost && !this.ledger.ghost(activity.ghostId).isDefault) throw conflict('보관된 자동 활동입니다. 다시 실행하려면 새 활동을 승인하세요.');
     const recovering = !paused && activity.pauseReason === FAILURE_PAUSE;
     const next = { ...activity, paused, pauseReason: paused ? (activity.pauseReason === FAILURE_PAUSE ? FAILURE_PAUSE : "paused by owner") : null, ...(recovering ? { revision: activity.revision + 1, failureCount: 0, lastError: null } : {}), deferredUntil: null, deferredReason: null, updatedAt: Date.now() };
     this.ledger.tx(() => {

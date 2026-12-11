@@ -7,8 +7,10 @@ import { randomUUID } from 'node:crypto';
 
 export interface SeedResult {
   defaultGhostId: string;
+  /** Compatibility aliases for historical fixture labels; both are the one live Ghost. */
   researchGhostId: string;
   scribeGhostId: string;
+  emptyConversationId: string;
   conversationA: string;
   conversationB: string;
   workDoneId: string;
@@ -119,7 +121,7 @@ export async function seed(host: HostHandle): Promise<SeedResult> {
     approvals: { autoMinutes: 0, delegate: 'none' },
   });
 
-  // Team: the bootstrap default Ghost plus two, each with a distinct look.
+  // One live Ghost; separate direct conversations provide the fixture's independent contexts.
   const ghosts = (await stateRows(host)).ghosts;
   const defaultGhost = ghosts.find(ghost => ghost.isDefault) ?? ghosts[0];
   if (!defaultGhost) throw new Error('the host did not bootstrap a default Ghost');
@@ -127,21 +129,10 @@ export async function seed(host: HostHandle): Promise<SeedResult> {
     type: 'ghost.update',
     ghostId: defaultGhost.id,
     name: '도우미',
-    persona: '일정과 보고를 맡는 메인 Ghost입니다.',
+    persona: '일정과 보고를 맡습니다.',
     look: { avatarId: null, body: '#5b7fd4', face: 'bars', mark: 'halo' },
   });
-  const researchGhostId = String((await command(host, {
-    type: 'ghost.create',
-    name: '연구원',
-    persona: '조사와 자료 정리를 맡는 Ghost입니다.',
-    look: { avatarId: null, body: '#c47f3c', shape: 'squircle', face: 'dots', mark: 'headphones' },
-  })).ghostId);
-  const scribeGhostId = String((await command(host, {
-    type: 'ghost.create',
-    name: '기록가',
-    persona: '회의 기록과 문서를 맡는 Ghost입니다.',
-    look: { avatarId: null, body: '#59a08b', shape: 'sheet', face: 'arcs', mark: 'glasses' },
-  })).ghostId);
+  const { conversationId: emptyConversationId } = await command(host, { type: 'conversation.create', title: '빈 대화' });
 
   // Direct conversation with the default Ghost: two owner turns, two streamed replies.
   const conversationA = defaultGhost.directConversationId;
@@ -150,8 +141,8 @@ export async function seed(host: HostHandle): Promise<SeedResult> {
   await command(host, { type: 'message.send', conversationId: conversationA, text: '좋아. 중요한 항목은 따로 모아서 보고서 초안으로 만들어 줘.' });
   await untilReply(host, conversationA, '중요한 항목을 모아 보고서 초안을 준비할게요.');
 
-  // A pending question from 연구원: the mock calls ask_owner, the decision stays open.
-  const conversationB = String((await command(host, { type: 'conversation.create', ghostId: researchGhostId, title: '방향 점검' })).conversationId);
+  // A pending question in a second conversation: the decision stays open.
+  const conversationB = String((await command(host, { type: 'conversation.create', title: '방향 점검' })).conversationId);
   await command(host, { type: 'message.send', conversationId: conversationB, text: 'MEDIC-QUESTION 새 조사를 시작하기 전에 방향을 확인하고 싶어.' });
   const question = await waitFor('the pending question', async () => {
     const rows = await stateRows(host);
@@ -210,12 +201,12 @@ export async function seed(host: HostHandle): Promise<SeedResult> {
 
   await untilQuiescent(host);
   const finalRows = await stateRows(host);
-  const scribe = finalRows.ghosts.find(ghost => ghost.id === scribeGhostId);
-  if (!scribe) throw new Error('seeded Ghosts are missing from the snapshot');
+  if (finalRows.ghosts.filter(ghost => ghost.isDefault).length !== 1) throw new Error('expected one live Ghost');
   return {
     defaultGhostId: defaultGhost.id,
-    researchGhostId,
-    scribeGhostId,
+    researchGhostId: defaultGhost.id,
+    scribeGhostId: defaultGhost.id,
+    emptyConversationId: String(emptyConversationId),
     conversationA,
     conversationB,
     workDoneId,

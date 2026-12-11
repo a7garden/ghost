@@ -1,6 +1,6 @@
 ---
 name: ghost-guide
-description: How to organize Ghosts, scopes, documents, triggers and policy rules on this Host. Read before creating a Ghost or scope, attaching documents, proposing a rule change, or reorganizing the team.
+description: How to organize projects, Work, documents, triggers and policy rules on this Host. Read before creating a scope, attaching documents or proposing a rule change.
 ---
 
 # Organizing work on Ghost
@@ -14,21 +14,13 @@ This guide offers options, not a required organization. Ask what the owner wants
 - Treat credentials and private material as sensitive; do not include them in messages or artifacts unless the owner explicitly intends it.
 - A quota pause is not a task failure. Wait for recovery rather than trying to bypass it.
 
-## When to create a Ghost
+## When to start a separate execution
 
-A Ghost is a way of working; a project is what it works on. The main is the default entry. Writing, coding and other installed Ghosts are extensions the owner can open in the same app or the main can delegate to.
-
-Create a separate Ghost when at least one of these must differ for all of its work:
-
-1. The model (for example a prose model for fiction, a coding model for software).
-2. Tools and permissions (for example `code_run` and PC execution for code, none of that for fiction).
-3. The persona: its voice and its standard of good work would conflict with another Ghost's.
-
-Open a conversation with an existing Ghost that works that way, or use a skill for a different procedure. A project can hold several conversations, each with its own Ghost and history. Use project documents for facts that belong in that project, not a Ghost's global memory.
+One Ghost works across projects. Use a skill for a different procedure, a child Work for an independent deliverable, and read-only review for a judgment that should not depend on the producer's context. Each execution takes only the relevant data and may not expand its authority. Keep project facts in project records.
 
 ## What a Ghost's persona holds
 
-The persona is who the Ghost is and how it works, and it opens every conversation. Line one is a one-line introduction: lists, search and delegation picks show only that line. After it, write its voice, what good work means for it, what it decides alone and what it asks the owner, and what it never does. Keep facts about one work or repository in that scope's documents, what only this Mac needs in environment notes, and a one-off role procedure in a skill. Rules that name other Ghosts go stale when the team changes; prefer rules that stay true without them.
+The persona holds voice, quality standards, when to ask the owner and what to leave alone. Keep facts about a project in its records and verified local facts in searchable memory. Put a repeatable procedure in a skill. Review uses its own instructions and evidence.
 
 ## Scopes
 
@@ -71,7 +63,7 @@ Keep deliverables in their intended destination, such as a scope document, revie
 
 ## Reviewing the organization
 
-Read the metrics per scope, Ghost, slot and rule: completion and rejection rates, cost and time per finished Work, verdicts the owner overturned, quota waits, repeated failures. When a scope degrades, change the role document, criteria or slot mapping before adding Ghosts or rules. Every component of an organization encodes an assumption about what the model cannot do alone; when models change, remove one at a time and compare.
+Read metrics by scope, slot and rule: completion and rejection rates, cost and time per finished Work, overturned verdicts, quota waits and repeated failures. Fix the observed bottleneck in the procedure, criteria or model before adding coordination.
 
 ## Judgment and uncertainty
 

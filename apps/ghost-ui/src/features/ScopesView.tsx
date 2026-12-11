@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ChevronDown, CodeXml, Folder, FolderPlus, MessageSquarePlus } from 'lucide-react';
+import { ArrowRight, CodeXml, Folder, FolderPlus, MessageSquarePlus } from 'lucide-react';
 import { Button, InlineError, Page, PageHeader, SkeletonText } from '../ui';
 import { usePaneWidth } from '../ui/adaptive';
 import type { Ghost, PageSummary, Scope, State } from '@ghost/contract';
@@ -50,10 +50,10 @@ function rowNext(state: State, digest: ScopeDigest | undefined): { term: string;
 }
 
 export function ScopesView({ selectedScope, onSelectScope, createRequested, onCreateClosed, navigate, section, onSectionChange, agent, projectConversation, codingByDefault,
-  detached, windowTabId, conversationId, requestedGhostId, newChatRequested, route, onConversationChange }: {
+  detached, windowTabId, conversationId, newChatRequested, route, onConversationChange }: {
   selectedScope?: string; onSelectScope?(id: string): void; createRequested?: boolean; onCreateClosed?(): void;
   navigate(path: string): void; section?: string; onSectionChange?(section: string): void;
-  conversationId: string | null; requestedGhostId: string | null; newChatRequested: boolean; route: string;
+  conversationId: string | null; newChatRequested: boolean; route: string;
   onConversationChange(id: string | null): void;
   agent?: ReactNode;
   projectConversation?(sessionId: string | null, onOpen: (id: string) => void, folderHost: HTMLDivElement | null | undefined, paneMenu: ReactNode): ReactNode;
@@ -201,14 +201,10 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
       .sort((a, b) => b.lastActivityAt - a.lastActivityAt || b.createdAt - a.createdAt);
     const requested = conversations.find(row => row.id === conversationId);
     const knownConversation = conversationId === null || state.conversations.some(row => row.id === conversationId);
-    const starter = requestedGhostId === null ? mainGhost : ghosts.find(ghost => ghost.id === requestedGhostId);
     const requestDraft = newChatRequested && conversationId === null;
     // A command response can reach the UI before its ledger event. Hold the address and wait for the record.
     const routeError = !knownConversation ? '이 대화를 아직 열 수 없습니다.'
-      : conversationId !== null && (!requested || (requestedGhostId !== null && requested.ghostId !== requestedGhostId))
-        ? '이 프로젝트에서 해당 대화를 찾을 수 없습니다.'
-        : requestedGhostId !== null && conversationId === null && (!requestDraft || !starter)
-          ? '선택한 Ghost로 새 대화를 시작할 수 없습니다.' : null;
+      : conversationId !== null && !requested ? '이 프로젝트에서 해당 대화를 찾을 수 없습니다.' : null;
     const hasChatTools = !codingByDefault && active === 'conversation' && !routeError;
     const chatPaneMenu = (menu: ReactNode) => !menu ? null : toolsHost
       ? createPortal(menu, toolsHost) : <div className="project-workspace__touch-actions">{menu}</div>;
@@ -244,7 +240,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
             const owner = state.ghosts.find(item => item.id === row.ghostId);
             const ghost = owner?.name ?? 'Ghost';
             const title = conversationName(row, owner);
-            return { id: row.id, label: `${ghost} · ${title}`, title, ghost };
+            return { id: row.id, label: owner?.isDefault ? title : `${title} · ${ghost} · 보관됨`, title, ghost };
           })}
           routeConversationId={routeError ? null : requested?.id ?? null} requestDraft={!routeError && requestDraft}
           onActivate={action => leaveEditor(action)} onConversationChange={onConversationChange} focusedConversationRef={focusedConversation}
@@ -257,10 +253,8 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
             const owner = state.ghosts.find(item => item.id === current?.ghostId);
             if (current && owner) return <>{chatPaneMenu(paneMenu)}<GhostChat key={current.id} ghost={owner} state={state} conversationId={current.id}
               threadId={null} navigate={navigate} toolsHost={!detached && focused && visible ? toolsHost : null} workspacePane={{ focused }}/></>;
-            const preselected = requestDraft && focused ? starter : mainGhost;
-            const lockedGhostId = requestDraft && focused ? requestedGhostId : null;
-            return <>{chatPaneMenu(paneMenu)}<ProjectConversationStart key={`${pane.conversationId ?? 'draft'}:${lockedGhostId ?? ''}`}
-              scope={scope} ghosts={ghosts} initialGhostId={preselected?.id} lockGhost={lockedGhostId !== null} unavailable={pane.conversationId !== null}
+            return <>{chatPaneMenu(paneMenu)}<ProjectConversationStart key={pane.conversationId ?? 'draft'}
+              scope={scope} ghost={mainGhost} unavailable={pane.conversationId !== null}
               conversations={conversations} onOpen={bindConversation}/></>;
           }}/>}
         {active === 'work' && <div className="project__page ghost-widget-container"><ProjectWork state={state} scope={scope} ghosts={ghosts} now={now} navigate={navigate}/></div>}
@@ -310,18 +304,16 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
   </Page>;
 }
 
-function ProjectConversationStart({ scope, ghosts, initialGhostId, lockGhost, unavailable, conversations, onOpen }: {
-  scope: Scope; ghosts: readonly Ghost[]; initialGhostId?: string; lockGhost: boolean; unavailable: boolean;
+function ProjectConversationStart({ scope, ghost: selected, unavailable, conversations, onOpen }: {
+  scope: Scope; ghost?: Ghost; unavailable: boolean;
   conversations: State['conversations']; onOpen(id: string): void;
 }) {
   const { client, store } = useHost();
-  const [ghostId, setGhostId] = useState(initialGhostId ?? '');
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [error, setError] = useState('');
   const attempt = useRef<{ ghostId: string; requestId: string } | null>(null);
   const inFlight = useRef(false);
-  const selected = ghosts.find(ghost => ghost.id === ghostId);
   const createdRow = conversations.find(row => row.id === created && row.ghostId === attempt.current?.ghostId);
   const finish = useEffectEvent((id: string) => onOpen(id));
   useEffect(() => { if (createdRow) finish(createdRow.id); }, [createdRow?.id]);
@@ -336,7 +328,7 @@ function ProjectConversationStart({ scope, ghosts, initialGhostId, lockGhost, un
     setError('');
     try {
       const { conversationId: id } = await client.send<{ conversationId: string }>({
-        type: 'conversation.create', ghostId: selected.id, scopeId: scope.id,
+        type: 'conversation.create', scopeId: scope.id,
       }, request.requestId);
       setCreated(id);
       if (!store.get().state?.conversations.some(row => row.id === id)) store.refresh();
@@ -349,7 +341,7 @@ function ProjectConversationStart({ scope, ghosts, initialGhostId, lockGhost, un
   }
 
   const recent = conversations[0];
-  const recentGhost = ghosts.find(ghost => ghost.id === recent?.ghostId);
+  const recentGhost = recent?.ghostId === selected?.id ? selected : undefined;
   const locked = busy || created !== null;
   return <div className="project-workspace-start">
     <div className="project-workspace-start__title">
@@ -357,15 +349,8 @@ function ProjectConversationStart({ scope, ghosts, initialGhostId, lockGhost, un
       <h2>{unavailable ? '이 대화를 열 수 없습니다' : '새 대화'}</h2>
     </div>
     {scope.state === 'paused' ? <p>프로젝트를 재개하면 새 대화를 시작할 수 있습니다.</p>
-      : ghosts.length === 0 ? <p>지금 새 대화를 시작할 수 있는 Ghost가 없습니다.</p>
+      : !selected ? <p>지금 새 대화를 시작할 수 없습니다.</p>
       : <form onSubmit={event => { event.preventDefault(); void start(); }}>
-        <label>대화할 Ghost<span className="project-workspace-start__recipient">
-          <select value={selected?.id ?? ''} disabled={lockGhost || locked} onChange={event => setGhostId(event.target.value)}>
-            {!selected && <option value="" disabled>Ghost 선택</option>}
-            {ghosts.map(ghost => <option key={ghost.id} value={ghost.id}>{ghost.name}</option>)}
-          </select>
-          <ChevronDown size={15} aria-hidden="true"/>
-        </span></label>
         {error && <InlineError>{error}</InlineError>}
         <Button type="submit" disabled={!selected || locked}>{locked ? '대화 여는 중…' : '대화 시작'}<ArrowRight size={15} aria-hidden="true"/></Button>
       </form>}

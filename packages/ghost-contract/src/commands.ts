@@ -51,7 +51,7 @@ export const Command = Type.Union([
     callId: Type.Optional(Id),
   }),
   command("message.cancel", { conversationId: Id }),
-  command("conversation.create", { ghostId: Id, scopeId: Type.Optional(nullable(Id)), title: Type.Optional(Text(256)) }),
+  command("conversation.create", { ghostId: Type.Optional(Id), scopeId: Type.Optional(nullable(Id)), title: Type.Optional(Text(256)) }),
   command("conversation.update", {
     conversationId: Id,
     title: Type.Optional(Text(256)),
@@ -60,7 +60,7 @@ export const Command = Type.Union([
 
   // Work (맡긴 일)
   command("work.create", {
-    ghostId: Id,
+    ghostId: Type.Optional(Id),
     title: Text(256),
     brief: Text(32768),
     scopeId: Type.Optional(nullable(Id)),
@@ -139,7 +139,7 @@ export const Command = Type.Union([
 
   // Schedules
   command("schedule.create", {
-    ghostId: Id,
+    ghostId: Type.Optional(Id),
     conversationId: Type.Optional(Id),
     prompt: Text(8192),
     spec: ScheduleSpec,

@@ -1,35 +1,25 @@
 import { useEffect, useId, useRef, type RefObject } from 'react';
-import { BriefcaseBusiness, Folder, House, Inbox, Plus, Settings2 } from 'lucide-react';
+import { BriefcaseBusiness, Folder, Inbox, MessageCircle, Plus, Settings2 } from 'lucide-react';
 import { Navigation, NavigationGroup, NavigationItem, ScrollRail } from '../ui';
-import type { Ghost, Scope, State } from '@ghost/contract';
-import { ghostPresence, idlePresence, visibleGhosts } from '../features/ghostState';
+import type { Scope, State } from '@ghost/contract';
 import type { Attention } from '../features/WorkbenchAttention';
 import { AttentionMark } from '../features/WorkbenchPane';
-import { ghostAddPath } from '../features/ghostRoutes';
 import { scopeDigests, type ScopeDigest } from '../features/scopeState';
-import { PresenceAvatar } from './agent';
-import { RosterGhostMenu } from './RosterGhostMenu';
 import { RosterProjectMenu } from './RosterProjectMenu';
 import { routeLabels, uiTerms } from '../uiText';
 import type { HostStatus } from '../features/hostStatus';
 import '../features/Roster.css';
 
-/**
- * Primary destinations stay put; the Ghost roster and project list scroll independently of the footer.
- * The main Ghost leads the roster. Projects belong to no Ghost and appear only once.
- */
-export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, projectSignals, attentionCount, status, navigate, openGhost }: {
+/** Primary destinations stay put while projects scroll. */
+export function WorkspaceSidebar({ state, section, selectedScope, projectSignals, attentionCount, status, navigate }: {
   state: State | null;
   section: string;
-  /** Ghost whose conversation is on screen; null on workspace pages. */
-  openGhostId: string | null;
   /** Project on screen: null is the unscoped workbench, undefined means no selected project. */
   selectedScope?: string | null;
   projectSignals?: ReadonlyMap<string | null, Attention | undefined>;
   attentionCount: number;
   status: HostStatus;
   navigate(path: string): void;
-  openGhost(id: string): void;
 }) {
   const hostStatusId = useId();
   const scopes = state?.scopes ?? [];
@@ -38,41 +28,11 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   useScrollEdges(scrollRef, contentRef);
-  // Opening a Ghost from elsewhere (a card, search) brings its row into view.
-  useEffect(() => {
-    if (!openGhostId) return;
-    scrollRef.current?.querySelector<HTMLElement>('.presence-row__main[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
-  }, [openGhostId]);
-  // Removed Ghosts leave the roster.
-  const roster = visibleGhosts(state?.ghosts ?? []);
-  const main = roster.find(ghost => ghost.isDefault);
-  const installed = roster.filter(ghost => !ghost.isDefault);
-  const presence = new Map(roster.map(ghost => [ghost.id, state ? ghostPresence(ghost, state) : idlePresence]));
-
-  const row = (ghost: Ghost) => {
-    const now = presence.get(ghost.id)!;
-    const open = () => openGhost(ghost.id);
-    return <RosterGhostMenu key={ghost.id} ghost={ghost} presence={now} onOpen={open} navigate={navigate} peek>
-      <button type="button" className="presence-row__main" data-tone={now.state}
-        data-dimmed={ghost.state === 'paused' && now.state === 'idle' ? '' : undefined}
-        aria-current={ghost.id === openGhostId ? 'page' : undefined} onClick={open}
-        data-rail={now.state !== 'idle' || ghost.id === openGhostId ? 'ghost' : undefined}
-        data-rail-tone={now.state === 'attention' ? 'amber' : now.state === 'working' ? 'signal' : ghost.id === openGhostId ? 'muted' : undefined}
-        data-rail-label={now.line ? `${ghost.name} · ${now.line}` : ghost.name}>
-        <PresenceAvatar ghostId={ghost.id} state={now.state} size={26}/>
-        <span className="presence-row__copy">
-          <span className="presence-row__name"><span className="truncate">{ghost.name}</span>{ghost.isDefault && installed.length > 0 && <span className="presence-row__main-mark">메인</span>}</span>
-          {ghost.state === 'paused' && <span className="presence-row__line">일시 중지</span>}
-        </span>
-      </button>
-    </RosterGhostMenu>;
-  };
-
   return <>
     <Navigation label="작업실" className="ghost-sidebar min-h-0 flex-1">
       <div className="sidebar-primary">
-        <NavigationItem current={section === 'home'} onClick={() => navigate('/')}>
-          <span className="sidebar-row-icon"><House aria-hidden="true"/></span><span className="sidebar-row-label">{routeLabels.home}</span>
+        <NavigationItem current={section === 'ghosts' || section === 'conversations'} onClick={() => navigate('/')}>
+          <span className="sidebar-row-icon"><MessageCircle aria-hidden="true"/></span><span className="sidebar-row-label">{routeLabels.conversations}</span>
         </NavigationItem>
         <NavigationItem current={section === 'inbox'} onClick={() => navigate('/inbox')}>
           <span className="sidebar-row-icon"><Inbox aria-hidden="true"/></span><span className="sidebar-row-label">{uiTerms.inbox}</span>
@@ -85,12 +45,6 @@ export function WorkspaceSidebar({ state, section, openGhostId, selectedScope, p
       <div className="sidebar-scroll-frame">
         <div ref={scrollRef} className="sidebar-scroll">
           <div ref={contentRef}>
-            {state && <NavigationGroup label={routeLabels.ghosts} className="sidebar-ghosts"
-              action={<button type="button" className="sidebar-group-action" data-empty={roster.length === 0 ? '' : undefined} aria-label="Ghost 추가" title="Ghost 추가"
-                onClick={() => navigate(ghostAddPath)}><Plus size={14} aria-hidden="true"/></button>}>
-              {main && row(main)}
-              {installed.map(row)}
-            </NavigationGroup>}
             {state && <NavigationGroup label={routeLabels.scopes} labelHref="#/scopes"
               action={<button type="button" className="sidebar-group-action" data-empty={scopes.length === 0 ? '' : undefined} aria-label="새 프로젝트" title="새 프로젝트"
                 onClick={() => navigate('/scopes?new=1')}><Plus size={14} aria-hidden="true"/></button>}>

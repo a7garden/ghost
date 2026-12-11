@@ -5,7 +5,7 @@ import type { State } from '@ghost/contract';
 import { HostProvider } from '../host/context';
 import { WorkView } from './WorkViews';
 
-it('shows an assignee with no matching work without opening a new assignment', () => {
+it('preserves an old filtered link without offering an assignee picker', () => {
   const state = {
     ghosts: [
       { id: 'main', name: '도우미', isDefault: true, state: 'active', deletedAt: null },
@@ -18,8 +18,9 @@ it('shows an assignee with no matching work without opening a new assignment', (
   const markup = renderToStaticMarkup(createElement(HostProvider, null, createElement(WorkView, {
     state, filterGhostId: 'research', navigate() {},
   })));
-  expect(markup).toContain('이 Ghost에게 맡긴 일이 없습니다.');
-  expect(markup).toContain('모든 Ghost의 일 보기');
+  expect(markup).toContain('맡긴 일이 없습니다.');
+  expect(markup).toContain('전체 맡긴 일');
+  expect(markup).not.toContain('담당 Ghost');
   expect(markup).not.toContain('지난 기록 확인');
   expect(markup).not.toMatch(/<form[^>]+aria-label="일 맡기기"/);
 });

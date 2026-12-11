@@ -24,6 +24,7 @@ import { Calls } from "./calls.ts";
 import { GhostPackages } from "../packages/index.ts";
 import type { SourceStore } from "../stores/sources.ts";
 import { boundScope } from "./conversation-scope.ts";
+import { enterSingleGhost, requireLiveIdentity } from "./single-ghost.ts";
 
 
 export interface CoreDeps {
@@ -42,6 +43,8 @@ export interface CoreDeps {
   sources?: SourceStore | null;
   /** Owner package root (`<state root>/ghost-packages`); null offers built-in packages only. */
   packagesRoot?: string | null;
+  /** Served Hosts accept one live identity. Low-level legacy fixtures can still read the old contract. */
+  singleGhost?: boolean;
 }
 
 /**
@@ -51,6 +54,7 @@ export interface CoreDeps {
  */
 export class Core implements EngineEvents {
   readonly ledger: Ledger;
+  readonly singleGhost: boolean;
   readonly artifacts: ArtifactStore;
   readonly sandbox: SandboxControl & Partial<Pick<SandboxEnvFactory, "stageInputs" | "release" | "workspacePath" | "validateExecution" | "shellEgress">>;
   readonly secrets: Secrets;
@@ -85,6 +89,7 @@ export class Core implements EngineEvents {
 
   constructor(deps: CoreDeps) {
     this.ledger = deps.ledger;
+    this.singleGhost = deps.singleGhost ?? false;
     this.artifacts = deps.artifacts;
     this.sandbox = deps.sandbox;
     this.secrets = deps.secrets;
@@ -134,7 +139,7 @@ export class Core implements EngineEvents {
       grants.set(ghost.id, ghost);
       if (previous) {
         const revokedPC = previous.hostExecution && !ghost.hostExecution;
-        const removedTools = previous.tools.filter((tool) => !ghost.tools.includes(tool));
+        const removedTools = previous.tools.filter((tool) => !ghost.tools.includes(tool) && !(this.singleGhost && tool === 'ghost_list'));
         for (const work of this.ledger.worksInState("queued", "running", "waiting", "verifying", "blocked")) {
           if (work.ghostId !== ghost.id) continue;
           const revokedTool = removedTools.some((tool) => !work.toolScope || work.toolScope.includes(tool));
@@ -144,8 +149,7 @@ export class Core implements EngineEvents {
           }
         }
       }
-      // Keep delegation rosters true after every Ghost write, including creates and retirement.
-      this.refreshRosters();
+      if (!this.singleGhost) this.refreshRosters();
     });
   }
 
@@ -208,6 +212,7 @@ export class Core implements EngineEvents {
    * then re-derive engine actions for every live object.
    */
   async start() {
+    if (this.singleGhost) await enterSingleGhost(this);
     this.coding.recover();
     this.calls.recover();
     this.effects.recoverInterrupted();
@@ -249,7 +254,7 @@ export class Core implements EngineEvents {
       return;
     }
     if (conversation.kind === "work" && conversation.workId) this.works.onIdle(conversation.workId);
-    if (conversation.kind === "review" && conversation.workId) this.works.onReviewIdle(conversation.workId);
+    if (conversation.kind === "review" && conversation.workId) this.works.onReviewIdle(conversation.workId, conversation.id);
   }
 
   // Ghosts and conversations
@@ -265,6 +270,7 @@ export class Core implements EngineEvents {
       if (existing) return existing;
     }
     checkAttachments(this, input.attachments ?? []);
+    if (this.singleGhost && this.ledger.defaultGhost()) throw conflict('Ghost already exists');
     const now = Date.now();
     const id = input.id ?? newId();
     const conversationId = input.id ? idFor(input.id, "direct") : newId();
@@ -296,8 +302,8 @@ export class Core implements EngineEvents {
     return ghost;
   }
 
-  createDirectConversation(ghostId: string, title: string | undefined, scopeId: string | null = null): Conversation {
-    const ghost = this.ledger.ghost(ghostId);
+  createDirectConversation(ghostId: string | undefined, title: string | undefined, scopeId: string | null = null): Conversation {
+    const ghost = requireLiveIdentity(this, ghostId);
     if (ghost.state !== "active" || ghost.deletedAt !== null) throw conflict(`${ghost.name} is not active`);
     const project = scopeId === null ? null : this.ledger.scope(scopeId);
     if (project?.state === "paused") throw conflict("the project is paused");
@@ -356,7 +362,7 @@ export class Core implements EngineEvents {
     const scopeId = boundScope(conversation, requestedScope);
     if (conversation.scopeId != null && this.ledger.scope(conversation.scopeId).state === "paused") throw conflict("프로젝트를 재개한 뒤 메시지를 보내 주세요.");
     if (conversation.scopeId != null && attachments.some(ref => "kind" in ref && ref.kind === "page" && ref.scopeId !== scopeId)) throw invalid("the attachment belongs to another project");
-    const ghost = this.ledger.ghost(conversation.ghostId);
+    const ghost = requireLiveIdentity(this, conversation.ghostId);
     if (ghost.deletedAt !== null) throw conflict(`${ghost.name} was deleted`);
     if (conversation.scopeId != null && ghost.state !== "active") throw conflict("Ghost를 재개한 뒤 메시지를 보내 주세요.");
     if (callId !== null) this.calls.requireLive(callId, conversationId);

@@ -16,15 +16,15 @@ const state = {
 } as unknown as State;
 
 it('trails an open thread through the threads it was delegated from, each step reopening that thread', () => {
-  expect(crumbsFor('/ghosts/g1?thread=w-child', state)).toEqual([
-    { label: '메인', path: '/ghosts/g1' },
-    { label: '상자 만들기', path: '/ghosts/g1?thread=w-root' },
+  expect(crumbsFor('/?thread=w-child', state)).toEqual([
+    { label: '대화', path: '/' },
+    { label: '상자 만들기', path: '/?thread=w-root' },
     { label: '스크립트', path: null },
   ]);
   // In an older conversation the thread links keep that conversation.
   expect(crumbsFor('/ghosts/g1?conversation=c-old&thread=w-root', state)).toEqual([
-    { label: '메인', path: '/ghosts/g1' },
-    { label: '이전 대화', path: '/ghosts/g1?conversation=c-old' },
+    { label: '대화', path: '/' },
+    { label: '이전 대화', path: '/?conversation=c-old' },
     { label: '상자 만들기', path: null },
   ]);
 });
@@ -33,7 +33,7 @@ it('walks a Work page up to its parents and the board, and degrades for unknown 
   expect(crumbsFor('/work/w-child', state).map(crumb => crumb.path)).toEqual(['/work', '/work/w-root', null]);
   expect(crumbsFor('/work/missing', state)).toEqual([{ label: '맡긴 일', path: null }]);
   expect(crumbsFor('/settings?tab=team&ghost=g1', state)).toEqual([
-    { label: '설정', path: '/settings' }, { label: 'Ghost', path: '/settings?tab=team' }, { label: '메인', path: null },
+    { label: '설정', path: '/settings' }, { label: 'Ghost', path: null },
   ]);
   expect(crumbsFor('/nowhere', state)).toEqual([{ label: '찾을 수 없는 화면', path: null }]);
 });

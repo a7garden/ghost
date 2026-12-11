@@ -83,7 +83,7 @@ export function TellRule({ main, scopeId, label, placeholder, consequence, reque
     <textarea className="rule-blank rule-tell__words" aria-label={label} autoFocus rows={3} value={words} readOnly={phase === 'sending'}
       placeholder={placeholder} onChange={event => setWords(event.target.value)}/>
     <p className="rule-tell__note">{consequence}</p>
-    {!main && <InlineError>지금은 메인 Ghost에게 보낼 수 없습니다.</InlineError>}
+    {!main && <InlineError>지금은 Ghost에게 보낼 수 없습니다.</InlineError>}
     {error && <InlineError>{error}</InlineError>}
     <div className="rule-actions rule-actions--end">
       <Button type="button" variant="ghost" size="sm" disabled={phase === 'sending'} onClick={onClose}>취소</Button>

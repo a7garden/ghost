@@ -86,7 +86,7 @@ const log = (message: string, detail?: unknown) => console.error(`[ghost] ${mess
  * engine. Does not serve. Close/startup failure releases ownership after cleanup;
  * if a live engine cannot be proven stopped, ownership stays held until process exit.
  */
-export async function openApp(config: Config, { persistentTerminals = false } = {}): Promise<App> {
+export async function openApp(config: Config, { persistentTerminals = false, singleGhost = false } = {}): Promise<App> {
   // A pre-Bun root (Rust host's workspace.db) is never opened in place: it may still be
   // served by the old host, and this host cannot read it. `ghost import` copies it instead.
   if (existsSync(join(config.root, "workspace.db")) && !existsSync(join(config.root, "ledger.db"))) {
@@ -174,7 +174,7 @@ export async function openApp(config: Config, { persistentTerminals = false } = 
     openedSources = new SourceConnections({ root: config.root, currentConnection: (id) => ledger.findConnection(id) });
     const mail = (openedMail = new MailService({ connections: () => ledger.connections(), sources: openedSources }));
     const core = (openedCore = new Core({
-      ledger, artifacts, sandbox, secrets: new FileSecrets(config.root), log,
+      ledger, artifacts, sandbox, secrets: new FileSecrets(config.root), log, singleGhost,
       catalog: openedCatalog,
       codexCachePath: join(config.root, "codex-models.json"),
       activitySources: openedSources,
@@ -270,7 +270,7 @@ function ownerToken(root: string): string {
 
 /** `ghost serve`: open, bootstrap a first Ghost, start rules, serve the API. */
 export async function serve(config: Config) {
-  const app = await openApp(config, { persistentTerminals: true });
+  const app = await openApp(config, { persistentTerminals: true, singleGhost: true });
   let server: { port: number; stop(): Promise<void> } | null = null;
   let push: { stop(): void } | null = null;
   let hostWatch: HostWatch | null = null;
@@ -297,7 +297,6 @@ export async function serve(config: Config) {
     catch (error) { log("업데이트를 시작하지 못했습니다.", error); }
     const layout = detectLayout();
     if (layout) registerHostBundle(layout).catch((error: unknown) => log("Ghost Host 번들을 시스템에 등록하지 못했습니다.", error));
-    if (app.ledger.ghosts().length === 0) app.core.createGhost({ name: "Ghost", persona: "", isDefault: true });
     app.core.calls.register("realtime", (liveCalls = createLiveCallEngine({ core: app.core })));
     try {
       localCalls = createLocalCallEngine({ core: app.core, speechUrl: config.voice?.speechUrl ?? "http://127.0.0.1:62076" });

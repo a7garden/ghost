@@ -151,7 +151,7 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
 
   const run = async (fn: () => Promise<unknown>) => { setError(''); try { await fn(); } catch (e) { setError(e instanceof Error ? e.message : '요청을 처리하지 못했습니다.'); } };
   const stop = () => { if (conversationId && !readOnly) void run(() => client.send({ type: 'message.cancel', conversationId })); };
-  const ghostPath = `/ghosts/${encodeURIComponent(ghost.id)}`;
+  const ghostPath = ghost.isDefault ? '/' : `/ghosts/${encodeURIComponent(ghost.id)}`;
   const chatPath = `${ghostPath}${conversationId && conversationId !== ghost.directConversationId ? `?conversation=${encodeURIComponent(conversationId)}` : ''}`;
   const [localThreadId, setLocalThreadId] = useState<string | null>(null);
   const scopedOrigins = useMemo(() => new Set(state.conversations.filter(row => row.kind === 'direct' && row.scopeId != null).map(row => row.id)), [state.conversations]);
@@ -274,7 +274,7 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
     : running ? `작업 중 · ${nowDoing}`
     : work ? `${work.state === 'blocked' ? '막힘' : work.state === 'waiting' ? '응답 대기' : '작업 중'} · ${work.title}`
     : '대기';
-  const workPath = project ? `/scopes/${encodeURIComponent(project.id)}?view=work` : `/work?ghost=${encodeURIComponent(ghost.id)}`;
+  const workPath = project ? `/scopes/${encodeURIComponent(project.id)}?view=work` : '/work';
   // A thread enters the activity group for the turn where it began and stays live there.
   const extras: TranscriptExtra[] = conversationId ? works
     .filter(work => work.originConversationId === conversationId && !work.parentId)
@@ -296,9 +296,8 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
           ? conversations.filter(row => row.scopeId == null) : currentConversation ? [currentConversation] : [],
       }), onInspectWork: openWork, onCancelTurn: readOnly ? undefined : id => void run(() => client.send({ type: 'message.cancel', conversationId: id })) }}
       onOpenWork={() => navigate(workPath)}
-      onManage={readOnly ? undefined : () => navigate(`/settings?tab=team&ghost=${encodeURIComponent(ghost.id)}`)}
-      design={readOnly ? undefined : <GhostDesignEditor ghostId={ghost.id}/>}
-      isMain={ghost.isDefault}/>
+      onManage={readOnly ? undefined : () => navigate('/settings?tab=team')}
+      design={readOnly ? undefined : <GhostDesignEditor ghostId={ghost.id}/>}/>
   const threadWorks = works.filter(work => !work.parentId && (projectId !== null || work.ghostId === ghost.id
     || conversations.some(conversation => conversation.id === work.originConversationId)));
   const hasActivityDock = showHead && !!titleSlot && width >= 800;
@@ -312,7 +311,7 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
   const canOpenBrowser = Boolean(conversationId && ((browserCapable && browserSession) || liveHandoff || paneOpen));
   const history = !workspacePane && <DirectConversations ghost={ghost} state={state} conversations={conversations} currentId={conversationId} projectId={projectId} now={now}
     onOpen={id => navigate(id === ghost.directConversationId ? ghostPath : `${ghostPath}?conversation=${encodeURIComponent(id)}`)}
-    onStart={id => navigate(`/scopes/${encodeURIComponent(id)}?ghost=${encodeURIComponent(ghost.id)}&newChat=1`)}/>;
+    onStart={id => navigate(`/scopes/${encodeURIComponent(id)}?newChat=1`)} />;
   const agenda = !readOnly && <GhostAgenda ghost={ghost} state={state} navigate={navigate} conversationId={projectId === null ? undefined : conversationId ?? undefined}/>;
   const tools = <div className="chat-tools" role="group" aria-label="대화 도구">
     {(!showHead || titleSlot && !centeredIdentity) && profile}
@@ -345,7 +344,7 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
       <button type="button" className="chat-tool chat-activity-toggle" ref={dockTrigger}
         aria-label="활동" title="활동" aria-expanded={showDock} aria-controls={showDock ? dockId : undefined}
         onClick={() => setDockOpen(open => !open)}><History aria-hidden="true"/></button>}</>, toolsSlot)}
-    <Conversation label={`${ghost.name}와 대화`} transcriptLabel={uiTerms.conversationHistory} jumpToLatestLabel="최신 메시지"
+    <Conversation label={ghost.isDefault ? `${ghost.name}와 대화` : `보관된 대화: ${ghost.name}`} transcriptLabel={uiTerms.conversationHistory} jumpToLatestLabel="최신 메시지"
       scrollKey={`${page.messages.length}:${outbox.rows.length}:${live?.running ? 1 : 0}:${live?.partial ? 1 : 0}`} followKey={followKey}
       header={showHead && !titleSlot ? <div className="chat-head" data-presence={presence}>
         {profile}
@@ -514,6 +513,7 @@ function DirectConversations({ ghost, state, conversations, currentId, projectId
     <PopoverTrigger asChild><button type="button" className="chat-tool" aria-label="대화 목록" title="대화 목록"><MessageSquare aria-hidden="true"/></button></PopoverTrigger>
     <PopoverContent side="bottom" align="end" aria-label="대화 목록" className="grid w-80 gap-0.5 p-1.5">
       <div className="max-h-[60dvh] overflow-y-auto">
+        <Row size="menu" className="w-full" asChild><a href="#/conversations" onClick={() => setOpen(false)}>전체 대화 기록<ArrowRight size={13} className="ml-auto" aria-hidden="true"/></a></Row>
         {direct.length > 0 && <><p className="menu-heading">프로젝트 없는 대화</p>{direct.map(row)}</>}
         {scoped.length > 0 && <><p className="menu-heading">프로젝트 대화</p>{scoped.map(row)}</>}
         {current && projectId !== null && state.scopes.some(scope => scope.id === projectId) &&

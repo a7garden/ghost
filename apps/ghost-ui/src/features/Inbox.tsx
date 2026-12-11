@@ -9,7 +9,7 @@ import { useHost } from '../host/context';
 import { uiTerms } from '../uiText';
 import { DecisionCard, deadlineText, resolvedText } from './Decision';
 import { decisionChip, decisionHeading } from './decisionText';
-import { canHandOver, deferDecision, handedOver, ownerOrder, pruneLater, recommendedLabel, recommendedResolution, undeferDecision, useLater } from './decisionQueue';
+import { deferDecision, ownerOrder, pruneLater, recommendedLabel, recommendedResolution, undeferDecision, useLater } from './decisionQueue';
 import { pendingDecisions } from './ghostState';
 import { relativeTime, useNow } from './time';
 import { newsNotifications, notificationRoute } from './notificationRoute';
@@ -62,12 +62,11 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
   const ordered = ownerOrder(handled.size ? pending.filter(decision => !handled.has(decision.id)) : pending, later);
   const upNow = ordered.filter(decision => later[decision.id] === undefined);
   const deferred = ordered.filter(decision => later[decision.id] !== undefined);
-  const withMain = state.decisions.filter(handedOver).sort((a, b) => a.createdAt - b.createdAt);
   const quick = ordered.filter(decision => recommendedResolution(decision));
   const selected = focusDecisionId === null ? upNow[0] : ordered.find(decision => decision.id === focusDecisionId);
   const focused = state.decisions.find(decision => decision.id === focusDecisionId);
   const unavailable = focusDecisionId === null || selected ? null
-    : !focused ? '이 결정을 확인할 수 없습니다.' : handedOver(focused) ? '메인에게 맡긴 결정입니다.' : '이미 처리된 결정입니다.';
+    : !focused ? '이 결정을 확인할 수 없습니다.' : '이미 처리됐거나 보관된 결정입니다.';
   const isDeferred = Boolean(selected && later[selected.id] !== undefined);
   const deck = isDeferred ? deferred : upNow;
   const index = selected ? deck.findIndex(decision => decision.id === selected.id) : -1;
@@ -153,16 +152,15 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
     undeferDecision(decision.id);
     return resolution.outcome;
   };
-  const actOnDecision = (decision: Decision, type: 'decision.delegate' | 'decision.dismiss_question') => {
+  const dismissQuestion = (decision: Decision) => {
     if (acting) return;
-    const dismiss = type === 'decision.dismiss_question';
     setActing(decision.id); setError('');
-    void client.send({ type, decisionId: decision.id })
+    void client.send({ type: 'decision.dismiss_question', decisionId: decision.id })
       .then(() => {
         undeferDecision(decision.id);
-        complete([decision.id], `${dismiss ? '답변 없이 닫았습니다' : '메인 Ghost에게 맡겼습니다'} · ${decisionHeading(decision, state)}`);
+        complete([decision.id], `답변 없이 닫았습니다 · ${decisionHeading(decision, state)}`);
       })
-      .catch(fail(dismiss ? '질문을 닫지 못했습니다.' : '메인 Ghost에게 맡기지 못했습니다.'))
+      .catch(fail('질문을 닫지 못했습니다.'))
       .finally(() => setActing(null));
   };
   const runBatch = async () => {
@@ -189,7 +187,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
     const glyph = decision.state === 'denied' ? 'failed' : decision.state === 'cancelled' ? 'cancelled' : 'done';
     return <LedgerRow key={decision.id} kind="settled" head={decisionHeading(decision, state)}
       mark={<StateGlyph state={glyph} accessibleLabel={result}/>}
-      meta={[ghostName(decision.ghostId), decisionProject(decision), by === 'main' ? `메인이 ${result}` : by === 'timeout' ? `자동 ${result}` : result]}
+      meta={[ghostName(decision.ghostId), decisionProject(decision), by === 'main' ? `이전 검토 ${result}` : by === 'timeout' ? `자동 ${result}` : result]}
       preview={decision.answer} time={relativeTime(decision.resolvedAt ?? decision.createdAt, now)}
       onOpen={decision.workId ? () => navigate(`/work/${encodeURIComponent(decision.workId!)}`) : undefined}/>;
   };
@@ -245,9 +243,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
           onClick={() => setBatch(new Set(quick.map(decision => decision.id)))}>추천대로 처리 {quick.length}</Button>}
         {selected && !batch && <div className="inbox__deck-side">
           {selected.workId === null && isOrdinaryQuestion(selected) && <Button size="sm" variant="ghost" disabled={Boolean(acting)}
-            onClick={() => actOnDecision(selected, 'decision.dismiss_question')}>답변 없이 닫기</Button>}
-          {canHandOver(selected, state) && <Button size="sm" variant="ghost" disabled={Boolean(acting)}
-            onClick={() => actOnDecision(selected, 'decision.delegate')}>메인에게 맡기기</Button>}
+            onClick={() => dismissQuestion(selected)}>답변 없이 닫기</Button>}
           {isDeferred ? <Button size="sm" variant="ghost" disabled={Boolean(acting)} onClick={() => undeferDecision(selected.id)}><Undo2 aria-hidden="true"/>지금 보기</Button>
             : <Button size="sm" variant="ghost" disabled={Boolean(acting)} aria-keyshortcuts="L" title="나중에 (L)" onClick={() => putOff(selected)}>나중에</Button>}
         </div>}
@@ -274,14 +270,6 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
         mark={<PresenceAvatar ghostId={decision.ghostId} state="idle" size={22}/>}
         meta={[ghostName(decision.ghostId), decisionProject(decision), decisionChip(decision)]}
         time={deadlineText(decision, now) ?? relativeTime(decision.createdAt, now)} onOpen={() => select(decision.id)}/>)}</ul>
-    </section>}
-
-    {withMain.length > 0 && <section className="inbox__group ghost-glass-panel" aria-labelledby="queue-main">
-      <h2 id="queue-main" className="section-title">메인에게 맡김</h2>
-      <ul className="inbox__rows">{withMain.map(decision => <LedgerRow key={decision.id} kind="handed-over"
-        mark={<StateGlyph state="waiting" accessibleLabel="메인 판단 중"/>} head={decisionHeading(decision, state)}
-        meta={[ghostName(decision.ghostId), decisionProject(decision), decisionChip(decision)]}
-        time={relativeTime(reviewOf(decision.proposal)?.delegatedAt ?? decision.createdAt, now)}/>)}</ul>
     </section>}
 
     {notifications.length > 0 && <section className="inbox__group ghost-glass-panel" aria-labelledby="inbox-news">

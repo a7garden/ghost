@@ -12,9 +12,9 @@ const emptyDraft: Draft = { title: '', why: '', boundaries: '', signal: '' };
 
 /** What the main Ghost receives when the owner would rather say a goal than write its statement. */
 export function goalRequest(text: string, scope: { id: string; name: string } | null): string {
-  const where = scope ? `프로젝트 「${scope.name}」(scope_id ${scope.id})의 목표야.` : '팀 전체 목표야.';
+  const where = scope ? `프로젝트 「${scope.name}」(scope_id ${scope.id})의 목표야.` : '프로젝트에 속하지 않는 목표야.';
   return [
-    `아래 내 말을 팀 목표로 goal_propose로 제안해 줘. ${where}`,
+    `아래 내 말을 goal_propose로 제안해 줘. ${where}`,
     '- 방향: 내 말을 짧게 줄인 한 문장.',
     '- 이유: 내가 한 말, 또는 그 말에서 바로 읽히는 뜻만. 기억, 지난 일, 예시를 끌어오지 마.',
     '- 지키는 선, 참고 신호: 내가 직접 말했을 때만 적고, 말하지 않았으면 비워 둬. 말을 덧붙이거나 일반론을 만들지 마.',
@@ -93,7 +93,7 @@ export function GoalComposer({ state, initialScopeId, onClose }: {
   return <form className="goal-composer" onSubmit={event => { event.preventDefault(); void (telling ? tell() : create()); }}
     onKeyDown={event => { if (event.key === 'Escape' && !busy) onClose(); }}>
     {telling
-      ? <textarea className="goal-composer__said" aria-label={`${main?.name ?? '메인'}에게 할 말`} placeholder="생각나는 대로" autoFocus rows={3} value={said} readOnly={busy}
+      ? <textarea className="goal-composer__said" aria-label={`${main?.name ?? 'Ghost'}에게 할 말`} placeholder="생각나는 대로" autoFocus rows={3} value={said} readOnly={busy}
         onChange={event => setSaid(event.target.value)}
         onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) { event.preventDefault(); void tell(); } }}/>
       : <>

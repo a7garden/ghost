@@ -4,9 +4,10 @@ import type { Core } from "./core.ts";
 import { checkAttachments } from "./configuration.ts";
 import { budgetSpent } from "./budget.ts";
 import { CommandError, conflict, forbidden, invalid } from "./errors.ts";
-import { digestOf, newId } from "./ids.ts";
+import { digestOf, idFor, newId } from "./ids.ts";
 import { parseShellResult, verifyChecks } from "./verify.ts";
 import { policyTaint } from "./policy-context.ts";
+import { requireLiveIdentity } from "./single-ghost.ts";
 import { validateExecutionTarget } from "../sandbox/index.ts";
 import { INSTALLED_DELEGATION_RULE } from "../packages/index.ts";
 import { classifyEffect, evaluateStoredPolicy, workEpochKey, workExecutionIdentity, type PolicyReceipt } from "./policy-context.ts";
@@ -71,9 +72,12 @@ export class Works {
     if (existing) return existing;
     const slots = this.ledger.settings().slots ?? {};
     if ((input.slot && !slots[input.slot]) || (input.retry && !slots[input.retry.slot])) throw invalid("Work refers to a missing slot");
-    const ghost = this.ledger.ghost(input.ghostId);
+    const ghost = requireLiveIdentity(this.core, input.ghostId);
     if (ghost.state !== "active") throw conflict(`${ghost.name} is ${ghost.state}`);
     const origin = this.ledger.conversation(input.originConversationId);
+    requireLiveIdentity(this.core, origin.ghostId);
+    if (this.core.singleGhost && origin.kind === "wake") throw forbidden("자율 점검은 읽기 전용입니다. 새 작업은 소유자가 맡겨 주세요.");
+    if (this.core.singleGhost && input.acceptance?.reviewer?.kind === 'ghost') throw invalid('검토는 별도 실행에서 합니다. 검토 모델을 지정하거나 기본 검토를 사용하세요.');
     if (origin.kind !== "direct" && origin.kind !== "wake") throw invalid("a root Work reports to an owner conversation");
     // New Works run in the confined Mac workspace unless the caller picks another target; stored
     // Works without one keep the configured sandbox (legacy reading of `undefined`).
@@ -110,7 +114,7 @@ export class Works {
     if ((input.slot && !configuredSlots[input.slot]) || (input.retry && !configuredSlots[input.retry.slot])) throw invalid("Work refers to a missing slot");
     if (parent.state !== "running") throw conflict(`parent Work is ${parent.state}`);
     if (!parent.conversationId) throw conflict("parent Work has no conversation");
-    const target = this.ledger.ghost(input.ghostId);
+    const target = requireLiveIdentity(this.core, input.ghostId);
     if (target.deletedAt !== null) throw conflict(`${target.name} was deleted`);
     if (target.state !== "active") throw conflict(`${target.name} is ${target.state}`);
     // Hierarchy: a non-main Ghost delegates only to itself or the main Ghost.
@@ -259,6 +263,7 @@ export class Works {
   update(workId: string, change: Partial<Pick<Work, "title" | "brief" | "acceptance" | "deadlineAt" | "budgetMinutes">>, authority: "owner" | "origin" = "owner"): Work {
     const work = this.ledger.work(workId);
     if (isTerminal(work)) throw conflict(`Work is ${work.state}`);
+    if (this.core.singleGhost && change.acceptance) this.checkReviewer(change.acceptance.reviewer, work.ghostId);
     if (authority !== "owner" && change.deadlineAt !== undefined) throw forbidden("only the owner sets or extends a due date");
     if (authority !== "owner" && change.budgetMinutes !== undefined && change.budgetMinutes > work.budgetMinutes) throw forbidden("the origin extends a paused budget once with work_decide");
     const resumesBudget = authority === "owner" && work.hold === "budget" && change.budgetMinutes !== undefined && change.budgetMinutes * 60_000 > budgetSpent(work);
@@ -330,7 +335,7 @@ export class Works {
     if (!recipient) throw invalid(`no Work ${recipientWorkId} exists; participants of this root are listed by work_status`);
     if (recipient.id === work.id) throw invalid("a Work cannot ask itself; use ask_owner if only the owner can decide");
     if (recipient.rootId !== work.rootId) throw invalid(`Work ${recipient.id} is outside this Work's root; ask_peer addresses same-root participants only`);
-    if (recipient.ghostId === work.ghostId) throw invalid("ask_peer addresses another Ghost's Work; use ask_parent for your delegator");
+    if (!this.core.singleGhost && recipient.ghostId === work.ghostId) throw invalid("ask_peer addresses another Ghost's Work; use ask_parent for your delegator");
     const ghost = this.ledger.ghost(recipient.ghostId);
     if (ghost.deletedAt !== null) throw conflict(`${ghost.name} was deleted`);
     if (ghost.state !== "active") throw conflict(`${ghost.name} is ${ghost.state}`);
@@ -567,29 +572,34 @@ export class Works {
   }
 
   /** Cancel a Work and every live descendant, deepest first. */
-  cancel(workId: string, reason = "cancelled by the owner") {
+  cancel(workId: string, reason = "cancelled by the owner", archive = false) {
     const work = this.ledger.work(workId);
     if (isTerminal(work)) return work;
-    for (const child of this.ledger.children(work.id)) this.cancel(child.id, "parent Work cancelled");
+    for (const child of this.ledger.children(work.id)) this.cancel(child.id, archive ? reason : "parent Work cancelled", archive);
     const now = Date.now();
     const next: Work = { ...work, state: "cancelled", reason, endedAt: now, updatedAt: now };
     this.ledger.tx(() => {
       this.put(next);
       this.core.decisions.cancelFor(work.id);
       this.ledger.cancelWorkQuestions(work.id);
+      if (archive) {
+        this.core.activities.settled(next);
+        this.ledger.markReported(work.id, now);
+      }
     });
     if (work.conversationId) {
       const conversationId = work.conversationId;
       void this.core.lane(`work:${work.id}`, () => this.core.engine.abort(conversationId));
     }
     this.releaseIncomingQuestions(work.id, "The recipient Work was cancelled before your question was answered.");
-    this.settled(next);
+    if (!archive) this.settled(next);
     return next;
   }
 
   /** Re-queue a failed or blocked root Work. */
   resume(workId: string): Work {
     const work = this.ledger.work(workId);
+    requireLiveIdentity(this.core, work.ghostId);
     if (work.parentId) throw invalid("only a root Work can be resumed");
     if (work.state !== "failed" && work.state !== "blocked") throw conflict(`Work is ${work.state}`);
     if (this.core.effects.unresolved(work.id).some((effect) => !this.core.effects.awaitingApproval(effect))) throw conflict("reconcile the unknown effect first");
@@ -680,22 +690,24 @@ export class Works {
   }
 
   /** A verdict from checks, a reviewer or the owner. */
-  applyVerdict(workId: string, verdict: Verdict) {
+  applyVerdict(workId: string, verdict: Verdict, reviewConversationId?: string) {
     const work = this.ledger.work(workId);
     if (work.state !== "verifying") return work;
+    if (this.core.singleGhost && verdict.source === "review" && reviewConversationId !== this.reviewConversationId(work)) throw conflict('This review does not belong to the current evidence and attempt');
     const verified = this.verifiedChecks(work);
     if (verdict.outcome === "pass" && verdict.source === "checks" && (!verified || work.parentId)) {
       this.ledger.tx(() => this.core.decisions.openAcceptance(work, "Acceptance requires successful Host-recorded checks on the current Work revision and all configured independent reviews."));
       return work;
     }
     if (verdict.outcome === "pass" && verdict.source === "review") {
-      const reviewer = this.ledger.conversations({ kind: "review" }).find((conversation) => conversation.workId === work.id);
+      const reviewer = this.core.singleGhost ? this.ledger.findConversation(this.reviewConversationId(work))
+        : this.ledger.conversations({ kind: "review" }).find((conversation) => conversation.workId === work.id);
       const model = work.acceptance.reviewer?.kind === "model" ? work.acceptance.reviewer.model : null;
       const explicitModelReview = model !== null && !!reviewer && (reviewer.model === null || (
         reviewer.model.provider === model.provider && reviewer.model.model === model.model
         && (reviewer.model.thinking ?? "off") === (model.thinking ?? "off")
       ));
-      if (!reviewer || reviewer.id === work.conversationId || (reviewer.ghostId === work.ghostId && !explicitModelReview) || reviewer.ghostId !== this.reviewerGhost(work) || this.ledger.ghost(reviewer.ghostId).state !== "active" || work.acceptance.checks.length > 0 && !verified) {
+      if (!reviewer || reviewer.id === work.conversationId || (!this.core.singleGhost && reviewer.ghostId === work.ghostId && !explicitModelReview) || reviewer.ghostId !== this.reviewerGhost(work) || this.ledger.ghost(reviewer.ghostId).state !== "active" || work.acceptance.checks.length > 0 && !verified) {
         this.ledger.tx(() => this.core.decisions.openAcceptance(work, "An independent reviewer or the owner must verify this result; a Ghost cannot accept its own work."));
         return work;
       }
@@ -875,9 +887,9 @@ export class Works {
   }
 
   /** The review conversation finished without a verdict: the owner decides. */
-  onReviewIdle(workId: string) {
+  onReviewIdle(workId: string, conversationId?: string) {
     const work = this.ledger.work(workId);
-    if (work.state !== "verifying") return;
+    if (work.state !== "verifying" || (this.core.singleGhost && conversationId !== this.reviewConversationId(work))) return;
     this.ledger.tx(() => this.core.decisions.openAcceptance(work, "The reviewer did not return a verdict."));
   }
 
@@ -1228,6 +1240,7 @@ export class Works {
   /** A named reviewer must be an active, non-deleted Ghost other than the assignee. */
   private checkReviewer(reviewer: Acceptance["reviewer"], assigneeId: string) {
     if (reviewer?.kind !== "ghost") return;
+    if (this.core.singleGhost) throw invalid('검토는 새 세션에서 합니다. 검토 모델을 지정하거나 기본 검토를 사용하세요.');
     const ghost = this.ledger.ghost(reviewer.ghostId);
     if (ghost.deletedAt !== null) throw conflict(`${ghost.name} was deleted`);
     if (ghost.state !== "active") throw conflict(`${ghost.name} is ${ghost.state}`);
@@ -1240,6 +1253,7 @@ export class Works {
    * never judged under the producer's identity; for a child without one, its delegator.
    */
   private reviewerGhost(work: Work): string {
+    if (this.core.singleGhost) return requireLiveIdentity(this.core).id;
     const reviewer = work.acceptance.reviewer;
     if (reviewer?.kind === "ghost") return reviewer.ghostId;
     if (work.parentId) return this.ledger.work(work.parentId).ghostId;
@@ -1248,12 +1262,17 @@ export class Works {
     return this.ledger.ghosts().find((ghost) => ghost.state === "active" && ghost.id !== work.ghostId)?.id ?? work.ghostId;
   }
 
-  /** One review conversation per Work, kept even if the reviewer is edited later. */
+  private reviewConversationId(work: Work) {
+    return idFor(work.id, `review:${this.verificationFingerprint(work)}`);
+  }
+
+  /** The same attempt recovers the same review; new evidence gets a fresh context. */
   private async startReview(work: Work, reviewerGhostId: string) {
-    const existing = this.ledger.conversations({ kind: "review" }).find((conversation) => conversation.workId === work.id);
+    const isolatedId = this.core.singleGhost ? this.reviewConversationId(work) : undefined;
+    const existing = isolatedId ? this.ledger.findConversation(isolatedId) : this.ledger.conversations({ kind: "review" }).find((conversation) => conversation.workId === work.id);
     let conversationId = existing?.id;
     if (!conversationId) {
-      const conversation = this.core.newConversation(reviewerGhostId, "review", work.id, `Review: ${work.title}`);
+      const conversation = this.core.newConversation(reviewerGhostId, "review", work.id, `Review: ${work.title}`, isolatedId);
       conversationId = conversation.id;
       this.ledger.tx(() => this.ledger.putConversation(conversation));
     }

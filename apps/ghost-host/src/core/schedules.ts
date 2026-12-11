@@ -57,6 +57,7 @@ export class Schedules {
     if (schedule.state === "done") throw conflict("the schedule already finished");
     const spec = change.spec ?? schedule.spec;
     const paused = change.paused ?? schedule.state === "paused";
+    if (!paused && this.core.singleGhost && !this.ledger.ghost(schedule.ghostId).isDefault) throw conflict('보관된 예약입니다. 다시 실행하려면 새 예약을 만드세요.');
     const next: Schedule = {
       ...schedule,
       prompt: change.prompt ?? schedule.prompt,

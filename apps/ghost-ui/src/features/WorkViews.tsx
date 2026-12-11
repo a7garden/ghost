@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { ChevronDown, Plus } from 'lucide-react';
-import { Button, Input, Page, PageHeader, Popover, PopoverContent, PopoverTrigger } from '../ui';
-import type { Ghost, State, Work } from '@ghost/contract';
+import { Plus } from 'lucide-react';
+import { Button, Page, PageHeader } from '../ui';
+import type { State, Work } from '@ghost/contract';
 import { LifecycleTrack, StateGlyph, glyphLabel, workGlyph } from '../components/agent';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { uiTerms } from '../uiText';
 import { liveWork, pendingDecisions, visibleGhosts } from './ghostState';
 import { absoluteTime, relativeTime, useNow } from './time';
 import { useHost } from '../host/context';
-import { blurTouchSearchOnEnter, useCompact } from '../ui/adaptive';
+import { useCompact } from '../ui/adaptive';
 import { WorkDispatch } from './WorkBrief';
 import { ScopeMetrics } from './ScopeMetrics';
 import { workMetricsPath } from '../pets/settingsNavigation';
@@ -18,41 +18,6 @@ const RECENT_FINISHED_MS = 14 * 24 * 60 * 60 * 1_000;
 const workTime = (work: Work) => work.endedAt ?? work.updatedAt;
 
 type WorkBoardVisit = { selectedId: string; scrollTop: number; older: boolean };
-
-function WorkGhostFilter({ ghosts, selected, onPick }: {
-  ghosts: Pick<Ghost, 'id' | 'name'>[]; selected: string | null; onPick(id: string | null): void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const pick = (id: string | null) => {
-    setOpen(false);
-    onPick(id === selected ? null : id);
-  };
-  const all = <button type="button" className="work-filter__choice" aria-pressed={selected === null} onClick={() => pick(null)}>모든 Ghost</button>;
-  const choice = (ghost: Pick<Ghost, 'id' | 'name'>) =>
-    <button type="button" key={ghost.id} className="work-filter__choice" aria-pressed={selected === ghost.id} onClick={() => pick(ghost.id)}>{ghost.name}</button>;
-  if (ghosts.length <= 3) return <div className="work-filter" role="group" aria-label="담당 Ghost">{all}{ghosts.map(choice)}</div>;
-
-  const needle = query.trim().toLocaleLowerCase();
-  const matches = needle ? ghosts.filter(ghost => ghost.name.toLocaleLowerCase().includes(needle)) : ghosts;
-  const selectedName = ghosts.find(ghost => ghost.id === selected)?.name ?? '모든 Ghost';
-  return <Popover open={open} onOpenChange={value => { setOpen(value); if (value) setQuery(''); }}>
-    <PopoverTrigger asChild>
-      <button type="button" className="work-filter__choice work-filter__trigger" data-filtered={selected !== null || undefined} aria-label={`담당 Ghost: ${selectedName}`}>
-        <span>{selectedName}</span><ChevronDown size={14} aria-hidden="true"/>
-      </button>
-    </PopoverTrigger>
-    <PopoverContent side="bottom" align="start" aria-label="담당 Ghost" className="work-filter__menu p-2">
-      <div className="work-filter__search">
-        <Input type="search" className="text-[16px] sm:text-ui" aria-label="Ghost 검색" placeholder="Ghost 검색" value={query}
-          onChange={event => setQuery(event.target.value)} onKeyDown={blurTouchSearchOnEnter}/>
-      </div>
-      {all}
-      <div className="work-filter__matches" role="group" aria-label="Ghost 목록">{matches.map(choice)}</div>
-      {!matches.length && <p className="work-filter__empty" role="status">일치하는 Ghost가 없습니다.</p>}
-    </PopoverContent>
-  </Popover>;
-}
 
 function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }: {
   works: Work[]; ghosts: State['ghosts']; scopes: State['scopes']; waiting: Set<string>; now: number;
@@ -67,7 +32,7 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
     selectedRow.current?.focus({ preventScroll: true });
   }, [visit]);
 
-  const names = new Map(ghosts.map(ghost => [ghost.id, ghost.name]));
+  const archivedNames = new Map(ghosts.filter(ghost => !ghost.isDefault).map(ghost => [ghost.id, ghost.name]));
   const projects = new Map(scopes.map(scope => [scope.id, scope.name]));
   const attention: Work[] = [], active: Work[] = [], finished: Work[] = [];
   let hasOlder = false;
@@ -108,7 +73,7 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
             <span className="work-row__copy">
               <span className="work-row__title">{work.title}</span>
               <span className="work-row__meta">
-                {names.get(work.ghostId) ?? 'Ghost'}{work.scopeId && ` · ${projects.get(work.scopeId) ?? '삭제된 프로젝트'}`} · {glyphLabel[glyph]}
+                {[work.scopeId && (projects.get(work.scopeId) ?? '삭제된 프로젝트'), archivedNames.get(work.ghostId), glyphLabel[glyph]].filter(Boolean).join(' · ')}
               </span>
             </span>
             <time className="work-row__time" dateTime={new Date(at).toISOString()} title={absoluteTime(at)}>{relativeTime(at, now)}</time>
@@ -144,7 +109,7 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
 export function WorkView({ state, navigate, filterGhostId, createRequested = false, onCreateClosed }: {
   state: State;
   navigate: (path: string) => void;
-  /** ?ghost= narrows the board to one assignee; null shows everyone. */
+  /** Retain historical links to the older subset without offering an assignee picker. */
   filterGhostId: string | null;
   /** ?new=1 opens 일 맡기기 on arrival, as the command palette asks. */
   createRequested?: boolean;
@@ -164,20 +129,9 @@ export function WorkView({ state, navigate, filterGhostId, createRequested = fal
   useEffect(() => { if (createRequested || offerBrief) setCreator('open'); }, [createRequested, offerBrief]);
   const waiting = new Set<string>();
   for (const decision of pendingDecisions(state)) if (decision.workId) waiting.add(decision.workId);
-  const filterGhosts = filterGhostId && !ghosts.some(ghost => ghost.id === filterGhostId)
-    ? [...ghosts, { id: filterGhostId, name: state.ghosts.find(ghost => ghost.id === filterGhostId)?.name ?? '이전 Ghost' }]
-    : ghosts;
   const closeCreator = () => {
     setCreator('closed');
     if (createRequested) onCreateClosed?.();
-  };
-  const pickGhost = (id: string | null) => {
-    if (id === filterGhostId) return;
-    const query = new URLSearchParams();
-    if (id) query.set('ghost', id);
-    if (createRequested) query.set('new', '1');
-    const search = query.toString();
-    navigate(search ? `/work?${search}` : '/work');
   };
   const createAction = !creating && <Button ref={createButton} aria-label="일 맡기기" onClick={() => setCreator('open')} disabled={!ghosts.length}>
     <Plus/><span>일 맡기기</span>
@@ -190,15 +144,10 @@ export function WorkView({ state, navigate, filterGhostId, createRequested = fal
         {createAction}
       </div>
     </header>
-    {filterGhosts.length > 0 && <div className="work-board__scope">
-      <WorkGhostFilter ghosts={filterGhosts} selected={filterGhostId} onPick={pickGhost}/>
-    </div>}
-    {!scoped.length && !creating && <div className="work-board__empty">
-      <p>{filterGhostId ? '이 Ghost에게 맡긴 일이 없습니다.' : '아직 맡긴 일이 없습니다.'}</p>
-      {filterGhostId && <Button variant="ghost" size="sm" onClick={() => pickGhost(null)}>모든 Ghost의 일 보기</Button>}
-    </div>}
+    {filterGhostId && <Button variant="ghost" size="sm" onClick={() => navigate('/work')}>전체 맡긴 일</Button>}
+    {!scoped.length && !creating && <div className="work-board__empty"><p>맡긴 일이 없습니다.</p></div>}
     {creating && <WorkDispatch ghosts={ghosts} hasProjects={state.scopes.length > 0}
-      defaultGhostId={ghosts.find(ghost => ghost.id === filterGhostId)?.id ?? ghosts.find(ghost => ghost.isDefault)?.id ?? ghosts[0]?.id ?? ''}
+      defaultGhostId={ghosts.find(ghost => ghost.isDefault)?.id ?? ''}
       onClose={() => { closeCreator(); requestAnimationFrame(() => createButton.current?.focus()); }}
       onCreated={id => { closeCreator(); navigate(`/work/${encodeURIComponent(id)}`); }}/>}
     {scoped.length > 0 && <WorkGroups key={filterGhostId} works={scoped} ghosts={state.ghosts} scopes={state.scopes} waiting={waiting} now={now} navigate={navigate} onCancel={setCancelling}/>}

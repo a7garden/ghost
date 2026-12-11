@@ -452,7 +452,7 @@ export class Decisions {
    * unknown outside effect: only the owner can fill in or see those.
    */
   private mainReviews(decision: Decision): boolean {
-    return decision.state === "pending" && !decision.proposal?.secureForm && !decision.proposal?.browserHandoff && !!this.reviewer(decision);
+    return !this.core.singleGhost && decision.state === "pending" && !decision.proposal?.secureForm && !decision.proposal?.browserHandoff && !!this.reviewer(decision);
   }
 
   /**

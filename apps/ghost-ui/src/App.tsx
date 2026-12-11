@@ -17,7 +17,7 @@ import type { Notification } from '@ghost/contract';
 import { HostError } from './host/client';
 import { HostProvider, useHost } from './host/context';
 import { useHostState } from './host/store';
-import { liveWorks, pendingDecisions, visibleGhosts } from './features/ghostState';
+import { liveWorks, pendingDecisions } from './features/ghostState';
 import { waitingDecisions } from './components/WaitingLine';
 import { decisionHeading } from './features/decisionText';
 import { isMac } from './ui/keys';
@@ -30,7 +30,6 @@ import { WorkMetrics, WorkView } from './features/WorkViews';
 import { Goals } from './features/goals/Goals';
 import { WorkDetail } from './features/WorkDetail';
 import { InboxView } from './features/Inbox';
-import { HomeView } from './features/Home';
 import { HostView } from './features/HostView';
 import { PiConfigSettings } from './features/PiConfig';
 import { Workbench } from './features/Workbench';
@@ -38,8 +37,6 @@ import { Orchestration } from './features/Orchestration';
 import { workbenchPath, workbenchScope } from './features/workbenchRoute';
 import type { Attention } from './features/WorkbenchAttention';
 import { GhostSettings } from './features/GhostSettings';
-import { GhostCatalog, GhostInstall, GhostMake } from './features/GhostStore';
-import { ghostAddPath } from './features/ghostRoutes';
 import { MobilePairing } from './features/MobilePairing';
 import { VaultView } from './features/VaultView';
 import { MailView } from './features/mail/MailView';
@@ -90,11 +87,9 @@ function Shell() {
   const { preferences, resolvedTheme, updatePreferences, storageError } = usePreferences();
   const ghosts = state?.ghosts ?? [];
   const defaultGhost = ghosts.find(ghost => ghost.isDefault);
-  const mainChatPath = defaultGhost ? `/ghosts/${encodeURIComponent(defaultGhost.id)}` : null;
   useVisibleViewport();
   const compact = useCompact();
   const [route, setRoute] = useState(currentRoute);
-  const [homeDraft, setHomeDraft] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [projectSignals, setProjectSignals] = useState<ReadonlyMap<string | null, Attention | undefined>>();
   const [desktopError, setDesktopError] = useState('');
@@ -136,8 +131,7 @@ function Shell() {
     setRoute(next);
   };
   const navigate = (path: string, options?: { replace?: boolean }) => {
-    const next = compact && path === '/workspace' ? '/conversations'
-      : !compact && path === '/conversations' ? mainChatPath ?? path : path;
+    const next = path === '/workspace' ? '/conversations' : path;
     const from = currentRoute();
     resetScroll();
     if (from !== next) {
@@ -219,7 +213,7 @@ function Shell() {
   }, [resolvedTheme]);
   const [path, query = ''] = route.split('?');
   const params = new URLSearchParams(query);
-  const section = path.split('/')[1]?.split('?')[0] || 'home';
+  const section = path.split('/')[1] || 'ghosts';
   const settingsTab = params.get('tab');
   const orchestrationOpen = path === orchestrationPath;
   const legacySettings = path === '/settings' ? legacySettingsDestination(settingsTab) : undefined;
@@ -227,35 +221,26 @@ function Shell() {
   useEffect(() => {
     if (legacySettings && currentRoute() === route) navigateRef.current(legacySettings, { replace: true });
   }, [legacySettings, route]);
-  useEffect(() => {
-    if (section !== 'workspace' || currentRoute() !== route || (!compact && !state)) return;
-    const next = compact ? `/conversations${query ? `?${query}` : ''}` : mainChatPath ?? '/';
-    history.replaceState(history.state, '', `#${next}`);
-    setRoute(next);
-    document.getElementById('main-content')?.scrollTo(0, 0);
-  }, [compact, mainChatPath, query, route, section, state]);
-
-  // Desktop opens the main Ghost from the legacy conversation index; Home itself stays put.
-  useEffect(() => {
-    if (compact || section !== 'conversations' || !mainChatPath || currentRoute() !== route) return;
-    history.replaceState(history.state, '', `#${mainChatPath}`);
-    setRoute(mainChatPath);
-  }, [compact, mainChatPath, route, section]);
-
   const attentionCount = state ? pendingDecisions(state).length : 0;
   const status = hostStatus(connection, Boolean(state), offlineSince, Date.now());
 
-  // Ghost pages: the ghost on screen and the conversation on screen.
-  const ghostSegment = section === 'ghosts' ? path.split('/')[2] : null;
-  // /ghosts/add is the package catalog (and /ghosts/add/<package> one package); /ghosts/new makes a Ghost by hand.
-  const ghostCatalog = ghostSegment === 'add', ghostMaking = ghostSegment === 'new';
-  const openGhost = ghostSegment && !ghostCatalog && !ghostMaking ? ghosts.find(ghost => encodeURIComponent(ghost.id) === ghostSegment) ?? null : null;
+  // Old actor URLs survive only as links to their original, read-only transcripts.
+  const ghostSegment = section === 'ghosts' ? path.split('/')[2] : undefined;
+  const legacyChat = section === 'workspace' ? `/conversations${query ? `?${query}` : ''}`
+    : section === 'home' || (section === 'ghosts' && path !== '/' && (!ghostSegment || ghostSegment === 'add' || ghostSegment === 'new' || ghostSegment === encodeURIComponent(defaultGhost?.id ?? '')))
+      ? `/${query ? `?${query}` : ''}` : null;
+  useEffect(() => {
+    if (legacyChat && currentRoute() === route) navigateRef.current(legacyChat, { replace: true });
+  }, [legacyChat, route]);
+  const openGhost = section === 'ghosts'
+    ? !ghostSegment || legacyChat ? defaultGhost ?? null : ghosts.find(ghost => encodeURIComponent(ghost.id) === ghostSegment) ?? null
+    : null;
   const routeConversationId = params.get('conversation');
   const directConversationId = routeConversationId ?? openGhost?.directConversationId ?? null;
   const directConversation = state?.conversations.find(conversation => conversation.id === directConversationId
     && conversation.kind === 'direct' && conversation.ghostId === openGhost?.id
     && (routeConversationId !== null || conversation.scopeId == null));
-  const switchGhost = (id: string) => navigate(`/ghosts/${encodeURIComponent(id)}`);
+  const openChat = () => navigate('/');
 
   const selectedScope = section === 'scopes' && path.split('/')[2] ? decodeURIComponent(path.split('/')[2]!) : undefined;
   const codingScopeId = section === 'coding' ? workbenchScope(path.split('/')[2]) : undefined;
@@ -280,7 +265,7 @@ function Shell() {
       ...(compact ? [] : [{ label: '에이전트', path: null }])]
     : null;
   const projectOpen = section === 'scopes' && selectedScope !== undefined && !params.has('new') && Boolean(state?.scopes.some(scope => scope.id === selectedScope));
-  const ownsGeometry = section === 'home' || section === 'settings' || (section === 'ghosts' && !ghostCatalog && !ghostMaking) || section === 'mail' || section === 'coding' || projectOpen;
+  const ownsGeometry = section === 'settings' || section === 'ghosts' || section === 'mail' || section === 'coding' || projectOpen;
 
   const go = (target: string) => () => navigate(target);
   const ghostName = (id: string) => ghosts.find(ghost => ghost.id === id)?.name ?? 'Ghost';
@@ -303,14 +288,13 @@ function Shell() {
     })), [client]);
   const commandItems: CommandItem[] = state ? [
     { id: 'new-work', label: '일 맡기기', group: '실행', onSelect: go('/work?new=1') },
-    { id: 'new-ghost', label: 'Ghost 추가', group: '실행', onSelect: go(ghostAddPath) },
-    { id: 'home', label: routeLabels.home, group: '이동', onSelect: go('/') },
+    { id: 'chat', label: routeLabels.conversations, group: '이동', onSelect: go('/') },
+    { id: 'chat-history', label: '대화 기록', group: '이동', onSelect: go('/conversations') },
     { id: 'inbox', label: uiTerms.inbox, group: '이동', onSelect: go('/inbox') },
     { id: 'work', label: uiTerms.work, group: '이동', onSelect: go('/work') },
     { id: 'mail', label: '메일', group: '이동', onSelect: go('/mail') },
     { id: 'goals', label: uiTerms.goals, group: '이동', onSelect: go('/goals') },
     { id: 'scopes', label: routeLabels.scopes, group: '이동', onSelect: go('/scopes') },
-    ...visibleGhosts(ghosts).map(ghost => ({ id: `ghost:${ghost.id}`, label: ghost.name, description: ghost.isDefault ? '메인 Ghost' : undefined, group: 'Ghost', onSelect: () => switchGhost(ghost.id) })),
     { id: 'unscoped-coding', label: routeLabels.unscopedCoding, group: routeLabels.scopes, keywords: ['코딩 에이전트', uiTerms.noProject, '샌드박스'], onSelect: go(workbenchPath(null)) },
     ...state.scopes.map(space => ({ id: `space:${space.id}`, label: space.name, group: routeLabels.scopes, onSelect: () => navigate(`/scopes/${space.id}`) })),
     ...decisionItems,
@@ -331,8 +315,7 @@ function Shell() {
   const portraits = Object.fromEntries(ghosts.map(ghost => [ghost.id, { body: ghost.look.body, shape: ghost.look.shape, face: ghost.look.face, mark: ghost.look.mark }]));
 
   const settingsPagesContent: React.ComponentProps<typeof Settings>['pages'] = {
-    team: <GhostSettings onChat={switchGhost} navigate={navigate}
-      selectedGhostId={params.get('ghost') ?? undefined} selectedDetail={ghostSettingsDetail(params.get('detail'))}/>,
+    team: <GhostSettings onChat={openChat} navigate={navigate} selectedDetail={ghostSettingsDetail(params.get('detail'))}/>,
     duty: <DutySettings/>,
     vault: <VaultView/>,
     devices: <MobilePairing/>,
@@ -354,18 +337,18 @@ function Shell() {
     </> : undefined,
   };
 
-  const ghostNotFound = <EmptyState icon={<CircleAlert/>} title="이 Ghost를 찾을 수 없습니다" action={<Button variant="outline" onClick={() => navigate(mainChatPath ?? '/')}>{mainChatPath ? '메인 대화로' : '홈으로'}</Button>}/>;
+  const chatNotFound = <EmptyState icon={<CircleAlert/>} title="대화를 찾을 수 없습니다" action={<Button variant="outline" onClick={openChat}>Ghost 대화 열기</Button>}/>;
   const knownSections: Record<string, true> = { home: true, conversations: true, ghosts: true, scopes: true, inbox: true, work: true, mail: true, goals: true, coding: true, settings: true, workspace: true };
 
   const runtimeDown = Boolean(state && !state.runtime.ready);
-  const openingChat = (section === 'conversations' && !compact) || (section === 'ghosts' && !ghostCatalog && !ghostMaking);
+  const openingChat = section === 'ghosts';
   const loadingView = state || status.state === 'offline' ? null : openingChat
     ? <SkeletonChat label="대화를 불러오는 중" className="mx-auto max-w-3xl px-6"/>
     : <SkeletonRows label="작업실을 불러오는 중" className="p-6"/>;
-  const sidebar = <WorkspaceSidebar state={state} section={codingProjectId ? 'scopes' : section} openGhostId={openGhost?.id ?? null}
+  const sidebar = <WorkspaceSidebar state={state} section={codingProjectId ? 'scopes' : section}
     selectedScope={params.has('new') ? undefined : projectScopeId ?? (codingOpen ? codingScopeId : undefined)}
     projectSignals={codingOpen ? projectSignals : undefined} attentionCount={attentionCount}
-    status={status} navigate={navigate} openGhost={switchGhost}/>;
+    status={status} navigate={navigate}/>;
 
   return <div className="ghost-root">
     <PortraitAppearances.Provider value={portraits}>
@@ -374,16 +357,15 @@ function Shell() {
         <AppFrame desktop={desktopShell} macOSInset={desktopMac ? 80 : 0}
           section={section} attentionCount={attentionCount} navigate={navigate}
           detached={Boolean(workspaceWindow)}
-          hideDock={Boolean(workspaceWindow) || orchestrationOpen || codingDetail || section === 'ghosts' || (section === 'work' && (workMetricsOpen || Boolean(path.split('/')[2]))) || (section === 'settings' && params.has('tab'))}
+          hideDock={Boolean(workspaceWindow) || orchestrationOpen || codingDetail || (section === 'ghosts' && path !== '/') || (section === 'work' && (workMetricsOpen || Boolean(path.split('/')[2]))) || (section === 'settings' && params.has('tab'))}
           location={workspaceWindow && (section !== 'scopes' || selectedScope !== workspaceWindow.scopeId || params.has('view'))
             ? <Button variant="ghost" size="sm" onClick={() => {
               void returnWorkspaceWindow(workspaceWindow.scopeId, workspaceWindow.tabId).catch(reason => setWindowError(String(reason)));
             }}>원래 창으로 합치기</Button>
             : <TitleNav crumbs={agentCrumbs ?? crumbsFor(route, state)} canBack={historyNav.canBack} canForward={historyNav.canForward}
             compactBack={orchestrationOpen ? '/settings'
-              : section === 'settings' && params.has('tab') ? (params.get('tab') === 'team' && params.has('ghost')
-                ? ghostSettingsPath(ghostSettingsDetail(params.get('detail')) ? params.get('ghost') ?? undefined : undefined) : '/settings')
-              : section === 'ghosts' ? crumbsFor(route, state).at(-2)?.path ?? '/conversations'
+              : section === 'settings' && params.has('tab') ? (settingsTab === 'team' && ghostSettingsDetail(params.get('detail')) ? ghostSettingsPath() : '/settings')
+              : section === 'ghosts' ? (path !== '/' || routeConversationId ? '/conversations' : undefined)
               : section === 'work' ? (workMetricsOpen || path.split('/')[2] ? '/work' : '/conversations')
               : section === 'goals' || section === 'mail' ? '/conversations'
               : codingDetail ? codingBack
@@ -405,14 +387,13 @@ function Shell() {
               : <Banner variant="warning">{status.label}</Banner>}
           </div>}
           <UpdatePrompt monitor={update} navigate={navigate}/>
-          {runtimeDown && state && section !== 'home' && section !== 'coding' && !(section === 'settings' && (settingsTab === 'models' || settingsTab === 'providers' || settingsTab === 'host')) && <Banner variant="warning" className="mb-4" action={<Button variant="outline" onClick={() => navigate('/settings?tab=models')}>모델 설정</Button>}>{`Ghost가 지금 대화를 실행할 수 없습니다. ${state.runtime.detail}`}</Banner>}
+          {runtimeDown && state && section !== 'coding' && !(section === 'settings' && (settingsTab === 'models' || settingsTab === 'providers' || settingsTab === 'host')) && <Banner variant="warning" className="mb-4" action={<Button variant="outline" onClick={() => navigate('/settings?tab=models')}>모델 설정</Button>}>{`Ghost가 지금 대화를 실행할 수 없습니다. ${state.runtime.detail}`}</Banner>}
           {section === 'settings' && !orchestrationOpen && !legacySettings && (state || settingsTab === 'host') &&
             <Settings tab={settingsTab} providerId={params.get('provider')} navigate={navigate} preferences={preferences} updatePreferences={updatePreferences}
               storageError={storageError} pages={settingsPagesContent} monitor={update}/>}
           {!state && !(section === 'settings' && settingsTab === 'host') && loadingView}
           {state && <>
-            {section === 'home' && <HomeView state={state} main={defaultGhost} mainChatPath={mainChatPath} draft={homeDraft} onDraftChange={setHomeDraft} navigate={navigate}/>}
-            {section === 'conversations' && (compact || !mainChatPath) && <Conversations state={state} navigate={navigate} openGhost={switchGhost}/>}
+            {section === 'conversations' && <Conversations state={state} navigate={navigate}/>}
             {section === 'inbox' && <InboxView state={state} navigate={navigate} focusDecisionId={params.get('decision')} focusNews={params.get('news') === '1'}/>}
             {section === 'mail' && <MailView navigate={navigate}/>}
             {orchestrationOpen && <Orchestration importRequested={params.get('import') === '1'} onImportOpened={() => navigate(orchestrationPath, { replace: true })}/>}
@@ -421,16 +402,10 @@ function Shell() {
             {section === 'work' && (workMetricsOpen ? <WorkMetrics/> : path.split('/')[2]
               ? <WorkDetail state={state} workId={decodeURIComponent(path.split('/')[2])} navigate={navigate}/>
               : <WorkView state={state} navigate={navigate} filterGhostId={params.get('ghost')} createRequested={params.get('new') === '1'} onCreateClosed={clearCreateRequest}/>)}
-            {section === 'ghosts' && (ghostCatalog
-              ? (path.split('/')[3] ? <GhostInstall key={path} state={state} name={decodeURIComponent(path.split('/')[3]!)} navigate={navigate}/> : <GhostCatalog state={state} navigate={navigate}/>)
-              : ghostMaking ? <GhostMake navigate={navigate}/>
-              : openGhost && (directConversation || (routeConversationId === null && openGhost.state !== 'retired' && openGhost.deletedAt === null))
+            {section === 'ghosts' && (openGhost && (directConversation || (routeConversationId === null && openGhost.isDefault))
               ? <GhostChat key={`${openGhost.id}:${directConversation?.id ?? 'empty'}`} ghost={openGhost} state={state}
                 conversationId={directConversation?.id ?? null} threadId={params.get('thread')} navigate={navigate} initialScopeIds={params.getAll('scope').slice(0, 8)}/>
-              : openGhost && routeConversationId !== null
-              ? <EmptyState icon={<CircleAlert/>} title="이 Ghost의 대화를 찾을 수 없습니다"
-                action={<Button variant="outline" onClick={() => switchGhost(openGhost.id)}>기본 대화</Button>}/>
-              : ghostNotFound)}
+              : chatNotFound)}
             {(section === 'scopes' || codingProjectId && !legacyAgentIndex) && <ScopesView key={`${projectScopeId ?? 'empty'}:${params.get('new') ?? ''}`} selectedScope={projectScopeId} navigate={navigate} route={route}
               detached={Boolean(workspaceWindow)} windowTabId={workspaceWindow?.scopeId === projectScopeId ? workspaceWindow?.tabId : undefined}
               section={workspaceWindow ? undefined : params.get('view') ?? undefined} onSectionChange={view => navigate(`/scopes/${encodeURIComponent(projectScopeId!)}?view=${view}`)}
@@ -446,7 +421,7 @@ function Shell() {
                       else navigate(target, options);
                     }}/>
                 : undefined}
-              conversationId={routeConversationId} requestedGhostId={params.get('ghost')} newChatRequested={params.get('newChat') === '1'}
+              conversationId={routeConversationId} newChatRequested={params.get('newChat') === '1'}
               onConversationChange={id => {
                 const base = `/scopes/${encodeURIComponent(projectScopeId!)}`;
                 if (currentRoute().split('?')[0] !== base) return;

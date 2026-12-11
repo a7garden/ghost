@@ -1,5 +1,5 @@
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Ellipsis, House, Inbox, Menu, MessageCircle, PanelLeft, PanelsTopLeft, Search, Settings } from 'lucide-react';
+import { Ellipsis, Inbox, Menu, MessageCircle, PanelLeft, PanelsTopLeft, Search, Settings } from 'lucide-react';
 import { CommandPalette, Dialog, DialogContent, DialogTitle, Popover, PopoverContent, PopoverTrigger, TitleBar, type CommandItem } from '../ui';
 import { useCompact } from '../ui/adaptive';
 import { routeLabels } from '../uiText';
@@ -11,7 +11,7 @@ export const ChatNavigationSlot = createContext<HTMLSpanElement | null>(null);
 const SIDEBAR_KEY = 'ghost.sidebar';
 
 /**
- * The window keeps location and live activity above a roster and a single reading surface.
+ * The window keeps location and live activity above a single reading surface.
  */
 export function AppFrame({ desktop, detached, macOSInset, location, island, duty, callTray, sidebar, fill, commands, searchCommands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, hideDock, children }: {
   /** Inside the Tauri window: draw the draggable title bar above everything. */
@@ -71,8 +71,8 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
     <Search aria-hidden="true"/><span className="shell-search__label">검색</span><kbd>{shortcut('K')}</kbd>
   </button>;
   const destinations = [
-    { id: 'home', path: '/', label: routeLabels.home, icon: House, sections: ['home'] },
-    { id: 'conversations', path: '/conversations', label: routeLabels.conversations, icon: MessageCircle, sections: ['conversations', 'workspace', 'ghosts', 'scopes', 'coding', 'work', 'goals', 'mail'] },
+    { id: 'conversations', path: '/', label: routeLabels.conversations, icon: MessageCircle, sections: ['ghosts'] },
+    { id: 'workspace', path: '/conversations', label: '작업실', icon: PanelsTopLeft, sections: ['conversations', 'workspace', 'scopes', 'coding', 'work', 'goals', 'mail'] },
     { id: 'inbox', path: '/inbox', label: routeLabels.inbox, icon: Inbox, sections: ['inbox'] },
   ];
   const settings = !desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label={routeLabels.settings} title={routeLabels.settings}

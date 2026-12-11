@@ -541,10 +541,11 @@ export function createWorkTools(core: Core, sandbox: SandboxEnvFactory, host: Ho
 
   const delegate = defineTool({
     name: "delegate",
-    description:
-      "Hand a self-contained part of this Work to a Ghost, including your own identity in a fresh context. The child inherits this scope and capability boundary, and obeys the same depth and tree limits. Optional checks gate review; the named reviewer or delegating Ghost still judges a passing result.",
+    description: core.singleGhost
+      ? "Start a self-contained child Work in a fresh context. It inherits this Work's scope, authority and deadline. Optional checks gate independent result review."
+      : "Hand a self-contained part of this Work to a Ghost in a fresh context with inherited scope and capability boundary.",
     parameters: Type.Object({
-      ghost_id: Type.String({ minLength: 1, description: "Assignee Ghost" }),
+      ...(core.singleGhost ? {} : { ghost_id: Type.Optional(Type.String({ minLength: 1, description: "Assignee Ghost" })) }),
       title: Type.String({ minLength: 1, maxLength: 256 }),
       brief: Type.String({ minLength: 1, maxLength: 32768 }),
       attachments: Type.Optional(DocRefs),
@@ -552,9 +553,7 @@ export function createWorkTools(core: Core, sandbox: SandboxEnvFactory, host: Ho
       retry_slot: Type.Optional(SlotName),
       criteria: Type.Optional(Type.String({ maxLength: 8192, description: "When the delegated Work is done" })),
       checks: Type.Optional(Type.Array(Check, { maxItems: 16, description: "Deterministic checks the child must pass before review" })),
-      reviewer_ghost_id: Type.Optional(
-        Type.String({ minLength: 1, description: "Ghost that reviews the result; defaults to the Ghost that delegated" }),
-      ),
+      ...(core.singleGhost ? {} : { reviewer_ghost_id: Type.Optional(Type.String({ minLength: 1 })) }),
       budget_minutes: Type.Optional(Type.Integer({ minimum: 1, description: "Working minutes the child may spend before it pauses and asks you to extend once, split or stop it; defaults to 90" })),
     }),
     replay: "unsafe",
@@ -562,7 +561,7 @@ export function createWorkTools(core: Core, sandbox: SandboxEnvFactory, host: Ho
       try {
         const scope = requireWork(requireAllowed(core, api, "delegate"));
         const child = core.works.delegate(scope.work.id, {
-          ghostId: args.ghost_id,
+          ghostId: !core.singleGhost && typeof args.ghost_id === 'string' ? args.ghost_id : scope.ghost.id,
           title: args.title,
           brief: args.brief,
           attachments: args.attachments,
@@ -571,12 +570,13 @@ export function createWorkTools(core: Core, sandbox: SandboxEnvFactory, host: Ho
           acceptance: {
             criteria: args.criteria ?? "",
             checks: args.checks ?? [],
-            reviewer: args.reviewer_ghost_id ? { kind: "ghost", ghostId: args.reviewer_ghost_id } : null,
+            reviewer: !core.singleGhost && typeof args.reviewer_ghost_id === 'string' ? { kind: "ghost", ghostId: args.reviewer_ghost_id } : null,
           },
           budgetMinutes: args.budget_minutes,
           id: idFor(scope.conversation.id, api.callId),
         });
-        return text(`Delegated "${child.title}" (${child.id}) to ${core.ledger.ghost(child.ghostId).name}. Its result arrives here.`);
+        return text(core.singleGhost ? `Started child Work "${child.title}" (${child.id}). Its result arrives here.`
+          : `Delegated "${child.title}" (${child.id}) to ${core.ledger.ghost(child.ghostId).name}. Its result arrives here.`);
       } catch (error) {
         return errorResult(error);
       }

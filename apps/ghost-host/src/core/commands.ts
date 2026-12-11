@@ -6,6 +6,7 @@ import type { Core } from "./core.ts";
 import { NoEffect, type CommandEffectTool } from "./effects.ts";
 import type { DocumentsPort } from "../integrations/ports.ts";
 import { CommandError, conflict, invalid } from "./errors.ts";
+import { requireLiveIdentity } from "./single-ghost.ts";
 import { digestOf, newId, sha256 } from "./ids.ts";
 import { supportsAutomaticModels } from "../integrations/provider-catalog.ts";
 import { validateConnectionConfig } from "../integrations/activity-sources.ts";
@@ -317,7 +318,7 @@ function runSync(core: Core, access: Access, { command }: CommandRequest, contex
   if (configuration !== undefined) return configuration;
   switch (command.type) {
     case "call.start":
-      return { callId: core.calls.start(command.ghostId, command.engine).id };
+      return { callId: core.calls.start(requireLiveIdentity(core, command.ghostId).id, command.engine).id };
 
     case "call.activate":
       core.calls.activate(command.callId);
@@ -337,6 +338,7 @@ function runSync(core: Core, access: Access, { command }: CommandRequest, contex
 
     case "conversation.update": {
       const conversation = ledger.conversation(command.conversationId);
+      requireLiveIdentity(core, conversation.ghostId);
       const next = {
         ...conversation,
         title: command.title ?? conversation.title,
@@ -348,7 +350,7 @@ function runSync(core: Core, access: Access, { command }: CommandRequest, contex
     }
 
     case "work.create": {
-      const ghost = ledger.ghost(command.ghostId);
+      const ghost = requireLiveIdentity(core, command.ghostId);
       const origin = ledger.conversation(command.originConversationId ?? ghost.directConversationId);
       const work = core.works.createRoot({
         ghostId: ghost.id,
@@ -403,6 +405,7 @@ function runSync(core: Core, access: Access, { command }: CommandRequest, contex
       throw new Error(`async command ${command.type} entered a ledger transaction`);
 
     case "ghost.create": {
+      if (core.singleGhost) throw invalid('Ghost 추가는 더 이상 지원하지 않습니다.');
       const resolved = resolveGhostCreate(core, command);
       const { type: _, ...fields } = resolved.command;
       const ghost = core.createGhost({ ...fields, source: resolved.source });
@@ -410,7 +413,7 @@ function runSync(core: Core, access: Access, { command }: CommandRequest, contex
     }
 
     case "ghost.update":
-      updateGhost(core, command.ghostId, {
+      updateGhost(core, requireLiveIdentity(core, command.ghostId).id, {
         name: command.name,
         persona: command.persona,
         model: command.model === undefined ? undefined : command.model,
@@ -425,6 +428,7 @@ function runSync(core: Core, access: Access, { command }: CommandRequest, contex
       return {};
 
     case "ghost.delete":
+      if (core.singleGhost) throw invalid('보관된 Ghost 기록은 이 명령으로 지울 수 없습니다.');
       deleteGhost(core, command.ghostId);
       return {};
 
@@ -432,6 +436,7 @@ function runSync(core: Core, access: Access, { command }: CommandRequest, contex
       throw invalid("환경 적응은 더 이상 편집하지 않습니다. Ghost 설정의 기억을 사용하세요.");
 
     case "ghost.apply_package": {
+      if (core.singleGhost) throw invalid('Ghost 패키지는 더 이상 설치하지 않습니다.');
       const ghost = ledger.ghost(command.ghostId);
       if (ghost.deletedAt !== null) throw conflict(`${ghost.name} was deleted`);
       if (ghost.isDefault) throw conflict("the main Ghost was not installed from a package");
@@ -443,7 +448,7 @@ function runSync(core: Core, access: Access, { command }: CommandRequest, contex
     }
 
     case "schedule.create":
-      return { scheduleId: core.schedules.create(command).id };
+      return { scheduleId: core.schedules.create({ ...command, ghostId: requireLiveIdentity(core, command.ghostId).id }).id };
 
     case "schedule.update":
       core.schedules.update(command.scheduleId, command);
@@ -454,7 +459,7 @@ function runSync(core: Core, access: Access, { command }: CommandRequest, contex
       return {};
 
     case "autonomy.set":
-      core.autonomy.setEnabled(command.ghostId, command.enabled);
+      core.autonomy.setEnabled(requireLiveIdentity(core, command.ghostId).id, command.enabled);
       return {};
     case "duty.switch":
       return { duty: core.duty.switch(command.onDuty) };

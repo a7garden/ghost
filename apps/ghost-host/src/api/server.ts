@@ -616,7 +616,7 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
       }
     }
 
-    if (pathname === "/api/ghost-packages" && request.method === "GET") {
+    if (pathname === "/api/ghost-packages" && request.method === "GET" && !core.singleGhost) {
       try {
         return json(ghostPackageCatalog(core, skills));
       } catch (caught) {

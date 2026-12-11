@@ -57,12 +57,13 @@ export function visibleWorks(core: Core, scope: Scope): Work[] {
 export function createDirectTools(core: Core): Extension {
   const workCreate = defineTool({
     name: "work_create",
-    description: "Create a Work for an owner task, or on your own initiative (initiative: true), and report it to this conversation. The Work runs in its own conversation.",
+    description: core.singleGhost ? "Start a durable Work for the owner's request. Its outcome returns to this conversation." : "Create a Work for an owner task, or on your own initiative (initiative: true), and report it to this conversation. The Work runs in its own conversation.",
     parameters: Type.Object({
       title: Type.String({ minLength: 1, maxLength: 256, description: "Short name of the Work" }),
       brief: Type.String({ minLength: 1, maxLength: 32768, description: "What to do, with everything the assignee needs" }),
       criteria: Type.Optional(Type.String({ maxLength: 8192, description: "When the Work is done" })),
-      ghost_id: Type.Optional(Type.String({ description: "Assignee Ghost; defaults to this Ghost" })),
+      ...(core.singleGhost ? {} : { ghost_id: Type.Optional(Type.String({ description: "Assignee Ghost; defaults to this Ghost" })) }),
+      review: Type.Optional(Type.Boolean({ description: "Check the result in a separate read-only session before reporting it" })),
       budget_minutes: Type.Optional(Type.Integer({ minimum: 1, description: "Working minutes the Work may spend before it pauses and asks this conversation to extend once, split or stop it; defaults to 90" })),
       execution: Type.Optional(ExecutionTarget),
       initiative: Type.Optional(Type.Boolean({ description: "true when you start this Work on your own judgment, not an owner request: a Ghost then reviews the result instead of the owner" })),
@@ -81,7 +82,7 @@ export function createDirectTools(core: Core): Extension {
           const planning = canPlan ? "Record what you would do with plan_next instead." : "Tell the owner what you would do instead.";
           throw forbidden(`the owner is off duty: do not start new Work on your own until they are back. ${planning}`);
         }
-        const ghostId = args.ghost_id ?? scope.ghost.id;
+        const ghostId = !core.singleGhost && typeof args.ghost_id === 'string' ? args.ghost_id : scope.ghost.id;
         // Hierarchy: an installed Ghost starts Work only for itself or the main Ghost. The owner's own work.create is not bound by it.
         if (!scope.ghost.isDefault && ghostId !== scope.ghost.id && !core.ledger.ghost(ghostId).isDefault) throw conflict(INSTALLED_DELEGATION_RULE);
         const id = idFor(scope.conversation.id, api.callId);
@@ -101,7 +102,8 @@ export function createDirectTools(core: Core): Extension {
             ghostId,
             title: args.title,
             brief: args.brief,
-            acceptance: { criteria: args.criteria ?? "", checks: [], reviewer: args.initiative ? initiativeReviewer(core, scope.ghost, ghostId) : null },
+            acceptance: { criteria: args.criteria ?? "", checks: [], reviewer: args.review && core.singleGhost
+              ? initiativeReviewer(core, scope.ghost, ghostId) : args.initiative ? initiativeReviewer(core, scope.ghost, ghostId) : null },
             deadlineAt: null,
             budgetMinutes: args.budget_minutes,
             originConversationId: scope.conversation.id,
@@ -113,7 +115,7 @@ export function createDirectTools(core: Core): Extension {
           return created;
         });
         const assignee = core.ledger.ghost(work.ghostId).name;
-        return text(`Work "${work.title}" created (${work.id}), assigned to ${assignee}${args.milestone_id ? ", serving the milestone" : ""}. It reports back here when it settles.`);
+        return text(`Work "${work.title}" created (${work.id})${core.singleGhost ? '' : `, assigned to ${assignee}`}${args.milestone_id ? ", serving the milestone" : ""}. It reports back here when it settles.`);
       } catch (error) {
         return errorResult(error);
       }
@@ -310,7 +312,7 @@ function initiativeReviewer(core: Core, starter: Ghost, assigneeId: string): Acc
   if (starter.id !== assigneeId) return { kind: "ghost", ghostId: starter.id };
   const main = core.ledger.defaultGhost();
   if (main && main.id !== assigneeId && main.state === "active" && main.deletedAt === null) return { kind: "ghost", ghostId: main.id };
-  const model = starter.model ?? core.ledger.settings().defaultModel;
+  const model = (core.singleGhost ? core.ledger.settings().reviewModel : null) ?? starter.model ?? core.ledger.settings().defaultModel;
   return model ? { kind: "model", model } : null;
 }
 

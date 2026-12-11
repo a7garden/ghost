@@ -384,4 +384,9 @@ export const MIGRATIONS: readonly string[] = [
   UPDATE scopes SET data=json_remove(data, '$.ghostId') WHERE json_type(data, '$.ghostId') IS NOT NULL;
   UPDATE events SET data=json_remove(data, '$.scope.ghostId') WHERE json_extract(data, '$.type')='scope';
   `,
+  /* 16: retain one execution conversation per Work, and a fresh review conversation per evidence attempt. */ `
+  DROP INDEX conversations_one_work;
+  CREATE UNIQUE INDEX conversations_one_work ON conversations(work_id, kind) WHERE work_id IS NOT NULL AND kind = 'work';
+  CREATE INDEX conversations_review_work ON conversations(work_id) WHERE work_id IS NOT NULL AND kind = 'review';
+  `,
 ];

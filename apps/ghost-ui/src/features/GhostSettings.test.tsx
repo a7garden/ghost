@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { GHOST_TOOLS, type Ghost } from '@ghost/contract';
 import { HostProvider } from '../host/context';
-import { GhostSheet, canRemoveGhost, editFallbacks, packageDrift, settingsRoster, toggleSkill, toolGroups } from './GhostSettings';
+import { GhostSheet, editFallbacks, settingsRoster, toggleSkill, toolGroups } from './GhostSettings';
 import { toolLabels } from './toolLabels';
 
 const ghost = (patch: Partial<Ghost> = {}): Ghost => ({
@@ -43,48 +43,20 @@ describe('skill selection', () => {
 describe('tool groups', () => {
   it('covers every contract tool, so none falls to 기타', () => {
     const grouped = toolGroups.flatMap(group => [...group.tools]);
-    expect([...grouped].sort()).toEqual([...GHOST_TOOLS].sort());
+    expect([...grouped].sort()).toEqual(GHOST_TOOLS.filter(tool => tool !== 'ghost_list').sort());
     expect(GHOST_TOOLS.every(tool => Boolean(toolLabels[tool]))).toBe(true);
   });
 });
 
-describe('Ghost lifecycle', () => {
-  it('removes any Ghost but the main one, once', () => {
-    expect(canRemoveGhost(ghost({ state: 'active' }))).toBe(true);
-    expect(canRemoveGhost(ghost({ state: 'paused' }))).toBe(true);
-    expect(canRemoveGhost(ghost({ isDefault: true, state: 'active' }))).toBe(false);
-    expect(canRemoveGhost(ghost({ deletedAt: 9 }))).toBe(false);
-  });
-});
-
-describe('package drift', () => {
-  const entry = { persona: '개발자', tools: ['read', 'bash'], skills: ['anti-slop', 'absent'], missingSkills: ['absent'], look: { avatarId: null, body: '#3d5cf5', shape: 'squircle' as const }, version: 2 };
-  const installed = ghost({ persona: '개발자', tools: ['bash', 'read'], skills: ['anti-slop'], look: { avatarId: null, body: '#3d5cf5', shape: 'squircle' }, source: { package: 'dev', version: 2 } });
-
-  it('reads an untouched Ghost as its package, ignoring order and skills this Host lacks', () => {
-    expect(packageDrift(installed, entry)).toBeNull();
-  });
-
-  it('names a newer package version before any local edit', () => {
-    expect(packageDrift({ ...installed, persona: '고침', source: { package: 'dev', version: 1 } }, entry)).toBe('update');
-  });
-
-  it('notices an edited persona, tool list or look', () => {
-    expect(packageDrift({ ...installed, persona: '고침' }, entry)).toBe('edited');
-    expect(packageDrift({ ...installed, tools: ['read'] }, entry)).toBe('edited');
-    expect(packageDrift({ ...installed, look: { avatarId: null, body: '#000000', shape: 'squircle' } }, entry)).toBe('edited');
-  });
-});
-
-describe('settings roster', () => {
-  it('excludes deleted Ghosts, keeps retired Ghosts editable and puts the main first', () => {
+describe('single Ghost settings', () => {
+  it('does not expose historical identities as configuration targets', () => {
     const roster = settingsRoster([
       ghost({ id: 'gone', deletedAt: 3 }),
       ghost({ id: 'newer', state: 'active', createdAt: 5 }),
       ghost({ id: 'main', isDefault: true, state: 'active', createdAt: 3 }),
       ghost({ id: 'retired', createdAt: 2 }),
     ]);
-    expect(roster.map(item => item.id)).toEqual(['main', 'retired', 'newer']);
+    expect(roster.map(item => item.id)).toEqual(['main']);
   });
 });
 
@@ -104,5 +76,6 @@ describe('GhostSheet contextual navigation', () => {
     expect(markup).not.toContain('기억 파일을 불러오는 중');
     expect(markup).not.toContain('파일 읽기');
     expect(markup).not.toContain('대체 모델 추가');
+    expect(markup).not.toMatch(/>메인<|Ghost 제거|패키지/);
   });
 });

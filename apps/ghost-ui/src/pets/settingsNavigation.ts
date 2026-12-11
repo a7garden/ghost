@@ -56,8 +56,8 @@ export const ghostSettingsDetails = { model: '모델', access: '도구와 스킬
 export type GhostSettingsDetail = keyof typeof ghostSettingsDetails;
 export const ghostSettingsDetail = (value: string | null): GhostSettingsDetail | undefined =>
   value !== null && Object.hasOwn(ghostSettingsDetails, value) ? value as GhostSettingsDetail : undefined;
-export const ghostSettingsPath = (ghostId?: string, detail?: GhostSettingsDetail) =>
-  `${settingsPath('team')}${ghostId ? `&ghost=${encodeURIComponent(ghostId)}${detail ? `&detail=${detail}` : ''}` : ''}`;
+export const ghostSettingsPath = (_historicalId?: string, detail?: GhostSettingsDetail) =>
+  `${settingsPath('team')}${detail ? `&detail=${detail}` : ''}`;
 
 export function legacySettingsDestination(tab: string | null): string | undefined {
   if (tab === 'metrics') return workMetricsPath;

@@ -223,7 +223,7 @@ export function createReviewTools(core: Core, sandbox?: Pick<SandboxEnvFactory, 
           ...(args.evidence === undefined ? {} : { evidence: args.evidence }),
           ...(args.scope === undefined ? {} : { scope: args.scope }),
           at: Date.now(),
-        });
+        }, scope.conversation.id);
         return {
           output: [{ type: "text", text: `Verdict recorded: the Work "${next.title}" is ${next.state}.` }],
           control: { terminate: true },

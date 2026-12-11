@@ -9,6 +9,7 @@ import { idFor } from "../core/ids.ts";
 import { NotFound } from "../ledger/ledger.ts";
 import { markPolicyRead, policyRead } from "../core/policy-context.ts";
 import { orchestrationStore } from "../orchestration/config.ts";
+import { singleToolAllowed } from "../core/single-ghost.ts";
 import type { CodingUiCall } from "./ui-call.ts";
 
 /** What one tool call is bound to. Resolved from the ledger row of the calling conversation, never from model arguments. */
@@ -127,6 +128,7 @@ export function requireAllowed(core: Core, api: ToolCaller, name: string): Scope
     api.assertCurrent();
     scope = scopeFromConversation(core, core.ledger.conversation(api.hostConversationId));
   } else scope = scopeOf(core, api);
+  if (!singleToolAllowed(core, scope.conversation, name)) throw forbidden('This action is unavailable in this execution.');
   const kind = scope.conversation.kind === "wake" ? "direct" : scope.conversation.kind;
   const kinds = TOOL_KINDS[name as BuiltinGhostTool] ?? (/^(mcp|conn)\./.test(name) ? ["direct", "work", "subagent"] : []);
   if (kind === "subagent") {

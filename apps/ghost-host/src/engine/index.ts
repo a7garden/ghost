@@ -48,6 +48,7 @@ import { FallbackDoc, FallbackReceiptsDoc, fallbackReason, quotaError, quotaHit 
 import { digestOf, idFor } from "../core/ids.ts";
 import { modelResolution, slotResolution } from "./resolution.ts";
 import { SUBAGENT_READ_TOOLS, requireAllowed, scopeOf } from "../tools/shared.ts";
+import { requireLiveIdentity, singleToolAllowed } from "../core/single-ghost.ts";
 import { HelperRouteDoc, HelpersDoc, WakeRepliesDoc, helperRole, subagentRegistry, type HelperRole } from "./subagents.ts";
 import { withClockStamp } from "../core/clock.ts";
 import { recordMetricUsage } from "../core/metrics.ts";
@@ -389,7 +390,8 @@ class HostEngine implements Engine, MemoryEngine {
     const kind = this.tools.instructionsFor(conversation, ghost, work);
     if (work) markPolicyRead(this.core, conversation.id, this.core.ledger.setting<EffectTaint>(`work:source-taint:${work.id}`, { untrustedInput: false, privateData: false }));
     const role = conversation.kind === "subagent" ? helperRole(this.core, conversation.id) : null;
-    return [role?.instructions ?? ghost.persona, kind].filter(Boolean).join("\n\n").trim() || undefined;
+    const persona = this.core.singleGhost && conversation.kind === 'review' ? '' : ghost.persona;
+    return [role?.instructions ?? persona, kind].filter(Boolean).join("\n\n").trim() || undefined;
   }
 
   private memoryFor({ conversation, ghost, work }: ConversationSetup): string | undefined {
@@ -453,6 +455,7 @@ class HostEngine implements Engine, MemoryEngine {
     for (let current = work; current; current = current.parentId ? this.core.ledger.work(current.parentId) : null) if (current.toolScope) toolScopes.push(current.toolScope);
     const helperTools = conversation.kind === "subagent" ? this.core.ledger.setting<string[]>(`subagent:tools:${conversation.id}`, []) : null;
     return ({ name }) => {
+      if (!singleToolAllowed(this.core, conversation, name)) return false;
       if (decisionWake && name !== "decision_settle" && !DECISION_READ_TOOLS[name] && !this.helperRead(name)) return false;
       if (name === "self_persona" && (conversation.kind !== "direct" || project !== null || ghost.state !== "active")) return false;
       if (helperTools && (!this.helperRead(name) || !helperTools.includes(name))) return false;
@@ -658,6 +661,7 @@ class HostEngine implements Engine, MemoryEngine {
     authorize?.();
     const conversation = this.core.ledger.findConversation(conversationId);
     if (!conversation) throw new CommandError("not_found", `conversation ${conversationId} does not exist`);
+    requireLiveIdentity(this.core, conversation.ghostId);
     if (conversation.kind === "direct" && (submission.origin === "schedule" || submission.origin === "report")) return this.wake(conversation.ghostId, submission, { ownerConversationId: conversation.id, sourceConversationId: submission.sourceConversationId });
     if (conversation.kind === "wake" && !this.currentWake(conversation)) { this.core.quota.cancel(conversation.id); return; }
     const state = await this.ensureState(conversationId);

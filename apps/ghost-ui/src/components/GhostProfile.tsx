@@ -22,12 +22,11 @@ export interface GhostProfileProps {
   /** Editor for the Ghost's look (꾸미기); opens in its own dialog with room for the preview. */
   design?: ReactNode;
   /** The owner's main Ghost. */
-  isMain?: boolean;
   presence: DotState;
 }
 
 /** The Ghost's portrait at the head of its conversation; it opens the Ghost's profile. */
-export function GhostProfile({ ghostID, name, showName = false, summary, note, activity, onCall, onOpenWork, onManage, design, isMain = false, presence }: GhostProfileProps) {
+export function GhostProfile({ ghostID, name, showName = false, summary, note, activity, onCall, onOpenWork, onManage, design, presence }: GhostProfileProps) {
   const [open, setOpen] = useState(false);
   const [designing, setDesigning] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -56,7 +55,7 @@ export function GhostProfile({ ghostID, name, showName = false, summary, note, a
           {design != null
             ? <button type="button" aria-label={`${name} 꾸미기`} title="꾸미기" onClick={openDesign} className="profile-portrait"><DotAvatar profileId={ghostID} tone={toneFor(ghostID)} size={64}/></button>
             : <DotAvatar profileId={ghostID} tone={toneFor(ghostID)} size={64}/>}
-          <strong className="mt-1 flex items-center gap-1.5 text-body font-semibold text-ink [overflow-wrap:anywhere]">{name}{isMain && <span className="presence-row__main-mark">메인</span>}</strong>
+          <strong className="mt-1 flex items-center gap-1.5 text-body font-semibold text-ink [overflow-wrap:anywhere]">{name}</strong>
           {summary && summary.replace(/[.。]\s*$/, '') !== name && <p className="m-0 line-clamp-2 text-caption leading-relaxed text-ink-2">{summary}</p>}
         </div>
         <section className="grid gap-2 border-t border-line pt-3" aria-label="최근 활동">

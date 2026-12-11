@@ -1,0 +1,99 @@
+import { expect, test } from 'bun:test';
+import type { Command, Effect } from '@ghost/contract';
+import { Access } from '../src/core/access.ts';
+import { execute } from '../src/core/commands.ts';
+import { Core } from '../src/core/core.ts';
+import { enterSingleGhost, singleToolAllowed } from '../src/core/single-ghost.ts';
+import { FakeEngine, MemorySecrets, harness, noSandbox } from './support.ts';
+
+function activate(previous: ReturnType<typeof harness>) {
+  previous.core.stop();
+  const core = new Core({ ledger: previous.ledger, artifacts: previous.artifacts, sandbox: noSandbox, secrets: new MemorySecrets(), singleGhost: true, log: () => {} });
+  const engine = new FakeEngine();
+  core.attach(engine);
+  const command = (command: Command) => execute(core, new Access({ kind: 'owner' }), { requestId: crypto.randomUUID(), command }, { publicOrigin: 'http://localhost', documents: null });
+  return { core, engine, ledger: previous.ledger, command };
+}
+
+test('cutover keeps archive identity and effects, but never transfers execution or authority', async () => {
+  const old = harness();
+  const { ledger } = old;
+  const one = old.core.createGhost({ name: '메인', persona: 'keep', tools: ['read', 'ghost_list', 'delegate'] });
+  const archive = old.core.createGhost({ name: 'Writer', persona: 'private', tools: ['write', 'mail_send'], hostExecution: true });
+  const oldWork = old.core.works.createRoot({ ghostId: archive.id, title: 'Old Work', brief: 'Existing', originConversationId: archive.directConversationId });
+  const currentWork = old.core.works.createRoot({ ghostId: one.id, title: 'New Work', brief: 'Kept', originConversationId: one.directConversationId });
+  const schedule = old.core.schedules.create({ ghostId: archive.id, prompt: 'old schedule', spec: { kind: 'at', at: Date.now() + 120_000 } });
+  const activity = old.core.activities.create({ ghostId: archive.id, name: 'Old activity', prompt: 'do not rebind', acceptanceCriteria: 'Report', source: { kind: 'schedule', spec: { kind: 'every', seconds: 600, startAt: Date.now() } }, execution: { kind: 'workspace' }, tools: ['write'], policy: { maxRunsPerDay: 1, maxConcurrent: 1, runTimeoutSeconds: 60, externalActions: 'deny', allowSelfCheck: false, minCheckSeconds: 60, delivery: 'changes' } });
+  await old.core.idle();
+  const chat = ledger.work(oldWork.id).conversationId!;
+  const effect = (id: string): Effect => ({ id, conversationId: chat, workId: oldWork.id, callId: id, tool: 'mail_send', inputDigest: '0'.repeat(64), summary: 'message to existing recipient', state: 'pending', result: null, createdAt: 1, endedAt: null });
+  ledger.tx(() => {
+    for (const id of ['never-started', 'interrupted']) ledger.putEffect(effect(id));
+    old.core.decisions.open({ kind: 'approve_effect', ghostId: archive.id, conversationId: chat, workId: oldWork.id, effectId: 'never-started', title: 'Old approval', detail: '', options: [], proposal: null });
+  });
+  const { core, engine, command } = activate(old);
+  try {
+    await core.start();
+    await core.idle();
+    expect(ledger.defaultGhost()).toMatchObject({ id: one.id, name: 'Ghost', persona: 'keep', hostExecution: false, tools: ['read', 'delegate'], directConversationId: one.directConversationId });
+    expect(ledger.ghost(archive.id)).toMatchObject({ state: 'retired', persona: 'private', hostExecution: true });
+    expect(ledger.conversation(archive.directConversationId).ghostId).toBe(archive.id);
+    expect(ledger.work(oldWork.id)).toMatchObject({ state: 'cancelled', ghostId: archive.id });
+    expect(ledger.work(currentWork.id).state).toBe('running');
+    expect(ledger.schedule(schedule.id).state).toBe('paused');
+    expect(ledger.activity(activity.id)).toMatchObject({ paused: true, ghostId: archive.id });
+    expect(ledger.effect('never-started').state).toBe('denied');
+    expect(ledger.effect('interrupted').state).toBe('unknown');
+    const decision = ledger.pendingDecisions({ effectId: 'interrupted' })[0]!;
+    expect(decision.kind).toBe('reconcile_effect');
+    await expect(command({ type: 'ghost.create', name: 'Second', persona: '' })).rejects.toThrow('더 이상');
+    await expect(command({ type: 'ghost.update', ghostId: archive.id, state: 'active' })).rejects.toThrow('보관된');
+    await expect(command({ type: 'conversation.create', ghostId: archive.id })).rejects.toThrow('보관된');
+    await expect(command({ type: 'schedule.update', scheduleId: schedule.id, paused: false })).rejects.toThrow('보관된');
+    await expect(command({ type: 'activity.pause', activityId: activity.id, paused: false })).rejects.toThrow('보관된');
+    await expect(command({ type: 'message.send', conversationId: archive.directConversationId, text: 'No' })).rejects.toThrow('보관된');
+    const created = await command({ type: 'conversation.create' });
+    expect(ledger.conversation(String(created.conversationId)).ghostId).toBe(one.id);
+    await command({ type: 'decision.resolve', decisionId: decision.id, outcome: 'approve' });
+    expect(ledger.effect('interrupted').state).toBe('done');
+    await enterSingleGhost(core);
+    expect(engine.to(chat)).toEqual([]);
+    expect(ledger.ghosts()).toHaveLength(2);
+  } finally { core.stop(); await core.idle(); ledger.close(); }
+});
+
+test('autonomous reads cannot create Work and a same-identity review is bound to its own attempt', async () => {
+  const { core, ledger, engine, command } = activate(harness());
+  try {
+    await core.start();
+    const ghost = ledger.defaultGhost()!;
+    const wake = core.newConversation(ghost.id, 'wake', null, 'Look');
+    ledger.tx(() => ledger.putConversation(wake));
+    expect(singleToolAllowed(core, wake, 'mail_read')).toBe(true);
+    for (const tool of ['mail_send', 'browser_open', 'host_command_propose', 'work_create', 'mcp.example.write', 'ghost_create']) expect(singleToolAllowed(core, wake, tool)).toBe(false);
+    expect(() => core.works.createRoot({ ghostId: ghost.id, title: 'Auto work', brief: 'No', originConversationId: wake.id })).toThrow('읽기 전용');
+    const { workId } = await command({ type: 'work.create', title: 'Review me', brief: 'Durable root' });
+    await core.idle();
+    const root = ledger.work(String(workId));
+    const child = core.works.delegate(root.id, { title: 'Part', brief: 'Do independently', ghostId: ghost.id });
+    await core.idle();
+    core.works.complete(child.id, { summary: 'First result', artifacts: [] });
+    await core.idle();
+    const review = ledger.conversations({ kind: 'review' }).find(row => row.workId === child.id)!;
+    expect(review).toMatchObject({ ghostId: ghost.id, kind: 'review' });
+    expect(review.id).not.toBe(ledger.work(child.id).conversationId);
+    expect(engine.to(review.id)).toHaveLength(1);
+    const verdict = { outcome: 'revise' as const, source: 'review' as const, reasons: 'Missing observation', at: Date.now() };
+    expect(() => core.works.applyVerdict(child.id, verdict, ledger.work(child.id).conversationId!)).toThrow('current evidence');
+    core.works.applyVerdict(child.id, verdict, review.id);
+    await core.idle();
+    core.works.complete(child.id, { summary: 'Revised result', artifacts: [] });
+    await core.idle();
+    const fresh = ledger.conversations({ kind: 'review' }).find(row => row.workId === child.id && row.id !== review.id)!;
+    expect(fresh.id).not.toBe(review.id);
+    expect(() => core.works.applyVerdict(child.id, verdict, review.id)).toThrow('current evidence');
+    core.works.applyVerdict(child.id, { ...verdict, outcome: 'pass', reasons: 'Checked the revised evidence' }, fresh.id);
+    await core.idle();
+    expect(ledger.work(child.id).verdict?.source).toBe('review');
+  } finally { core.stop(); await core.idle(); ledger.close(); }
+});

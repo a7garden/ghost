@@ -1,6 +1,8 @@
 # Ghost architecture
 
-Ghost Host is one Bun process. It owns one state root, runs every Ghost's conversations on Pi Durable, and serves the Mac app, the web UI and the iPhone over one HTTP API.
+Ghost Host is one Bun process. It owns one state root, runs one Ghost's independent conversations on Pi Durable, and serves the Mac app, the web UI and the iPhone over one HTTP API.
+
+The [single-Ghost cutover](#single-ghost-cutover) supersedes the historical multi-actor topology described below. Existing `ghost_id` and policy/grant bindings in stored records are not rewritten.
 
 ```mermaid
 flowchart LR
@@ -48,6 +50,13 @@ flowchart LR
 5. **Effects are journaled, never replayed.** An effect records `pending` before I/O and `done` afterward. An interrupted inspectable internal effect is returned as uncertain for the Ghost to inspect; an outside effect becomes `unknown`, blocks the Work and requires owner reconciliation. A workspace shell has network egress and is an outside effect; a network-disabled container shell can be inspectable. Pi tool tasks use unsafe replay protection. Execution binds a receipt to the Work attempt and tool call, and rechecks current authorization before I/O.
 6. **Reads are free; commands have durable identities.** Read endpoints are never journaled. Synchronous command mutations, events and the success receipt commit together; engine follow-ups start only after that commit. Async commands reserve their principal and command digest before I/O, then use Pi admission IDs, recoverable decision follow-ups or the effect journal. An unknown external result is not a success receipt and is never repeated automatically. Pending request identities are not pruned; completed receipts are retained for 30 days. Receipts contain small outcomes, never command bodies or credentials.
 7. **Plain tables, one change feed.** Every ledger mutation appends an `events` row in the same transaction. Clients get a snapshot, then the event stream. No event sourcing, no generic key-value table.
+
+## Single Ghost cutover
+
+- UI `/` opens the existing default direct conversation. `/conversations` lists live and archived conversation records. Legacy `/ghosts/:id` paths resolve archived transcripts or redirect to the existing live conversation. New conversation, Work and schedule commands may omit the legacy identity field; a historical ID is refused as a live target.
+- Serve archives all non-default identities before resuming Pi. It pauses their schedules and activities, stops live Work trees that require those identities, closes unexecuted old approvals, and keeps uncertain effects for owner reconciliation. It never copies grants, credentials, memories or histories to the live identity. The storage fingerprint changes so an older binary cannot automatically bring those runtime paths back.
+- Autonomous wake tools are filtered at model configuration and again at execution, including previously configured calls. Wakes can read approved sources, keep internal notes and schedule another look. An approved Activity uses its existing bound Work and policy; the wake cannot create a Work or execute an effect. Owner and paired-device authority is unchanged.
+- `delegate` creates an independent child Work without an assignee parameter; inherited constraints continue to apply. Review uses a distinct read-only Pi conversation ID derived from the Work's evidence fingerprint. A verdict must come from the session for that evidence attempt. Restart reuses the same review; new evidence gets a fresh context. Existing deterministic effect receipts and mandatory owner approvals remain in force.
 
 ## Repository layout
 

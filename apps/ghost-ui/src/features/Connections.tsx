@@ -151,12 +151,12 @@ export function Connections({ navigate, connect }: { navigate(path: string, opti
     connected(result.connectionId, fromAddress);
   };
   const assist = async (service: ConnectionService, detail: string) => {
-    if (!main) throw new Error('먼저 활성 메인 Ghost를 설정해 주세요.');
+    if (!main) throw new Error('지금 Ghost에 연결할 수 없습니다.');
     // A failed admission retains this request identity so retry cannot send the setup twice.
     const text = connectionSetupPrompt(service, detail);
     if (setupRequest.current?.text !== text) setupRequest.current = { text, id: crypto.randomUUID() };
     await client.send({ type: 'message.send', conversationId: main.directConversationId, text }, setupRequest.current.id);
-    navigate(`/ghosts/${main.id}`);
+    navigate('/');
   };
   const connectLocal = async (account: LocalAccount) => {
     setPending(`local:${account.login}`); setError('');

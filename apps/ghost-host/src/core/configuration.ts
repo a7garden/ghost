@@ -266,6 +266,7 @@ function revert(core: Core, revision: ConfigRevision) {
       else { if (!validate(importPartialLimits, value)) throw conflict("revision has invalid limits"); const scope = ledger.scope(id); ledger.putScope({ ...scope, limits: value as Partial<LimitsValue> }); }
       break;
     case "ghost": {
+      if (core.singleGhost && (id !== ledger.defaultGhost()?.id || !value || !validate(Ghost, value) || !value.isDefault || value.deletedAt !== null)) throw conflict('보관된 Ghost 구성은 복원할 수 없습니다.');
       if (value === null) {
         const conversations = ledger.conversations({ ghostId: id! });
         if (conversations.some(conversation => conversation.busy || ledger.piConversationId(conversation.id) !== null)

@@ -1,7 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { ChevronDown, Folder } from 'lucide-react';
+import { Folder } from 'lucide-react';
 import type { Command, DocRef, ExecutionTarget, Ghost } from '@ghost/contract';
-import { DotAvatar } from '../components/DotAvatar';
 import { useProjectMentions } from '../components/composer/ProjectMentions';
 import { useHost } from '../host/context';
 import { Button, InlineError, Input } from '../ui';
@@ -9,7 +8,6 @@ import { DocAttachments } from './DocAttachments';
 import { WorkModelFields } from './WorkModelFields';
 import { executionLabel } from './activity-config';
 import { fromLocalInput } from './Schedules';
-import { toneFor } from './ghostState';
 import './work-brief.css';
 
 export function WorkCriteriaField({ form, initial = '', busy }: { form?: string; initial?: string; busy: boolean }) {
@@ -39,7 +37,6 @@ export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScope
   ghosts: Ghost[]; defaultGhostId: string; hasProjects: boolean; initialScopeId?: string; originId?: string; onClose(): void; onCreated(workId: string): void;
 }) {
   const { client } = useHost();
-  const [ghostId, setGhostId] = useState(defaultGhostId);
   const [brief, setBrief] = useState('');
   const [execution, setExecution] = useState<ExecutionTarget['kind']>('workspace');
   const [cwd, setCwd] = useState('');
@@ -53,14 +50,8 @@ export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScope
   const inFlight = useRef(false);
   const hostWarningId = useId();
   const projects = useProjectMentions(brief, setBrief, briefRef, [], busy || Boolean(initialScopeId));
-  const selected = ghosts.find(ghost => ghost.id === ghostId);
+  const selected = ghosts.find(ghost => ghost.id === defaultGhostId && ghost.isDefault);
   const hostAllowed = selected?.hostExecution === true;
-  const pickGhost = (id: string) => {
-    setGhostId(id);
-    if (execution === 'host' && ghosts.find(ghost => ghost.id === id)?.hostExecution !== true) {
-      setExecution('workspace'); setCwd('');
-    }
-  };
   const linkProject = () => {
     const field = briefRef.current;
     if (!field) return;
@@ -102,11 +93,11 @@ export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScope
         const previous = originAttempt.current;
         const attempt = previous?.scopeId === scopeId && previous.ghostId === selected.id && (previous.conversationId || previous.title === title) ? previous : { scopeId, ghostId: selected.id, title, requestId: crypto.randomUUID() };
         originAttempt.current = attempt;
-        attempt.conversationId ??= (await client.send<{ conversationId: string }>({ type: 'conversation.create', ghostId: selected.id, scopeId, title: attempt.title }, attempt.requestId)).conversationId;
+        attempt.conversationId ??= (await client.send<{ conversationId: string }>({ type: 'conversation.create', scopeId, title: attempt.title }, attempt.requestId)).conversationId;
         originConversationId = attempt.conversationId;
       }
       const command: Command = {
-        type: 'work.create', ghostId: selected.id, title, brief: instruction, scopeId, ...(originConversationId ? { originConversationId } : {}),
+        type: 'work.create', title, brief: instruction, scopeId, ...(originConversationId ? { originConversationId } : {}),
         slot: slot || null, retry: retrySlot ? { slot: retrySlot } : null, attachments,
         ...(criteria ? { acceptance: { criteria, checks: [], reviewer: null } } : {}),
         ...(deadlineAt !== null ? { deadlineAt } : {}),
@@ -137,17 +128,7 @@ export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScope
       if (next) { event.preventDefault(); (event.currentTarget.elements.namedItem(next) as HTMLElement | null)?.focus(); }
     }}>
     <fieldset className="work-dispatch__draft" disabled={busy} aria-label="맡길 일">
-      <label className="work-dispatch__address">
-        <span className="work-dispatch__recipient">
-          {selected && <DotAvatar profileId={selected.id} tone={toneFor(selected.id)} size={20}/>}
-          <select aria-label="맡길 Ghost" autoFocus required value={selected?.id ?? ''} onChange={event => pickGhost(event.target.value)}>
-            {!selected && <option value="" disabled>Ghost 선택</option>}
-            {ghosts.map(ghost => <option key={ghost.id} value={ghost.id}>{ghost.isDefault ? `${ghost.name} · 메인` : ghost.name}</option>)}
-          </select>
-          <ChevronDown size={14} aria-hidden="true"/>
-        </span><span aria-hidden="true">에게</span>
-      </label>
-      <input className="work-brief-field work-brief-field--title" aria-label="제목" name="title" placeholder="맡길 일 제목" required maxLength={256} enterKeyHint="next"/>
+      <input autoFocus className="work-brief-field work-brief-field--title" aria-label="제목" name="title" placeholder="맡길 일 제목" required maxLength={256} enterKeyHint="next"/>
       <div className="work-dispatch__instruction">
         {projects.above}
         <textarea {...projects.inputAria} className="work-brief-field work-brief-field--body" ref={briefRef} aria-label="할 일" name="brief" value={brief}

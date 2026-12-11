@@ -186,9 +186,7 @@ function ScheduleRuleEditor({ schedule, fixedGhostId, onClose, onSave }: {
 }) {
   const { store } = useHost();
   const { state } = useHostState(store);
-  const ghosts = visibleGhosts(state?.ghosts ?? []);
-  const bound = schedule?.ghostId ?? fixedGhostId;
-  const [ghostKey, setGhostKey] = useState(bound ?? ghosts[0]?.id ?? '');
+  const ghostKey = schedule?.ghostId ?? fixedGhostId ?? state?.ghosts.find(ghost => ghost.isDefault)?.id ?? '';
   const [prompt, setPrompt] = useState(schedule?.prompt ?? '');
   const original = schedule?.spec;
   const [mode, setMode] = useState<ScheduleSpec['kind']>(original?.kind ?? 'at');
@@ -227,11 +225,7 @@ function ScheduleRuleEditor({ schedule, fixedGhostId, onClose, onSave }: {
             value={minutes} disabled={saving} onChange={event => setMinutes(event.target.value)}/>분마다
         </label>
       </>}
-      recipient={bound ? (state?.ghosts.find(ghost => ghost.id === bound)?.name ?? bound)
-        : <select data-rule-blank className="rule-blank" aria-label="Ghost" value={ghostKey} disabled={saving || !ghosts.length}
-          onChange={event => setGhostKey(event.target.value)}>
-          <option value="">Ghost 선택</option>{ghosts.map(ghost => <option key={ghost.id} value={ghost.id}>{ghost.name}</option>)}
-        </select>}
+      recipient={state?.ghosts.find(ghost => ghost.id === ghostKey)?.name ?? 'Ghost'}
       message={<textarea data-rule-blank className="rule-blank rule-message" aria-label="실행할 내용" placeholder="그때 무엇을 할까요?"
         value={prompt} onChange={event => setPrompt(event.target.value)} autoFocus={!!schedule} required rows={2} maxLength={8192} disabled={saving}/>}/>
     {error && <InlineError>{error}</InlineError>}
