@@ -90,6 +90,13 @@ Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` �
 3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
 4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
 
+### 단일 Ghost 전환, 3.2.49 — 2026-12-12
+
+- [v3.2.49](https://github.com/a7garden/ghost/releases/tag/v3.2.49)(`b4b7c7c`, 구현 `feb4b9ce`+`15f66fa1`). 앱을 열면 Ghost 대화창을 바로 연다. Ghost 추가·패키지·담당자 선택과 메인 검토 대리를 없앴다. 하위 작업과 검토는 새 세션에서 실행하고, 검토 세션은 증거 지문에서 파생된 별도 대화 ID로 열린다. 이전 실행자의 대화는 읽기 전용 기록이고 그 예약·자동 활동은 멈춘다. 저장 형식에 `single-ghost-1`을 더했다(스키마 16, 자동 롤백 없음).
+- 타입·UI 단위 461건·격리 Host 브라우저(대화 진입·맡기기·재접속) 통과. Host 전체 1630 통과·2 실패는 변경 전 `main`과 같은 PTY 케이스. 실제 데이터 사본(자격 제외) 리허설에서 전환 전후 집계 일치와 재시작 무결을 확인하고 사본·프로세스를 정리했다.
+- 운영 `3.2.48-349ec50` → `3.2.49-b4b7c7c`, `lastResult=installed`, 백업 `pre-3.2.49-b4b7c7c-1797032347816`. 묶음 SHA-256·서명·셸 공증 티켓·Gatekeeper를 검증했다. 62062 단일 리스너, runtime ready. 기존 Ghost 32(기본 1 활성·31 은퇴), 대화 754·맡긴 일 385·대기 결정 24·대기 효과 4 보존. 기본 Ghost ID `66eb43f1` 유지, 이름 메인→Ghost, 도구에서 `ghost_list` 제거, 페르소나·PC 직접 실행 허용은 그대로. 설치된 Mac 앱(0.2.6)에서 대화창을 실제로 열어 확인했고 셸 버전은 변경 없음. iPhone 실기기는 확인하지 않았다.
+- `config.json`의 `mac.watch`는 은퇴한 `Mac 관리`를 가리킨다. 감시는 계속 샘플링하지만 전달 대상이 없어 알림이 쌓이지 않는다. 끄려면 `mac.watch`를 지운다(소유자 설정).
+
 ### Ghost 설정과 기억 검색, 3.2.48 — 2026-12-08
 
 - [v3.2.48](https://github.com/a7garden/ghost/releases/tag/v3.2.48)(`349ec50`, 구현 `d1744245`). Ghost 개요에는 페르소나와 작동 방식을 남기고 모델·도구와 스킬·기억·참고 자료를 각각 연다. 도구는 범위를 고른 뒤 개별 권한을 변경한다. 기억은 제목과 본문을 검색하고 여섯 개씩 보며, 파일을 연 뒤 편집·삭제·버전을 확인한다. 기존 권한·기억 데이터와 승인 절차는 바꾸지 않았다. 음성은 「일반」에서 연다.
