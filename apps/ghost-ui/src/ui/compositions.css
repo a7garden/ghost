@@ -387,7 +387,19 @@
 .ghost-conversation__column { box-sizing: border-box; width: min(100%, var(--ghost-conversation-measure)); min-width: 0; margin-inline: auto; }
 .ghost-conversation__header { flex: 0 0 auto; padding: 4px var(--ghost-space-6); }
 .ghost-conversation__transcript-frame { position: relative; display: flex; min-width: 0; min-height: 0; flex: 1 1 auto; overflow: clip; }
-.ghost-conversation__transcript-frame::before { content: ''; position: absolute; z-index: 1; top: 0; left: 0; right: 0; height: 24px; background: linear-gradient(var(--ghost-canvas), transparent); pointer-events: none; }
+/* Mask the scroll surface itself, never the rail, floating controls, or composer. */
+.scroll-fade[data-scrollable] {
+  --fade-mask: linear-gradient(to bottom, transparent, #000 min(18%, var(--fade-top, 0px), var(--edge-limit, 100%)),
+    #000 calc(100% - min(26%, var(--fade-bottom, 0px), var(--edge-limit, 100%))), transparent);
+  -webkit-mask-image: var(--fade-mask);
+  mask-image: var(--fade-mask);
+  transition: --fade-top var(--duration-fast) ease, --fade-bottom var(--duration-fast) ease;
+}
+.answer-panel .scroll-fade { --edge-limit: 18px; }
+.ghost-conversation__transcript.scroll-fade { scroll-padding-block: 32px 68px; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .scroll-fade[data-scrollable] { -webkit-mask-image: none; mask-image: none; }
+}
 .ghost-conversation__transcript { box-sizing: border-box; width: 100%; min-width: 0; min-height: 0; flex: 1 1 auto; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; overflow-anchor: auto; padding-inline: var(--ghost-space-6); }
 .ghost-conversation__transcript:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
 .ghost-conversation__transcript-content { padding-block: 24px 48px; }
@@ -413,23 +425,32 @@
 .chat-layout .ghost-conversation__dock .ghost-composer__surface { min-height: 0; }
 .chat-layout .ghost-conversation__dock .ghost-composer__surface > :not(.ghost-composer__field, .composer-fields) { flex-shrink: 0; }
 .chat-layout .ghost-conversation__dock .composer-fields { min-height: 0; overflow-y: auto; }
-.ghost-conversation__dock::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 28px; background: linear-gradient(transparent, var(--ghost-canvas)); pointer-events: none; }
-.ghost-conversation__footer { color: var(--ghost-ink2); font-size: var(--text-caption); line-height: 1.4; text-align: center; }
-/* A fixed pair of targets in the writing surface. Showing "latest" cannot change
-   the viewport, wrap the draft or cover the adjacent suggestion controls. */
-.ghost-conversation { --nav-size: 32px; }
-.ghost-composer__field:has(> .transcript-navigation) { padding-inline-end: calc(2 * var(--nav-size) + 4px); }
-.ghost-conversation__jump span { display: none; }
-@container (min-width: 40rem) {
-  .ghost-composer__field:not([data-ghost]):has(> .transcript-navigation):has(textarea:placeholder-shown) {
-    padding-inline-end: calc(var(--nav-size) + 120px);
-  }
-  .ghost-composer__field:not([data-ghost]):has(textarea:placeholder-shown) button.ghost-conversation__jump {
-    display: flex; align-items: center; justify-content: center; width: auto;
-    padding-inline: 12px; margin-inline-end: 4px; gap: 5px; font: 550 var(--text-caption)/1.4 var(--font-sans);
-  }
-  .ghost-composer__field:not([data-ghost]):has(textarea:placeholder-shown) .ghost-conversation__jump span { display: inline; }
+
+/* Only the circular target floats. The rest of the frame stays scrollable and clickable. */
+.ghost-conversation__jump {
+  position: absolute; z-index: 1; inset-block-end: 8px; left: 50%; translate: -50% 0;
+  display: grid; place-items: center; width: max(36px, var(--nav-size)); aspect-ratio: 1;
+  padding: 0; border: 1px solid var(--ghost-line-strong); border-radius: 50%; cursor: pointer;
+  color: var(--ghost-ink); background: var(--ghost-raised); box-shadow: var(--ghost-material-depth);
+  animation: rise-in var(--duration-base) var(--ease-enter) both;
+  transition: scale var(--duration-fast) ease, background-color var(--duration-fast) ease;
 }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ghost-conversation__jump {
+    background: color-mix(in srgb, var(--ghost-raised) var(--ghost-material-opacity), transparent);
+    -webkit-backdrop-filter: var(--ghost-material-blur);
+    backdrop-filter: var(--ghost-material-blur);
+  }
+}
+@media (hover: hover) {
+  .ghost-conversation__jump:hover { background: var(--ghost-raised); scale: 1.06; }
+}
+.ghost-conversation__jump:active { scale: .94; }
+.ghost-conversation__jump:focus-visible { outline: 2px solid var(--ghost-signal-ink); outline-offset: 2px; }
+
+/* Search keeps one fixed target beside the draft. */
+.ghost-conversation { --nav-size: 32px; }
+.ghost-composer__field:has(> .transcript-navigation) { padding-inline-end: calc(var(--nav-size) + 4px); }
 .ghost-composer__field > .transcript-navigation {
   position: absolute; inset-inline-end: 0; inset-block-start: 0; grid-area: auto;
 }
@@ -444,11 +465,6 @@
 :is(.transcript-navigation, .transcript-find) button:is(:hover, [aria-expanded="true"]):enabled { background: var(--ghost-hover2); color: var(--ghost-ink); }
 :is(.transcript-navigation, .transcript-find) button:active:enabled { scale: .94; }
 :is(.transcript-navigation, .transcript-find) button:focus-visible { outline: 2px solid var(--ghost-signal-ink); outline-offset: -2px; }
-.transcript-navigation .ghost-conversation__jump {
-  border-radius: var(--radius-pill); background: var(--ghost-signal-tint);
-  color: var(--ghost-signal-ink); animation: jump-in var(--duration-base) var(--ease-enter) both;
-}
-@keyframes jump-in { from { opacity: 0; transform: translateY(-4px) scale(.9); } }
 .transcript-find {
   flex: none; padding: 5px var(--ghost-space-6); background: var(--ghost-surface);
   border-block-end: 1px solid var(--ghost-line); animation: find-in var(--duration-fast) var(--ease-enter);

@@ -37,6 +37,11 @@ test('docked decisions keep choices and direct answers reachable with long evide
   await fold.click();
   await expect(fold).toHaveAttribute('aria-expanded', 'true');
   const decision = page.locator('.decision');
+  await expect.poll(async () => {
+    const toggle = (await fold.boundingBox())!;
+    const card = (await decision.boundingBox())!;
+    return toggle.y >= card.y && toggle.y + toggle.height <= card.y + card.height;
+  }).toBe(true);
   const first = decision.getByRole('button', { name: /안전하게 진행/ });
   await expect(first).toBeVisible();
   await expect(first).toBeInViewport();
@@ -62,6 +67,8 @@ test('docked decisions keep choices and direct answers reachable with long evide
   const body = decision.locator('.decision__body');
   expect(await body.evaluate(element => element.clientHeight > 0 && element.scrollHeight > element.clientHeight)).toBe(true);
   const responseBounds = (await decision.locator('.decision__response').boundingBox())!;
+  const options = decision.locator('.decision__option');
+  expect((await options.first().boundingBox())!.y).toEqual((await options.last().boundingBox())!.y);
   const cardBounds = (await decision.boundingBox())!;
   expect(cardBounds.height).toBeLessThanOrEqual(640 * .45 + 1);
   expect(responseBounds.y + responseBounds.height).toBeLessThanOrEqual(cardBounds.y + cardBounds.height);

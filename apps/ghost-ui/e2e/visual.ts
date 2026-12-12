@@ -1,6 +1,25 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { readRunState, type VisualRunState } from './run-state';
+
+/** At the top of a long transcript, only the circular target floats above the faded tail. */
+export async function expectLatestOverlay(transcript: Locator, jump: Locator) {
+  await expect(jump).toBeVisible();
+  await expect(jump).toHaveCSS('position', 'absolute');
+  await expect.poll(() => jump.evaluate(button => {
+    const frame = button.parentElement!;
+    const view = frame.querySelector('.ghost-conversation__transcript');
+    if (!view) return false;
+    const v = view.getBoundingClientRect();
+    const j = button.getBoundingClientRect();
+    return v.height === frame.getBoundingClientRect().height && j.top >= v.top && j.bottom <= v.bottom
+      && Math.abs(j.width - j.height) < 1 && j.width <= 48
+      && Math.abs(j.x + j.width / 2 - v.x - v.width / 2) < 1;
+  })).toBe(true);
+  await expect.poll(() => transcript.evaluate(view =>
+    view.style.getPropertyValue('--fade-top') === '0px' && parseFloat(view.style.getPropertyValue('--fade-bottom')) > 0
+  )).toBe(true);
+}
 
 /** Motion and geometry fixed by the visual harness. */
 const STABILITY_CSS = `

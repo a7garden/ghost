@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest"
 import { recallPrompt } from "./prompt-history"
 import { matchRuns } from "./transcript-find"
+import { scrollFadeLengths } from "./scroll-fade"
+
+describe("scroll edge fades", () => {
+  it("preserves the first and last line, including during rubber-band overscroll", () => {
+    expect(scrollFadeLengths(0, 0)).toEqual({ top: 0, bottom: 0 })
+    expect(scrollFadeLengths(-8, 350)).toEqual({ top: 0, bottom: 64 })
+    expect(scrollFadeLengths(359, 350)).toEqual({ top: 28, bottom: 0 })
+  })
+
+  it("fades both edges in the middle and tapers off even inside the follow threshold", () => {
+    expect(scrollFadeLengths(80, 350)).toEqual({ top: 28, bottom: 64 })
+    expect(scrollFadeLengths(342, 350)).toEqual({ top: 28, bottom: 8 })
+    expect(scrollFadeLengths(349.75, 350)).toEqual({ top: 28, bottom: 0 })
+  })
+})
 
 describe("transcript find", () => {
   it("matches literal text across inline markup with DOM offsets", () => {

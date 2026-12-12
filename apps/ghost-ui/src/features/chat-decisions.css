@@ -1,5 +1,6 @@
 @layer components {
   .chat-decisions {
+    position: relative;
     display: flex;
     min-width: 0;
     min-height: 0;
@@ -20,10 +21,38 @@
   .chat-decisions .decision { gap: 0; padding: 0; }
   .chat-decisions .decision:focus-visible { outline-offset: -3px; }
   .chat-decisions .decision__body { min-block-size: min(36px, 10dvh); align-content: start; }
-  .chat-decisions .decision__response { gap: 4px; }
-  .chat-decisions .decision__options { max-height: min(11rem, 23dvh); }
-  .chat-decisions .decision__option { border: 0; }
-  .chat-decisions .decision__custom > summary { padding: 4px 8px; }
+  .chat-decisions .decision__heading { gap: 5px; }
+  .chat-decisions .decision__response { gap: 6px; }
+  .chat-decisions .decision__body:empty + .decision__response { padding-top: 0; border-top: 0; }
+  .chat-decisions .decision__options {
+    display: flex; flex-wrap: wrap; max-height: min(11rem, 23dvh); scroll-padding-block: 18px;
+  }
+  .chat-decisions .decision__option {
+    flex: 1 1 100%; gap: 8px; padding-inline: 10px; border: 0; border-radius: var(--radius-control);
+    color: var(--ghost-ink); background: var(--ghost-hover); font-size: var(--text-ui);
+  }
+  .chat-decisions .decision__option[data-recommended] { background: var(--ghost-signal-tint); }
+  .chat-decisions .decision__recommend { color: var(--ghost-signal-ink); font-weight: 550; }
+  .chat-decisions .decision__option:hover:not(:disabled) { background: var(--ghost-hover2); }
+  .chat-decisions .decision__option-arrow { width: 14px; }
+  .chat-decisions .decision__custom > summary {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; min-height: 32px;
+    list-style: none; font-weight: 500; font-size: var(--text-ui);
+  }
+  .chat-decisions .decision__custom > summary::before { content: none; }
+  .chat-decisions .decision__custom > summary:hover { color: var(--ghost-ink); background: var(--ghost-hover); }
+  .chat-decisions .decision__custom[open] > summary { color: var(--ghost-signal-ink); }
+  /* Prefer one row for short replies; wrap at option boundaries, not mid-answer. */
+  @container (min-width: 32rem) {
+    .chat-decisions .decision__option { flex-basis: max-content; min-inline-size: min(100%, 9rem); }
+    .chat-decisions .decision__response:has(.decision__options + .decision__custom:not([open])) {
+      grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+    }
+    .chat-decisions .decision__response > :not(.decision__options, .decision__custom) { grid-column: 1 / -1; }
+  }
+  @media (forced-colors: active) {
+    .chat-decisions .decision__option { border: 1px solid ButtonText; }
+  }
   .chat-decisions .decision__actions button { flex: 0 1 auto; min-height: var(--ghost-control-height); padding: 6px 14px; }
   @media (pointer: coarse) {
     .chat-decisions .decision__actions button { min-height: var(--ghost-touch-target); }
@@ -32,23 +61,25 @@
 
   .chat-decisions__row {
     display: flex; flex: none; min-width: 0; min-height: 44px; align-items: center; gap: 8px;
-    padding: 8px 6px; border: 0; border-block-start: 1px solid var(--ghost-line);
+    padding: 8px 6px; border: 0; border-radius: var(--radius-control);
     background: none; color: var(--ghost-ink); font: inherit; text-align: start; cursor: pointer;
   }
   .chat-decisions__row:hover { background: var(--ghost-hover); }
-  .chat-decisions__row:is(:active, [aria-expanded='true']) { background: var(--ghost-hover2); }
+  .chat-decisions__row:active { background: var(--ghost-hover2); }
   .chat-decisions__row:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
   .chat-decisions__row > svg:first-child { flex: none; color: var(--ghost-amber-ink); }
   /* The folded row's subject is the question itself; the count and deadline only qualify it. */
   .chat-decisions__count { flex: none; color: var(--ghost-ink3); font-size: var(--text-caption); font-weight: 550; font-variant-numeric: tabular-nums; }
   .chat-decisions__lead { flex: 1; min-width: 0; overflow: hidden; color: var(--ghost-ink); font-size: 15px; font-weight: 560; text-overflow: ellipsis; white-space: nowrap; }
   .chat-decisions__due { flex: none; color: var(--ghost-amber-ink); font-size: var(--text-caption); font-weight: 550; }
-  .chat-decisions__row > .fold-mark { flex: none; }
+  .chat-decisions__row > svg:last-child { flex: none; color: var(--ghost-ink2); }
+  /* Collapse shares the request's heading (or pager) rather than taking a row from chat. */
   .chat-decisions__row[data-collapse] {
-    align-self: end; padding-inline: 10px; border: 0; background: none;
-    color: var(--ghost-ink2); font-size: var(--text-ui);
+    position: absolute; z-index: 1; inset-block-start: 0; inset-inline-end: 0;
+    width: 44px; justify-content: center; border-radius: 50%;
   }
-  .chat-decisions__row[data-collapse]:hover { background: var(--ghost-hover); }
+  .chat-decisions[data-open] .deck__head { min-height: 44px; padding-inline-end: 48px; }
+  .chat-decisions[data-open] .deck:not(:has(.deck__head)) .decision__meta { padding-inline-end: 34px; }
 
   :root[data-keyboard='open'] .chat-decisions .decision { --answer-limit: min(45dvh, calc(var(--ghost-visible-height, 100dvh) * .42)); }
   .chat-decisions:has(.chat-decisions__body:not([hidden]) .decision) ~ .ghost-composer .ghost-composer__textarea {

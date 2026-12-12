@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openScreen, screenshot, type Theme } from './visual';
+import { expectLatestOverlay, openScreen, screenshot, type Theme } from './visual';
 import { mockConversationActivity, mockIPhone, mockMessageNotification, mockRichConversation, showTranscriptElement } from './iphone-fixtures';
 import { mockShadeApi, mockStateDecisions, mockVaultApi, visualHandoffDecisionId, visualSecureDecisionId } from './mocks';
 import type { Decision, MemoryView, ProviderQuota, State } from '@ghost/contract';
@@ -589,13 +589,10 @@ for (const theme of ['light', 'dark'] as const) {
         await transcript.evaluate(element => { element.scrollTop = 0; });
         await expect(jump).toBeVisible({ timeout: 500 });
       }).toPass({ timeout: 3000 });
-      await expect(jump).toBeVisible();
-      const transcriptBounds = (await transcript.boundingBox())!;
-      expect((await jump.boundingBox())!.y).toBeGreaterThanOrEqual(transcriptBounds.y + transcriptBounds.height);
-      expect(transcriptBounds.height).toBe((await page.locator('.ghost-conversation__transcript-frame').boundingBox())!.height);
-      expect(await jump.evaluate(node => node.closest('.ghost-composer__field') !== null)).toBe(true);
+      await expectLatestOverlay(transcript, jump);
       await jump.click();
       await expect(jump).toBeHidden();
+      await expect.poll(() => transcript.evaluate(view => view.style.getPropertyValue('--fade-bottom'))).toBe('0px');
       if (info.project.name === 'desktop') await page.setViewportSize(viewport);
       await page.goto(`${state.baseUrl}/#/ghosts/${state.defaultGhostId}?thread=${state.workLiveId}`);
       await expect(page.locator('.thread-panel')).toBeVisible();

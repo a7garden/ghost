@@ -20,7 +20,6 @@
   .chat-head[data-presence='attention'] .chat-head__state { color: var(--ghost-amber-ink); }
   /* Preserve the navigable trail for older conversations and open threads. */
   .shell:has(.chat-head, .chat-title-identity__name) .title-nav__crumb:only-child { display: none; }
-  .chat-layout :is(.ghost-conversation__transcript-frame, .ghost-conversation__dock)::before { display: none; }
   .chat-layout .ghost-conversation__transcript-content { padding-block: 20px 16px; }
   .chat-layout .ghost-conversation__dock { padding-block-start: 8px; }
   .home .ghost-composer__surface { box-shadow: inset 0 0 0 1px var(--ghost-line-strong); }

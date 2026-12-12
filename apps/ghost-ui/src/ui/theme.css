@@ -237,6 +237,8 @@ body {
   * { scrollbar-width: none; }
   ::-webkit-scrollbar { display: none; width: 0; height: 0; }
 }
+@property --fade-top { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --fade-bottom { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --composer-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 @keyframes shimmer-text { from { background-position: 150%; } to { background-position: -50%; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }

@@ -3,7 +3,7 @@ import { conversationWorks } from './conversationThreads';
 import { haptic } from '../host/shell';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowRight, ArrowUp, ArrowUpRight, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleHelp, FileText, Flag, KeyRound,
-  ListChecks, Lock, MousePointerClick, type LucideIcon } from 'lucide-react';
+  ListChecks, Lock, MousePointerClick, PenLine, type LucideIcon } from 'lucide-react';
 import { Button, Checkbox, FormField, InlineError, Input } from '../ui'
 import { DESTRUCTIVE_RISK, reviewOf, type ActivityConfig, type Decision, type SecureFormRequest, type State, type VaultItemKind, type WorkResult } from '@ghost/contract';
 import { executionLabel, policySummary, sourceSummary } from './activity-config';
@@ -14,6 +14,7 @@ import { DocumentProposalPreview } from '../components/DocumentProposalPreview';
 import { HandoffPanel } from './HandoffPanel';
 import { MessageBody } from '../components/MessageBody';
 import { useHost } from '../host/context';
+import { answerScrollFade } from '../ui/scroll-fade';
 import { browserEffectEvidence, browserHandoffProposal, decisionChip, decisionHeading, decisionTitle, decisionTone, emptySecureForm, goalProposal, handoffDoneAnswer,
   secureFormBody, secureFormProposal, type SecureFormValues } from './decisionText';
 import { goalError } from './goals/goalError';
@@ -307,7 +308,7 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
     </div>
     {!(inWork && isResult && heading === workTitle) && title}
     </header>
-    <div className={docked ? 'decision__body answer-panel__body' : 'decision__body'}
+    <div ref={docked ? answerScrollFade : undefined} className={docked ? 'decision__body answer-panel__body scroll-fade' : 'decision__body'}
       tabIndex={docked ? 0 : undefined} role={docked ? 'region' : undefined} aria-label={docked ? '요청 내용' : undefined}>
     {showDetail && <div className="decision__detail decision__detail--md"><MessageBody text={detail}/></div>}
     {proposedGoal && <div className="decision__goal">
@@ -349,7 +350,8 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
 
     {secureForm ? null : isQuestion
       ? <>
-        {options.length > 0 && !handoff && <div className={docked ? 'decision__options answer-panel__choices' : 'decision__options'} role="group" aria-label="답 고르기">
+        {options.length > 0 && !handoff && <div ref={docked ? answerScrollFade : undefined}
+          className={docked ? 'decision__options answer-panel__choices scroll-fade' : 'decision__options'} role="group" aria-label="답 고르기">
           {options.map((option, index) => <button key={option} type="button" className={docked ? 'decision__option answer-panel__choice' : 'decision__option'} disabled={busy}
             data-recommended={option === recommended || undefined} onClick={() => resolve('answer', option)}>
             <kbd aria-hidden="true">{index + 1}</kbd>
@@ -366,7 +368,14 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
         </div>}
         {options.length > 0 || handoff
           ? <>
-            <details className="decision__custom" open={customOpen} onToggle={event => setCustomOpen(event.currentTarget.open)}><summary>직접 답하기</summary>
+            <details className="decision__custom" open={customOpen} onToggle={event => {
+              const details = event.currentTarget;
+              if (docked && details.open && details.querySelector('summary') === document.activeElement) {
+                details.querySelector('textarea')?.focus();
+              }
+              setCustomOpen(details.open);
+            }}>
+              <summary>{docked && <PenLine size={14} aria-hidden="true"/>}직접 답하기</summary>
               <AnswerField answer={answer} onChange={setAnswer} busy={busy} onSend={() => resolve('answer', answer)}/>
             </details>
           </>

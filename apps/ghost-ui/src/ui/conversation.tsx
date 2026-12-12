@@ -1,10 +1,11 @@
 // App-owned UI. Retained-source notices: ./LICENSE.
 import * as React from "react"
-import { ArrowDownToLine, TextSearch } from "lucide-react"
+import { ArrowDown, TextSearch } from "lucide-react"
 
 import { ComposerNavigation } from "./composer"
 import { TranscriptFind } from "./transcript-find"
 import { ScrollRail } from "./scroll-rail"
+import { updateScrollFade } from "./scroll-fade"
 import { cn } from "./utils"
 
 export interface ConversationProps {
@@ -76,6 +77,7 @@ export function Conversation({
     const viewport = viewportRef.current
     if (!viewport) return
     viewport.scrollTop = viewport.scrollHeight
+    updateScrollFade(viewport)
     nearBottomRef.current = true
     setShowJumpToLatest(false)
   }, [cancelMotion])
@@ -83,6 +85,7 @@ export function Conversation({
   const syncPosition = React.useCallback(() => {
     const viewport = viewportRef.current
     if (!viewport) return
+    updateScrollFade(viewport)
     nearBottomRef.current = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= BOTTOM_THRESHOLD
     setShowJumpToLatest(!nearBottomRef.current)
   }, [])
@@ -187,7 +190,9 @@ export function Conversation({
   }, [markUserScroll])
   const handleTranscriptScroll = React.useCallback(() => {
     const viewport = viewportRef.current
-    if (!viewport || motion.current !== null) return
+    if (!viewport) return
+    updateScrollFade(viewport)
+    if (motion.current !== null) return
     const distanceFromBottom =
       viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight
     const isNearBottom = distanceFromBottom <= BOTTOM_THRESHOLD
@@ -272,11 +277,6 @@ export function Conversation({
 
   const navigation = navigationEnabled && (
     <div className="transcript-navigation" role="group" aria-label="대화 탐색">
-      {showJumpToLatest && <button type="button" className="ghost-conversation__jump" aria-label={jumpToLatestLabel}
-        title={jumpToLatestLabel} onClick={() => {
-          moveTo("latest")
-          viewportRef.current?.focus({ preventScroll: true })
-        }}><ArrowDownToLine aria-hidden="true"/><span>{jumpToLatestLabel}</span></button>}
       <button type="button" aria-label="대화에서 찾기" aria-expanded={finding} title="대화에서 찾기 (Ctrl + Shift + F)"
         aria-keyshortcuts="Control+Shift+F" onClick={finding ? closeFind : openFind}><TextSearch aria-hidden="true"/></button>
     </div>
@@ -299,7 +299,7 @@ export function Conversation({
       <div className="ghost-conversation__transcript-frame">
         <div
           ref={viewportRef}
-          className="ghost-conversation__transcript"
+          className="ghost-conversation__transcript scroll-fade"
           role="region"
           aria-label={transcriptLabel}
           tabIndex={0}
@@ -317,6 +317,13 @@ export function Conversation({
             <div className="ghost-conversation__messages">{children}</div>
           </div>
         </div>
+        {navigationEnabled && showJumpToLatest && (
+          <button type="button" className="ghost-conversation__jump" aria-label={jumpToLatestLabel}
+            title={jumpToLatestLabel} onClick={() => {
+              moveTo("latest")
+              viewportRef.current?.focus({ preventScroll: true })
+            }}><ArrowDown size={19} aria-hidden="true"/></button>
+        )}
         <ScrollRail viewportRef={viewportRef} contentRef={contentRef} onScrub={markUserScroll} />
       </div>
 

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { attachmentB64, editTool, loginDiff, mockCodingSessions, partialReply, sampleSession } from './coding-session-mock';
-import { openScreen } from './visual';
+import { expectLatestOverlay, openScreen } from './visual';
 import { mockWorkbench } from './workbench-mock';
 
 /** Opens the launch pane of 프로젝트 없음, where sessions outside every project wait under 「이어서 하기」. A phone reaches it from the roster. */
@@ -163,8 +163,11 @@ for (const width of [1440, 390]) {
       await expect.poll(() => transcript.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
       await transcript.press('Home');
       await expect.poll(() => transcript.evaluate(node => node.scrollTop)).toBe(0);
+      await expectLatestOverlay(transcript, page.getByRole('button', { name: '최신 기록' }));
       const evidence = panel.locator('.answer-panel__body');
-      await evidence.press('End');
+      await panel.getByRole('button', { name: '선택지 1개' }).click();
+      await expect(panel.getByRole('radio', { name: '간결형' })).toBeInViewport({ ratio: 1 });
+      expect(api.answers).toHaveLength(0);
       await expect.poll(() => evidence.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
       expect(await position()).toEqual(before);
       await expect(heading).toBeInViewport({ ratio: 1 });
