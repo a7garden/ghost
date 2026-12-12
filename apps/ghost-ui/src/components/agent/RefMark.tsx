@@ -47,7 +47,7 @@ export function RefMark({ kind, value }: Ref) {
     const assignee = state!.ghosts.find(ghost => ghost.id === work.ghostId)?.name;
     return <Peek title={work.title} facts={[{ label: '상태', value: glyphLabel[glyph] }, ...(assignee ? [{ label: '담당', value: assignee }] : []), raw]}>
       <button type="button" className="ref-mark" data-kind="work" aria-label={`${work.title}, ${glyphLabel[glyph]}`} onClick={() => openWork(work.id)}>
-        <StateGlyph state={glyph} size={13}/>
+        <StateGlyph state={glyph} size={13}/><span className="truncate">{work.title}</span>
       </button>
     </Peek>;
   }

@@ -49,7 +49,7 @@
 }
 .next-ghost li[data-active] { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
 .next-ghost li span {
-  display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; word-break: keep-all;
+  display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; word-break: keep-all;
 }
 .next-ghost__keys { display: flex; align-items: center; gap: 2px; color: var(--ghost-ink3); }
 .next-ghost__keys button {
@@ -134,8 +134,6 @@
 .composer-mode__close { display: grid; width: 26px; height: 26px; flex: none; place-items: center; padding: 0; border: 0; border-radius: 50%; color: inherit; background: none; opacity: .8; cursor: pointer; }
 .composer-mode__close:hover { opacity: 1; background: color-mix(in srgb, currentColor 12%, transparent); }
 .composer-mode__close:focus-visible { outline: 2px solid currentColor !important; outline-offset: -3px; }
-.composer-mode__to { display: inline-flex; min-width: 0; align-items: center; gap: 5px; margin-left: 2px; padding-left: 7px; border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent); overflow-wrap: anywhere; }
-.composer-mode__to .dot-avatar { border-radius: 50%; }
 
 /* Suggestions for `/` and `@`: a raised list just above the composer, the active row lit. */
 .composer-suggest {

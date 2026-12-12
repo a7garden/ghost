@@ -1,3 +1,5 @@
+import { useDecisionDraft } from './decisionDrafts';
+import { conversationWorks } from './conversationThreads';
 import { haptic } from '../host/shell';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowRight, ArrowUp, ArrowUpRight, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleHelp, FileText, Flag, KeyRound,
@@ -165,7 +167,7 @@ export function previewCoversDetail(decision: Decision): boolean {
 /** The acknowledgement after a resolution, said in what the owner did. */
 export function resolvedText(kind: Decision['kind'], outcome: 'approve' | 'deny' | 'answer'): string {
   if (outcome === 'answer') return '답했습니다';
-  if (kind === 'accept_result') return outcome === 'approve' ? '결과를 확인했습니다' : '수정을 요청했습니다';
+  if (kind === 'accept_result') return outcome === 'approve' ? '결과를 수용했습니다' : '수정을 요청했습니다';
   if (kind === 'reconcile_effect') return outcome === 'approve' ? '됐다고 Ghost에게 알렸습니다' : '안 됐다고 Ghost에게 알렸습니다';
   if (kind === 'document_review' && outcome === 'approve') return '저장을 승인했습니다';
   return outcome === 'approve' ? '승인했습니다' : '거부했습니다';
@@ -175,7 +177,7 @@ export function resolvedText(kind: Decision['kind'], outcome: 'approve' | 'deny'
  * One decision: the question or consequence first, evidence underneath, and a
  * separate response area that stays reachable while long evidence scrolls.
  */
-export function DecisionCard({ decision, ghostName, projectName, workTitle, onResolved, onOpenWork, autoFocus = false, docked = false }: {
+export function DecisionCard({ decision, ghostName, projectName, workTitle, onResolved, onOpenWork, autoFocus = false, docked = false, inWork = false }: {
   decision: Decision;
   ghostName: string;
   projectName?: string | null;
@@ -184,22 +186,31 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
   onOpenWork?(workId: string): void;
   autoFocus?: boolean;
   docked?: boolean;
+  /** The work title already heads this panel. */
+  inWork?: boolean;
 }) {
   const { client } = useHost();
   const now = useNow();
-  const [answer, setAnswer] = useState('');
+  const [draft, remember] = useDecisionDraft(decision);
+  const [answer, setAnswerText] = useState(decision.kind === 'question' ? draft : '');
+  const setAnswer = (text: string) => { setAnswerText(text); remember(text); };
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [revising, setRevising] = useState(false);
-  const [reason, setReason] = useState('');
+  const savedReason = decision.kind === 'accept_result' ? draft : '';
+  const [revising, setRevising] = useState(Boolean(savedReason));
+  const [reason, setReason] = useState(savedReason);
   const [armedAt, setArmedAt] = useState<number | null>(null);
-  const [customOpen, setCustomOpen] = useState(false);
+  const [customOpen, setCustomOpen] = useState(Boolean(answer));
   const armed = armedAt !== null;
   const cardRef = useRef<HTMLElement>(null);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const mountedAt = useRef(Date.now());
   useEffect(() => { if (autoFocus) cardRef.current?.focus({ preventScroll: true }); }, [autoFocus, decision.id]);
-  useEffect(() => { if (revising) reasonRef.current?.focus(); }, [revising]);
+  const wasRevising = useRef(revising);
+  useEffect(() => {
+    if (revising && !wasRevising.current) reasonRef.current?.focus();
+    wasRevising.current = revising;
+  }, [revising]);
   // An armed approval lapses on its own: a later stray press must not run a high-risk command.
   useEffect(() => {
     if (!armed) return;
@@ -212,7 +223,7 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
     if ('error' in command) { setError(command.error); setBusy(false); return; }
     void client.send(command)
       // Once decided, the result card's full report folds again the next time it is shown.
-      .then(() => { haptic(); setFullTextOpen(decision.id, false); onResolved(outcome); })
+      .then(() => { haptic(); remember(''); setFullTextOpen(decision.id, false); onResolved(outcome); })
       .catch(e => { setError(goalProposal(decision) ? goalError(e) : e instanceof Error ? e.message : '결정을 전달하지 못했습니다. 다시 시도해 주세요.'); setBusy(false); });
   };
   const reasonPrompt = denyReasonPrompt[decision.kind];
@@ -228,7 +239,7 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
     setArmedAt(null); resolve('approve');
   };
   const deny = () => reasonPrompt ? setRevising(true) : resolve('deny');
-  const backOut = () => { setRevising(false); cardRef.current?.focus({ preventScroll: true }); };
+  const backOut = () => { remember(''); setRevising(false); cardRef.current?.focus({ preventScroll: true }); };
   const proposal = documentProposal(decision);
   const acceptance = acceptanceProposal(decision);
   const isQuestion = decision.kind === 'question';
@@ -294,7 +305,7 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
         <span className="truncate">{workTitle && workTitle !== heading ? workTitle : uiTerms.work}</span><ArrowUpRight size={13} aria-hidden="true"/>
       </button>}
     </div>
-    {title}
+    {!(inWork && isResult && heading === workTitle) && title}
     </header>
     <div className={docked ? 'decision__body answer-panel__body' : 'decision__body'}
       tabIndex={docked ? 0 : undefined} role={docked ? 'region' : undefined} aria-label={docked ? '요청 내용' : undefined}>
@@ -363,7 +374,10 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
       </>
       : revising && reasonPrompt
         ? <form className="decision__revise" onSubmit={event => { event.preventDefault(); resolve('deny', reason); }}>
-          <textarea ref={reasonRef} aria-label={reasonPrompt.label} value={reason} onChange={event => setReason(event.target.value)} rows={2} maxLength={8192} disabled={busy}
+          <textarea ref={reasonRef} aria-label={reasonPrompt.label} value={reason} onChange={event => {
+            setReason(event.target.value);
+            if (isResult) remember(event.target.value);
+          }} rows={2} maxLength={8192} disabled={busy}
             placeholder={reasonPrompt.placeholder}
             onKeyDown={event => {
               if (event.nativeEvent.isComposing) return;
@@ -615,16 +629,14 @@ function activityConfigOf(value: Record<string, unknown>): ActivityConfig | null
   return config && typeof config === 'object' && config.source && config.execution && Array.isArray(config.tools) && config.policy ? config as ActivityConfig : null;
 }
 
-/**
- * What a Ghost's conversation needs from the owner: every pending decision of that Ghost
- * (what its sidebar row announces) plus those of threads begun in this conversation, at any
- * depth, whoever carries them. Oldest first.
- */
-export function chatDecisions(state: State, ghostId: string, conversationId: string | null): Decision[] {
-  const roots = new Set(conversationId ? state.works.filter(work => work.originConversationId === conversationId && !work.parentId).map(work => work.id) : []);
-  const threads = new Set(state.works.filter(work => roots.has(work.rootId) || roots.has(work.id)).map(work => work.id));
+/** The Ghost-wide overview has no conversation ID. A chat only owns its own questions and work tree. */
+export function chatDecisions(state: State, ghostId: string, conversationId: string | null,
+  works = conversationWorks(state.works, conversationId, null)): Decision[] {
+  const threads = new Set(works.map(work => work.id));
   return pendingDecisions(state)
-    .filter(decision => decision.ghostId === ghostId || (decision.workId !== null && threads.has(decision.workId)))
+    .filter(decision => conversationId === null ? decision.ghostId === ghostId
+      : decision.workId !== null ? threads.has(decision.workId)
+      : decision.ghostId === ghostId && decision.conversationId === conversationId)
     .sort((a, b) => a.createdAt - b.createdAt);
 }
 

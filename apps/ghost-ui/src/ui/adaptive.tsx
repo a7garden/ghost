@@ -2,20 +2,21 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardE
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { isDesktopShell } from '../host/desktop';
 
-const compactQuery = '(max-width: 55.999rem)';
-const touchQuery = '(pointer: coarse)';
-function subscribeCompact(listener: () => void) {
-  const media = matchMedia(compactQuery);
-  media.addEventListener('change', listener);
-  return () => media.removeEventListener('change', listener);
+function mediaStore(query: string) {
+  const subscribe = (listener: () => void) => {
+    const media = matchMedia(query);
+    media.addEventListener('change', listener);
+    return () => media.removeEventListener('change', listener);
+  };
+  return { subscribe, matches: () => matchMedia(query).matches };
 }
-function subscribeTouch(listener: () => void) {
-  const media = matchMedia(touchQuery);
-  media.addEventListener('change', listener);
-  return () => media.removeEventListener('change', listener);
-}
-export function useCompact() { return useSyncExternalStore(subscribeCompact, () => !isDesktopShell() && matchMedia(compactQuery).matches, () => false); }
-export function useTouch() { return useSyncExternalStore(subscribeTouch, () => matchMedia(touchQuery).matches, () => false); }
+
+const compact = mediaStore('(max-width: 55.999rem)');
+const narrow = mediaStore('(width < 24rem)');
+const touch = mediaStore('(pointer: coarse)');
+export function useCompact() { return useSyncExternalStore(compact.subscribe, () => !isDesktopShell() && compact.matches(), () => false); }
+export function useNarrowPhone() { return useSyncExternalStore(narrow.subscribe, narrow.matches, () => false); }
+export function useTouch() { return useSyncExternalStore(touch.subscribe, touch.matches, () => false); }
 
 /** The content width left after surrounding navigation and gutters. */
 export function usePaneWidth(ref: RefObject<HTMLElement | null>, enabled = true) {
@@ -34,7 +35,7 @@ export function usePaneWidth(ref: RefObject<HTMLElement | null>, enabled = true)
 
 /** Dismiss the phone keyboard on search submission without changing desktop Enter behavior. */
 export function blurTouchSearchOnEnter(event: KeyboardEvent<HTMLInputElement>) {
-  if (event.key === 'Enter' && matchMedia(touchQuery).matches) event.currentTarget.blur();
+  if (event.key === 'Enter' && touch.matches()) event.currentTarget.blur();
 }
 
 /** Only the handle owns a dismiss gesture; scrolling/editing inside a sheet never dismisses it. */

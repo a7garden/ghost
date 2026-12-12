@@ -4,6 +4,7 @@ import { expect, it } from 'vitest';
 import type { Decision, Ghost, State } from '@ghost/contract';
 import { HostProvider } from '../host/context';
 import { InboxView } from './Inbox';
+import { deferDecision, undeferDecision } from './decisionQueue';
 
 const decision = (patch: Partial<Decision>): Decision => ({
   id: 'd', kind: 'question', ghostId: 'mate', conversationId: 'c1', workId: null, effectId: null,
@@ -32,10 +33,27 @@ it('shows one actionable card and its progress without delegating owner decision
   expect(markup).not.toContain('메인에게 맡기기');
   expect(markup).toContain('나중에');
   expect(markup).toContain('어느 쪽으로 할까요?');
-  expect(markup).not.toContain('메일 보내기 승인');
+  expect(markup).toContain('메일 보내기 승인');
+  expect(markup).toContain('aria-label="확인 요청 목록"');
+  expect(markup).toContain('href="#/ghosts/mate?conversation=c1"');
+  expect(markup).toContain('aria-current="true"');
+  expect(markup).not.toContain('id="queue-card-owner"');
+  expect(markup).not.toContain('맡긴 질문');
   expect(markup).toContain('2건 중 1번째');
   expect(markup).not.toContain('data-inbox-kind="handed-over"');
   expect(markup).toContain('자세한 근거');
+});
+
+it('leaves a deferred recommendation out of the batch until it is restored', () => {
+  deferDecision('quick');
+  try {
+    const markup = render();
+    expect(markup).toContain('id="queue-card-owner"');
+    expect(markup).toContain('id="queue-later"');
+    expect(markup).not.toContain('추천대로 처리');
+    expect(render('quick')).toContain('지금 보기');
+  } finally { undeferDecision('quick'); }
+  expect(render()).toContain('추천대로 처리 1');
 });
 
 it('opens the exact deep-linked decision instead of the first card', () => {
@@ -64,7 +82,9 @@ it('shows the automatic deadline and keeps results out of the bulk recommendatio
   const markup = renderToStaticMarkup(createElement(HostProvider, null, createElement(InboxView, { state: due, navigate() {}, focusDecisionId: null })));
   expect(markup).toContain('답이 없으면 12분 뒤');
   expect(markup).toContain('추천대로 처리 1');
-  expect(markup).not.toContain('결과 확인: R');
+  expect(markup).toContain('결과 확인: R');
+  expect(markup).not.toContain('id="queue-card-result"');
+  expect(markup).not.toContain('결과 수용');
 });
 
 it('keeps an old decision notice without asking again after it was processed', () => {

@@ -1,5 +1,6 @@
 /** The owner's name for every Ghost tool: 설정 → Ghost grants, activity tools and tool trails all read it. */
 export const toolLabels: Record<string, string> = {
+  tool_search: '도구 찾기', ask_owner: '확인 요청', complete: '결과 제출',
   work_create: '일 만들기', work_list: '일 목록', work_inspect: '일 자세히', work_update: '일 고치기', work_cancel: '일 취소',
   schedule_create: '반복 만들기', schedule_list: '반복 보기', schedule_cancel: '반복 취소',
   ghost_list: 'Ghost 목록', activity_propose: '활동 제안', read: '파일 읽기', write: '파일 쓰기', edit: '파일 고치기', bash: '명령 실행',

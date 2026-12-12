@@ -1,7 +1,7 @@
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Ellipsis, Inbox, Menu, MessageCircle, PanelLeft, PanelsTopLeft, Search, Settings } from 'lucide-react';
 import { CommandPalette, Dialog, DialogContent, DialogTitle, Popover, PopoverContent, PopoverTrigger, TitleBar, type CommandItem } from '../ui';
-import { useCompact } from '../ui/adaptive';
+import { useCompact, useNarrowPhone } from '../ui/adaptive';
 import { routeLabels } from '../uiText';
 import { shortcut } from '../ui/keys';
 
@@ -13,7 +13,7 @@ const SIDEBAR_KEY = 'ghost.sidebar';
 /**
  * The window keeps location and live activity above a single reading surface.
  */
-export function AppFrame({ desktop, detached, macOSInset, location, island, duty, callTray, sidebar, fill, commands, searchCommands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, hideDock, children }: {
+export function AppFrame({ desktop, detached, macOSInset, location, island, duty, callTray, sidebar, fill, commands, searchCommands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, chatPath, hideDock, children }: {
   /** Inside the Tauri window: draw the draggable title bar above everything. */
   desktop: boolean;
   detached?: boolean;
@@ -35,13 +35,17 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
   section: string;
   attentionCount: number;
   navigate(path: string): void;
+  chatPath?: string;
   hideDock: boolean;
   children: ReactNode;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const compact = useCompact();
+  const narrow = useNarrowPhone();
   const focusedCoding = compact && section === 'coding' && hideDock;
   const focusedChat = compact && section === 'ghosts';
+  // On small phones keep the back button, page name and live status visible together.
+  const overflow = narrow && !focusedChat && !focusedCoding;
   const [titleSlot, setTitleSlot] = useState<HTMLDivElement | null>(null);
   const [identitySlot, setIdentitySlot] = useState<HTMLDivElement | null>(null);
   const [chatNavigationSlot, setChatNavigationSlot] = useState<HTMLSpanElement | null>(null);
@@ -86,7 +90,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
     {desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label="전체 메뉴" onClick={() => setMenuOpen(true)}><Menu aria-hidden="true"/></button>}
     {sidebarToggle}
     {!sidebarHidden && <span className="shell-wordmark" aria-hidden="true">Ghost</span>}
-  </div>}{location}{!compact && section === 'ghosts' && <span ref={setChatNavigationSlot}/>}</>;
+  </div>}{location}{section === 'ghosts' && <span className="chat-navigation-slot" ref={setChatNavigationSlot}/>}</>;
   const identity = section === 'scopes' || !compact && section === 'ghosts' ? <div ref={setIdentitySlot} className="chat-title-identity"/> : null;
   return <div className="shell" data-section={section} data-sidebar={detached || sidebarHidden ? 'hidden' : undefined} data-fill={fill || undefined}>
     {desktop
@@ -94,15 +98,16 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
       : <header className="ghost-titlebar shell-header" data-focused-coding={focusedCoding || undefined} data-focused-chat={focusedChat || undefined}>
         <div className="ghost-titlebar__slot ghost-titlebar__slot--left">{left}</div>
         <div className="ghost-titlebar__slot ghost-titlebar__slot--center">{focusedChat ? <div ref={setTitleSlot} className="chat-title-tools"/> : identity}</div>
-        <div className="ghost-titlebar__slot ghost-titlebar__slot--right">{focusedCoding || focusedChat
-          ? <Popover open={toolsOpen} onOpenChange={setToolsOpen}>
+        <div className="ghost-titlebar__slot ghost-titlebar__slot--right">
+          {overflow && <div className="shell-actions">{island}{search}</div>}
+          {focusedCoding || focusedChat || overflow ? <Popover open={toolsOpen} onOpenChange={setToolsOpen}>
             <PopoverTrigger asChild><button type="button" className="shell-icon-button" aria-label="작업실 메뉴"><Ellipsis aria-hidden="true"/></button></PopoverTrigger>
             <PopoverContent aria-label="작업실 메뉴">
               {focusedChat && island}
               <div className="workspace-menu__rows">
                 {duty}
                 {focusedChat && <button type="button" onClick={() => { setToolsOpen(false); navigate('/workspace'); }}><PanelsTopLeft aria-hidden="true"/><span>작업실</span></button>}
-                <button type="button" onClick={() => { setToolsOpen(false); onPaletteOpenChange(true); }}><Search aria-hidden="true"/><span>명령 검색</span></button>
+                {!overflow && <button type="button" onClick={() => { setToolsOpen(false); onPaletteOpenChange(true); }}><Search aria-hidden="true"/><span>명령 검색</span></button>}
                 <button type="button" onClick={() => { setToolsOpen(false); navigate('/settings'); }}><Settings aria-hidden="true"/><span>설정</span></button>
               </div>
             </PopoverContent>
@@ -120,7 +125,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
       </main>
     </div>
     {!desktop && <nav className="compact-dock" aria-label="주요 화면" data-hidden={hideDock || undefined}>
-      {destinations.map(item => <button key={item.id} type="button" aria-current={item.sections.includes(section) ? 'page' : undefined} onClick={() => navigate(item.path)}>
+      {destinations.map(item => <button key={item.id} type="button" aria-current={item.sections.includes(section) ? 'page' : undefined} onClick={() => navigate(item.id === 'conversations' && chatPath ? chatPath : item.path)}>
         <span className="compact-dock__icon">
           <item.icon size={21} aria-hidden="true"/>
           {item.id === 'inbox' && attentionCount > 0 && <span className="compact-dock__badge">{attentionCount}<span className="sr-only">개 확인 요청</span></span>}

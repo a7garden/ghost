@@ -3,9 +3,10 @@ import { PencilLine } from 'lucide-react';
 import './ConversationStart.css';
 
 /** A first turn belongs to the same reading column as the conversation it will become. */
-export function ConversationStart({ title, mark, drafts, locked, onChoose }: {
+export function ConversationStart({ title, mark, drafts, locked, onChoose, children }: {
   title: string;
   mark?: ReactNode;
+  children?: ReactNode;
   drafts?: readonly string[];
   locked?: boolean;
   onChoose?(draft: string): void;
@@ -15,6 +16,7 @@ export function ConversationStart({ title, mark, drafts, locked, onChoose }: {
       {mark && <span className="conversation-start__mark" aria-hidden="true">{mark}</span>}
       <h2>{title}</h2>
     </div>
+    {children}
     {onChoose && drafts?.length ? <div className="conversation-start__drafts" role="group" aria-label="대화 시작 제안">
       {drafts.map(draft => <button type="button" key={draft} disabled={locked} onClick={() => onChoose(draft)}>
         <span>{draft}</span><PencilLine size={15} aria-hidden="true"/>

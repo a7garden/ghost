@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Decision, State, Work } from '@ghost/contract';
 import { HostProvider } from '../host/context';
 import { DecisionCard, DecisionDeck, autoSettleText, cardDetail, chatDecisions, deadlineText, decisionCommand, documentProposal, highRiskApproval, recommendedOption } from './Decision';
+import { canKeepDraft } from './decisionDrafts';
 import { fullTextOpen, setFullTextOpen } from './decisionQueue';
 import { browserHandoffProposal, decisionChip, decisionHeading, emptySecureForm, goalProposal, secureFormBody, secureFormProposal } from './decisionText';
 
@@ -116,12 +117,23 @@ describe('documentProposal', () => {
   });
 });
 
+it('carries only ordinary questions and revision notes across decision surfaces', () => {
+  const question = decision({ kind: 'question', effectId: null });
+  expect(canKeepDraft(question)).toBe(true);
+  expect(canKeepDraft(decision({ kind: 'accept_result' }))).toBe(true);
+  expect(canKeepDraft(decision())).toBe(false);
+  expect(canKeepDraft({ ...question, state: 'answered' })).toBe(false);
+  for (const proposal of [{ secureForm: loginRequest }, { browserHandoff: {} }, { capability: {} }, { forceOwner: true }]) {
+    expect(canKeepDraft({ ...question, proposal })).toBe(false);
+  }
+});
+
 describe('chatDecisions', () => {
   const work = (id: string, ghostId: string, patch: Partial<Work> = {}) =>
     ({ id, ghostId, parentId: null, rootId: id, originConversationId: 'other', ...patch }) as Work;
   const state = (decisions: Decision[], works: Work[]) => ({ decisions, works }) as unknown as State;
 
-  it("gathers the Ghost's own decisions and those of threads begun in the conversation, oldest first", () => {
+  it("keeps questions and delegated decisions in their originating conversation, oldest first", () => {
     const works = [
       work('root', 'kai', { originConversationId: 'c1' }),
       work('child', 'mo', { parentId: 'root', rootId: 'root', originConversationId: 'kai-work' }),
@@ -129,6 +141,7 @@ describe('chatDecisions', () => {
     ];
     const decisions = [
       decision({ id: 'own-direct', createdAt: 5 }),
+      decision({ id: 'elsewhere-direct', conversationId: 'c2', createdAt: 6 }),
       decision({ id: 'own-other-work', ghostId: 'sage', conversationId: 'w9', workId: 'w9', createdAt: 1 }),
       decision({ id: 'thread-root', ghostId: 'kai', workId: 'root', createdAt: 3 }),
       decision({ id: 'thread-child', ghostId: 'mo', workId: 'child', createdAt: 4 }),
@@ -136,8 +149,8 @@ describe('chatDecisions', () => {
       decision({ id: 'settled', state: 'approved', createdAt: 0 }),
     ];
     expect(chatDecisions(state(decisions, works), 'sage', 'c1').map(item => item.id))
-      .toEqual(['own-other-work', 'thread-root', 'thread-child', 'own-direct']);
-    expect(chatDecisions(state(decisions, works), 'sage', null).map(item => item.id)).toEqual(['own-other-work', 'own-direct']);
+      .toEqual(['thread-root', 'thread-child', 'own-direct']);
+    expect(chatDecisions(state(decisions, works), 'sage', null).map(item => item.id)).toEqual(['own-other-work', 'own-direct', 'elsewhere-direct']);
   });
 });
 

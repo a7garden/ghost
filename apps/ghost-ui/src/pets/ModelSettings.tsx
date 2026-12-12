@@ -8,6 +8,7 @@ import { Modal } from '../components/Modal';
 import { StateGlyph } from '../components/agent/StateGlyph';
 import { ChatGptLogin } from './ChatGptLogin';
 import { LocalAuthImport } from './LocalAuthImport';
+import { modelSetup } from './modelSetup';
 import { NO_MODEL, modelDisplayName, modelFromKey, modelSelectOptions, modelShortName } from './ModelPicker';
 import { ProviderEditor, type ProviderSave } from './ProviderEditor';
 import { ProviderUsage, useProviderQuotas } from './ProviderQuota';
@@ -147,6 +148,7 @@ export function ModelSettings({ page, providerId }: { page: 'models' | 'provider
   };
 
   const ready = state?.runtime.ready;
+  const setup = state && modelSetup(state);
   const feedback = !remove && (error ? <InlineError>{error}</InlineError>
     : notice && <p className="m-0 flex items-start gap-1.5 text-caption text-success" role="status"><Check size={14} className="mt-0.5 flex-none"/>{notice}</p>);
   const roleChanged = lastChange === 'suggestions' || roles.some(role => role.field === lastChange);
@@ -179,14 +181,18 @@ export function ModelSettings({ page, providerId }: { page: 'models' | 'provider
       <span aria-hidden="true"><StateGlyph state={ready ? 'done' : ready === false ? 'attention' : 'queued'} size={20}/></span>
       <div className="settings-verdict__copy">
         <strong>{state
-          ? ready ? 'Ghost가 실행할 수 있습니다' : 'Ghost가 실행할 수 없습니다'
+          ? ready ? '대화할 준비가 됐습니다' : setup === 'providers' ? '모델 제공자를 연결해 주세요' : setup === 'models' ? '기본 모델을 선택해 주세요' : '모델 연결을 확인해 주세요'
           : '실행 상태를 확인하지 못했습니다'}</strong>
-        {state && ready === false && <small>{state.runtime.detail}</small>}
+        {state && ready === false && !setup && <small>{state.runtime.detail}</small>}
         {state && connection !== 'live' && <small>마지막으로 받은 설정 기준</small>}
       </div>
-      {(ready === false || options.length === 0) && <Button asChild variant="outline" size="sm"><a href={providersLink}>{providers.length ? '제공자 확인' : '제공자 설정'}<ArrowRight aria-hidden="true"/></a></Button>}
+      {(ready === false && !setup || options.length === 0) && <Button asChild variant="outline" size="sm"><a href={providersLink}>{providers.length ? '제공자 확인' : '제공자 설정'}<ArrowRight aria-hidden="true"/></a></Button>}
     </div>}
     {!managing && modelRoute}
+    {managing && setup === 'models' && !setupLocked && <div className="settings-verdict">
+      <div className="settings-verdict__copy"><strong>대화에 쓸 모델을 선택해 주세요</strong></div>
+      <Button asChild variant="outline" size="sm"><a href={`#${settingsPath('models')}`}>기본 모델 선택<ArrowRight aria-hidden="true"/></a></Button>
+    </div>}
     {managing && <SettingsGroup className="model-providers" title="제공자" actions={<>
       {quotas.length > 0 && <Button variant="ghost" size="icon" type="button" aria-label="사용량 새로고침" title="사용량 새로고침"
         disabled={quotaLoading} onClick={refreshQuota}><RefreshCw size={15} aria-hidden="true"/></Button>}
@@ -249,7 +255,7 @@ export function ModelSettings({ page, providerId }: { page: 'models' | 'provider
           </div>
         </div>)}
       </div>}
-      {settings && !providers.length && !adding && !importAuth && !catalogLoading && <p className="model-meta">연결된 제공자가 없습니다.</p>}
+      {settings && !providers.length && !adding && !importAuth && !catalogLoading && <p className="model-meta">이미 쓰는 계정을 가져오거나 제공자를 추가하세요. 연결한 뒤 모델 경로에서 기본 모델을 선택할 수 있습니다.</p>}
       {quotaError && <InlineError pending={quotaLoading} onRetry={refreshQuota} retryLabel="다시 불러오기">{quotaError}</InlineError>}
       {lastChange === 'delete' && feedback}
       {providers.some(provider => provider.models.length > 0 && provider.hasCredential) && <div className="provider-next">

@@ -9,7 +9,7 @@ import { mockCodingSessions, sampleSession } from './coding-session-mock';
 import { mockWorkbench } from './workbench-mock';
 
 const screens: Screen[] = [
-  { name: 'home', route: () => '/', waits: () => ['위젯 편집'] },
+  { name: 'home', route: () => '/', waits: () => ['이번 주에는 세 가지 요청이 들어왔어요.'] },
   { name: 'main-chat', route: state => `/ghosts/${encodeURIComponent(state.defaultGhostId)}`, waits: () => [] },
   { name: 'inbox', route: () => '/inbox', waits: () => ['어떤 항목부터 조사할까요?'] },
   { name: 'work', route: () => '/work', waits: () => ['회의 메모 요약', '끝난 일'] },
@@ -62,20 +62,16 @@ test('compact workspace menu aligns action labels with icons and shows the duty 
   await expect(page.getByRole('combobox', { name: /맡긴 일, 확인할 일 검색/ })).toBeFocused();
 });
 
-test('opens either Ghost from the mobile roster and keeps the legacy workspace action', async ({ page }) => {
+test('keeps a handoff draft in its own chat and restores the mobile history search', async ({ page }) => {
   const state = await openScreen(page, { name: 'mobile conversations', route: () => '/', waits: () => [], prepare: mockIPhone }, 'light');
   const dock = page.getByRole('navigation', { name: '주요 화면' });
   const tab = dock.getByRole('button', { name: '대화', exact: true });
   const back = page.getByRole('navigation', { name: '위치' }).getByRole('button', { name: '뒤로', exact: true });
   await expect(page.getByLabel('도우미에게 메시지', { exact: true })).toBeVisible();
-  await expect(dock.getByRole('button', { name: '홈', exact: true })).toHaveAttribute('aria-current', 'page');
-  await tab.tap();
-  await expect(page).toHaveURL(`${state.baseUrl}/#/conversations`);
-  const roster = page.getByRole('region', { name: '대화', exact: true });
-  await expect(roster.getByRole('searchbox')).toHaveCount(0);
-  await roster.getByRole('button', { name: /도우미/ }).and(roster.locator('.roster-row')).tap();
-  await expect(page).toHaveURL(`${state.baseUrl}/#/ghosts/${state.defaultGhostId}`);
-  await expect(tab).toBeHidden();
+  await expect(tab).toHaveAttribute('aria-current', 'page');
+  const workspace = dock.getByRole('button', { name: '작업실', exact: true });
+  const roster = page.getByRole('region', { name: '대화 기록', exact: true });
+  await expect(page.getByText('어떤 항목부터 조사할까요?', { exact: false })).toHaveCount(0);
   await expect(page.getByText('이번 주에 들어온 요청을 정리해서 우선순위를 알려 줘.')).toBeVisible();
   await page.setViewportSize({ width: 320, height: 690 });
   const header = page.locator('.ghost-titlebar');
@@ -93,16 +89,27 @@ test('opens either Ghost from the mobile roster and keeps the legacy workspace a
   await tools.tap();
   await page.getByRole('dialog', { name: '작업실 메뉴' }).getByRole('button', { name: '작업실', exact: true }).tap();
   await expect(page).toHaveURL(`${state.baseUrl}/#/conversations`);
-  await expect(roster.getByRole('button', { name: /기록가/ }).and(roster.locator('.roster-row'))).toBeVisible();
-  const research = roster.getByRole('button', { name: /연구원/ }).and(roster.locator('.roster-row'));
+  await expect(workspace).toHaveAttribute('aria-current', 'page');
+  const search = roster.getByRole('searchbox');
+  await search.fill('방향 점 검');
+  const research = roster.getByRole('link', { name: /방향 점검/ });
   await research.tap();
-  await expect(page.getByRole('navigation', { name: '위치' }).getByText('연구원', { exact: true })).toBeVisible();
-  await expect(page.locator('#message-input')).toBeVisible();
+  await expect(page).toHaveURL(url => url.hash === `#/?conversation=${state.conversationB}`);
+  await expect(page.getByRole('button', { name: /어떤 항목부터 조사할까요/ })).toBeVisible();
   await expect(page.getByText('이번 주에 들어온 요청을 정리해서 우선순위를 알려 줘.')).toHaveCount(0);
+  await page.getByRole('button', { name: '일로 맡기기', exact: true }).tap();
+  const draft = page.getByRole('combobox', { name: '도우미에게 일 맡기기' });
+  const criteria = page.getByRole('textbox', { name: '완료 기준' });
+  await draft.fill('출발 전 장보기');
+  await criteria.fill('준비물과 금액');
   await back.tap();
-  await expect(tab).toHaveAttribute('aria-current', 'page');
-  await expect(page).toHaveURL(`${state.baseUrl}/#/conversations`);
+  await expect(workspace).toHaveAttribute('aria-current', 'page');
+  await expect(search).toHaveValue('방향 점 검');
   await expect(research).toBeFocused();
+  expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('방향 점 검');
+  await tab.tap();
+  await expect(draft).toHaveValue('출발 전 장보기');
+  await expect(criteria).toHaveValue('준비물과 금액');
 
   const hitWidths = await dock.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().width));
   await expect(dock.getByRole('button', { name: /확인할 일$/ })).toBeVisible();
@@ -110,16 +117,16 @@ test('opens either Ghost from the mobile roster and keeps the legacy workspace a
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
-test('work, goals and mail stay under the conversation tab and return focus to their entry', async ({ page }) => {
+test('work, goals and mail stay under the workspace tab and return focus to their entry', async ({ page }) => {
   const state = await openScreen(page, { name: 'mobile conversations', route: () => '/conversations', waits: () => ['비행 기록'] }, 'light');
   const dock = page.getByRole('navigation', { name: '주요 화면' });
-  const roster = page.getByRole('navigation', { name: '작업실' });
+  const roster = page.getByRole('navigation', { name: '작업실 바로가기' });
   const back = page.getByRole('navigation', { name: '위치' }).getByRole('button', { name: '뒤로', exact: true });
   for (const [label, path] of [['맡긴 일', 'work'], ['목표', 'goals'], ['메일', 'mail']]) {
     const entry = roster.getByRole('link', { name: label, exact: true });
     await entry.tap();
     await expect(page).toHaveURL(`${state.baseUrl}/#/${path}`);
-    await expect(dock.getByRole('button', { name: '대화', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(dock.getByRole('button', { name: '작업실', exact: true })).toHaveAttribute('aria-current', 'page');
     await back.tap();
     await expect(page).toHaveURL(`${state.baseUrl}/#/conversations`);
     await expect(entry).toBeFocused();
@@ -219,12 +226,12 @@ test('a bookmarked unscoped coding list can go up to Projects without history', 
 });
 
 test('keeps a first-turn draft when the keyboard takes over the empty screen', async ({ page }) => {
-  await openScreen(page, { name: 'first Ghost message', route: state => `/ghosts/${state.scribeGhostId}`, waits: () => ['무엇부터 이야기할까요?'], prepare: mockIPhone }, 'light');
+  await openScreen(page, { name: 'first Ghost message', route: state => `/?conversation=${state.emptyConversationId}`, waits: () => ['무엇부터 이야기할까요?'], prepare: mockIPhone }, 'light');
   const start = page.getByRole('heading', { name: '무엇부터 이야기할까요?' });
   const sample = page.getByRole('group', { name: '대화 시작 제안' }).getByRole('button').first();
   const text = await sample.innerText();
   await sample.tap();
-  const draft = page.getByRole('combobox', { name: '기록가에게 메시지', exact: true });
+  const draft = page.getByRole('combobox', { name: '도우미에게 메시지', exact: true });
   await expect(draft).toBeFocused();
   await expect(draft).toHaveValue(text);
   await page.evaluate(() => {
@@ -265,8 +272,8 @@ test('keeps the long chat draft and its actions within the keyboard viewport', a
 });
 
 test('keeps the Home composer and its send button above the touch keyboard', async ({ page }) => {
-  await openScreen(page, { name: 'home with keyboard', route: () => '/', waits: () => ['위젯 편집'], prepare: mockIPhone }, 'light');
-  const input = page.getByRole('textbox', { name: '도우미에게 메시지' });
+  await openScreen(page, { name: 'home with keyboard', route: () => '/', waits: () => ['이번 주에는 세 가지 요청이 들어왔어요.'], prepare: mockIPhone }, 'light');
+  const input = page.getByRole('combobox', { name: '도우미에게 메시지' });
   const draft = '홈에 남겨 둔 메시지입니다.\n'.repeat(24);
   await input.fill(draft);
   const keyboardHeight = 440;
@@ -292,13 +299,11 @@ test('keeps the Home composer and its send button above the touch keyboard', asy
 for (const theme of ['light', 'dark'] as const) {
   test.describe(theme, () => {
     test.use({ colorScheme: theme });
-    test('bookmarked conversation entry shows the Ghost roster with owner attention first', async ({ page }) => {
-      const state = await openScreen(page, { name: 'Ghost roster', route: () => '/conversations', waits: () => ['비행 기록'], prepare: mockIPhone }, theme);
-      const roster = page.getByRole('region', { name: '대화', exact: true });
-      const ghosts = roster.getByRole('list', { name: 'Ghost', exact: true });
-      await expect(ghosts.getByRole('listitem').first().locator('[data-presence]')).toHaveAttribute('data-presence', 'attention');
-      await expect(ghosts.getByRole('listitem').last().locator('[data-presence]')).toHaveAttribute('data-presence', 'idle');
-      await expect(roster.getByRole('link', { name: /비행 기록/ })).toHaveAttribute('href', `#/scopes/${state.scopeId}`);
+    test('bookmarked history distinguishes an actionable chat from a project conversation', async ({ page }) => {
+      const state = await openScreen(page, { name: 'history', route: () => '/conversations', waits: () => ['비행 기록'], prepare: mockIPhone }, theme);
+      const history = page.getByRole('list', { name: '대화 기록', exact: true });
+      await expect(history.getByRole('link', { name: /방향 점검.*확인 필요/ })).toHaveAttribute('href', `#/?conversation=${state.conversationB}`);
+      await expect(history.getByRole('link', { name: /비행 기록 대화/ })).toHaveAttribute('href', `#/?conversation=${state.projectConversationId}`);
       await screenshot(page, `conversations-${theme}-iphone.png`);
     });
     for (const screen of screens) test(screen.name, async ({ page }) => {
@@ -306,7 +311,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
       const back = page.getByRole('navigation', { name: '위치' }).getByRole('button', { name: '뒤로', exact: true });
-      if (screen.name === 'devices' || screen.name === 'work' || screen.name === 'main-chat') {
+      if (screen.name === 'devices' || screen.name === 'work') {
         await expect(back).toBeEnabled();
         await expect(page.getByRole('button', { name: '‹ 설정', exact: true })).toHaveCount(0);
       } else await expect(back).toHaveCount(0);
@@ -315,19 +320,26 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(page.locator('.work-board__header')).toHaveCount(0);
         const assign = page.getByRole('button', { name: '일 맡기기', exact: true });
         await expect(assign).toBeVisible();
-        const assignee = page.getByRole('group', { name: '담당 Ghost', exact: true });
-        const researcher = assignee.getByRole('button', { name: '연구원', exact: true });
-        await researcher.tap();
-        await expect(page).toHaveURL(/\/work\?ghost=/);
-        await expect(researcher).toHaveAttribute('aria-pressed', 'true');
-        await expect(page.locator('.work-board').getByText('회의 메모 요약', { exact: true })).toHaveCount(0);
-        await assignee.getByRole('button', { name: '모든 Ghost', exact: true }).tap();
-        await expect(page.getByRole('heading', { name: '확인 필요', exact: true })).toBeVisible();
+        const filter = page.getByRole('group', { name: '맡긴 일 상태' });
+        const finished = filter.getByRole('button', { name: '끝난 일' });
+        await finished.tap();
+        await expect(finished).toHaveAttribute('aria-pressed', 'true');
+        const search = page.getByRole('searchbox');
+        await search.fill('주간보고');
+        const report = page.getByRole('button', { name: /주간 보고 초안/ });
+        await report.tap();
+        await expect(page.getByRole('link', { name: '원래 대화' })).toHaveAttribute('href', '#/');
+        await back.tap();
+        await expect(report).toBeFocused();
+        await expect(search).toHaveValue('주간보고');
+        await expect(finished).toHaveAttribute('aria-pressed', 'true');
+        await page.getByRole('button', { name: '검색어 지우기' }).tap();
+        await filter.getByRole('button', { name: '전체' }).tap();
         await expect(page.locator('.work-board').getByText('회의 메모 요약', { exact: true })).toBeVisible();
         await expect(page.getByRole('link', { name: '성과와 비용', exact: true })).toBeVisible();
         await assign.tap();
         const dispatch = page.getByRole('form', { name: '일 맡기기', exact: true });
-        await expect(dispatch.getByRole('combobox', { name: '맡길 Ghost', exact: true })).toBeVisible();
+        await expect(dispatch.getByRole('combobox', { name: '맡길 Ghost', exact: true })).toHaveCount(0);
         await expect(page.getByRole('dialog', { name: '일 맡기기', exact: true })).toHaveCount(0);
         const dispatchBounds = (await dispatch.boundingBox())!;
         expect(dispatchBounds.x).toBeGreaterThanOrEqual(0);
@@ -364,7 +376,7 @@ for (const theme of ['light', 'dark'] as const) {
       }
       if (screen.name === 'workspace') {
         await expect(page).toHaveURL(/#\/conversations$/);
-        const roster = page.getByRole('region', { name: '대화', exact: true });
+        const roster = page.getByRole('region', { name: '대화 기록', exact: true });
         await roster.getByRole('link', { name: '메일', exact: true }).tap();
         await expect(page).toHaveURL(/#\/mail$/);
         await back.tap();

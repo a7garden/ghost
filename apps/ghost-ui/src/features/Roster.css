@@ -1,13 +1,41 @@
 @layer components {
   .conversations {
     display: grid;
-    width: min(100%, 35rem);
+    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
     align-content: start;
     gap: var(--ghost-space-5);
     margin-inline: auto;
   }
-  .roster-search:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
+  .conversations .roster-projects__head, .sidebar-recents .ghost-navigation-group__head { flex-wrap: wrap; }
+  .conversations h1 { margin: 0; font-size: var(--text-headingLg); font-weight: 650; letter-spacing: -.035em; }
+  .conversations .roster-row { min-height: 60px; padding-block: 12px; }
+  .conversations .roster-row__name { font-size: 15px; overflow-wrap: anywhere; }
+  .conversations .roster-links { border-block-end: 1px solid var(--ghost-line); padding-block-end: 12px; gap: 6px; }
+  .conversations .roster-link { gap: 8px; color: var(--ghost-ink); }
+  .conversations .roster-link svg { color: var(--ghost-ink2); }
+  @media (max-width: 55.999rem) {
+    .conversations .roster-links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+    .conversations .roster-link { padding: 7px 0; justify-content: center; flex-direction: column; }
+    .conversations .roster-link svg { width: 20px; height: 20px; }
+    .conversations .new-conversation { min-height: 44px; }
+  }
+  .sidebar-recents .new-conversation { color: var(--ghost-ink2); }
+  .ghost-sidebar .sidebar-recent {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 36px;
+    padding: 6px 12px;
+    text-align: start;
+  }
+  .ghost-sidebar .sidebar-recent--all { color: var(--ghost-ink3); font-size: var(--text-caption); }
+  .ghost-sidebar .sidebar-recent--all:is(:hover, [aria-current]) { color: var(--ghost-ink); }
+  .sidebar-recent__copy { display: grid; min-width: 0; gap: 2px; }
+  .sidebar-recent__copy small { color: var(--ghost-ink3); font-size: var(--text-caption); font-weight: 450; }
+  .conversation-status { flex: none; color: var(--ghost-signal-ink); font-size: var(--text-caption); font-weight: 550; }
+  .conversation-status[data-waiting] { color: var(--ghost-amber-ink); }
+  .sidebar-recent:focus-visible { outline: 2px solid var(--ghost-signal-ink); outline-offset: -2px; }
   .roster-list { margin: 0; padding: 0; border-block-start: 1px solid var(--ghost-line); list-style: none; }
   .roster-list > li + li { border-block-start: 1px solid var(--ghost-line); }
   .roster-list .touch-context { align-items: stretch; gap: 0; }
@@ -55,7 +83,8 @@
   .ghost-sidebar .ghost-navigation-group__label { padding-block: 0; padding-inline-start: 8px; font-size: var(--text-caption); }
   .ghost-sidebar .sidebar-group-link { align-self: stretch; display: flex; align-items: center; }
   .ghost-sidebar .ghost-navigation-group__items { gap: 0; }
-  .ghost-sidebar .ghost-navigation-group + .ghost-navigation-group { margin-block-start: var(--ghost-space-3); }
+  .ghost-sidebar .ghost-navigation-group + .ghost-navigation-group { margin-block-start: var(--ghost-space-5); }
+  .ghost-sidebar .ghost-navigation-group__head { min-height: 36px; }
   .sidebar-group-action {
     display: grid; width: 28px; height: 28px; flex: none; place-items: center;
     border: 0; border-radius: var(--radius-control); color: var(--ghost-ink3); background: none; cursor: pointer;
@@ -73,7 +102,7 @@
   .ghost-navigation-item:is(:hover, [aria-current='page']) .sidebar-row-label { color: var(--ghost-ink); }
   /* Avoid interpolating inherited text ink across a WebKit theme/window change. */
   :is(.ghost-sidebar, .sidebar-foot) .ghost-navigation-item { padding-inline-start: 8px; transition-property: background-color; }
-  .sidebar-primary .ghost-navigation-item, .sidebar-foot .ghost-navigation-item { min-height: 34px; }
+  .sidebar-primary .ghost-navigation-item, .sidebar-foot .ghost-navigation-item { min-height: 38px; font-size: var(--text-body); }
   .sidebar-foot .ghost-navigation-item[aria-current='page'] { background: var(--ghost-hover2); box-shadow: none; font-weight: 650; }
   .sidebar-project__indicators { display: flex; flex: none; align-items: center; gap: 4px; }
   .sidebar-count {
@@ -95,7 +124,6 @@
 
   /* Reserve the control column so names and indicators never move when a menu appears. */
   @media (hover: hover) and (pointer: fine) {
-    .ghost-sidebar .sidebar-group-action:not([data-empty], :focus-visible),
     .ghost-sidebar .roster-context__more:not(:focus-visible, [aria-expanded='true']) { opacity: 0; pointer-events: none; }
     .ghost-sidebar .ghost-navigation-group__head:is(:hover, :has(:focus-visible)) > .sidebar-group-action,
     .ghost-sidebar .roster-context:is(:hover, :has(:focus-visible)) > .roster-context__more { opacity: 1; pointer-events: auto; }

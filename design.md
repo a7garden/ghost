@@ -15,8 +15,8 @@ The [product contract](docs/concept.md) is continuity: the owner can find the sa
 ## Layout
 
 - **Window:** one continuous title bar and navigation surface; one opaque reading surface. On desktop the rail is 248px and the toolbar is 46px. A hairline and the reading surface’s leading top corner mark the join. No double frame around the sidebar and content. Preserve the real macOS window controls and drag area.
-- **Entry:** the app opens one Ghost conversation. The conversation list leads to other live and archived conversations. There is no home dashboard or assignee picker.
-- **Navigation:** the desktop [sidebar](apps/ghost-ui/src/components/WorkspaceSidebar.tsx) leads to 대화, 확인할 일, 맡긴 일 and projects. The compact dock leads to 대화, 작업실 and 확인할 일. Pending decisions and completed news are distinct. [Project navigation](docs/project-design.md) separates delegated Work from a coding session started by the owner.
+- **Entry:** the app opens one Ghost conversation. With no provider or default model, an empty chat links to the missing setup step. The conversation list leads to other live and archived conversations. There is no home dashboard or assignee picker.
+- **Navigation:** the desktop [sidebar](apps/ghost-ui/src/components/WorkspaceSidebar.tsx) leads to 대화, 확인할 일, 맡긴 일, recent conversations and projects. The compact dock returns to the current conversation, opens 작업실 (shortcuts above searchable history) or goes to 확인할 일. Pending decisions and completed news are distinct. [Project navigation](docs/project-design.md) separates delegated Work from a coding session started by the owner.
 - **Settings:** a searchable directory and a reading column, not two more floating sheets. Selection uses neutral fill and weight; state icons retain their meaning. On a phone the index and detail are separate screens.
 - **Sections:** group independent tasks on rounded, opaque widget surfaces. Place them side by side when their content fits and stack them when it does not. Keep individual rows light: selection fills the row and strengthens its title, never its leading edge. A connector can still express a timeline or parent–child relationship.
 - **Right panes:** a browser session or Work thread has a named header and its own scroll. Keep the conversation present while both fit. On narrower layouts show the selected detail and return the reader to its trigger. Separate working conversations belong to the existing project splits, each with its own draft; opening a tool receipt must not open a terminal or change the selected pane.
@@ -30,16 +30,17 @@ The [product contract](docs/concept.md) is continuity: the owner can find the sa
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| Window and navigation · `--ghost-page` | `#f1f1f1` | `#232323` |
-| Reading plane · `--ghost-canvas` | `#fafafa` | `#181818` |
-| Tool evidence and grouped controls · `--ghost-surface` | `#ffffff` | `#222222` |
-| Raised controls · `--ghost-raised` | `#ffffff` | `#2b2b2b` |
-| Composer · `--ghost-composer-fill` | `#ffffff` | `#2b2b2b` |
-| Text / inverse primary · `--ghost-ink`, `--ghost-primary` | `#1a1a1a` | `#ededed` |
-| Owner’s direct message · `--ghost-owner-message` | `#e4edf8` | `#303e50` |
+| Window and navigation · `--ghost-page` | `#edf0f5` | `#1b1f29` |
+| Reading plane · `--ghost-canvas` | `#f9fafc` | `#13161d` |
+| Tool evidence and grouped controls · `--ghost-surface` | `#ffffff` | `#1e232e` |
+| Raised controls · `--ghost-raised` | `#ffffff` | `#292f3d` |
+| Composer · `--ghost-composer-fill` | `#ffffff` | `#222835` |
+| Text · `--ghost-ink` | `#191e29` | `#eef1f8` |
+| Inverse primary · `--ghost-primary` | `#202a3d` | `#e5edff` |
+| Owner’s direct message, before blending with canvas · `--ghost-owner-message` | `#dce9ff` | `#30466c` |
 
 - **Type:** platform sans first, Pretendard fallback, 13px controls, 12px supporting text, 15px prompts and 16px replies in the main conversation. Use 12px monospace for commands and output. Use size and weight before adding a container or another label.
-- **Shape:** 4px spacing step. Rows and tool receipts use the 10px control corner. The desktop reading join uses 16px. Review panels use 20px, the shared composer 14px. Use continuous corners where supported, with a regular radius as the fallback. Reserve full pills for compact markers and floating controls.
+- **Shape:** 4px spacing step. Rows and tool receipts use the 10px control corner. The desktop reading join uses 16px. Review panels use 20px, the shared composer 18px. Use continuous corners where supported, with a regular radius as the fallback. Reserve full pills for compact markers and floating controls.
 - **Material:** translucent neutral fills and an 18px backdrop blur mark review panels, composers and floating controls. The composer has no lift or glow; focus uses an outline and a thin signal marks active generation. Other reading planes, logs and list rows are opaque or flat. Blur is progressive enhancement: unsupported browsers, reduced transparency, high contrast, and forced colors retain solid surfaces and visible boundaries. No gradients or colored glow on the window frame.
 - **State:** blue for activity, amber for owner attention, red for errors, green for accepted results. Distinguish states with words or glyphs as well as color. Selection uses neutral fill and weight; keyboard focus has its own outline. The primary button reverses with the theme rather than turning blue.
 
@@ -48,13 +49,13 @@ The [product contract](docs/concept.md) is continuity: the owner can find the sa
 | Surface | Minimum | Contents |
 | --- | --- | --- |
 | Wide, fine-pointer navigation | 32px (`--ghost-control-height`) | Keep the name legible alongside any status or pending count. |
-| Phone conversation list, settings and touch navigation | 44px (`--ghost-touch-target`) | Use the full row as the target. In conversation lists, a waiting question or blocked Work leads; the Ghost, time or live Work count supply context. |
+| Phone conversation list, settings and touch navigation | 44px (`--ghost-touch-target`) | Use the full row as the target. Recent conversations lead with their names. A project label and an owner attention or activity state distinguish otherwise similar conversations. |
 
 Use these as minimums, not fixed heights. Let a waiting title use a second line, keep the same alignment across a roster, and preserve the full accessible name when the visual name truncates. Add space between groups rather than padding every row. Keep identity and selection readable without turning rows into cards or shrinking the touch target.
 
 ## Conversation and evidence
 
-- **Chat:** persistent identity at the head of a Ghost conversation. A right-aligned, quiet blue bubble marks the owner; the agent's answer reads on the canvas, with the composer on the same column. Apply that visual language in project agent sessions without changing their parallel panes, terminal, or launch controls. Keep copy in the desktop gutter or the touch message menu where available. Render files, grouped interactive responses and Work outcomes where they arrive.
+- **Chat:** persistent identity at the head of a Ghost conversation. A right-aligned, quiet blue bubble marks the owner; the agent's answer reads on the canvas, with the composer on the same column. Apply that visual language in project agent sessions without changing their parallel panes, terminal, or launch controls. Keep copy in the desktop gutter or the touch message menu where available. Keep the Ghost’s name and reply time on the first answer of a turn. Render files, grouped interactive responses and Work outcomes where they arrive. A work reference names its destination; the thread and the full work page show the same result, verdict and files.
 - **Tool activity:** one line for consecutive calls, on the same unfilled canvas as the thinking disclosures. Expand to inspect the steps and their `실행 중`, `완료` or `실패` states. Expand a row to inspect the recorded shell command when available and the literal result. `완료` means the call returned; the recorded output tells the user what the action did. Never infer elapsed time, fabricate a missing input, or show generic connector arguments. Keep evidence in transcript order, distinct from the Ghost’s final prose. Approval belongs in the visible decision surface, never inside a disclosure.
 - **Desktop companion:** a floating avatar is an entry to the same Ghost, not a new conversation or executor. Keep the face and its work count small; expand a single action list above it with pending decisions first. Clicking a result opens the actual destination. Avatar settings preview the same character without creating a separate chat. The native overlay remains distinct from the development web UI.
 

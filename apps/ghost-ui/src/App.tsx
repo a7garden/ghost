@@ -5,6 +5,7 @@ import { DutySettings } from './features/DutySettings';
 import { Banner, Button, EmptyState, ScrollRails, SkeletonChat, SkeletonRows, type CommandItem } from './ui';
 import { AppFrame } from './components/AppFrame';
 import { TitleNav } from './components/TitleNav';
+import { DecisionDrafts, useDecisionDrafts } from './features/decisionDrafts';
 import { crumbsFor } from './features/crumbs';
 import { useHistoryNav } from './features/historyNav';
 import { ActivityIsland, glyphLabel, workGlyph } from './components/agent';
@@ -22,6 +23,7 @@ import { waitingDecisions } from './components/WaitingLine';
 import { decisionHeading } from './features/decisionText';
 import { isMac } from './ui/keys';
 import { hostStatus } from './features/hostStatus';
+import { modelSetup } from './pets/modelSetup';
 import { GhostChat } from './features/GhostChat';
 import { CallProvider } from './features/call/CallProvider';
 import { VoiceSettings } from './features/call/VoiceSettings';
@@ -240,6 +242,14 @@ function Shell() {
   const directConversation = state?.conversations.find(conversation => conversation.id === directConversationId
     && conversation.kind === 'direct' && conversation.ghostId === openGhost?.id
     && (routeConversationId !== null || conversation.scopeId == null));
+  // The phone has no sidebar: returning from another tab should reopen the same chat, not a fresh draft.
+  const [lastChatId, setLastChatId] = useState<string>();
+  const displayedChatId = openGhost?.isDefault ? directConversation?.id : undefined;
+  useEffect(() => { if (displayedChatId) setLastChatId(displayedChatId); }, [displayedChatId]);
+  const tabChatId = displayedChatId ?? lastChatId;
+  const tabChatPath = tabChatId && tabChatId !== defaultGhost?.directConversationId
+    && state?.conversations.some(row => row.id === tabChatId && row.kind === 'direct' && row.ghostId === defaultGhost?.id)
+    ? `/?conversation=${encodeURIComponent(tabChatId)}` : undefined;
   const openChat = () => navigate('/');
 
   const selectedScope = section === 'scopes' && path.split('/')[2] ? decodeURIComponent(path.split('/')[2]!) : undefined;
@@ -340,29 +350,35 @@ function Shell() {
   const chatNotFound = <EmptyState icon={<CircleAlert/>} title="대화를 찾을 수 없습니다" action={<Button variant="outline" onClick={openChat}>Ghost 대화 열기</Button>}/>;
   const knownSections: Record<string, true> = { home: true, conversations: true, ghosts: true, scopes: true, inbox: true, work: true, mail: true, goals: true, coding: true, settings: true, workspace: true };
 
-  const runtimeDown = Boolean(state && !state.runtime.ready);
+  const decisionDrafts = useDecisionDrafts(state?.decisions);
+  const setup = state && modelSetup(state);
+  // Compact detail panes already introduce the full title in their own header.
+  const compactParent = compact && (section === 'conversations' ? '작업실' : section === 'ghosts' && params.has('thread') ? '스레드'
+    : section === 'work' && path.split('/')[2] ? '맡긴 일' : null);
+  const setupInChat = section === 'ghosts' && openGhost?.isDefault && !openGhost.model && !directConversation?.model && !!directConversation;
   const openingChat = section === 'ghosts';
   const loadingView = state || status.state === 'offline' ? null : openingChat
     ? <SkeletonChat label="대화를 불러오는 중" className="mx-auto max-w-3xl px-6"/>
     : <SkeletonRows label="작업실을 불러오는 중" className="p-6"/>;
-  const sidebar = <WorkspaceSidebar state={state} section={codingProjectId ? 'scopes' : section}
+  const sidebar = <WorkspaceSidebar state={state} currentConversationId={section === 'ghosts' ? directConversation?.id : undefined} section={codingProjectId ? 'scopes' : section}
     selectedScope={params.has('new') ? undefined : projectScopeId ?? (codingOpen ? codingScopeId : undefined)}
     projectSignals={codingOpen ? projectSignals : undefined} attentionCount={attentionCount}
     status={status} navigate={navigate}/>;
 
   return <div className="ghost-root">
+    <DecisionDrafts.Provider value={decisionDrafts}>
     <PortraitAppearances.Provider value={portraits}>
       <AvatarProvider animate={preferences.animate}>
         <CallProvider ghosts={ghosts} engine={state?.settings.voice?.engine} connection={connection}>{callTray =>
         <AppFrame desktop={desktopShell} macOSInset={desktopMac ? 80 : 0}
-          section={section} attentionCount={attentionCount} navigate={navigate}
+          section={section} attentionCount={attentionCount} navigate={navigate} chatPath={tabChatPath}
           detached={Boolean(workspaceWindow)}
           hideDock={Boolean(workspaceWindow) || orchestrationOpen || codingDetail || (section === 'ghosts' && path !== '/') || (section === 'work' && (workMetricsOpen || Boolean(path.split('/')[2]))) || (section === 'settings' && params.has('tab'))}
           location={workspaceWindow && (section !== 'scopes' || selectedScope !== workspaceWindow.scopeId || params.has('view'))
             ? <Button variant="ghost" size="sm" onClick={() => {
               void returnWorkspaceWindow(workspaceWindow.scopeId, workspaceWindow.tabId).catch(reason => setWindowError(String(reason)));
             }}>원래 창으로 합치기</Button>
-            : <TitleNav crumbs={agentCrumbs ?? crumbsFor(route, state)} canBack={historyNav.canBack} canForward={historyNav.canForward}
+            : <TitleNav crumbs={compactParent ? [{ label: compactParent, path: null }] : agentCrumbs ?? crumbsFor(route, state)} canBack={historyNav.canBack} canForward={historyNav.canForward}
             compactBack={orchestrationOpen ? '/settings'
               : section === 'settings' && params.has('tab') ? (settingsTab === 'team' && ghostSettingsDetail(params.get('detail')) ? ghostSettingsPath() : '/settings')
               : section === 'ghosts' ? (path !== '/' || routeConversationId ? '/conversations' : undefined)
@@ -387,7 +403,11 @@ function Shell() {
               : <Banner variant="warning">{status.label}</Banner>}
           </div>}
           <UpdatePrompt monitor={update} navigate={navigate}/>
-          {runtimeDown && state && section !== 'coding' && !(section === 'settings' && (settingsTab === 'models' || settingsTab === 'providers' || settingsTab === 'host')) && <Banner variant="warning" className="mb-4" action={<Button variant="outline" onClick={() => navigate('/settings?tab=models')}>모델 설정</Button>}>{`Ghost가 지금 대화를 실행할 수 없습니다. ${state.runtime.detail}`}</Banner>}
+          {state && !state.runtime.ready && !(setup && setupInChat) && section !== 'coding' &&
+            !(section === 'settings' && (settingsTab === 'models' || settingsTab === 'providers' || settingsTab === 'host')) &&
+            <Banner variant={setup ? 'info' : 'warning'} className="mb-4" action={<Button variant="outline" onClick={() => setup === 'providers' ? navigate(settingsPath('providers')) : navigate('/settings?tab=models')}>{setup === 'providers' ? '제공자 설정' : '모델 설정'}</Button>}>
+              {setup === 'providers' ? '대화하려면 먼저 모델 제공자를 연결해 주세요.' : setup === 'models' ? '대화에 쓸 기본 모델을 선택해 주세요.' : `Ghost가 지금 응답할 수 없습니다. ${state.runtime.detail}`}
+            </Banner>}
           {section === 'settings' && !orchestrationOpen && !legacySettings && (state || settingsTab === 'host') &&
             <Settings tab={settingsTab} providerId={params.get('provider')} navigate={navigate} preferences={preferences} updatePreferences={updatePreferences}
               storageError={storageError} pages={settingsPagesContent} monitor={update}/>}
@@ -404,7 +424,7 @@ function Shell() {
               : <WorkView state={state} navigate={navigate} filterGhostId={params.get('ghost')} createRequested={params.get('new') === '1'} onCreateClosed={clearCreateRequest}/>)}
             {section === 'ghosts' && (openGhost && (directConversation || (routeConversationId === null && openGhost.isDefault))
               ? <GhostChat key={`${openGhost.id}:${directConversation?.id ?? 'empty'}`} ghost={openGhost} state={state}
-                conversationId={directConversation?.id ?? null} threadId={params.get('thread')} navigate={navigate} initialScopeIds={params.getAll('scope').slice(0, 8)}/>
+                setup={setupInChat ? setup : null} conversationId={directConversation?.id ?? null} threadId={params.get('thread')} navigate={navigate} initialScopeIds={params.getAll('scope').slice(0, 8)}/>
               : chatNotFound)}
             {(section === 'scopes' || codingProjectId && !legacyAgentIndex) && <ScopesView key={`${projectScopeId ?? 'empty'}:${params.get('new') ?? ''}`} selectedScope={projectScopeId} navigate={navigate} route={route}
               detached={Boolean(workspaceWindow)} windowTabId={workspaceWindow?.scopeId === projectScopeId ? workspaceWindow?.tabId : undefined}
@@ -441,5 +461,6 @@ function Shell() {
         }</CallProvider>
       </AvatarProvider>
     </PortraitAppearances.Provider>
+    </DecisionDrafts.Provider>
   </div>;
 }

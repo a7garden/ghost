@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
-import { ChevronRight, Pencil, Play, Square } from 'lucide-react';
+import { ChevronRight, MessageCircle, Pencil, Play, Square } from 'lucide-react';
 import { Button, Page, InlineError, SkeletonChat, SkeletonDetail } from '../ui';
-import type { CodingRun, Effect, Message, State, Verdict, Work, WorkDetail as WorkDetailData } from '@ghost/contract';
+import type { CodingRun, Effect, Message, State, Work, WorkDetail as WorkDetailData } from '@ghost/contract';
 import { LifecycleTrack, StateGlyph, glyphLabel, workGlyph, type GlyphState } from '../components/agent';
 import { DotAvatar } from '../components/DotAvatar';
 import { GhostRunLabel, LiveReply, Transcript, endsInGhostRun } from '../components/TranscriptMessage';
-import { ArtifactPreview } from '../components/ArtifactPreview';
+import { WorkReport } from './WorkReport';
+import { conversationPath, originConversation } from './conversationThreads';
 import { InlineText, MessageBody } from '../components/MessageBody';
 import { DecisionCard } from './Decision';
 import { handedOver, liveWork, pendingDecisions, toneFor } from './ghostState';
@@ -18,7 +19,7 @@ import { hostStatus } from './hostStatus';
 import { HostError } from '../host/client';
 import { uiTerms } from '../uiText';
 import { executionLabel } from './activity-config';
-import { readVerdict, workReason } from './workText';
+import { workReason } from './workText';
 import { ProjectChips } from '../components/composer/ProjectMentions';
 import { CancelWorkDialog } from './WorkViews';
 import { fromLocalInput, toLocalInput } from './Schedules';
@@ -31,7 +32,7 @@ const effectGlyph: Record<Effect['state'], GlyphState> = { pending: 'running', d
 const effectLabel: Record<Effect['state'], string> = { pending: '실행 중', done: '완료', unknown: '결과 미확정', denied: '거부됨' };
 const codingRunGlyph: Record<CodingRun['state'], GlyphState> = { preparing: 'queued', starting: 'queued', working: 'running', blocked: 'attention', settled: 'done', stalled: 'waiting', lost: 'failed', uncertain: 'blocked', closed: 'cancelled' };
 const codingRunLabel: Record<CodingRun['state'], string> = { preparing: '준비 중', starting: '시작 중', working: '작업 중', blocked: '입력 필요', settled: '완료', stalled: '멈춤', lost: '연결 끊김', uncertain: '결과 미확정', closed: '종료' };
-const verdictText: Record<Verdict['outcome'], string> = { pass: '통과', revise: '수정 지시', fail: '미달' };
+export { VerdictStamp } from './WorkReport';
 
 /** 맡긴 일 detail: where it stands, what waits on the owner, the brief and result, and how it got there. */
 type WorkDetailProps = { state: State; workId: string; navigate(path: string): void };
@@ -95,11 +96,13 @@ function WorkDetailPage({ state, workId, navigate }: WorkDetailProps) {
   if (!detail && loadAlert) return <Page className="grid content-start gap-4">{loadAlert}</Page>;
   if (!detail) return <Page className="work-detail"><SkeletonDetail label="맡긴 일을 읽는 중…"/></Page>;
 
-  const { work, children, effects, artifacts, ancestors, decisions } = detail;
+  const { work, children, effects, ancestors, decisions } = detail;
+  const origin = originConversation(state, work);
+  const originPath = origin && conversationPath(origin, state.ghosts.find(ghost => ghost.id === origin.ghostId));
   const brief = { text: work.brief, scopes: work.scopeReferences ?? [] };
-  const pending = decisions.filter(decision => decision.state === 'pending');
+  const pending = decisions.filter(decision => decision.state === 'pending' && !handedOver(decision));
   const live = liveWork(work);
-  const waitingOnOwner = pending.filter(decision => !handedOver(decision)).length;
+  const waitingOnOwner = pending.length;
   const needsOwner = waitingOnOwner > 0;
   const glyph = workGlyph(work.state, needsOwner);
   const resumable = work.parentId === null && (work.state === 'failed' || work.state === 'blocked');
@@ -119,12 +122,7 @@ function WorkDetailPage({ state, workId, navigate }: WorkDetailProps) {
   const link = hostStatus(connection, true, offlineSince, Date.now());
   // A result card waiting on the owner already carries the report, its files and the criteria.
   const judging = pending.some(decision => decision.kind === 'accept_result');
-  // While a revision runs, the last verdict says why; the result it judged is no longer the answer.
-  const revising = live && work.verdict?.outcome === 'revise';
-  const verdict = work.verdict ? readVerdict(work.verdict, decisions) : null;
   const criteria = judging ? '' : work.acceptance.criteria.trim();
-  const summary = revising ? null : work.result?.summary;
-  const hasResult = !judging && Boolean(verdict || summary || (!revising && artifacts.length));
   const reason = workReason(work);
   const reasonLine = reason && <p className="work-head__reason" data-state={work.state}><InlineText text={reason}/></p>;
   const codingRuns = detail.codingRuns ?? [];
@@ -183,7 +181,7 @@ function WorkDetailPage({ state, workId, navigate }: WorkDetailProps) {
   };
 
   return <Page className="work-detail" onKeyDown={editKeys}>
-    <WorkHeader work={work} ancestors={ancestors} glyph={glyph} pending={waitingOnOwner} ghostName={ghostName(work.ghostId)} now={now}
+    <WorkHeader work={work} ancestors={ancestors} originPath={originPath} glyph={glyph} pending={waitingOnOwner} ghostName={ghostName(work.ghostId)} now={now}
       link={live && link.state !== 'connected' && !link.quiet ? link.label : undefined} navigate={navigate} onPending={showPending}
       onEdit={live && !draft ? openEditor : undefined} editTrigger={editTrigger} onCancel={live && !draft ? () => setCancellingWorkId(work.id) : undefined}
       onResume={resumable && !draft ? () => run(() => client.send({ type: 'work.resume', workId: work.id })) : undefined}
@@ -198,17 +196,11 @@ function WorkDetailPage({ state, workId, navigate }: WorkDetailProps) {
     <div className="work-body">
       <div className="work-main">
         {live && <LifecycleTrack state={work.state} needsOwner={needsOwner} stageOnly className="work-detail__track"/>}
-        {(live || !hasResult) && reasonLine}
+        {reasonLine}
         {pending.length > 0 && <section ref={pendingRef} tabIndex={-1} className="work-pending" aria-label="확인 필요">
-          {pending.map(decision => <DecisionCard key={decision.id} decision={decision} ghostName={ghostName(decision.ghostId)} workTitle={work.title} onResolved={() => void reload()}/>)}
+          {pending.map(decision => <DecisionCard inWork key={decision.id} decision={decision} ghostName={ghostName(decision.ghostId)} workTitle={work.title} onResolved={() => void reload()}/>)}
         </section>}
-        {hasResult && <section className="work-section work-result" aria-labelledby="work-result">
-          <h2 id="work-result" className="section-title">{uiTerms.workResults}</h2>
-          {work.verdict && verdict && <VerdictStamp verdict={work.verdict} judge={verdict.judge} note={verdict.note}/>}
-          {summary && <div className="work-result__summary"><MessageBody text={summary}/></div>}
-          {!revising && artifacts.length > 0 && <div className="receipt__files">{artifacts.map(artifact => <ArtifactPreview key={artifact.digest} artifact={artifact}/>)}</div>}
-          {!live && reasonLine}
-        </section>}
+        {!judging && <WorkReport id="work-result" detail={detail}/>}
 
         {codingRuns.length > 0 && <section className="work-section" aria-labelledby="work-agent">
           <h2 className="section-title" id="work-agent">에이전트 실행</h2>
@@ -277,8 +269,8 @@ function WorkDetailPage({ state, workId, navigate }: WorkDetailProps) {
 }
 
 /** Where the Work stands and what the owner can do, together above the evidence. */
-export function WorkHeader({ work, ancestors, glyph, pending, ghostName, now, link, navigate, onPending, onEdit, editTrigger, onCancel, onResume, editor }: {
-  work: Work; ancestors: Work[]; glyph: GlyphState; pending: number;
+export function WorkHeader({ work, ancestors, originPath, glyph, pending, ghostName, now, link, navigate, onPending, onEdit, editTrigger, onCancel, onResume, editor }: {
+  work: Work; ancestors: Work[]; originPath?: string; glyph: GlyphState; pending: number;
   ghostName: string; now: number;
   /** The host link's label (재연결 중…, 연결 끊김) while what this page shows may be behind the host. */
   link?: string;
@@ -320,6 +312,7 @@ export function WorkHeader({ work, ancestors, glyph, pending, ghostName, now, li
         <span aria-hidden="true">·</span>
         <time dateTime={new Date(at).toISOString()} title={absoluteTime(at)}>{relativeTime(at, now)} {live ? '맡김' : '끝남'}</time>
       </div>
+      {originPath && <a className="work-bar__origin" href={`#${originPath}`}><MessageCircle size={14} aria-hidden="true"/>원래 대화</a>}
       {link && <p className="work-bar__link" role="status">{link} · 마지막 기록 {relativeTime(work.updatedAt, now)}</p>}
     </div>
   </header>;
@@ -333,15 +326,6 @@ function AsideSection({ compact, title, children }: { compact: boolean; title: s
   return <section className="work-section" aria-labelledby={headingId}>{heading}{children}</section>;
 }
 
-/** How a result was judged and by whom; what the judge said folds beneath when there is something to say. */
-export function VerdictStamp({ verdict, judge, note }: { verdict: Verdict; judge: string; note: string | null }) {
-  return <div className="verdict" data-outcome={verdict.outcome}>
-    <span aria-hidden="true"><StateGlyph state={verdict.outcome === 'pass' ? 'done' : verdict.outcome === 'fail' ? 'failed' : 'attention'} size={15}/></span>
-    <strong>{verdictText[verdict.outcome]}</strong>
-    <span>{judge} · {absoluteTime(verdict.at)}</span>
-    {note && <details><summary>사유</summary><p>{note}</p></details>}
-  </div>;
-}
 
 /** One Work handed on from this one: who carries it and where it stands. */
 function BranchNode({ work, ghostName, needsOwner, now, onOpen }: { work: Work; ghostName: string; needsOwner: boolean; now: number; onOpen(): void }) {

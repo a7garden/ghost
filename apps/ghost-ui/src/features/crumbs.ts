@@ -1,5 +1,6 @@
 import type { State, Work } from '@ghost/contract';
 import { routeLabels, uiTerms } from '../uiText';
+import { conversationName } from './conversationThreads';
 import { workbenchPath } from './workbenchRoute';
 import { ghostSettingsDetail, ghostSettingsDetails, ghostSettingsPath, isSettingsId, settingsPages, settingsParent } from '../pets/settingsNavigation';
 
@@ -65,7 +66,7 @@ export function crumbsFor(route: string, state: State | null): Crumb[] {
       const conversation = conversationId && conversationId !== ghost?.directConversationId ? state?.conversations.find(item => item.id === conversationId) : undefined;
       const thread = threadId && state ? lineage(state, threadId) : [];
       const crumbs: Crumb[] = [{ label: ghost && !ghost.isDefault ? `보관된 대화 · ${ghost.name}` : routeLabels.conversations, path: conversation || thread.length ? origin : null }];
-      if (conversation) crumbs.push({ label: conversation.title || '이전 대화', path: thread.length ? base : null });
+      if (conversation) crumbs.push({ label: conversation.title ? conversationName(conversation, ghost) : '이전 대화', path: thread.length ? base : null });
       thread.forEach((work, index) => crumbs.push({
         label: work.title,
         path: index === thread.length - 1 ? null : `${base}${base.includes('?') ? '&' : '?'}thread=${encodeURIComponent(work.id)}`,

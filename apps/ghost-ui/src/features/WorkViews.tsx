@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Plus } from 'lucide-react';
 import { Button, Page, PageHeader } from '../ui';
 import type { State, Work } from '@ghost/contract';
@@ -9,6 +9,8 @@ import { liveWork, pendingDecisions, visibleGhosts } from './ghostState';
 import { absoluteTime, relativeTime, useNow } from './time';
 import { useHost } from '../host/context';
 import { useCompact } from '../ui/adaptive';
+import { LedgerSearch, searchKey, useLedgerVisit } from '../components/LedgerSearch';
+import { ledgerGroup, ledgerMatch, workFilters, type WorkFilter } from './workLedger';
 import { WorkDispatch } from './WorkBrief';
 import { ScopeMetrics } from './ScopeMetrics';
 import { workMetricsPath } from '../pets/settingsNavigation';
@@ -17,34 +19,35 @@ import './Work.css';
 const RECENT_FINISHED_MS = 14 * 24 * 60 * 60 * 1_000;
 const workTime = (work: Work) => work.endedAt ?? work.updatedAt;
 
-type WorkBoardVisit = { selectedId: string; scrollTop: number; older: boolean };
-
 function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }: {
   works: Work[]; ghosts: State['ghosts']; scopes: State['scopes']; waiting: Set<string>; now: number;
   navigate(path: string): void; onCancel(work: Work): void;
 }) {
-  const [visit] = useState<WorkBoardVisit | undefined>(() => typeof history === 'undefined' ? undefined : history.state?.workBoard);
-  const [older, setOlder] = useState(visit?.older ?? false);
-  const selectedRow = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    if (!visit) return;
-    document.getElementById('main-content')?.scrollTo(0, visit.scrollTop);
-    selectedRow.current?.focus({ preventScroll: true });
-  }, [visit]);
+  const { query, setQuery, visit, selectedRow, remember } =
+    useLedgerVisit<HTMLButtonElement, { older: boolean; filter: WorkFilter }>('workBoard');
+  const [older, setOlder] = useState(visit?.options?.older ?? false);
+  const [filter, setFilter] = useState<WorkFilter>(visit?.options?.filter ?? '전체');
+  const term = searchKey(query);
 
   const archivedNames = new Map(ghosts.filter(ghost => !ghost.isDefault).map(ghost => [ghost.id, ghost.name]));
   const projects = new Map(scopes.map(scope => [scope.id, scope.name]));
   const attention: Work[] = [], active: Work[] = [], finished: Work[] = [];
-  let hasOlder = false;
+  const previews = new Map<string, string>();
+  let olderCount = 0;
   for (const work of works) {
-    if (liveWork(work)) (waiting.has(work.id) || work.state === 'blocked' ? attention : active).push(work);
-    else if (now - workTime(work) <= RECENT_FINISHED_MS) finished.push(work);
-    else { hasOlder = true; if (older) finished.push(work); }
+    const group = ledgerGroup(work, waiting);
+    if (filter !== '전체' && filter !== group) continue;
+    const match = ledgerMatch(work, work.scopeId ? projects.get(work.scopeId) : undefined, term);
+    if (!match) continue;
+    if (match.preview) previews.set(work.id, match.preview);
+    if (group === '확인 필요') attention.push(work);
+    else if (group === '진행 중') active.push(work);
+    else if (term || filter !== '전체' || now - workTime(work) <= RECENT_FINISHED_MS) finished.push(work);
+    else { olderCount++; if (older) finished.push(work); }
   }
+  const count = attention.length + active.length + finished.length;
   const openWork = (work: Work) => {
-    const scrollTop = document.getElementById('main-content')?.scrollTop ?? 0;
-    // The existing Work route unmounts the list. Restore its position and expanded history on Back.
-    history.replaceState({ ...history.state, workBoard: { selectedId: work.id, scrollTop, older } }, '');
+    remember(work.id, { older, filter });
     navigate(`/work/${encodeURIComponent(work.id)}`);
   };
   const tree = (rows: Work[]) => {
@@ -72,6 +75,7 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
             <span className="work-row__glyph" aria-hidden="true"><StateGlyph state={glyph}/></span>
             <span className="work-row__copy">
               <span className="work-row__title">{work.title}</span>
+              {previews.has(work.id) && <span className="work-row__preview">{previews.get(work.id)}</span>}
               <span className="work-row__meta">
                 {[work.scopeId && (projects.get(work.scopeId) ?? '삭제된 프로젝트'), archivedNames.get(work.ghostId), glyphLabel[glyph]].filter(Boolean).join(' · ')}
               </span>
@@ -89,18 +93,31 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
   };
 
   return <div className="work-groups">
+    <div className="work-ledger__controls">
+      <LedgerSearch label="제목, 요청, 결과, 파일이나 프로젝트 검색" value={query} onChange={setQuery}/>
+      <div className="work-filter" role="group" aria-label="맡긴 일 상태">
+        {workFilters.map(choice => <button key={choice} type="button" className="work-filter__choice" aria-pressed={choice === filter}
+          onClick={() => setFilter(choice)}>{choice}</button>)}
+      </div>
+    </div>
+    <div className="work-ledger__feedback" role="status">
+      {count === 0 && !olderCount ? <>
+        <span>{term ? '검색어와 일치하는 일이 없습니다.' : `${filter}에 해당하는 일이 없습니다.`}</span>
+        <Button variant="ghost" size="sm" onClick={() => { setFilter('전체'); setQuery(''); }}>전체 보기</Button>
+      </> : (term || filter !== '전체') && <span className="sr-only">{count}건</span>}
+    </div>
     {attention.length > 0 && <section aria-labelledby="work-group-attention">
-      <h2 id="work-group-attention" className="work-group__label" data-attention>확인 필요</h2>
+      <h2 id="work-group-attention" className="work-group__label" data-attention>확인 필요 <span>{attention.length}</span></h2>
       {tree(attention)}
     </section>}
     {active.length > 0 && <section aria-labelledby="work-group-active">
-      <h2 id="work-group-active" className="work-group__label">진행 중</h2>
+      <h2 id="work-group-active" className="work-group__label">진행 중 <span>{active.length}</span></h2>
       {tree(active)}
     </section>}
-    {(finished.length > 0 || hasOlder) && <section className="work-group--history" aria-labelledby="work-group-finished">
-      <h2 id="work-group-finished" className="work-group__label">끝난 일</h2>
+    {(finished.length > 0 || olderCount > 0) && <section className="work-group--history" aria-labelledby="work-group-finished">
+      <h2 id="work-group-finished" className="work-group__label">끝난 일 <span>{finished.length || ''}</span></h2>
       <div id="work-finished-list">{finished.length > 0 && tree(finished)}</div>
-      {hasOlder && <button type="button" className="work-filter__choice work-group__more" aria-expanded={older} aria-controls="work-finished-list" onClick={() => setOlder(!older)}>{older ? '접기' : '더 보기'}</button>}
+      {olderCount > 0 && <button type="button" className="work-filter__choice work-group__more" aria-expanded={older} aria-controls="work-finished-list" onClick={() => setOlder(!older)}>{older ? '이전 기록 접기' : `2주 이전 기록 ${olderCount}건 보기`}</button>}
     </section>}
   </div>;
 }

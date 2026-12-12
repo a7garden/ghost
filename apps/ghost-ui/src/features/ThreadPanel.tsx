@@ -10,7 +10,8 @@ import { HostError } from '../host/client';
 import { InlineError, Row, SkeletonChat } from '../ui';
 import { DecisionCard } from './Decision';
 import { useConversationFeed } from './conversationFeed';
-import { liveWork, toneFor } from './ghostState';
+import { WorkReport } from './WorkReport';
+import { liveWork, pendingDecisions, toneFor } from './ghostState';
 import { relativeTime, useNow } from './time';
 import { workReason } from './workText';
 
@@ -55,15 +56,16 @@ export function ThreadPanel({ workId, state, closing = false, onClosed, onClose,
         });
     };
     void load();
+    // The root's updatedAt also changes on a reconnect snapshot. Child updates arrive independently.
     const stop = store.onLedgerEvent(event => {
       const data = event.data;
-      const touched = data.type === 'work' && 'work' in data ? data.work.id === workId || data.work.parentId === workId
+      const touched = data.type === 'work' && 'work' in data ? data.work.parentId === workId
         : data.type === 'decision' && 'decision' in data ? data.decision.workId === workId : false;
       if (touched) void load();
     });
     return () => { alive = false; stop(); };
-  }, [client, store, workId, attempt]);
-  const { feed, loading, error: feedError, reload } = useConversationFeed(work?.conversationId ?? null);
+  }, [client, store, workId, attempt, work?.updatedAt]);
+  const { feed, loading, olderLoading, loadOlder, error: feedError, reload } = useConversationFeed(work?.conversationId ?? null);
   useEffect(() => {
     // An open popover or dialog consumes Escape first (Radix marks it handled); Escape while typing belongs to the field.
     const editable = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
@@ -79,9 +81,11 @@ export function ThreadPanel({ workId, state, closing = false, onClosed, onClose,
   }, [closing, onClosed]);
 
   const names = new Map(state.ghosts.map(ghost => [ghost.id, ghost.name]));
-  const pending = (detail?.decisions ?? []).filter(decision => decision.state === 'pending');
+  const ownerDecisions = pendingDecisions(state);
+  const pending = ownerDecisions.filter(decision => decision.workId === workId);
+  const reviewing = pending.some(decision => decision.kind === 'accept_result');
   const children = detail?.children ?? [];
-  const waiting = new Set(state.decisions.filter(decision => decision.state === 'pending' && decision.workId).map(decision => decision.workId!));
+  const waiting = new Set(ownerDecisions.filter(decision => decision.workId).map(decision => decision.workId!));
   const carrier = work ? names.get(work.ghostId) ?? 'Ghost' : '';
   const reason = work ? workReason(work) : null;
 
@@ -106,7 +110,12 @@ export function ThreadPanel({ workId, state, closing = false, onClosed, onClose,
       {work && <>
       {!TERMINAL_WORK_STATES.includes(work.state) && <LifecycleTrack state={work.state} needsOwner={pending.length > 0}/>}
       {reason && <p className="work-head__reason" data-state={work.state}><InlineText text={reason}/></p>}
-      {pending.map(decision => <DecisionCard key={decision.id} decision={decision} ghostName={names.get(decision.ghostId) ?? 'Ghost'} workTitle={work.title} onResolved={() => undefined}/>)}
+      {work.brief.trim() && work.brief.trim() !== work.title.trim() && <div className="thread-request">
+        <h3 className="section-title">맡긴 내용</h3>
+        <p>{work.brief}</p>
+      </div>}
+      {!reviewing && detail && work.updatedAt === detail.work.updatedAt && <WorkReport detail={detail}/>}
+      {pending.map(decision => <DecisionCard inWork key={decision.id} decision={decision} ghostName={names.get(decision.ghostId) ?? 'Ghost'} workTitle={work.title} onResolved={() => undefined}/>)}
       {children.length > 0 && <section className="thread-panel__section">
         <h3 className="section-title">위임한 스레드</h3>
         {children.map(child => <Row key={child.id} size="menu" className="w-full" onClick={() => onOpenThread(child.id)}>
@@ -117,6 +126,7 @@ export function ThreadPanel({ workId, state, closing = false, onClosed, onClose,
       </section>}
       <section className="thread-panel__section">
         <h3 className="section-title">작업 대화</h3>
+        {feed.before && <button type="button" className="link-quiet" disabled={olderLoading} onClick={loadOlder}>{olderLoading ? '불러오는 중…' : '이전 메시지'}</button>}
         {feedError && <InlineError onRetry={reload} retryLabel="다시 시도">{feedError}</InlineError>}
         {!work.conversationId ? <p className="work-aside__empty">{liveWork(work) ? '아직 시작 전' : '기록 없음'}</p>
           : loading ? <SkeletonChat label="대화 기록을 읽는 중"/>

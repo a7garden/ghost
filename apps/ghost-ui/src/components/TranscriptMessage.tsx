@@ -198,7 +198,7 @@ export function GhostRunLabel({ name }: { name: string }) {
  * One transcript row shared by the direct conversation and the read-only work conversation.
  * `delivered`: an owner turn that takes the place of its outgoing row, already on screen — it does not rise in again.
  */
-export function TranscriptMessage({ message, speaker, onUiSubmit, onQuote, onReuse, delivered = false }: { message: Message; speaker(message: Message): string; onUiSubmit?: UiSubmit; delivered?: boolean } & TranscriptActions) {
+export function TranscriptMessage({ message, speaker, onUiSubmit, onQuote, onReuse, delivered = false, signature }: { message: Message; signature?: ReactNode; speaker(message: Message): string; onUiSubmit?: UiSubmit; delivered?: boolean } & TranscriptActions) {
   if (message.role === 'tool') {
     const ui = interactive(message);
     if (ui) return <ConversationMessage role="assistant" label={speaker(message)}>
@@ -229,6 +229,7 @@ export function TranscriptMessage({ message, speaker, onUiSubmit, onQuote, onReu
     <ConversationMessage role="assistant" label={speaker(message)}
       data-kind={message.thinking && !message.text && message.attachments.length === 0 ? 'thinking' : undefined}
       actions={message.text ? <CopyButton label="메시지 복사" getText={() => message.text}/> : undefined}>
+      {signature}
       {message.thinking && <Reasoning text={message.thinking}/>}
       {message.text && <MessageBody text={message.text}/>}
       <Attachments message={message}/>
@@ -248,7 +249,11 @@ export interface TranscriptExtra {
  * as a group; a new message or host wake ends the preceding group.
  * With `runLabel`, the Ghost's name also heads each run of its rows in a work conversation.
  */
-export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote, onReuse, runLabel, delivered, continuation }: {
+const turnTime = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' });
+const turnDate = new Intl.DateTimeFormat('ko-KR', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote, onReuse, runLabel, delivered, continuation, direct }: {
+  direct?: boolean;
   messages: Message[]; speaker(message: Message): string; onUiSubmit?(message: Message): UiSubmit | undefined; extras?: TranscriptExtra[]; runLabel?: string;
   /** Owner turns that replaced an outgoing row (useOutbox). */
   delivered?: ReadonlySet<string>;
@@ -264,6 +269,8 @@ export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote
   let commands: Map<string, string> | undefined;
   let folding: string | undefined;
   let inRun = false;
+  let signed = false;
+  const today = new Date().toDateString();
   const flushTools = (running?: LiveTool[]) => {
     const first = tools[0];
     if (!first && !running?.length) return;
@@ -313,13 +320,23 @@ export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote
       turn = key;
       group = 0;
       inRun = false;
+      signed = false;
       if ((message.role === 'note' || hostWake(message)) && wakeRepeatsReply(messages, index)) continue;
     } else {
       if (!inRun && runLabel) rows.push(<GhostRunLabel key={`${key}:speaker`} name={runLabel}/>);
       inRun = true;
       if (message.role === 'tool' && !standalone(message)) { tools.push(message); continue; }
     }
-    const node = <TranscriptMessage key={key} message={message} speaker={speaker}
+    const signature = direct && continuation && !signed && message.role === 'assistant'
+      ? <span className="chat-signature">
+          <PresenceAvatar ghostId={continuation.ghostId} state="idle" size={23}/>
+          <strong>{continuation.ghostName}</strong>
+          <time dateTime={new Date(message.createdAt).toISOString()}>
+            {(new Date(message.createdAt).toDateString() === today ? turnTime : turnDate).format(message.createdAt)}
+          </time>
+        </span> : null;
+    if (signature) signed = true;
+    const node = <TranscriptMessage key={key} message={message} speaker={speaker} signature={signature}
       onUiSubmit={onUiSubmit?.(message)} onQuote={onQuote} onReuse={onReuse} delivered={delivered?.has(message.id)}/>;
     if (message.role === 'tool' && message.tool?.name === 'delegate') {
       flushTools();

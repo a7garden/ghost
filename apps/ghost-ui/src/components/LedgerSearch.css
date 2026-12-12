@@ -1,0 +1,35 @@
+@layer components {
+  .ledger-search {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    min-height: 40px;
+    padding-inline: 12px 4px;
+    color: var(--ghost-ink3);
+    border: 1px solid var(--ghost-line-strong);
+    border-radius: var(--radius-control);
+    background: var(--ghost-field);
+  }
+  .ledger-search:focus-within { outline: 2px solid var(--ghost-signal-ink); outline-offset: -1px; }
+  .ledger-search input {
+    min-width: 0;
+    flex: 1;
+    align-self: stretch;
+    border: 0;
+    outline: none;
+    background: none;
+    color: var(--ghost-ink);
+    font-size: var(--text-body);
+  }
+  .ledger-search input::placeholder { color: var(--ghost-ink3); }
+  .ledger-search input::-webkit-search-cancel-button { display: none; }
+  .ledger-search button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-chip); }
+  .ledger-search button:hover { color: var(--ghost-ink); background: var(--ghost-hover); }
+  .ledger-search button:focus-visible { outline: 2px solid var(--ghost-ink); }
+  @media (pointer: coarse) {
+    .ledger-search { min-height: 46px; }
+    .ledger-search button { width: 44px; height: 44px; }
+    .ledger-search input { font-size: 16px; }
+  }
+}

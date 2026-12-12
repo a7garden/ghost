@@ -152,6 +152,12 @@ for (const viewport of [
       await expect(page.getByRole('button', { name: '비행 기록 프로젝트 빼기' })).toBeVisible();
       await input.fill('계획을 세워줘');
       await page.getByRole('button', { name: '일로 맡기기', exact: true }).click();
+      await page.getByRole('button', { name: '대화 목록', exact: true }).click();
+      await page.getByRole('dialog', { name: '대화 목록' }).getByRole('link', { name: '전체 대화 기록' }).click();
+      await page.getByRole('list', { name: '대화 기록' }).getByRole('link', { name: /기본 대화/ }).click();
+      await expect(input).toHaveValue('계획을 세워줘');
+      const resumedProject = page.getByRole('button', { name: '비행 기록 프로젝트 빼기' });
+      await expect(resumedProject).toBeVisible();
       let sent: Record<string, unknown> | undefined;
       await page.route('**/api/commands', async route => {
         const body = route.request().postDataJSON();
@@ -161,6 +167,8 @@ for (const viewport of [
       });
       await page.getByRole('button', { name: '일 맡기기', exact: true }).click();
       await expect.poll(() => sent).toMatchObject({ type: 'work.create', brief: '계획을 세워줘', scopeId: state.scopeId });
+      await expect(input).toHaveValue('');
+      await expect(resumedProject).toHaveCount(0);
       await page.goto(`${state.baseUrl}/#/work`);
       await page.getByRole('button', { name: '일 맡기기', exact: true }).click();
       const dispatch = page.getByRole('form', { name: '일 맡기기', exact: true });

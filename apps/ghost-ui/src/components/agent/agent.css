@@ -29,7 +29,6 @@
 .state-glyph[data-tone="danger"] { color: var(--ghost-danger); }
 .state-glyph[data-tone="success"] { color: var(--ghost-success); }
 .state-glyph__spin { animation: ghost-spin 1s linear infinite; }
-@keyframes ghost-state-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .58; } }
 .state-glyph__label { color: var(--ghost-ink2); font-size: var(--text-caption); font-weight: 500; }
 .state-glyph[data-tone="amber"] .state-glyph__label { color: var(--ghost-amber-ink); }
 .state-glyph[data-tone="danger"] .state-glyph__label { color: var(--ghost-danger-ink); }
@@ -75,8 +74,7 @@
 .island__count[data-tone="amber"] { color: var(--ghost-amber-ink); }
 .island__count[data-tone="amber"] > i { background: var(--ghost-amber); }
 .island__count[data-tone="signal"] { color: var(--ghost-ink2); }
-.island__count[data-tone="signal"] > i { background: var(--ghost-signal); animation: island-breathe 1.8s ease-in-out infinite; }
-@keyframes island-breathe { 50% { opacity: .35; } }
+.island__count[data-tone="signal"] > i { background: var(--ghost-signal); }
 
 .island-panel__group + .island-panel__group { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--ghost-line); }
 .island-panel__head { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 4px; }
@@ -116,6 +114,12 @@
   cursor: default; transition: background var(--duration-fast) ease, color var(--duration-fast) ease;
 }
 button.ref-mark { cursor: pointer; }
+button.ref-mark[data-kind="work"] {
+  gap: 4px; max-width: min(100%, 16em); height: auto; min-height: 1.65em; padding-inline: 6px;
+  border-radius: var(--radius-chip); color: var(--ghost-ink); background: var(--ghost-hover2);
+  font-size: .88em; font-weight: 550; vertical-align: middle;
+}
+button.ref-mark[data-kind="work"]:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ref-mark:hover { color: var(--ghost-ink2); background: var(--ghost-hover2); }
 .ref-mark:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: 1px; }
 .ref-mark :is(.dot-avatar) { border-radius: 50%; }
@@ -155,10 +159,9 @@ button.ref-mark { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .presence[data-presence="working"] .presence__ring {
     background: conic-gradient(var(--ghost-signal) 0 70%, transparent 70%);
-    animation: ghost-state-pulse 1.8s ease-in-out infinite;
+    animation: none;
   }
-  .state-glyph__spin { animation: ghost-state-pulse 1.45s ease-in-out infinite; }
-  .lifecycle__bar[data-moving]::after, .island__count > i { animation: none; }
+  .state-glyph__spin, .lifecycle__bar[data-moving]::after { animation: none; }
 }
 @media (forced-colors: active) {
   .presence__ring, .presence__notch { forced-color-adjust: none; background: Highlight !important; }

@@ -4,6 +4,7 @@ import { SettingsGroup, SettingsLayout, SettingsRow, InlineError, Switch } from 
 import { StateGlyph, type GlyphState } from '../components/agent/StateGlyph';
 import { secureFormProposal } from '../features/decisionText';
 import { handedOver } from '../features/ghostState';
+import { modelSetup } from './modelSetup';
 import { hostStatus } from '../features/hostStatus';
 import { updateOffer, updatePollingPhase, type UpdateMonitor } from '../features/update/useUpdate';
 import { useHost } from '../host/context';
@@ -131,7 +132,9 @@ export function Settings({ tab: requested, providerId, navigate, preferences, up
     count + Number(decision.state === 'pending' && !handedOver(decision) && Boolean(secureFormProposal(decision))), 0) ?? 0;
   const principal = state?.principal;
   const missingDevice = principal?.kind === 'device' && !state?.devices.some(device => device.id === principal.deviceId);
-  const modelStatus: SettingsStatus | undefined = state && !state.runtime.ready ? { glyph: 'failed', label: '대화 실행 불가' }
+  const setup = state && modelSetup(state);
+  const modelStatus: SettingsStatus | undefined = setup ? { glyph: 'attention', label: setup === 'providers' ? '제공자 연결 필요' : '기본 모델 미지정' }
+    : state && !state.runtime.ready ? { glyph: 'failed', label: '대화 실행 불가' }
     : settings && !defaultModel ? { glyph: 'attention', label: '기본 모델 미지정' }
       : defaultModel && (!modelProvider || !modelProvider.models.some(model => model.id === defaultModel.model)) ? { glyph: 'attention', label: '기본 모델 확인 필요' }
         : missingProviders > 0 ? { glyph: 'attention', label: '제공자 인증 필요', count: missingProviders }

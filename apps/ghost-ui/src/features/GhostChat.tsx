@@ -1,9 +1,10 @@
 import { Fragment, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChatIdentitySlot, ChatNavigationSlot, CompactTitleSlot } from '../components/AppFrame';
-import { ArrowRight, CircleAlert, GitBranch, History, ListFilter, MessageSquare, MessageSquareMore, Monitor, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, CircleAlert, GitBranch, History, ListFilter, MessageSquare, MessageSquareMore, Monitor, PencilLine, X } from 'lucide-react';
 import { Button, Conversation, Popover, PopoverContent, PopoverTrigger, Row, SkeletonChat } from '../ui'
 import { TERMINAL_WORK_STATES, type Conversation as ConversationRow, type Ghost, type GhostTool, type Message, type State, type Work } from '@ghost/contract';
+import { settingsPath } from '../pets/settingsNavigation';
 import { GhostProfile } from '../components/GhostProfile';
 import { DutySwitch } from '../components/DutySwitch';
 import { projectGhostActivity } from '../components/AgentStatus';
@@ -15,6 +16,10 @@ import { Transcript, type TranscriptExtra } from '../components/TranscriptMessag
 import { OutgoingMessage } from '../components/OutgoingMessage';
 import { quoteForReply } from '../components/MessageMenu';
 import { ChatComposer } from './ChatComposer';
+import { composerDrafts } from './composerDrafts';
+import { conversationName, conversationWorks } from './conversationThreads';
+import { NewConversation, RenameConversation } from './NewConversation';
+export { conversationName } from './conversationThreads';
 import { lastReply, useNextSuggestions } from './nextSuggestions';
 import { chatDecisions, DecisionCard } from './Decision';
 import { ChatDecisions } from './ChatDecisions';
@@ -28,7 +33,7 @@ import { useConversationFeed } from './conversationFeed';
 import { useOutbox } from './outbox';
 import { conversationSuggestions } from './conversationSuggestions';
 import { profileSummary } from './profileSummary';
-import { ghostLiveWork, type DotState } from './ghostState';
+import { pendingDecisions, type DotState } from './ghostState';
 import { relativeTime, useNow } from './time';
 import { uiTerms } from '../uiText';
 import { useHost } from '../host/context';
@@ -77,12 +82,10 @@ function useBrowserSession(conversationId: string | null, enabled: boolean): Bro
   return session?.conversationId === conversationId ? session : null;
 }
 
-// Draft text follows the durable conversation between its project pane and Ghost page.
-const drafts = new Map<string, string>();
-
-export function GhostChat({ ghost, state, conversationId, threadId: routeThreadId, navigate, initialScopeIds = [], toolsHost, workspacePane }: {
+export function GhostChat({ ghost, state, setup, conversationId, threadId: routeThreadId, navigate, initialScopeIds = [], toolsHost, workspacePane }: {
   ghost: Ghost;
   state: State;
+  setup?: 'providers' | 'models' | null;
   /** The conversation on screen; null when this Ghost has none yet. */
   conversationId: string | null;
   /** A thread opened beside the conversation (`?thread=`). */
@@ -126,16 +129,10 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
     : ghost.state === 'paused' ? 'Ghost를 재개하면 이 대화에 메시지를 보낼 수 있습니다.'
     : project?.state === 'paused' ? '프로젝트를 재개하면 이 대화에 메시지를 보낼 수 있습니다.' : null;
   const { feed: page, loading, olderLoading, loadOlder, error, setError } = useConversationFeed(conversationId);
-  const [draft, setDraft] = useState(() => conversationId ? drafts.get(conversationId) ?? '' : '');
+  const [savedDraft] = useState(() => conversationId ? composerDrafts(client).get(conversationId) : undefined);
+  const [draft, setDraft] = useState(savedDraft?.text ?? '');
   const instanceId = useId();
   const keyboardHelpId = `composer-keyboard-help-${instanceId}`;
-  useEffect(() => {
-    if (!conversationId) return;
-    drafts.delete(conversationId);
-    if (!draft) return;
-    drafts.set(conversationId, draft);
-    if (drafts.size > 64) drafts.delete(drafts.keys().next().value!);
-  }, [conversationId, draft]);
   const [recoveredMessage, setRecoveredMessage] = useState<RecoveredMessage | null>(null);
   const [followKey, setFollowKey] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -154,12 +151,7 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
   const ghostPath = ghost.isDefault ? '/' : `/ghosts/${encodeURIComponent(ghost.id)}`;
   const chatPath = `${ghostPath}${conversationId && conversationId !== ghost.directConversationId ? `?conversation=${encodeURIComponent(conversationId)}` : ''}`;
   const [localThreadId, setLocalThreadId] = useState<string | null>(null);
-  const scopedOrigins = useMemo(() => new Set(state.conversations.filter(row => row.kind === 'direct' && row.scopeId != null).map(row => row.id)), [state.conversations]);
-  const works = useMemo(() => {
-    if (projectId === null) return state.works.filter(work => !scopedOrigins.has(work.originConversationId));
-    const roots = new Set(state.works.filter(work => work.originConversationId === conversationId && work.scopeId === projectId && !work.parentId).map(work => work.id));
-    return state.works.filter(work => work.scopeId === projectId && (roots.has(work.rootId) || roots.has(work.id)));
-  }, [state.works, scopedOrigins, projectId, conversationId]);
+  const works = useMemo(() => conversationWorks(state.works, conversationId, projectId), [state.works, conversationId, projectId]);
   const candidateThreadId = workspacePane ? workspacePane.focused ? localThreadId : null : routeThreadId;
   const threadId = !readOnly && works.some(work => work.id === candidateThreadId) ? candidateThreadId : null;
   const rememberPaneTrigger = () => {
@@ -196,15 +188,13 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
   const busy = Boolean(currentConversation?.busy);
   const running = busy || Boolean(live?.running);
   const lastMessage = lastReply(page.messages, message => message.role === 'user' || message.role === 'assistant');
-  const nextMessages = useNextSuggestions(conversationId, lastMessage?.id ?? null,
-    !readOnly && !running && lastMessage?.role === 'assistant' && outbox.rows.length === 0);
+  const suggestions = useNextSuggestions(conversationId, lastMessage?.id ?? null,
+    !setup && !readOnly && !running && !draft && lastMessage?.role === 'assistant' && outbox.rows.length === 0);
   const names = new Map(state.ghosts.map(item => [item.id, item.name]));
-  const waiting = new Set(state.decisions.filter(decision => decision.state === 'pending' && decision.workId).map(decision => decision.workId!));
+  const waiting = new Set(pendingDecisions(state).filter(decision => decision.workId).map(decision => decision.workId!));
   // An open thread's own decisions stay in its panel, but still count toward the conversation's state.
-  const pending = useMemo(() => readOnly ? [] : chatDecisions(state, ghost.id, conversationId).filter(decision => {
-    if (decision.workId !== null) return works.some(work => work.id === decision.workId);
-    return projectId === null ? !scopedOrigins.has(decision.conversationId) : decision.conversationId === conversationId;
-  }), [readOnly, state, ghost.id, conversationId, works, projectId, scopedOrigins]);
+  const pending = useMemo(() => readOnly || !conversationId ? [] : chatDecisions(state, ghost.id, conversationId, works),
+    [readOnly, state, ghost.id, conversationId, works]);
   const decisions = threadId ? pending.filter(decision => decision.workId !== threadId) : pending;
   // The request and its browser belong in the same pane, including when that pane covers the chat.
   const liveHandoff = !threadId && decisions.find(decision =>
@@ -265,9 +255,8 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
   const currentTool = live?.tools.at(-1)?.name;
   const nowDoing = currentTool ? toolLabels[currentTool as GhostTool] ?? currentTool
     : live?.thinking && !live.partial ? '생각 중' : '응답 중';
-  const work = pending.length === 0 && !running && !readOnly ? (projectId === null ? ghostLiveWork(state, ghost.id) : works)
-    .find(item => (projectId !== null || !scopedOrigins.has(item.originConversationId))
-      && (item.state === 'running' || item.state === 'verifying' || item.state === 'blocked' || item.state === 'waiting')) : undefined;
+  const work = pending.length === 0 && !running && !readOnly ? works
+    .find(item => item.state === 'running' || item.state === 'verifying' || item.state === 'blocked' || item.state === 'waiting') : undefined;
   const presence: DotState = pending.length > 0 || work?.state === 'blocked' ? 'attention'
     : running || work?.state === 'running' || work?.state === 'verifying' ? 'working' : 'idle';
   const status = pending.length > 0 ? `확인 필요 ${pending.length}`
@@ -276,30 +265,42 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
     : '대기';
   const workPath = project ? `/scopes/${encodeURIComponent(project.id)}?view=work` : '/work';
   // A thread enters the activity group for the turn where it began and stays live there.
+  const delegatesByRoot = new Map<string, Work[]>();
+  for (const child of works) {
+    if (!child.parentId) continue;
+    const group = delegatesByRoot.get(child.rootId);
+    if (group) group.push(child);
+    else delegatesByRoot.set(child.rootId, [child]);
+  }
+  const reviewing = new Set(pending.filter(item => item.kind === 'accept_result').map(item => item.workId));
   const extras: TranscriptExtra[] = conversationId ? works
     .filter(work => work.originConversationId === conversationId && !work.parentId)
     .map(work => {
-      const delegates = works.filter(child => child.rootId === work.id && child.id !== work.id)
+      const delegates = (delegatesByRoot.get(work.id) ?? [])
         .sort((a, b) => a.createdAt - b.createdAt)
         .map(child => ({ work: child, ghostName: names.get(child.ghostId) ?? 'Ghost', needsOwner: waiting.has(child.id) }));
       return { key: `thread:${work.id}`, at: work.createdAt, returnsAs: TERMINAL_WORK_STATES.includes(work.state) ? work.id : undefined, node: <ThreadCard work={work} ghostName={names.get(work.ghostId) ?? 'Ghost'}
-        needsOwner={waiting.has(work.id)} now={now} delegates={delegates} selected={threadId === work.id}
+        needsOwner={waiting.has(work.id)} reviewing={reviewing.has(work.id)} now={now} delegates={delegates} selected={threadId === work.id}
         onOpen={() => openThread(work.id, true)} onOpenPage={() => openWork(work.id)}/> };
     }) : [];
+
+  const empty = !hasContent && !running && !loading && !error && extras.length === 0;
+  const welcome = setup && empty && !readOnly && !draft && !savedDraft && !pending.length;
+  const setupLink = setup && <Button asChild><a href={`#${settingsPath(setup)}`}>
+    {setup === 'providers' ? '제공자 설정' : '기본 모델 선택'}<ArrowRight aria-hidden="true"/>
+  </a></Button>;
 
   const callBlocked = calls ? callStartBlock(ghost, calls.occupied) : null;
   const profilePresence = workspacePane && presence === 'attention' && pending.some(decision => decision.kind !== 'accept_result') ? 'idle' : presence;
   const profile = <GhostProfile ghostID={ghost.id} name={ghost.name} showName={Boolean(centeredIdentity)} summary={profileSummary(ghost.persona)} presence={profilePresence}
       onCall={calls && !callBlocked && !readOnly && projectId === null ? trigger => calls.start(ghost, trigger) : undefined}
       activity={{ model: projectGhostActivity(ghost, {
-        ...state, decisions: pending, works, conversations: projectId === null
-          ? conversations.filter(row => row.scopeId == null) : currentConversation ? [currentConversation] : [],
+        ...state, decisions: pending, works, conversations: currentConversation ? [currentConversation] : [],
       }), onInspectWork: openWork, onCancelTurn: readOnly ? undefined : id => void run(() => client.send({ type: 'message.cancel', conversationId: id })) }}
       onOpenWork={() => navigate(workPath)}
       onManage={readOnly ? undefined : () => navigate('/settings?tab=team')}
       design={readOnly ? undefined : <GhostDesignEditor ghostId={ghost.id}/>}/>
-  const threadWorks = works.filter(work => !work.parentId && (projectId !== null || work.ghostId === ghost.id
-    || conversations.some(conversation => conversation.id === work.originConversationId)));
+  const threadWorks = works.filter(work => !work.parentId);
   const hasActivityDock = showHead && !!titleSlot && width >= 800;
   const showDock = hasActivityDock && dockOpen && !activePane && !panelId;
   const activities = showDock && !attentionOnly ? threadWorks
@@ -309,8 +310,8 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
   const canOpenBrowser = Boolean(conversationId && ((browserCapable && browserSession) || liveHandoff || paneOpen));
-  const history = !workspacePane && <DirectConversations ghost={ghost} state={state} conversations={conversations} currentId={conversationId} projectId={projectId} now={now}
-    onOpen={id => navigate(id === ghost.directConversationId ? ghostPath : `${ghostPath}?conversation=${encodeURIComponent(id)}`)}
+  const history = !workspacePane && !(compact && (threadId || overlay)) && <DirectConversations ghost={ghost} state={state} conversations={conversations} currentId={conversationId} projectId={projectId} now={now}
+    navigate={navigate} onOpen={id => navigate(id === ghost.directConversationId ? ghostPath : `${ghostPath}?conversation=${encodeURIComponent(id)}`)}
     onStart={id => navigate(`/scopes/${encodeURIComponent(id)}?newChat=1`)} />;
   const agenda = !readOnly && <GhostAgenda ghost={ghost} state={state} navigate={navigate} conversationId={projectId === null ? undefined : conversationId ?? undefined}/>;
   const tools = <div className="chat-tools" role="group" aria-label="대화 도구">
@@ -354,30 +355,43 @@ export function GhostChat({ ghost, state, conversationId, threadId: routeThreadI
         </div>
         {tools}
       </div> : null}
-      composer={readOnly ? <p className="chat-readonly" role="status">{readOnly}</p> : <>
+      composer={readOnly ? <p className="chat-readonly" role="status">{readOnly}</p> : welcome ? null : <>
+        {setup && !loading && <div className="chat-setup" role="status">
+          <span>{setup === 'providers' ? '대화하려면 모델 제공자를 연결해 주세요.' : '대화에 쓸 기본 모델을 선택해 주세요.'}</span>
+          {setupLink}
+        </div>}
         <BrowserPaneContext.Provider value={liveHandoff ? { conversationId: liveHandoff.conversationId, open: openBrowser } : null}>
           <ChatDecisions state={state} navigate={navigate} decisions={decisions.filter(decision => decision.kind !== 'accept_result' && decision.id !== activeHandoff?.id)}
             onOpenWork={openThread}/>
         </BrowserPaneContext.Provider>
         <ChatComposer ghost={ghost} conversationId={conversationId} running={running} busy={busy} draft={draft} setDraft={setDraft}
-          recoveredMessage={recoveredMessage} setRecoveredMessage={setRecoveredMessage} inputRef={inputRef} initialScopeIds={initialScopeIds} project={project}
+          saved={savedDraft} recoveredMessage={recoveredMessage} setRecoveredMessage={setRecoveredMessage} inputRef={inputRef} initialScopeIds={initialScopeIds} project={project}
           inputId={workspacePane ? `message-input-${instanceId}` : undefined} keyboardHelpId={keyboardHelpId}
-          onPost={command => { setFollowKey(key => key + 1); outbox.post(command); }} onStop={stop} onError={setError} nextMessages={nextMessages}/>
+          onPost={command => { setFollowKey(key => key + 1); outbox.post(command); }} onStop={stop} onError={setError} nextMessages={suggestions.filter(item => !page.messages.slice(-12).some(row => row.role === 'assistant' && row.text.trim() === item.trim()))}/>
       </>}
       footer={<>
         {error && <div className="chat-error" role="alert"><CircleAlert size={15} aria-hidden="true"/><span>{error}</span><Button type="button" variant="ghost" size="icon" className="size-6 shrink-0" aria-label="오류 메시지 닫기" onClick={() => setError('')}><X size={14}/></Button></div>}
-        <p id={keyboardHelpId} className="sr-only m-0">{touch ? '보내기 버튼으로 전송 · Return으로 줄바꿈' : 'Enter로 보내기 · Shift + Enter로 줄바꿈'}{busy ? ' · 추가 지시는 진행 중인 응답에 전달됩니다.' : ''}</p>
+        {!welcome && !readOnly && <p id={keyboardHelpId} className="sr-only m-0">{touch ? '보내기 버튼으로 전송 · Return으로 줄바꿈' : 'Enter로 보내기 · Shift + Enter로 줄바꿈'}{busy ? ' · 추가 지시는 진행 중인 응답에 전달됩니다.' : ''}</p>}
       </>}>
-      {!hasContent && !running && !loading && !error && extras.length === 0 && (readOnly
+      {empty && (readOnly
         ? <ConversationStart title="대화 기록이 없습니다"/>
-        : <ConversationStart title="무엇부터 이야기할까요?" mark={<PresenceAvatar ghostId={ghost.id} state={presence} size={38}/>}
+        : welcome ? <ConversationStart mark={<PresenceAvatar ghostId={ghost.id} state="idle" size={80}/>}
+            title={setup === 'providers' ? 'Ghost와 첫 대화를 시작해 보세요' : '어떤 모델로 대화할까요?'}>
+            <div className="conversation-start__setup">
+              <p>{setup === 'providers'
+                ? '대화에서 일을 맡기면 제가 진행 상황과 결과를 여기로 가져올게요. 먼저 모델 제공자를 연결해 주세요.'
+                : '연결한 제공자의 모델 중 하나를 기본으로 선택해 주세요. 대화마다 다른 모델을 쓸 수도 있어요.'}</p>
+              {setupLink}
+            </div>
+          </ConversationStart>
+        : <ConversationStart title="무엇부터 이야기할까요?" mark={<PresenceAvatar ghostId={ghost.id} state={presence} size={72}/>}
             drafts={conversationSuggestions(ghost.persona)} locked={Boolean(draft)}
             onChoose={prompt => { setDraft(current => current || prompt); inputRef.current?.focus({ preventScroll: true }); }}/>)}
       {loading && <SkeletonChat label="대화 기록을 읽는 중"/>}
       {conversationId && page.before && <div className="grid justify-items-center">
         <button type="button" className="link-quiet" disabled={olderLoading} onClick={loadOlder}>{olderLoading ? '불러오는 중…' : '이전 메시지'}</button>
       </div>}
-      <Transcript messages={page.messages} speaker={speaker} extras={extras} delivered={outbox.delivered}
+      <Transcript direct messages={page.messages} speaker={speaker} extras={extras} delivered={outbox.delivered}
         continuation={{ live, ghostId: ghost.id, ghostName: ghost.name, outgoing }}
         onQuote={readOnly ? undefined : text => { setDraft(current => `${current.trim() ? `${current.trimEnd()}\n\n` : ''}${quoteForReply(text)}`); inputRef.current?.focus(); }}
         onReuse={readOnly ? undefined : text => { setDraft(text); inputRef.current?.focus(); }}
@@ -488,7 +502,7 @@ function Threads({ works, waiting, now, onOpenWork, onOpenAll }: {
   </Popover>;
 }
 
-function DirectConversations({ ghost, state, conversations, currentId, projectId, now, onOpen, onStart }: {
+function DirectConversations({ ghost, state, conversations, currentId, projectId, now, navigate, onOpen, onStart }: {
   ghost: Ghost;
   state: State;
   conversations: ConversationRow[];
@@ -496,10 +510,16 @@ function DirectConversations({ ghost, state, conversations, currentId, projectId
   projectId: string | null;
   now: number;
   onOpen(id: string): void;
+  navigate(path: string): void;
   onStart(scopeId: string): void;
 }) {
   const [open, setOpen] = useState(false);
+  const compact = useCompact();
+  const currentLabel = useId();
+  const [editing, setEditing] = useState(false);
   const current = conversations.find(row => row.id === currentId);
+  const canRename = current && current.id !== ghost.directConversationId && ghost.state === 'active' && ghost.deletedAt === null && ghost.isDefault
+    && (!projectId || state.scopes.some(scope => scope.id === projectId && scope.state === 'active'));
   const direct = conversations.filter(row => row.scopeId == null);
   const scoped = conversations.filter(row => row.scopeId != null);
   const projects = ghost.state === 'active' && ghost.deletedAt === null ? state.scopes.filter(scope => scope.state === 'active') : [];
@@ -509,10 +529,20 @@ function DirectConversations({ ghost, state, conversations, currentId, projectId
       <span className="min-w-0 flex-1 truncate">{conversation.scopeId != null && `${state.scopes.find(scope => scope.id === conversation.scopeId)?.name ?? '삭제된 프로젝트'} · `}{conversationName(conversation, ghost)}</span>
       <time className="shrink-0 text-micro text-ink-3 tabular">{relativeTime(conversation.lastActivityAt, now)}</time>
   </Row>;
-  return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger asChild><button type="button" className="chat-tool" aria-label="대화 목록" title="대화 목록"><MessageSquare aria-hidden="true"/></button></PopoverTrigger>
-    <PopoverContent side="bottom" align="end" aria-label="대화 목록" className="grid w-80 gap-0.5 p-1.5">
+  return <Popover open={open} onOpenChange={next => { setOpen(next); setEditing(false); }}>
+    <PopoverTrigger asChild>
+      {compact ? <button type="button" className="chat-switcher" aria-label="대화 목록" aria-describedby={currentLabel} title="대화 목록">
+        <span id={currentLabel}>{current ? conversationName(current, ghost, true) : '대화'}</span>
+        <ChevronDown size={14} aria-hidden="true"/>
+      </button> : <button type="button" className="chat-tool" aria-label="대화 목록" title="대화 목록"><MessageSquare aria-hidden="true"/></button>}
+    </PopoverTrigger>
+    <PopoverContent side="bottom" align={compact ? 'start' : 'end'} aria-label="대화 목록" className="conversation-menu grid w-80 gap-0.5 p-1.5">
+      {editing && canRename ? <RenameConversation row={current} ghost={ghost} onCancel={() => setEditing(false)} onSaved={() => setOpen(false)}/> :
       <div className="max-h-[60dvh] overflow-y-auto">
+        {ghost.isDefault && ghost.state === 'active' && <div className="conversation-menu__actions">
+          <NewConversation navigate={path => { setOpen(false); navigate(path); }}/>
+          {canRename && <Button variant="ghost" onClick={() => setEditing(true)}><PencilLine size={14} aria-hidden="true"/>대화 이름 변경</Button>}
+        </div>}
         <Row size="menu" className="w-full" asChild><a href="#/conversations" onClick={() => setOpen(false)}>전체 대화 기록<ArrowRight size={13} className="ml-auto" aria-hidden="true"/></a></Row>
         {direct.length > 0 && <><p className="menu-heading">프로젝트 없는 대화</p>{direct.map(row)}</>}
         {scoped.length > 0 && <><p className="menu-heading">프로젝트 대화</p>{scoped.map(row)}</>}
@@ -521,15 +551,7 @@ function DirectConversations({ ghost, state, conversations, currentId, projectId
         {projects.length > 0 && <><p className="menu-heading">프로젝트에서 새 대화</p>
           {projects.map(scope => <Row key={scope.id} size="menu" className="w-full" onClick={go(() => onStart(scope.id))}>{scope.name}<ArrowRight size={13} className="ml-auto" aria-hidden="true"/></Row>)}
         </>}
-      </div>
+      </div>}
     </PopoverContent>
   </Popover>;
-}
-
-/** Untitled conversations get a date instead of a duplicate Ghost name. */
-export function conversationName(conversation: ConversationRow, ghost?: Ghost): string {
-  if (conversation.id === ghost?.directConversationId && conversation.scopeId == null) return '기본 대화';
-  const title = conversation.title.trim();
-  if (title && title !== ghost?.name) return title;
-  return new Date(conversation.createdAt).toLocaleString('ko-KR', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
 }
