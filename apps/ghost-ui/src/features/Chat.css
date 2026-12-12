@@ -34,11 +34,15 @@
   :is(.chat-layout > .ghost-conversation, .embedded-workspace) .ghost-composer__surface {
     border: 1px solid var(--ghost-line-strong);
     outline: none;
+    transition: border-color var(--duration-fast) ease;
   }
   :is(.chat-layout > .ghost-conversation, .embedded-workspace) .ghost-composer__surface:focus-within {
     border-color: color-mix(in srgb, var(--ghost-ink3) 62%, var(--ghost-line-strong));
   }
-  .chat-layout .chat-composer { --composer-surface-padding: 13px 12px 10px; --composer-text-padding: 4px 6px; }
+  .chat-layout .chat-composer { --composer-surface-padding: 11px 12px 10px; --composer-text-padding: 4px 6px; }
+  @container (max-width: 30rem) {
+    .chat-layout .chat-composer { --composer-surface-padding: 10px 8px 8px; }
+  }
   .chat-layout .composer-chip {
     flex: 0 1 auto;
     min-height: var(--composer-action-size);
@@ -89,6 +93,11 @@
   .chat-tools__receiver { max-width: min(9rem, 26vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ghost-ink2); font-size: var(--text-ui); }
   .chat-layout .ghost-conversation__messages > [data-role='user'] + * { margin-block-start: 16px; }
   .chat-layout .ghost-conversation__messages > * + [data-role='user'] { margin-block-start: 32px; }
+  @container (max-width: 30rem) {
+    .chat-layout .ghost-conversation__messages > * + [data-role='user'] { margin-block-start: 24px; }
+  }
+  .chat-layout .ghost-conversation__messages > .touch-context:has([data-role='user']) + * { margin-block-start: 8px; }
+  .chat-layout .ghost-conversation__messages > .touch-context:has([data-role='assistant']) + [data-kind='activity'] { margin-block-start: 12px; }
   .chat-layout .ghost-conversation__messages > [data-kind='speaker'] + * { margin-block-start: 6px; }
   .chat-layout .ghost-conversation__messages > :is([data-role='assistant'], [data-kind='activity'], [data-kind='note']) + :is([data-role='assistant'], [data-kind='activity'], [data-kind='note']) { margin-block-start: 12px; }
   .chat-layout .ghost-conversation__messages > :is([data-kind='thinking'], [data-kind='activity']) + :is([data-kind='thinking'], [data-kind='activity']) { margin-block-start: 2px; }
@@ -120,19 +129,37 @@
   .chat-layout > .ghost-conversation .reasoning__body .message-body { font-size: var(--text-ui); }
   .chat-layout > .ghost-conversation .trail__steps { margin-inline-start: 8px; }
   .chat-layout .ghost-conversation-message__actions { margin-block-start: 3px; }
+  /* Align copy/more with the speaker, leaving the full measure to the answer.
+     The float reserves just the first line, including when the name wraps. */
+  .chat-layout .ghost-conversation-message:has(.chat-signature) { position: relative; }
+  .chat-layout .ghost-conversation-message__content:has(> .chat-signature)::before {
+    content: ''; float: right; width: 56px; height: 24px;
+  }
+  .chat-layout .ghost-conversation-message:has(.chat-signature) .chat-signature { max-width: calc(100% - 56px); }
+  .chat-layout .ghost-conversation-message:has(.chat-signature) > .ghost-conversation-message__actions {
+    position: absolute; inset-inline-end: 0; inset-block-start: 0; margin: 0;
+  }
+  @media (pointer: coarse) {
+    .chat-layout .ghost-conversation-message:has(.touch-context__trigger) .chat-signature { min-height: 44px; margin-block-end: 2px; }
+  }
   @media (hover: hover) and (pointer: fine) {
-    @container (min-width: 50rem) {
+    .chat-layout .ghost-conversation-message:has(.chat-signature):not(:hover, :focus-within) .ghost-conversation-message__actions { pointer-events: none; }
+    @container (width > 53rem) {
       /* Keep copy beside the reply on wide conversations, without adding an empty row between turns. */
       .chat-layout .ghost-conversation-message[data-role='assistant'] { position: relative; }
-      .chat-layout .ghost-conversation-message__actions { position: absolute; inset-inline-start: 100%; inset-block-start: 0; margin: 0; padding-inline-start: 4px; flex-wrap: nowrap; }
+      .chat-layout .ghost-conversation-message__content:has(> .chat-signature)::before { display: none; }
+      .chat-layout .ghost-conversation-message[data-role='assistant'] > .ghost-conversation-message__actions { position: absolute; inset-inline: 100% auto; inset-block-start: 0; margin: 0; padding-inline-start: 4px; flex-wrap: nowrap; }
       .chat-layout .ghost-conversation-message:not(:hover, :focus-within) .ghost-conversation-message__actions { pointer-events: none; }
     }
   }
   .thread-panel__transcript > * + [data-kind='activity'] { margin-block-start: 8px; }
   .chat-layout[data-activity-space] { --chat-activity-width: clamp(250px, 25cqi, 340px); }
-  /* Moving the center by half the inset clears the panel without reserving its full width. */
+  /* Keep the rail and copy buttons out from under Activity. Restore centering
+     only as far as the remaining space allows. */
   .chat-layout[data-activity-space]:has(> .chat-dock) > .ghost-conversation {
-    margin-inline-end: clamp(0px, var(--ghost-conversation-measure) + 2 * (var(--chat-activity-width) + 16px) - 100cqi, var(--chat-activity-width) + 8px);
+    --activity-inset: calc(var(--chat-activity-width) + 8px);
+    margin-inline-end: var(--activity-inset);
+    padding-inline-start: clamp(0px, 100cqi - var(--activity-inset) - var(--ghost-conversation-measure) - 48px, var(--activity-inset));
   }
   .chat-title-identity { display: flex; min-width: 0; max-width: min(180px, 20vw); align-items: center; gap: 3px; }
   .chat-title-identity > div { min-width: 0; }
@@ -140,6 +167,18 @@
   .chat-title-identity__name { overflow: hidden; color: var(--ghost-ink); font-size: var(--text-ui); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
   .chat-wide-tools { display: contents; }
   .chat-navigation-slot:empty { display: none; }
+  @media (min-width: 56rem) {
+    .chat-navigation-slot { min-width: 0; }
+    .chat-navigation-slot .chat-switcher {
+      display: flex; align-items: center; gap: 5px; max-width: min(100%, 18vw); min-height: 32px;
+      border-radius: var(--radius-control); padding-inline: 9px 6px; cursor: pointer;
+      color: var(--ghost-ink); font: 560 var(--text-ui)/1.4 var(--font-sans);
+    }
+    .chat-switcher span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chat-switcher svg { flex: none; color: var(--ghost-ink3); transition: transform var(--duration-fast) var(--ease-enter); }
+    .chat-switcher:is(:hover, [aria-expanded="true"]) { background: var(--ghost-hover); }
+    .chat-switcher[aria-expanded="true"] svg { transform: rotate(180deg); }
+  }
   @media (min-width: 56rem) and (max-width: 67rem) {
     .shell[data-section="ghosts"] .title-nav__crumb:not(:last-child),
     .shell[data-section="ghosts"] .title-nav__crumb:last-child::before { display: none; }
@@ -182,7 +221,9 @@
     max-height: min(calc(100% - 72px), 700px); padding: 8px;
     border-radius: var(--ghost-window-corner); corner-shape: superellipse(1.25); background: var(--ghost-raised);
     box-shadow: var(--ghost-material-shadow);
+    transform-origin: top right; animation: activity-in var(--duration-base) var(--ease-enter);
   }
+  @keyframes activity-in { from { opacity: 0; transform: translateX(8px) scale(.99); } }
   .chat-dock__head { display: flex; flex: none; align-items: center; justify-content: space-between; padding: 0 2px 6px 10px; border-block-end: 1px solid var(--ghost-line); }
   .chat-dock__head h2 { margin: 0; font-size: var(--text-ui); font-weight: 650; }
   .chat-dock__all-work { flex: none; margin-block: 4px; }

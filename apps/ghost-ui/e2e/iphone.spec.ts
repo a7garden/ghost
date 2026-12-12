@@ -466,6 +466,8 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(jump).toBeVisible();
       const transcriptBounds = (await transcript.boundingBox())!;
       expect((await jump.boundingBox())!.y).toBeGreaterThanOrEqual(transcriptBounds.y + transcriptBounds.height);
+      expect(transcriptBounds.height).toBe((await page.locator('.ghost-conversation__transcript-frame').boundingBox())!.height);
+      expect(await jump.evaluate(node => node.closest('.ghost-composer__field') !== null)).toBe(true);
       await screenshot(page, `rich-chart-${theme}-iphone.png`);
       const chart = page.locator('.ghost-ui-block').filter({ has: page.getByRole('heading', { name: '처리량', exact: false }) });
       await chart.getByRole('radio', { name: '데이터', exact: true }).click();

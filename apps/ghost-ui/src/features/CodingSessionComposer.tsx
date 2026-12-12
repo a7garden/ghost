@@ -24,9 +24,10 @@ async function encodeImage({ file, name, type }: LocalImage): Promise<PromptImag
   return { data, mimeType: type, name: name.slice(0, 200) };
 }
 
-export function CodingSessionComposer({ state, disabled, stopping, onPrompt, onAbort, placeholder = '코딩 지시를 입력하세요', leadingTools, model, start, workContext }: {
+export function CodingSessionComposer({ state, disabled, stopping, onPrompt, onAbort, promptHistory, placeholder = '코딩 지시를 입력하세요', leadingTools, model, start, workContext }: {
   state: CodingSession['state']; disabled: boolean; stopping: boolean;
   onPrompt(prompt: CodingPrompt): Promise<{ disposition: 'started' | 'queued' }>; onAbort(): void;
+  promptHistory?(): string[];
   placeholder?: string;
   leadingTools?: ReactNode;
   /** Beside send: the model chip. */
@@ -106,7 +107,7 @@ export function CodingSessionComposer({ state, disabled, stopping, onPrompt, onA
     {queued && busy && <p className="embedded-prompt-status" role="status">후속 지시를 예약했습니다.</p>}
     <Composer label="코딩 지시" placeholder={placeholder} value={draft} onValueChange={setDraft} inputRef={input}
       submitLabel={label} onSubmit={text => void send(text, mode)} disabled={disabled} pending={pending} running={state === 'working'}
-      canSubmitEmpty={images.length > 0} onFiles={add}
+      canSubmitEmpty={images.length > 0} onFiles={add} promptHistory={!images.length ? promptHistory : undefined}
       onKeyDown={event => {
         if (state !== 'working' || event.key !== 'Enter' || !event.altKey || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || matchMedia('(pointer: coarse)').matches) return;
         event.preventDefault();

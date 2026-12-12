@@ -347,6 +347,7 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
         aria-label="활동" title="활동" aria-expanded={showDock} aria-controls={showDock ? dockId : undefined}
         onClick={() => setDockOpen(open => !open)}><History aria-hidden="true"/></button>}</>, toolsSlot)}
     <Conversation label={ghost.isDefault ? `${ghost.name}와 대화` : `보관된 대화: ${ghost.name}`} transcriptLabel={uiTerms.conversationHistory} jumpToLatestLabel="최신 메시지"
+      standaloneNavigation={Boolean(readOnly)} navigationEnabled={hasContent || works.length > 0}
       scrollKey={`${page.messages.length}:${outbox.rows.length}:${live?.running ? 1 : 0}:${live?.partial ? 1 : 0}`} followKey={followKey}
       header={showHead && !titleSlot ? <div className="chat-head" data-presence={presence}>
         {profile}
@@ -366,6 +367,8 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
             onOpenWork={openThread}/>
         </BrowserPaneContext.Provider>
         <ChatComposer ghost={ghost} conversationId={conversationId} running={running} busy={busy} draft={draft} setDraft={setDraft}
+          promptHistory={() => page.messages.flatMap(message =>
+            message.role === 'user' && (message.origin === null || message.origin === 'owner') ? [message.text] : [])}
           saved={savedDraft} recoveredMessage={recoveredMessage} setRecoveredMessage={setRecoveredMessage} inputRef={inputRef} initialScopeIds={initialScopeIds} project={project}
           inputId={workspacePane ? `message-input-${instanceId}` : undefined} keyboardHelpId={keyboardHelpId}
           onPost={command => { setFollowKey(key => key + 1); outbox.post(command); }} onStop={stop} onError={setError} nextMessages={suggestions.filter(item => !page.messages.slice(-12).some(row => row.role === 'assistant' && row.text.trim() === item.trim()))}/>
@@ -374,7 +377,7 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
         {readError && <div className="chat-error" role="alert"><CircleAlert size={15} aria-hidden="true"/><span>{readError}</span>
           <Button type="button" variant="ghost" size="sm" onClick={reload}>다시 시도</Button></div>}
         {error && <div className="chat-error" role="alert"><CircleAlert size={15} aria-hidden="true"/><span>{error}</span><Button type="button" variant="ghost" size="icon" className="size-6 shrink-0" aria-label="오류 메시지 닫기" onClick={() => setError('')}><X size={14}/></Button></div>}
-        {!welcome && !readOnly && <p id={keyboardHelpId} className="sr-only m-0">{touch ? '보내기 버튼으로 전송 · Return으로 줄바꿈' : 'Enter로 보내기 · Shift + Enter로 줄바꿈'}{busy ? ' · 추가 지시는 진행 중인 응답에 전달됩니다.' : ''}</p>}
+        {!welcome && !readOnly && <p id={keyboardHelpId} className="sr-only m-0">{touch ? '보내기 버튼으로 전송 · Return으로 줄바꿈' : 'Enter로 보내기 · Shift + Enter로 줄바꿈 · 빈 입력창에서 위쪽 화살표로 이전 메시지 불러오기 · Ctrl + Shift + F로 대화에서 찾기'}{busy ? ' · 추가 지시는 진행 중인 응답에 전달됩니다.' : ''}</p>}
       </>}>
       {empty && (readOnly
         ? <ConversationStart title="대화 기록이 없습니다"/>
@@ -534,10 +537,10 @@ function DirectConversations({ ghost, state, conversations, currentId, projectId
   </Row>;
   return <Popover open={open} onOpenChange={next => { setOpen(next); setEditing(false); }}>
     <PopoverTrigger asChild>
-      {compact ? <button type="button" className="chat-switcher" aria-label="대화 목록" aria-describedby={currentLabel} title="대화 목록">
+      <button type="button" className="chat-switcher" aria-label="대화 목록" aria-describedby={currentLabel} title={current ? conversationName(current, ghost) : '대화 목록'}>
         <span id={currentLabel}>{current ? conversationName(current, ghost, true) : '대화'}</span>
         <ChevronDown size={14} aria-hidden="true"/>
-      </button> : <button type="button" className="chat-tool" aria-label="대화 목록" title="대화 목록"><MessageSquare aria-hidden="true"/></button>}
+      </button>
     </PopoverTrigger>
     <PopoverContent side="bottom" align={compact ? 'start' : 'end'} aria-label="대화 목록" className="conversation-menu grid w-80 gap-0.5 p-1.5">
       {editing && canRename ? <RenameConversation row={current} ghost={ghost} onCancel={() => setEditing(false)} onSaved={() => setOpen(false)}/> :

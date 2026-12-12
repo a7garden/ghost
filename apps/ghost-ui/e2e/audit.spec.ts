@@ -592,6 +592,8 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(jump).toBeVisible();
       const transcriptBounds = (await transcript.boundingBox())!;
       expect((await jump.boundingBox())!.y).toBeGreaterThanOrEqual(transcriptBounds.y + transcriptBounds.height);
+      expect(transcriptBounds.height).toBe((await page.locator('.ghost-conversation__transcript-frame').boundingBox())!.height);
+      expect(await jump.evaluate(node => node.closest('.ghost-composer__field') !== null)).toBe(true);
       await jump.click();
       await expect(jump).toBeHidden();
       if (info.project.name === 'desktop') await page.setViewportSize(viewport);

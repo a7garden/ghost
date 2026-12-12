@@ -338,9 +338,9 @@
 }
 .ghost-composer__surface:focus-within { outline: 1px solid var(--ghost-ink3); }
 /* The field wraps the textarea so ghost lines can share its cell; without ghost lines it is the plain column the textarea always had. */
-.ghost-composer__field { display: flex; min-width: 0; min-height: 0; flex-direction: column; }
+.ghost-composer__field { position: relative; display: flex; min-width: 0; min-height: 0; flex-direction: column; }
 .ghost-composer__field[data-ghost] { display: grid; }
-.ghost-composer__field[data-ghost] > * { grid-area: 1 / 1; min-width: 0; }
+.ghost-composer__field[data-ghost] > :not(.transcript-navigation) { grid-area: 1 / 1; min-width: 0; }
 .ghost-composer__field[data-ghost] > .ghost-composer__textarea { align-self: stretch; height: auto !important; }
 .ghost-composer__textarea {
   box-sizing: border-box; min-height: 28px; max-height: 240px; height: auto; resize: none; overflow-y: auto;
@@ -415,11 +415,64 @@
 .chat-layout .ghost-conversation__dock .composer-fields { min-height: 0; overflow-y: auto; }
 .ghost-conversation__dock::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 28px; background: linear-gradient(transparent, var(--ghost-canvas)); pointer-events: none; }
 .ghost-conversation__footer { color: var(--ghost-ink2); font-size: var(--text-caption); line-height: 1.4; text-align: center; }
-.ghost-conversation__transcript-frame:has(> .ghost-conversation__jump) { flex-direction: column; }
-.ghost-conversation__jump {
-  position: relative; z-index: 2; flex: none; align-self: center; max-width: calc(100% - 24px); margin-block: 2px 4px;
-  border-radius: var(--radius-pill) !important; background: var(--ghost-raised) !important; box-shadow: var(--shadow-raised);
-  animation: rise-in var(--duration-base) var(--ease-enter) both;
+/* A fixed pair of targets in the writing surface. Showing "latest" cannot change
+   the viewport, wrap the draft or cover the adjacent suggestion controls. */
+.ghost-conversation { --nav-size: 32px; }
+.ghost-composer__field:has(> .transcript-navigation) { padding-inline-end: calc(2 * var(--nav-size) + 4px); }
+.ghost-conversation__jump span { display: none; }
+@container (min-width: 40rem) {
+  .ghost-composer__field:not([data-ghost]):has(> .transcript-navigation):has(textarea:placeholder-shown) {
+    padding-inline-end: calc(var(--nav-size) + 120px);
+  }
+  .ghost-composer__field:not([data-ghost]):has(textarea:placeholder-shown) button.ghost-conversation__jump {
+    display: flex; align-items: center; justify-content: center; width: auto;
+    padding-inline: 12px; margin-inline-end: 4px; gap: 5px; font: 550 var(--text-caption)/1.4 var(--font-sans);
+  }
+  .ghost-composer__field:not([data-ghost]):has(textarea:placeholder-shown) .ghost-conversation__jump span { display: inline; }
+}
+.ghost-composer__field > .transcript-navigation {
+  position: absolute; inset-inline-end: 0; inset-block-start: 0; grid-area: auto;
+}
+.transcript-readonly { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.transcript-navigation { display: flex; flex: none; margin-inline-start: auto; }
+.transcript-navigation button, .transcript-find button {
+  display: grid; place-items: center; flex: none; width: var(--nav-size); height: var(--nav-size);
+  border-radius: var(--radius-control); color: var(--ghost-ink3); cursor: pointer;
+  transition: background var(--duration-fast) ease, color var(--duration-fast) ease, scale var(--duration-fast) var(--ease-enter);
+}
+:is(.transcript-navigation, .transcript-find) button svg { width: 17px; height: 17px; }
+:is(.transcript-navigation, .transcript-find) button:is(:hover, [aria-expanded="true"]):enabled { background: var(--ghost-hover2); color: var(--ghost-ink); }
+:is(.transcript-navigation, .transcript-find) button:active:enabled { scale: .94; }
+:is(.transcript-navigation, .transcript-find) button:focus-visible { outline: 2px solid var(--ghost-signal-ink); outline-offset: -2px; }
+.transcript-navigation .ghost-conversation__jump {
+  border-radius: var(--radius-pill); background: var(--ghost-signal-tint);
+  color: var(--ghost-signal-ink); animation: jump-in var(--duration-base) var(--ease-enter) both;
+}
+@keyframes jump-in { from { opacity: 0; transform: translateY(-4px) scale(.9); } }
+.transcript-find {
+  flex: none; padding: 5px var(--ghost-space-6); background: var(--ghost-surface);
+  border-block-end: 1px solid var(--ghost-line); animation: find-in var(--duration-fast) var(--ease-enter);
+}
+@keyframes find-in { from { opacity: 0; transform: translateY(-4px); } }
+.transcript-find .ghost-conversation__column { display: flex; align-items: center; color: var(--ghost-ink3); }
+.transcript-find input {
+  min-width: 0; flex: 1; padding: 6px 10px; border: 0; box-shadow: none; outline: none; background: transparent;
+  color: var(--ghost-ink); font: var(--text-body)/1.5 var(--font-sans);
+}
+.transcript-find:focus-within { border-color: var(--ghost-signal); }
+.transcript-find [role="status"] { flex: none; margin-inline-end: 6px; font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
+.transcript-find button:disabled { opacity: .42; cursor: default; }
+.ghost-conversation__transcript ::highlight(ghost-find) { background-color: var(--ghost-amber); color: #191e29; }
+.ghost-conversation__transcript [data-find-hit] { outline: 2px solid var(--ghost-amber); }
+@container (max-width: 420px) {
+  .transcript-find { padding: 2px var(--ghost-space-3); }
+  .transcript-find input { font-size: 16px; padding-inline: 6px; }
+}
+@media (pointer: coarse) {
+  .ghost-conversation { --nav-size: var(--ghost-touch-target); }
+  .ghost-composer__field:has(> .transcript-navigation) { min-height: 36px; }
+  .ghost-composer__field > .transcript-navigation { inset-block-start: -5px; }
+  .transcript-find input { font-size: 16px; }
 }
 
 /* ScrollRail placed in its frame, here the transcript's. Fine pointers only; touch keeps native scrolling. */

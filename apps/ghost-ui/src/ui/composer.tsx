@@ -5,6 +5,10 @@ import { ArrowUp } from "lucide-react"
 import { Button } from "./button"
 import { cn } from "./utils"
 import { haptic } from "../host/shell"
+import { recallPrompt, type Recall } from "./prompt-history"
+
+/** Fixed lane beside the draft; conversation controls must not reflow it while scrolling. */
+export const ComposerNavigation = React.createContext<React.ReactNode>(null)
 
 export interface ComposerProps {
   value: string
@@ -21,6 +25,8 @@ export interface ComposerProps {
   /** The caller has sendable content outside the text field, such as a ready attachment. */
   canSubmitEmpty?: boolean
   keepInputEnabledWhilePending?: boolean
+  /** Owner text only, in this conversation, oldest first. Never recover attachments or permissions. */
+  promptHistory?: () => string[]
   /** The addressed Ghost is generating: the surface carries a travelling signal edge. */
   running?: boolean
   /** Above the text: addressing and mode. */
@@ -64,6 +70,7 @@ export function Composer({
   pending = false,
   canSubmitEmpty = false,
   keepInputEnabledWhilePending = false,
+  promptHistory,
   running = false,
   header,
   tray,
@@ -81,6 +88,8 @@ export function Composer({
   describedBy,
   className,
 }: ComposerProps) {
+  const recall = React.useRef<Recall | null>(null)
+  const navigation = React.useContext(ComposerNavigation)
   const generatedId = React.useId()
   const resolvedInputId = inputId ?? generatedId
   const textareaRef = React.useRef<HTMLTextAreaElement>(null)
@@ -130,7 +139,7 @@ export function Composer({
   const [dragging, setDragging] = React.useState(false)
   const dragDepth = React.useRef(0)
   const hasFiles = (event: React.DragEvent) => Array.from(event.dataTransfer.types).includes("Files")
-  const dropHandlers = onFiles && !disabled ? {
+  const dropHandlers = onFiles && !disabled && !pending ? {
     onDragEnter: (event: React.DragEvent) => { if (!hasFiles(event)) return; event.preventDefault(); dragDepth.current += 1; setDragging(true) },
     onDragOver: (event: React.DragEvent) => { if (hasFiles(event)) event.preventDefault() },
     onDragLeave: () => { dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false) },
@@ -154,28 +163,44 @@ export function Composer({
             ref={setInputRef}
             id={resolvedInputId}
             value={value}
-            onChange={(event) => onValueChange(event.target.value)}
+            onChange={(event) => { recall.current = null; onValueChange(event.target.value) }}
             onSelect={onSelect}
             onKeyDown={(event) => {
+              if ((pending && !keepInputEnabledWhilePending) || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
               onKeyDown?.(event)
               if (event.defaultPrevented) return
-              if (event.key === "Enter" && !matchMedia("(pointer: coarse)").matches && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+              const { key, currentTarget: field } = event
+              if (promptHistory && (key === "ArrowUp" || key === "ArrowDown") &&
+                  !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+                  field.selectionStart === value.length && field.selectionEnd === value.length) {
+                const next = recallPrompt(recall.current, value, key, promptHistory)
+                if (next) {
+                  event.preventDefault()
+                  recall.current = next
+                  onValueChange(next.prompts[next.index] ?? "")
+                  return
+                }
+              }
+              recall.current = null
+              if (key === "Enter" && !matchMedia("(pointer: coarse)").matches && !event.shiftKey) {
                 event.preventDefault()
                 submit()
               }
             }}
-            onPaste={onFiles ? (event) => {
+            onPaste={onFiles && !pending ? (event) => {
               const files = Array.from(event.clipboardData.files)
               if (files.length) { event.preventDefault(); onFiles(files) }
             } : undefined}
             placeholder={ghost ? "" : placeholder}
             rows={1}
-            disabled={disabled || (pending && !keepInputEnabledWhilePending)}
+            disabled={disabled}
+            readOnly={pending && !keepInputEnabledWhilePending}
             aria-describedby={describedBy}
             {...inputAria}
             className="ghost-composer__textarea"
           />
           {ghost}
+          {navigation}
         </div>
         {extension}
         <div className="ghost-composer__footer">
