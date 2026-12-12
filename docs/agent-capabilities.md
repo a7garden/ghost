@@ -1,6 +1,6 @@
 # Agent capabilities: browser, vault, collaboration (2026-11-08)
 
-Design record for the capability release that lets Ghosts act on real websites, use the owner's credentials without seeing them, and collaborate with fewer owner interruptions. [Architecture](architecture.md) keeps the principles; this document records the decisions and contracts behind them.
+Design record for the capability release that lets Ghosts act on real websites, use the owner's credentials without seeing them, and collaborate with fewer owner interruptions. [Architecture](architecture.md) keeps the principles; this document records the decisions and contracts behind them. The [single-Ghost cutover](architecture.md#single-ghost-cutover) supersedes the team hierarchy, package installation and delegated decision paths in this record. For current tool exposure see [the engine](architecture.md#engine).
 
 ## Decisions
 

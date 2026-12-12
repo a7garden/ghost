@@ -10,7 +10,7 @@
 | 원장 `coding_sessions` | 세션 메타(`CodingSession`), 소유 맡긴 일, 마지막 보고한 턴. 정본 기록은 Pi 세션 파일 `<root>/coding-sessions/<id>/session.jsonl` |
 | API `/api/coding/sessions…` | 앱의 유일한 접점. 이벤트는 SSE |
 | Ghost 도구 | `code_run`으로 내장 세션을 시작하거나 이어가고, `code_agents`로 조회한다. 완료 보고는 맡긴 일의 원래 대화로 결정적 id로 돌아온다 |
-| 앱 | 코딩 탭의 세션 화면: 기록·도구 카드(diff)·이미지 첨부·대화상자·목업 선택·변경 보기 |
+| 앱 | [작업대](coding-workbench.md)의 세션 화면: 기록·도구 카드(diff)·이미지 첨부·대화상자·목업 선택·변경 보기 |
 
 ## 불변식
 

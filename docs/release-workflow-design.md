@@ -2,6 +2,8 @@
 
 Mac 릴리스는 `v<version>` 태그로 GitHub Releases에, iPhone 빌드는 별도 `ios-v<version>-<build>` 태그로 내부 TestFlight에 배포한다.
 
+이 문서의 현황은 설계 당시 기록이다. 실제 태그별 동작은 [워크플로](../.github/workflows/release.yml), 로컬 게시와 설치 확인은 [운영 절차](local-operations.md#개발-변경의-자동-운영-반영)를 따른다.
+
 ## 1. 현황 (근거)
 
 **릴리스 생성 — `scripts/release.ts` (전부 로컬 Mac 수동 실행)**
@@ -23,7 +25,7 @@ Mac 릴리스는 `v<version>` 태그로 GitHub Releases에, iPhone 빌드는 별
 
 **iPhone 현황**
 - `apps/ghost-ios`(XcodeGen, `io.a7garden.ghost`, `CODE_SIGN_STYLE: Automatic`, entitlements `aps-environment: development`).
-- `docs/local-operations.md:96`: 팀 W5SAS95CBV를 Apple이 `Personal Team`으로 취급해 실기기 archive·푸시 프로필 생성이 실패한 기록. `:237` 무료 팀 프로필은 7일 만료.
+- [iPhone 운영 이력](rollouts.md#iphone-푸시-알림--2026-11-12-운영-수신): `Personal Team` 당시 프로필 제약과 유료 팀 활성화 뒤의 확인 결과.
 - 소유자 결정(2026-11-11): 배포는 TestFlight, 팀 활성화까지는 활성화 대기. TestFlight가 업데이트 통지·설치를 담당하므로 IPA는 App Store Connect 업로드용으로 빌드한다.
 
 **Geist 소스**: 비공개 GitHub `a7garden/geist`가 정본이다. mini Gitea `garden/geist`는 보존한다.

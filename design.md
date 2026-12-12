@@ -1,12 +1,22 @@
 # Ghost Design System
 
-Ghost is a workspace for talking to a persistent Ghost, handing off work, and checking what actually happened. Keep navigation quiet, the current task legible, and evidence close to the action. [Screen behavior and engineering contracts](apps/ghost-ui/DESIGN.md) · [Native iPhone shell](apps/ghost-ios/DESIGN.md)
+Ghost is a workspace for talking to a persistent Ghost, handing off work, and checking what actually happened. Keep navigation quiet, the current task legible, and evidence close to the action. [Screen behavior and design history](apps/ghost-ui/DESIGN.md) · [Native iPhone shell](apps/ghost-ios/DESIGN.md)
+
+## What the design represents
+
+The [product contract](docs/concept.md) is continuity: the owner can find the same conversation, decision, Work and evidence across devices. The layout, component choices, dimensions and palette below describe the current UI. They are a baseline for comparison, not approval requirements for a replacement. [Run the same fixture](apps/ghost-ui/README.md#예제-데이터로-실행) to distinguish a change in presentation from a lost action or state.
+
+## Asset sources
+
+- **App identity:** [provenance](apps/ghost-desktop/src-tauri/brand-source/provenance.json) records the approved face (two bars and a small round mouth), working arc and the earlier owner-supplied artwork. The [macOS](apps/ghost-desktop/src-tauri/brand-source/Ghost-round-macos.svg) and [iOS](apps/ghost-desktop/src-tauri/brand-source/Ghost-round-ios.svg) sources have different framing. [Tauri icons](apps/ghost-desktop/src-tauri/icons) and the [iOS asset catalog](apps/ghost-ios/App/Assets.xcassets) are packaged assets.
+- **In-app portraits:** [DotAvatar](apps/ghost-ui/src/components/DotAvatar.tsx) selects a user sprite or the [built-in SVG character](apps/ghost-ui/src/pets/GhostCharacter.tsx). The icon files are not the portrait renderer.
+- **Other assets:** [service icons](apps/ghost-ui/public/service-icons), [terminal font and license notes](apps/ghost-ui/src/features/fonts/README.md) and [UI dependencies](apps/ghost-ui/package.json). [Screenshots](apps/ghost-ui/e2e/__screenshots__) are test evidence, not source artwork.
 
 ## Layout
 
 - **Window:** one continuous title bar and navigation surface; one opaque reading surface. On desktop the rail is 248px and the toolbar is 46px. A hairline and the reading surface’s leading top corner mark the join. No double frame around the sidebar and content. Preserve the real macOS window controls and drag area.
-- **Navigation:** projects and Ghosts are different lists. Quiet headings, compact rows, one neutral selection fill. The name stays primary unless a decision is waiting; a secondary line appears only when it changes what the owner does. Search is a single anchored control that opens a separate palette.
-- **Entry:** Home previews the next decision, ongoing Work, projects and recent news. The docked composer opens the fixed main Ghost conversation; full decision and news queues live in 확인할 일.
+- **Entry:** the app opens one Ghost conversation. The conversation list leads to other live and archived conversations. There is no home dashboard or assignee picker.
+- **Navigation:** the desktop [sidebar](apps/ghost-ui/src/components/WorkspaceSidebar.tsx) leads to 대화, 확인할 일, 맡긴 일 and projects. The compact dock leads to 대화, 작업실 and 확인할 일. Pending decisions and completed news are distinct. [Project navigation](docs/project-design.md) separates delegated Work from a coding session started by the owner.
 - **Settings:** a searchable directory and a reading column, not two more floating sheets. Selection uses neutral fill and weight; state icons retain their meaning. On a phone the index and detail are separate screens.
 - **Sections:** group independent tasks on rounded, opaque widget surfaces. Place them side by side when their content fits and stack them when it does not. Keep individual rows light: selection fills the row and strengthens its title, never its leading edge. A connector can still express a timeline or parent–child relationship.
 - **Right panes:** a browser session or Work thread has a named header and its own scroll. Keep the conversation present while both fit. On narrower layouts show the selected detail and return the reader to its trigger. Separate working conversations belong to the existing project splits, each with its own draft; opening a tool receipt must not open a terminal or change the selected pane.
@@ -29,16 +39,16 @@ Ghost is a workspace for talking to a persistent Ghost, handing off work, and ch
 | Owner’s direct message · `--ghost-owner-message` | `#e4edf8` | `#303e50` |
 
 - **Type:** platform sans first, Pretendard fallback, 13px controls, 12px supporting text, 15px prompts and 16px replies in the main conversation. Use 12px monospace for commands and output. Use size and weight before adding a container or another label.
-- **Shape:** 4px spacing step. Rows and tool receipts use the 10px control corner. The desktop reading join uses 16px. Home and review panels use 20px, the shared composer 14px. Use continuous corners where supported, with a regular radius as the fallback. Reserve full pills for compact markers and floating controls.
-- **Material:** translucent neutral fills and an 18px backdrop blur mark Home/review panels, composers and floating controls. The composer has no lift or glow; focus uses an outline and a thin signal marks active generation. Other reading planes, logs and list rows are opaque or flat. Blur is progressive enhancement: unsupported browsers, reduced transparency, high contrast, and forced colors retain solid surfaces and visible boundaries. No gradients or colored glow on the window frame.
+- **Shape:** 4px spacing step. Rows and tool receipts use the 10px control corner. The desktop reading join uses 16px. Review panels use 20px, the shared composer 14px. Use continuous corners where supported, with a regular radius as the fallback. Reserve full pills for compact markers and floating controls.
+- **Material:** translucent neutral fills and an 18px backdrop blur mark review panels, composers and floating controls. The composer has no lift or glow; focus uses an outline and a thin signal marks active generation. Other reading planes, logs and list rows are opaque or flat. Blur is progressive enhancement: unsupported browsers, reduced transparency, high contrast, and forced colors retain solid surfaces and visible boundaries. No gradients or colored glow on the window frame.
 - **State:** blue for activity, amber for owner attention, red for errors, green for accepted results. Distinguish states with words or glyphs as well as color. Selection uses neutral fill and weight; keyboard focus has its own outline. The primary button reverses with the theme rather than turning blue.
 
 ## Row density
 
 | Surface | Minimum | Contents |
 | --- | --- | --- |
-| Wide, fine-pointer Ghost navigation and split settings roster | 32px (`--ghost-control-height`) | Portrait, name, and main mark where it identifies the fixed entry. Show paused or retired status where applicable; don't repeat the normal state. |
-| Phone conversation roster, standalone settings roster, and touch navigation | 44px (`--ghost-touch-target`) | Use the full row as the target. In conversation lists, a waiting question or blocked Work leads; the Ghost, time or live Work count supply context. |
+| Wide, fine-pointer navigation | 32px (`--ghost-control-height`) | Keep the name legible alongside any status or pending count. |
+| Phone conversation list, settings and touch navigation | 44px (`--ghost-touch-target`) | Use the full row as the target. In conversation lists, a waiting question or blocked Work leads; the Ghost, time or live Work count supply context. |
 
 Use these as minimums, not fixed heights. Let a waiting title use a second line, keep the same alignment across a roster, and preserve the full accessible name when the visual name truncates. Add space between groups rather than padding every row. Keep identity and selection readable without turning rows into cards or shrinking the touch target.
 

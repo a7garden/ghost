@@ -1,12 +1,14 @@
-# Ghost UI decisions
+# Ghost UI: current behavior and decision history
 
-[Ghost design system](../../design.md) owns the visual tokens and [row density](../../design.md#row-density). This document owns per-screen behavior.
+[Product](../../docs/concept.md) · [Visual baseline and asset sources](../../design.md) · [Run the UI](README.md)
 
-- The independent unit is **Ghost**. OpenAI Dots, OpenDots, and OpenMuse are references, not product terminology.
-- Every Ghost has the same durable runtime; mark only the default entry point. A request starts from the home composer or 일 맡기기, addressed to the default Ghost; delegation happens between Ghosts as child Work, not by the owner picking a recipient first.
+## Current entry points
+
+- [App.tsx](src/App.tsx) reads the URL hash. `#/` opens the live Ghost conversation. `#/conversations` lists conversations, including archived records. Names like `home`, `team` and `ghosts` survive in compatibility routes, settings keys and screenshots; they no longer imply a dashboard, a team or a picker.
+- [GhostChat](src/features/GhostChat.tsx) and [the decision panel](src/features/ChatDecisions.tsx) connect requests to the conversation. [Inbox](src/features/Inbox.tsx) separates decisions from news. A Work result is not permission to run an action.
+- [Projects](../../docs/project-design.md) can open a coding session or an existing project conversation. The same Ghost can have many conversations. A child Work has its own session, not a new identity.
 - The host contract (`@ghost/contract`) is the only API reference; the UI owns no second vocabulary for entities, commands or events.
-- Page headings name the destination. Do not append promotional subtitles, rhetorical slogans, English eyebrow labels, or companionship copy. Show actual state and actionable labels. Help belongs beside a field or in an empty/error state when needed.
-- Example data is explicitly labeled and kept separate from the host. No fake live sessions, model execution, or simulated streams.
+- The live UI reports Host state. The [test fixture](README.md#예제-데이터로-실행) pairs an isolated Host with scripted model responses; its example reports are not execution evidence for a real task.
 - The app icon is the round Ghost (approved face) with the blue working arc on a light tile; sources live in `apps/ghost-desktop/src-tauri/brand-source/`. The in-app built-in Ghost portrait uses the same face; see Ghost portraits below.
 
 ## App-owned UI
@@ -14,35 +16,13 @@
 The React application owns its controls, compositions and theme in `src/ui`.
 Accessible primitives use Radix directly. Tailwind utilities consume the app's
 own light/dark theme; source Markdown editing lives in `src/editor`.
-The desktop shell and process supervision belong to `apps/ghost-desktop`.
+The [Mac shell](../ghost-desktop/README.md) manages native windows. It connects to the Host; launchd supervises the production Host.
 
-`src/components/AppFrame.tsx` draws one reading surface beside the Ghost roster.
-On desktop the sidebar and title bar share one window tone. Home, 확인할 일 and chat
-use the separate reading canvas, with the same hairline and corner at the sidebar join.
-
-- Sidebar: 홈, 확인할 일 and 맡긴 일 stay at the top; 확인할 일 carries the pending count.
-  The main Ghost is first, with a plain 메인 label when other Ghosts are present. Activity and
-  attention stay on the avatar. Primary navigation, Ghost and project names share the same label edge;
-  일시 중지 sits beneath the name. The inbox total aligns to the edge of its row. Project signals sit
-  in a stable trailing column before the row menu: a quiet live
-  Work count, a coding state glyph and an amber pending count at the end, when present.
-  On a fine hover pointer, add buttons appear over their group heading and row menus over their
-  own row; both are revealed by keyboard focus, stay visible on touch, and reserve their space.
-  An empty group always shows its add button. The roster and projects scroll; 설정 stays in the
-  footer and shows connection trouble. 메일 and 목표 remain in command search and the mobile workroom.
-- Title bar: back/forward (`⌘[` `⌘]`, positions kept in history state) and the page's trail on
-  the left — section, then the thing inside it, then the open thread and the threads it was
-  delegated from (`src/features/crumbs.ts`); every step above the page goes up to it. Below
-  760px only back and the page remain. The activity island sits in the center, command search
-  (`⌘K`) on the right; it also hands off work, creates a Ghost or project and finds pending
-  decisions and both live and completed Work by title. Shortcut labels follow the platform (`src/ui/keys.ts`):
-  Ctrl on Windows, where Alt+←/→ also walk history. Below 56rem the sidebar opens from the title bar menu.
+[AppFrame](src/components/AppFrame.tsx) and [WorkspaceSidebar](src/components/WorkspaceSidebar.tsx) share the desktop window with a reading surface. The compact navigation has 대화, 작업실 and 확인할 일. On desktop the project list, pending count and settings are in the sidebar. Command search also reaches destinations outside the sidebar.
 
 Theme follows the `.dark` class on `<html>`.
 
-Earlier designs (Docket console, dashboard of 2026-11-04, the first app-owned shell) are
-history: [redesign report](../../docs/dashboard-redesign-2026-11-04.md),
-[review surface design](../../docs/ghost-conversation-review-surfaces.md).
+The [design system](../../design.md) describes today's implementation. Existing components and captures are not requirements to preserve an exact layout. The earlier Docket and home dashboard designs are historical.
 
 ## Visual language
 
@@ -50,11 +30,8 @@ See the [Ghost design system](../../design.md#tokens) for the implemented palett
 type stack, depth and curvature. Working, waiting, failed and accepted retain
 distinct shapes, readable ink and a tint. Shortcut keys use a hairline and 11px mono.
 
-Text tiers meet WCAG AA: ink2/ink3 are 74%/61% ink in light and 70%/53% in dark, so
-secondary and meta text keep 4.5:1 on page, canvas and surface; ink4 is decoration only.
-Until a provider can run Ghosts, home leads with a setup card instead of a warning banner;
-other pages keep the banner with a 모델 설정 action. The default model's reasoning level
-(끔·낮음·중간·높음) is set beside it in 설정 → 모델.
+The type and contrast values are defined in [theme.css](src/ui/theme.css). Ink4 is decorative. Check text contrast on the rendered surfaces, especially where transparency changes the background.
+A blank installation opens the conversation with a model configuration warning and a 모델 설정 action.
 
 Component styles live in the `components` cascade layer (`src/ui/compositions.css`,
 `src/app.css`, `src/components/agent/agent.css`) so Tailwind utilities passed through
@@ -66,6 +43,10 @@ as the thing it makes: a record that reads as a sentence is written as that sent
 completed in reading order where the result will live, and edited in place afterwards. Where a
 Ghost can structure free words, saying it to the Ghost is an equal way in, and its proposal comes
 back in the same shape. Dialogs remain for confirmations that name an irreversible consequence.
+
+## Historical screen decisions
+
+**The rest of this file records earlier iterations, not a list of current requirements.** The [single-Ghost cutover](../../docs/architecture.md#single-ghost-cutover) retired the dashboard, installed Ghosts, assignee choices and main-Ghost decision delegation. The old phone dock, project tabs, settings paths and nonpersistent terminal descriptions below also predate their replacements. For current entry points see above, [project navigation](../../docs/project-design.md) and [terminal recovery](../../docs/architecture.md#restart).
 
 Shapes chosen per record (2026-11-26):
 
@@ -339,7 +320,7 @@ instead. 제거 names the projects that return to the main before it sends anyth
 two-step reset. The roster's last row is the 「Ghost 추가」 link, not a create form.
 There is no avatar library: stored sprite avatars stay selectable in 꾸미기, nothing creates new ones.
 
-## Ghost 3.0: main, installed Ghosts and 「Ghost 추가」 — 2026-11-28
+## Retired: Ghost 3.0 main, installed Ghosts and 「Ghost 추가」 (2026-11-28)
 
 - **First judgment.** The owner adds a Ghost to change how a kind of work is done, so the screen answers
   「what changes if I install this」 before 「install」. 2.x opened a blank name-and-persona form, which said

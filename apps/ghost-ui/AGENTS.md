@@ -1,6 +1,5 @@
 # Ghost UI
 
-- This application owns its React UI, styles and document editor under `src/`.
-- Follow the repository's Ghost architecture and document-preservation rules.
-- Use standard dependencies directly; do not impose an external application framework.
-- Verify changes with `bun run test`, `bun run build` and the changed path in an isolated Host.
+이 디렉터리는 루트 Bun 워크스페이스 밖이다. 여기서 `bun run test`와 `bun run build`를 실행하고 [격리 Host](README.md)에서 바뀐 경로를 직접 확인한다. 루트 검사만으로는 UI를 검사하지 않는다.
+
+React 화면·테마·편집기의 원본은 `src/`에 있다. 공용 UI를 다른 저장소에서 동기화하지 않는다. [시각 기준](../../design.md)과 기존 캡처는 비교 자료다. 과거 화면 이름만으로 현재 진입점이나 요구사항을 판단할 수 없다.

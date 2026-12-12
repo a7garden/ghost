@@ -1,3 +1,5 @@
 # Contributing
 
-Read the Ghost repository guidance and architecture. Run `bun install`, `bun run test` and `bun run build`, then exercise the changed path with an isolated Host. Preserve document source and unknown metadata; never use the production state root for development.
+[Repository guidance](../../AGENTS.md) · [UI checks](AGENTS.md) · [Build and exercise the UI with an isolated Host](README.md)
+
+The Host serves this UI to desktop and mobile clients. For user-authored documents, see the repository's preservation requirements before changing the editor.

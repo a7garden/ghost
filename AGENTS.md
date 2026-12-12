@@ -1,34 +1,19 @@
-# Ghost repository guidance
+# Ghost
 
-## Execution architecture
+[제품 개념](docs/concept.md) · [현재 범위와 수용 기준](docs/current-priorities.md) · [격리 실행과 검사](README.md#개발)
 
-Read [the architecture](docs/architecture.md) before changing Host execution. Ghost runs all conversations in one Bun process on Pi Durable. Submit each wake with a deterministic ID, journal effects before I/O without replaying them, and do not journal reads. Capability is the intersection of conversation kind, Ghost tool permissions and integration grants.
+Ghost는 한 명이다. 앱을 열면 대화가 시작되고, **맡긴 일**(Work)의 확인 요청과 검증 가능한 결과가 그 대화로 돌아온다. 재접속과 재시작을 넘어 실행 시간 제한·예약·재개·완료 알림을 보존한다. 개인 일정 관리 제품은 아니다. **프로젝트**(Scope) 없이도 대화하거나 일을 맡길 수 있다.
 
-There is one live Ghost. Historical executor IDs are provenance, never an execution target or a source of grants. A child Work narrows its parent's authority. Autonomous wakes can read permitted sources and keep internal notes; only owner turns and approved Activities can admit effect-capable Work. Review is a separate read-only conversation bound to the current evidence attempt. The Ghost can edit its own persona only on request in unscoped owner chat. Local observations belong in searchable memory; use `capability_request` for missing grants.
+## 변경 경계
 
-The iPhone app must support direct conversation, delegation, approval, results and reconnect without Telegram, Slack or another messenger. It is a native shell (pairing, Keychain, notifications) around the same Host-served web UI the Mac uses, so desktop features reach the phone as they ship. A paired device has owner-equivalent capability except device management (owner decision 2026-11-09): only the owner starts pairing, renames devices or revokes other devices; a device may revoke itself.
+- Host 실행을 바꾸기 전 [아키텍처](docs/architecture.md)를 읽는다. 한 Bun Host에서 Pi Durable 깨움은 결정적 ID로 제출한다. 읽기는 효과로 기록하지 않고, 효과는 I/O 전에 기록하며 결과가 불명확해도 재실행하지 않는다.
+- 실행 권한은 대화 종류·현재 도구 허용·연결 권한·일의 범위·정책이 함께 허용하는 만큼이다. 과거 실행자 ID는 출처일 뿐이다. 프로젝트·스킬·하위 일로 권한을 늘리지 않는다. 자율 깨움은 읽기 전용 조사·내부 메모·알림·다음 점검 계획에 한정한다. 효과를 낼 수 있는 일은 소유자 요청 또는 승인된 자동 활동에서 시작한다. 검토는 현재 증거와 시도에 묶인 별도의 읽기 전용 대화다.
+- Ghost·코딩 역할 지침은 [적용 위치](docs/agent-conduct.md#지침을-어디에-둘까)를 따른다. 공통 지침을 페르소나에 복사하지 않는다. Ghost의 자기 편집은 프로젝트 밖 소유자 대화에서 요청받은 경우만 허용한다. 로컬 관측은 검색 가능한 기억에, 권한 요청은 `capability_request`로 보낸다.
+- `apps/ghost-ui/` 변경 시 [UI 검사 지침](apps/ghost-ui/AGENTS.md)을 확인한다. Mac과 iPhone은 같은 Host 웹 UI를 쓴다. iPhone 단독으로 대화·위임·승인·결과 확인·재연결이 가능해야 한다. 페어링 기기는 소유자와 동등하되 기기 관리는 예외다. 새 페어링 시작·기기 이름 변경·다른 기기 해제는 소유자만, 자기 해제는 기기도 가능하다.
+- 영속 사용자 문서의 저장·탐색·해석·표시·연결·편집·색인·이관 변경 전 개인 `portable-document-contract` 스킬과 [PDC 채택 계획](docs/pdc-adoption.md)을 확인한다. 신규는 PDC 2 `pdc-markdown/1`, HTML 구조가 중요하면 `pdc-html/1`. PDC 1 Djot·HTML은 읽기 호환을 유지하고 제자리 재작성·일괄 변환하지 않는다. 이관은 별도 대상·검증된 백업·손실 보고·명시적 소유자 승인이 필요하다. 저장소 문서·프롬프트·로그·생성 미리보기·DB 전용 기록은 문서 평면에 편입하지 않는 한 제외한다.
 
-## Product scope
+## 운영
 
-When defining or changing instructions for Ghosts or coding roles, use the [Ghost agent guidance](docs/agent-conduct.md#지침을-어디에-둘까) to choose the owning layer. Do not copy global instructions into individual personas.
-
-[The product concept](docs/concept.md) defines Ghost: one entry directly into conversation, with work in independently resumable sessions. Use a skill for a procedure and a child Work for an independent deliverable. See [current goals and scope](docs/current-priorities.md) for acceptance boundaries; dated plans are historical evidence.
-
-Use **맡긴 일** for work assigned to Ghost. Keep execution time limits, durable scheduling, work resumption, and completion notifications. There is no personal planner or calendar.
-
-Conversations, work, goals, decisions and standing activities may belong to a **프로젝트** (`Scope` in code and API; `Space` survives only in legacy data and migrations). A project groups paths, a PDC vault, context and limits and grants no authority. Unscoped conversations, work and goals stay valid.
-
-## Local operations
-
-- For changes under `apps/ghost-ui/`, read [the UI instructions](apps/ghost-ui/AGENTS.md) for the app's verification steps.
-- Use `~/Workspace/Projects/ghost` on `main` as the canonical checkout. For repository maintenance, follow the [worktree and branch cleanup procedure](docs/local-operations.md#워크트리와-브랜치-정리). Ghost-owned worktrees are not temporary development checkouts.
-- Keep one operating Host for the production state root. It runs as the launchd service from `ghost service install`; the desktop app only connects to it. Development and tests always use a separate state root (`GHOST_ROOT`) and port; the host refuses to open a pre-Bun state root in place.
-- Verify the process path, listener and state root before operating on a Host. Close test apps and servers when done.
-- Deploy every verified implementation change to the installed production Mac app in the same task under the owner's standing authorization. Follow the [release, update and installed-app checks](docs/local-operations.md#개발-변경의-자동-운영-반영). Documentation-only changes with no runtime effect do not require a release.
-
-## Durable user documents
-
-- The Ghost document plane is PDC 2. New documents use `pdc-markdown/1` by default or `pdc-html/1` when authored HTML structure matters.
-- Before changing durable document storage, discovery, parsing, rendering, linking, editing, indexing, or migration, read the personal `portable-document-contract` skill and follow [the Ghost PDC adoption plan](docs/pdc-adoption.md).
-- PDC 1 Djot and HTML remain readable legacy inputs. Do not rewrite them in place or bulk-convert any existing document. Migration requires a separate target, verified backup, a loss report, and explicit owner approval.
-- Repository documentation, prompts, logs, generated previews, and database-only records are outside PDC unless explicitly promoted into the shared document plane.
+- 개발·시험은 별도 `GHOST_ROOT`와 포트를 쓴다. Host 조작 전 실행 경로·리스너·상태 루트를 대조하고 시험 앱과 서버는 종료한다. 운영 루트의 유일한 Host는 launchd 서비스다. Mac 앱은 접속만 한다. 운영 루트에 개발 Host·`doctor`를 실행하지 않는다.
+- 정본은 `~/Workspace/Projects/ghost`의 `main`이다. [워크트리 정리](docs/local-operations.md#워크트리와-브랜치-정리) 때 Ghost가 보유한 작업 경로를 임시 개발 워크트리로 간주하지 않는다.
+- 검증한 구현 변경은 소유자의 상시 승인에 따라 같은 작업에서 [릴리스·업데이트·설치된 Mac 앱 확인](docs/local-operations.md#개발-변경의-자동-운영-반영)까지 진행한다. 런타임에 영향 없는 문서만 바꾼 경우는 제외한다.

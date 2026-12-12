@@ -79,4 +79,4 @@ flowchart LR
 
 ## 검증 기록
 
-기록은 `docs/local-operations.md`에 둔다.
+기록은 [설치와 운영 이력](rollouts.md)에 둔다.
