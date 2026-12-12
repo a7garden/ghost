@@ -85,8 +85,8 @@ describe('applyEvent', () => {
   });
 
   it('upserts goals and milestones from snapshots without optional arrays', () => {
-    const goal = { id: 'g1', title: '방향', why: '', boundaries: '', signal: '', state: 'active' as const, proposedBy: null, createdAt: 1, updatedAt: 1, closedAt: null };
-    const milestone = { id: 'm1', goalId: 'g1', title: '첫걸음', hypothesis: '', exit: '', outcome: '', state: 'planned' as const, workIds: [], createdBy: 'sage', settledBy: null, createdAt: 1, startedAt: null, endedAt: null };
+    const goal = { id: 'g1', scopeId: null, title: '방향', why: '', boundaries: '', signal: '', state: 'active' as const, proposedBy: null, createdAt: 1, updatedAt: 1, closedAt: null };
+    const milestone = { id: 'm1', goalId: 'g1', scopeId: null, title: '첫걸음', hypothesis: '', exit: '', outcome: '', state: 'planned' as const, workIds: [], createdBy: 'sage', settledBy: null, createdAt: 1, startedAt: null, endedAt: null };
     const initial = baseState();
     let state = applyEvent(initial, { type: 'goal', goal });
     state = applyEvent(state, { type: 'goal', goal: { ...goal, title: '새 방향', updatedAt: 2 } });
@@ -133,7 +133,7 @@ describe('applyEvent', () => {
 
   it('tracks activities, their runs and account connections', () => {
     const activity = {
-      ghostId: 'sage', name: '메일 정리', prompt: '살펴봐', acceptanceCriteria: '요약이 남는다',
+      ghostId: 'sage', scopeId: null, name: '메일 정리', prompt: '살펴봐', acceptanceCriteria: '요약이 남는다',
       source: { kind: 'schedule' as const, spec: { kind: 'every' as const, seconds: 300, startAt: 0 } },
       execution: { kind: 'container' as const }, tools: [],
       policy: { maxRunsPerDay: 10, maxConcurrent: 1, runTimeoutSeconds: 600, allowSelfCheck: false, minCheckSeconds: 900, externalActions: 'deny' as const, delivery: 'changes' as const },
@@ -240,6 +240,7 @@ describe('coming back and reconnecting', () => {
       override async stream(after: number, _conversations: string[], _handlers: StreamHandlers, signal: AbortSignal) {
         this.afters.push(after);
         if (this.afters.length === 1) throw new Error('Load failed');
+        _handlers.open();
         await hold(signal);
       }
     }
@@ -258,6 +259,51 @@ describe('coming back and reconnecting', () => {
       expect(store.get().state).not.toBeNull();
       expect(client.afters).toEqual([7, 7]);
       expect(client.reads).toBe(1);
+    } finally { store.stop(); }
+  });
+
+  it('does not report a hung handshake as live or spin when an event stream ends cleanly', async () => {
+    vi.useFakeTimers();
+    const client = new HostClient();
+    vi.spyOn(client, 'state').mockResolvedValue(baseState());
+    const stream = vi.spyOn(client, 'stream').mockResolvedValueOnce(undefined)
+      .mockImplementation((_seq, _watched, _handlers, signal) => hold(signal));
+    const store = new HostStore(client, noCache);
+    const opened = vi.fn();
+    store.onStreamOpen(opened);
+    store.start();
+    try {
+      await vi.advanceTimersByTimeAsync(200);
+      expect(stream).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(22_000);
+      expect(store.get().connection).toBe('offline');
+      expect(stream).toHaveBeenCalledTimes(2);
+      const handlers = stream.mock.calls[1]![2];
+      handlers.open();
+      await vi.advanceTimersByTimeAsync(1_100);
+      expect(opened).toHaveBeenCalledTimes(1);
+      expect(store.get().connection).toBe('live');
+      store.resume();
+      handlers.ledger({ seq: 10, at: 1, data: { type: 'ghost', ghost: ghost('late') } });
+      expect(store.get().state!.seq).toBe(7);
+    } finally { store.stop(); }
+  });
+
+  it('ignores a late snapshot from a stopped mount instead of starting a second stream', async () => {
+    const client = new HostClient();
+    const slow = Promise.withResolvers<State>();
+    vi.spyOn(client, 'state').mockReturnValueOnce(slow.promise).mockResolvedValue({ ...baseState(), seq: 10 });
+    const stream = vi.spyOn(client, 'stream').mockImplementation((_seq, _watched, _handlers, signal) => hold(signal));
+    const store = new HostStore(client, noCache);
+    store.start();
+    store.stop();
+    store.start();
+    try {
+      await until(store, s => s.connection === 'live');
+      slow.resolve(baseState());
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(store.get().state?.seq).toBe(10);
+      expect(stream).toHaveBeenCalledTimes(1);
     } finally { store.stop(); }
   });
 

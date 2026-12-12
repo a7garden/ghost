@@ -44,6 +44,23 @@ it('shows one actionable card and its progress without delegating owner decision
   expect(markup).toContain('자세한 근거');
 });
 
+it('names past actions by their actual consequence and links a direct answer back to its chat', () => {
+  const history = [
+    decision({ id: 'accepted', kind: 'accept_result', state: 'approved', workId: 'w' }),
+    decision({ id: 'revise', kind: 'accept_result', state: 'denied', workId: 'w' }),
+    decision({ id: 'effect', kind: 'approve_effect', state: 'approved', workId: 'w' }),
+    decision({ id: 'answer', title: '어떤 기준인가요?', state: 'answered', answer: '접근성' }),
+  ];
+  const markup = renderToStaticMarkup(createElement(HostProvider, null, createElement(InboxView, {
+    state: { ...state, decisions: history }, navigate() {}, focusDecisionId: null,
+  })));
+  expect(markup).toContain('결과 수용');
+  expect(markup).toContain('수정 요청');
+  expect(markup).toContain('실행 승인');
+  expect(markup).not.toContain('승인됨');
+  expect(markup).toMatch(/<button [^>]*data-inbox-kind="settled"[^>]*>(?:(?!<\/button>).)*어떤 기준인가요\?/);
+});
+
 it('leaves a deferred recommendation out of the batch until it is restored', () => {
   deferDecision('quick');
   try {

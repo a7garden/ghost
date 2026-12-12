@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { ChevronRight, MessageCircle, Pencil, Play, Square } from 'lucide-react';
 import { Button, Page, InlineError, SkeletonChat, SkeletonDetail } from '../ui';
-import type { CodingRun, Effect, Message, State, Work, WorkDetail as WorkDetailData } from '@ghost/contract';
+import type { CodingRun, Effect, Message, State, Work } from '@ghost/contract';
 import { LifecycleTrack, StateGlyph, glyphLabel, workGlyph, type GlyphState } from '../components/agent';
 import { DotAvatar } from '../components/DotAvatar';
 import { GhostRunLabel, LiveReply, Transcript, endsInGhostRun } from '../components/TranscriptMessage';
@@ -16,7 +16,7 @@ import { useHost } from '../host/context';
 import { useHostState } from '../host/store';
 import { useCompact } from '../ui/adaptive';
 import { hostStatus } from './hostStatus';
-import { HostError } from '../host/client';
+import { useWorkDetail } from './workDetailFeed';
 import { uiTerms } from '../uiText';
 import { executionLabel } from './activity-config';
 import { workReason } from './workText';
@@ -44,12 +44,8 @@ export function WorkDetail(props: WorkDetailProps) {
 function WorkDetailPage({ state, workId, navigate }: WorkDetailProps) {
   const { store, client } = useHost();
   const now = useNow();
-  const [detail, setDetail] = useState<WorkDetailData | null>(null);
-  const [notFound, setNotFound] = useState(false);
+  const { detail, notFound, loadError, reloading, reload } = useWorkDetail(workId);
   const [error, setError] = useState('');
-  /** The last read failed for another reason than not-found: the previous detail stays on screen. */
-  const [loadError, setLoadError] = useState('');
-  const [reloading, setReloading] = useState(false);
   const [draft, setDraft] = useState<Work | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -62,42 +58,18 @@ function WorkDetailPage({ state, workId, navigate }: WorkDetailProps) {
   const compact = useCompact();
   const pendingRef = useRef<HTMLElement>(null);
 
-  const reload = useCallback(async () => {
-    try {
-      const next = await client.work(workId);
-      setDetail(next); setNotFound(false); setLoadError('');
-    } catch (e) {
-      // Only the host saying the Work is gone means gone; a dropped connection is not.
-      if (e instanceof HostError && e.code === 'not_found') { setNotFound(true); setLoadError(''); }
-      else setLoadError(e instanceof Error ? e.message : '맡긴 일을 읽지 못했습니다.');
-    }
-  }, [client, workId]);
-  const retry = () => { setReloading(true); void reload().finally(() => setReloading(false)); };
-
-  useEffect(() => { setDetail(null); setNotFound(false); setLoadError(''); void reload(); }, [reload]);
-  // Ledger events carry the whole row; refetch the detail bundle when anything in this tree changes.
-  useEffect(() => store.onLedgerEvent(event => {
-    if (!detail) return;
-    const tree = new Set([workId, ...detail.ancestors.map(row => row.id), ...detail.children.map(row => row.id)]);
-    const data = event.data;
-    const affected = data.type === 'work' && 'work' in data ? data.work.id
-      : data.type === 'effect' && 'effect' in data ? data.effect.workId
-        : data.type === 'decision' && 'decision' in data ? data.decision.workId : null;
-    if (affected && tree.has(affected)) void reload();
-  }), [store, detail, workId, reload]);
-
   const run = (fn: () => Promise<unknown>) => { setError(''); void fn().then(() => reload()).catch(e => setError(e instanceof Error ? e.message : '요청을 처리하지 못했습니다.')); };
 
   if (notFound) return <Page className="grid content-start gap-4">
-    <div className="calm"><p>맡긴 일을 찾을 수 없습니다. 끝난 지 오래된 일은 목록에서 사라집니다.</p></div>
+    <div className="calm"><p>맡긴 일을 찾을 수 없습니다.</p></div>
     <Button variant="outline" className="justify-self-start" onClick={() => navigate('/work')}>{uiTerms.work} 목록</Button>
   </Page>;
-  const loadAlert = loadError && <InlineError onRetry={retry} retryLabel="다시 시도" pending={reloading}>맡긴 일을 새로 읽지 못했습니다 · {loadError}</InlineError>;
+  const loadAlert = loadError && <InlineError onRetry={reload} retryLabel="다시 시도" pending={reloading}>맡긴 일을 새로 읽지 못했습니다 · {loadError}</InlineError>;
   if (!detail && loadAlert) return <Page className="grid content-start gap-4">{loadAlert}</Page>;
   if (!detail) return <Page className="work-detail"><SkeletonDetail label="맡긴 일을 읽는 중…"/></Page>;
 
   const { work, children, effects, ancestors, decisions } = detail;
-  const origin = originConversation(state, work);
+  const origin = originConversation(state, work, ancestors);
   const originPath = origin && conversationPath(origin, state.ghosts.find(ghost => ghost.id === origin.ghostId));
   const brief = { text: work.brief, scopes: work.scopeReferences ?? [] };
   const pending = decisions.filter(decision => decision.state === 'pending' && !handedOver(decision));
@@ -381,13 +353,13 @@ function WorkConversation({ work, ghostName, onEdit }: { work: Work; ghostName: 
  * and tool output scroll inside their own block; the stream itself never scrolls the page sideways.
  */
 function WorkTranscript({ conversationId, ghostId, ghostName, onEdit }: { conversationId: string; ghostId: string; ghostName: string; onEdit?(): void }) {
-  const { feed, loading, olderLoading, loadOlder, error, setError, reload } = useConversationFeed(conversationId);
+  const { feed, loading, olderLoading, loadOlder, error, reload } = useConversationFeed(conversationId);
   const speaker = (message: Message) => message.role === 'user' ? 'Ghost에게 전달' : message.role === 'tool' ? '도구 기록' : message.role === 'note' ? '기록' : ghostName;
   const running = Boolean(feed.live?.running);
   return <div className="work-transcript">
-    {error && <InlineError onRetry={feed.messages.length ? undefined : reload} retryLabel="다시 시도">{error}</InlineError>}
+    {error && <InlineError onRetry={reload} retryLabel="다시 시도">{error}</InlineError>}
     {feed.before && <div className="grid justify-items-center">
-      <button type="button" className="link-quiet" disabled={olderLoading} onClick={() => { setError(''); loadOlder(); }}>{olderLoading ? '불러오는 중…' : '이전 메시지'}</button>
+      <button type="button" className="link-quiet" disabled={olderLoading} onClick={loadOlder}>{olderLoading ? '불러오는 중…' : '이전 메시지'}</button>
     </div>}
     {loading && !feed.messages.length ? <SkeletonChat label="대화 기록을 읽는 중"/>
       : feed.messages.length || running ? <div className="ghost-conversation__messages work-stream">

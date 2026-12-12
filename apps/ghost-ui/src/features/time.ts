@@ -12,6 +12,22 @@ export function relativeTime(at: number, now: number): string {
 export const absoluteTime = (at: number) =>
   new Date(at).toLocaleString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
+/** Resolve the shortcut and its label together, including the change of day at 18:00. */
+export function sendLaterPresets(now: Date) {
+  const morning = new Date(now);
+  morning.setDate(morning.getDate() + 1);
+  morning.setHours(9, 0, 0, 0);
+  const evening = new Date(now);
+  evening.setHours(18, 0, 0, 0);
+  const tomorrow = evening <= now;
+  if (tomorrow) evening.setDate(evening.getDate() + 1);
+  return [
+    { label: '1시간 뒤', at: now.getTime() + 3_600_000 },
+    { label: tomorrow ? '내일 저녁 6시' : '오늘 저녁 6시', at: evening.getTime() },
+    { label: '내일 아침 9시', at: morning.getTime() },
+  ];
+}
+
 /** A coarse clock for relative labels; it never drives data. */
 export function useNow(intervalMs = 30_000): number {
   const [now, setNow] = useState(() => Date.now());

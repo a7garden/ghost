@@ -10,7 +10,7 @@ type Project = { id: string; name: string };
 
 export function ProjectChips({ scopes, onRemove }: { scopes: readonly Project[]; onRemove?(id: string): void }) {
   if (!scopes.length) return null;
-  return <div className="project-chips" aria-label="언급한 프로젝트">
+  return <div className="project-chips" role="group" aria-label="언급한 프로젝트">
     {scopes.map(space => onRemove
       ? <button key={space.id} type="button" className="project-chip" aria-label={`${space.name} 프로젝트 빼기`} onClick={() => onRemove(space.id)}>
         <Folder size={14} aria-hidden="true"/><span>{space.name}</span><X size={13} aria-hidden="true"/>

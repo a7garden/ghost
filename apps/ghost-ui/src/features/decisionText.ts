@@ -84,6 +84,23 @@ export function goalProposal(decision: Decision): GoalProposal | null {
   return goal !== null && typeof goal === 'object' && typeof (goal as GoalProposal).title === 'string' ? goal as GoalProposal : null;
 }
 
+/** An acceptance or reconciliation is not permission to perform an action. */
+export function settledDecisionLabel(decision: Decision): string {
+  switch (decision.state) {
+    case 'pending': return decisionChip(decision);
+    case 'cancelled': return '취소됨';
+    case 'answered': return '답변함';
+  }
+  const approved = decision.state === 'approved';
+  switch (decision.kind) {
+    case 'accept_result': return approved ? '결과 수용' : '수정 요청';
+    case 'reconcile_effect': return approved ? '실행됨으로 확인' : '실행되지 않음으로 확인';
+    case 'approve_effect': return approved ? '실행 승인' : '실행 거부';
+    case 'document_review': return approved ? '저장 승인' : '저장 거부';
+    case 'question': return approved ? '승인됨' : '거부됨';
+  }
+}
+
 /** The chip of one decision: a question reads its proposal shape, every other kind its own label. */
 export function decisionChip(decision: Decision): string {
   if (decision.kind !== 'question') return decisionLabel[decision.kind];

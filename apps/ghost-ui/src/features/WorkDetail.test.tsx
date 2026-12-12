@@ -1,10 +1,11 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { QUIET_REPLY, type CodingRun, type Decision, type Message, type Verdict, type Work } from '@ghost/contract';
+import { QUIET_REPLY, type CodingRun, type Decision, type Message, type Verdict, type Work, type WorkDetail } from '@ghost/contract';
 import { workGlyph } from '../components/agent';
 import { ToolTrail, Transcript, endsInGhostRun, trailSummary } from '../components/TranscriptMessage';
 import { VerdictStamp, WorkCodingRuns, WorkHeader } from './WorkDetail';
+import { WorkReport } from './WorkReport';
 import { readVerdict, workReason } from './workText';
 
 const verdict = (patch: Partial<Verdict> = {}): Verdict => ({
@@ -29,6 +30,11 @@ describe('who judged a result', () => {
     const owner = verdict({ outcome: 'pass', source: 'owner', reasons: 'Accepted by the main Ghost for the owner after checking the report against the acceptance criteria. 기준 세 가지를 모두 확인했습니다.' });
     const card = acceptance({ proposal: { review: { recommend: 'approve', expiresAt: null, resolvedBy: 'main', mainNote: '기준 세 가지를 모두 확인했습니다.' } } });
     expect(readVerdict(owner, [card])).toEqual({ judge: '메인 Ghost', note: '기준 세 가지를 모두 확인했습니다.' });
+  });
+
+  it('does not attribute a timed-out decision to the owner', () => {
+    const card = acceptance({ proposal: { review: { recommend: 'approve', expiresAt: 1, resolvedBy: 'timeout' } } });
+    expect(readVerdict(verdict({ source: 'owner', outcome: 'pass' }), [card]).judge).toBe('응답 기한 만료');
   });
 
   it('keeps the owner as judge with their own words, and says nothing when the verdict only restates the acceptance', () => {
@@ -66,6 +72,35 @@ const header = (target: Work, patch: { pending?: number; link?: string; editor?:
   onEdit: () => undefined, onCancel: () => undefined,
   editor: patch.editor,
 }));
+
+describe('WorkReport', () => {
+  const file = (name: string) => ({ name, digest: 'a'.repeat(64), size: 32, mediaType: 'text/plain' });
+  const render = (row: Work) => {
+    const detail: WorkDetail = { work: row, decisions: [], children: [], ancestors: [], effects: [],
+      artifacts: [file('이전.md'), file('최종.md')], codingRuns: [] };
+    return renderToStaticMarkup(createElement(WorkReport, { detail }));
+  };
+
+  it('keeps only the actual submission with the verdict, even when the same bytes were published under two names', () => {
+    const markup = render(work({ state: 'done', result: { summary: '보고', artifacts: [file('최종.md')] },
+      verdict: verdict({ source: 'host', outcome: 'pass' }) }));
+    const [report, other] = markup.split('<details class="work-files"');
+    expect(report).toContain('자동 수용');
+    expect(report).not.toContain('통과');
+    expect(report).toContain('최종.md');
+    expect(report).not.toContain('이전.md');
+    expect(other).toContain('결과에 포함되지 않은 파일 1개');
+    expect(other).toContain('이전.md');
+  });
+
+  it('keeps an empty submission empty and does not resurrect a superseded draft', () => {
+    const result = { summary: '수정 전 답변', artifacts: [] };
+    expect(render(work({ state: 'done', result })).split('</section>')[0]).not.toContain('artifact-tile');
+    const revision = render(work({ result, verdict: verdict() }));
+    expect(revision).not.toContain('수정 전 답변');
+    expect(revision).not.toContain('artifact-tile');
+  });
+});
 
 describe('WorkHeader', () => {
   it('makes 확인 필요 itself the pointer to the waiting cards, counted, and says it once', () => {

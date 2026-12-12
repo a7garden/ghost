@@ -418,10 +418,11 @@ update/cache/                shell bundle and iPhone IPA proxied from the newest
 | `GET /api/health` | listener status and Host version, not model readiness |
 | `GET /api/state` | authenticated snapshot: ghosts, works (live + recent), decisions, notifications, conversations, settings |
 | `GET /api/conversations/:id?before=&limit=` | transcript page (from Pi entries) |
-| `GET /api/works/:id` | Work detail: tree, effects, artifacts, verdict |
-| `GET /api/artifacts/:digest` | artifact bytes; every authenticated principal reads any stored digest |
+| `GET /api/works?q=` | completed Work title search, including rows outside the snapshot |
+| `GET /api/works/:id` | Work detail: tree, effects, all published artifacts, verdict. Only `work.result.artifacts` belongs to the submission. |
+| `GET /api/artifacts/:digest` | artifact bytes; every authenticated principal reads any stored digest. Download only (`attachment`, `no-store`, sandbox CSP); previews read the bytes, not a page on the Host origin. |
 | `POST /api/artifacts` | raw bytes from any authenticated principal, up to 20 MiB; `Content-Type` is the media type, `X-Ghost-File-Name` is a percent-encoded UTF-8 filename (1–256 characters); returns `201` with an `ArtifactRef` JSON object (`digest`, `name`, `mediaType`, `size`). Invalid metadata returns `400`; oversized uploads return `413`, both with the standard `invalid` error envelope. Uploads need no Work row; unregistered digest reads use `application/octet-stream`. |
-| `GET /api/events?after=seq` | SSE: ledger events + live conversation deltas |
+| `GET /api/events?after=seq&conversation=id` | SSE: only ledger events replay after `seq`. Repeat `conversation` for live, non-replayed frames. Clients reread watched transcripts and open Work details after the stream opens. Idle streams send a comment every 15 seconds. |
 | `POST /api/commands` | `{ requestId, command }`, command is a contract union (`message.send`, `work.create`, `work.update`, `work.cancel`, `decision.resolve`, `ghost.update`, `schedule.*`, `device.*`, `settings.*`, …) |
 | `POST /api/pairing/claim` | device pairing with a one-time code |
 | `GET /api/providers/catalog` | provider presets and cached model metadata for every principal; public API catalogs are not account-verified, account-specific Codex models appear in settings |

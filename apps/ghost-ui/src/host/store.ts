@@ -9,7 +9,7 @@ export type Connection = 'connecting' | 'live' | 'offline';
 export const SILENT_MS = 4_000;
 /** After this long the drop is confirmed: backoff has reached its cap and failed once more. */
 export const CONFIRM_MS = 20_000;
-/** A reopened stream that has not failed for this long counts as live (it sends no open frame). */
+/** Confirm a quiet stream only after the Host has actually answered. */
 const PROOF_MS = 1_000;
 const SAVE_DELAY_MS = 2_000;
 
@@ -53,8 +53,6 @@ export function applyEvent(state: State, data: LedgerEventData): State {
     case 'decision':
       return { ...state, decisions: upsert(state.decisions, data.decision) };
     case 'effect':
-      return state;
-    case 'call':
       return state;
     case 'notification':
       return { ...state, notifications: upsert(state.notifications, data.notification) };
@@ -132,7 +130,9 @@ export class HostStore {
   private readonly liveListeners = new Map<string, Set<LiveListener>>();
   private readonly effectListeners = new Set<(event: LedgerEvent) => void>();
   private abort: AbortController | null = null;
-  private stopped = false;
+  private stopped = true;
+  private generation = 0;
+  private readonly openListeners = new Set<() => void>();
   private runtimeRevision = 0;
   /** The snapshot needs a fresh read before streaming: cached, refreshed or reset. */
   private stale = true;
@@ -207,6 +207,12 @@ export class HostStore {
     };
   }
 
+  /** Reconcile reads that aren't covered by ledger replay (transcripts and detail bundles). */
+  onStreamOpen(listener: () => void) {
+    this.openListeners.add(listener);
+    return () => { this.openListeners.delete(listener); };
+  }
+
   /** Every ledger event, including effects, for detail views that keep their own data. */
   onLedgerEvent(listener: (event: LedgerEvent) => void): () => void {
     this.effectListeners.add(listener);
@@ -227,13 +233,18 @@ export class HostStore {
     this.wakeSleep?.();
   }
 
+  // Connectivity returning is a reason to retry now, not proof that the Host is reachable.
+  private online = () => this.resume();
+
   start() {
+    if (!this.stopped) return;
     this.stopped = false;
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.saveWhenHidden);
       window.addEventListener('pagehide', this.save);
+      window.addEventListener('online', this.online);
     }
-    void this.loop();
+    void this.loop(++this.generation);
   }
 
   stop() {
@@ -247,6 +258,7 @@ export class HostStore {
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.saveWhenHidden);
       window.removeEventListener('pagehide', this.save);
+      window.removeEventListener('online', this.online);
     }
   }
 
@@ -264,14 +276,13 @@ export class HostStore {
     });
   }
 
-  private async loop() {
+  private async loop(generation: number) {
     this.delay = 500;
-    while (!this.stopped) {
+    while (!this.stopped && generation === this.generation) {
       // One controller per attempt: an abort during the snapshot read still ends only this attempt.
       const attempt = new AbortController();
       this.abort = attempt;
-      // The stream sends no open frame: a fresh read, an event, or an attempt alive for PROOF_MS
-      // proves the Host answers. Until then a dropped connection keeps its retry window.
+      // A pending fetch is not evidence of recovery. Only an actual response can end an outage.
       let proof: ReturnType<typeof setTimeout> | undefined;
       const proven = () => {
         clearTimeout(proof);
@@ -281,14 +292,22 @@ export class HostStore {
       };
       try {
         if (!this.snapshot.state || this.stale) {
-          const state = await this.client.state();
+          const state = await this.client.state(attempt.signal);
+          if (attempt.signal.aborted) continue;
+          this.runtimeRevision++;
           this.stale = false;
           this.set({ state, error: null });
           proven();
         }
-        if (this.snapshot.connection !== 'live') proof = setTimeout(proven, PROOF_MS);
+        if (attempt.signal.aborted) continue;
         await this.client.stream(this.snapshot.state!.seq, [...this.liveListeners.keys()], {
+          open: () => {
+            if (attempt.signal.aborted) return;
+            if (this.snapshot.connection !== 'live') proof = setTimeout(proven, PROOF_MS);
+            for (const listener of this.openListeners) listener();
+          },
           ledger: (event) => {
+            if (attempt.signal.aborted) return;
             proven();
             const state = this.snapshot.state;
             if (!state || event.seq <= state.seq) return;
@@ -308,24 +327,29 @@ export class HostStore {
             }
           },
           live: (event) => {
+            if (attempt.signal.aborted) return;
             proven();
             const id = event.type === 'message' ? event.message.conversationId : event.live.conversationId;
             for (const listener of this.liveListeners.get(id) ?? []) listener(event);
           },
           // The Host cannot bridge the gap: reread the snapshot, keeping the screen until it lands.
           reset: () => {
+            if (attempt.signal.aborted) return;
             this.stale = true;
             attempt.abort();
           },
         }, attempt.signal);
         clearTimeout(proof);
+        // A proxy can end a response cleanly. Back off just as for a failed connection.
+        if (!attempt.signal.aborted) throw new Error('이벤트 스트림 연결이 끊겼습니다.');
       } catch (error) {
         clearTimeout(proof);
-        if (this.stopped) return;
+        if (this.stopped || generation !== this.generation) return;
         if (attempt.signal.aborted) continue;
         this.set({ connection: 'offline', offlineSince: this.snapshot.offlineSince ?? Date.now(), error: error instanceof Error ? error.message : String(error) });
-        await this.sleep(this.delay);
-        this.delay = Math.min(this.delay * 2, 10_000);
+        const wait = this.delay;
+        this.delay = Math.min(wait * 2, 10_000);
+        await this.sleep(wait);
       }
     }
   }

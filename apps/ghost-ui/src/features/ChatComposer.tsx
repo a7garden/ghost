@@ -11,6 +11,8 @@ import { ModelPicker } from '../pets/ModelPicker';
 import { useHost } from '../host/context';
 import { useHostState } from '../host/store';
 import { toneFor } from './ghostState';
+import { fromLocalInput, toLocalInput } from './Schedules';
+import { sendLaterPresets } from './time';
 import { useProjectMentions } from '../components/composer/ProjectMentions';
 import type { MessageSend } from './outbox';
 import { composerDrafts, type DraftValues } from './composerDrafts';
@@ -27,13 +29,6 @@ const commandWords: Record<string, string[]> = {
 
 type Mode = DraftValues['mode'];
 
-/** Quick send-later moments, each resolved against the current time when chosen. */
-const whenPresets: { id: string; label: string; at(now: Date): Date }[] = [
-  { id: 'hour', label: '1시간 뒤', at: now => new Date(now.getTime() + 60 * 60_000) },
-  { id: 'evening', label: '오늘 저녁 6시', at: now => { const at = new Date(now); at.setHours(18, 0, 0, 0); if (at <= now) at.setDate(at.getDate() + 1); return at; } },
-  { id: 'morning', label: '내일 아침 9시', at: now => { const at = new Date(now); at.setDate(at.getDate() + 1); at.setHours(9, 0, 0, 0); return at; } },
-];
-const localInput = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 const whenLabel = (at: number) => new Date(at).toLocaleString('ko-KR', { month: 'short', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
 /**
@@ -104,7 +99,7 @@ export function ChatComposer({ ghost, conversationId, running, busy, draft, setD
   // Criteria and deadline survive mode switches; only a successful send clears them.
   const switchMode = (next: Mode) => {
     setMode(next); setBlocked('');
-    setLaterAt(next === 'later' ? whenPresets[0].at(new Date()).getTime() : null);
+    setLaterAt(next === 'later' ? sendLaterPresets(new Date())[0].at : null);
     focus();
   };
   const resetDraft = () => {
@@ -240,11 +235,11 @@ export function ChatComposer({ ghost, conversationId, running, busy, draft, setD
         <fieldset disabled={sending} className="border-0 p-0 m-0 min-w-0 basis-full"><WorkModelFields slot={slot} retrySlot={retrySlot} onSlot={setSlot} onRetry={setRetrySlot}/></fieldset>
       </div> : mode === 'later' ? <div className="composer-fields">
         <div className="when-chips" role="group" aria-label="보낼 시각">
-          {whenPresets.map(preset => { const at = preset.at(new Date()).getTime(); return <button key={preset.id} type="button" className="when-chip"
-            aria-pressed={laterAt !== null && Math.abs(laterAt - at) < 60_000} onClick={() => { setLaterAt(at); focus(); }}>{preset.label}</button>; })}
+          {sendLaterPresets(new Date()).map(({ label, at }) => <button key={label} type="button" className="when-chip" disabled={sending}
+            aria-pressed={laterAt !== null && Math.abs(laterAt - at) < 60_000} onClick={() => { setLaterAt(at); focus(); }}>{label}</button>)}
           <label className="when-chip when-chip--custom"><span className="sr-only">직접 고르기</span>
-            <input type="datetime-local" value={laterAt ? localInput(new Date(laterAt)) : ''} min={localInput(new Date())}
-              onChange={event => setLaterAt(event.target.value ? new Date(event.target.value).getTime() : null)}/></label>
+            <input type="datetime-local" value={laterAt ? toLocalInput(laterAt) : ''} min={toLocalInput(Date.now())} disabled={sending}
+              onChange={event => setLaterAt(fromLocalInput(event.target.value))}/></label>
         </div>
       </div> : undefined}
       leading={<>

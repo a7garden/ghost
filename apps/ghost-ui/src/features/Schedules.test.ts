@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest';
+import { sendLaterPresets } from './time';
 import { fromLocalInput, intervalLabel, scheduleStateLabel, scheduleTimingSpec, specLabel, toLocalInput } from './Schedules';
+
+it('labels the actual local date of the evening shortcut across the cutoff and year boundary', () => {
+  expect(sendLaterPresets(new Date(2026, 11, 31, 17, 59))[1]).toEqual({ label: '오늘 저녁 6시', at: +new Date(2026, 11, 31, 18) });
+  expect(sendLaterPresets(new Date(2026, 11, 31, 18))[1]).toEqual({ label: '내일 저녁 6시', at: +new Date(2027, 0, 1, 18) });
+});
 
 it('formats intervals in Korean units', () => {
   expect(intervalLabel(60)).toBe('1분');

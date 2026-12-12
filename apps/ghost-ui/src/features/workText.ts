@@ -49,10 +49,11 @@ const RESTATED = /^(Accepted by the owner\.|accepted by the owner before import|
 export function readVerdict(verdict: Verdict, decisions: Decision[]): { judge: string; note: string | null } {
   if (verdict.source === 'checks') return { judge: '확인 규칙', note: RESTATED.test(verdict.reasons.trim()) ? null : verdict.reasons.trim() || null };
   if (verdict.source === 'review') return { judge: '검토', note: verdict.reasons.trim() || null };
-  if (verdict.source === 'host') return { judge: '자동 수용', note: null };
+  if (verdict.source === 'host') return { judge: '호스트', note: '실행 범위를 확인해 자동으로 수용했습니다. 결과 내용은 따로 검토하지 않았습니다.' };
   const card = decisions.find(decision => decision.kind === 'accept_result' && decision.resolvedAt === verdict.at);
   const review = card ? reviewOf(card.proposal) : null;
   if (review?.resolvedBy === 'main') return { judge: '메인 Ghost', note: review.mainNote?.trim() || null };
+  if (review?.resolvedBy === 'timeout') return { judge: '응답 기한 만료', note: card?.answer?.trim() || null };
   if (card) return { judge: '소유자', note: card.answer?.trim() || null };
   return { judge: '소유자', note: RESTATED.test(verdict.reasons.trim()) ? null : verdict.reasons.trim() || null };
 }

@@ -162,6 +162,7 @@ describe('readable cards', () => {
   it('drops a heading the detail repeats, so a question never prints twice', () => {
     const old = decision({ kind: 'question', title: '어느 쪽으로 할까요?', detail: '어느 쪽으로 할까요?\n\n- A는 빠릅니다' });
     expect(cardDetail(old, old.title, null)).toBe('- A는 빠릅니다');
+    expect(cardDetail(decision({ detail: '배포하지 않았습니다.' }), '배포', null)).toBe('배포하지 않았습니다.');
     expect(cardDetail(decision({ title: '같음', detail: '같음' }), '같음', null)).toBe('');
   });
 
@@ -384,7 +385,8 @@ describe('secureFormBody', () => {
     expect(secureFormBody(noOrigin, values, true))
       .toEqual({ body: { kind: 'login', username: 'a', password: 'p', origin: 'https://new.example.com', save: true } });
     expect(secureFormBody(noOrigin, { ...values, origin: ' ' }, true)).toEqual({ error: 'https://로 시작하는 주소를 입력해 주세요.' });
-    expect('body' in secureFormBody(loginRequest, values, true) && secureFormBody(loginRequest, values, true).body.origin).toBeUndefined();
+    const resolved = secureFormBody(loginRequest, values, true);
+    expect('body' in resolved && resolved.body.origin).toBeUndefined();
   });
 
   it('refuses an incomplete login before anything reaches the wire', () => {

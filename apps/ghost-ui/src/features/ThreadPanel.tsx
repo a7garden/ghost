@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { ArrowUpRight, X } from 'lucide-react';
-import { TERMINAL_WORK_STATES, type State, type WorkDetail } from '@ghost/contract';
+import { TERMINAL_WORK_STATES, type State } from '@ghost/contract';
 import { LifecycleTrack, StateGlyph, glyphLabel, workGlyph } from '../components/agent';
 import { DotAvatar } from '../components/DotAvatar';
 import { InlineText } from '../components/MessageBody';
 import { Transcript } from '../components/TranscriptMessage';
-import { useHost } from '../host/context';
-import { HostError } from '../host/client';
+import { useWorkDetail } from './workDetailFeed';
 import { InlineError, Row, SkeletonChat } from '../ui';
 import { DecisionCard } from './Decision';
 import { useConversationFeed } from './conversationFeed';
@@ -32,39 +31,9 @@ export function ThreadPanel({ workId, state, closing = false, onClosed, onClose,
   onOpenThread(id: string): void;
   onOpenPage(id: string): void;
 }) {
-  const { client, store } = useHost();
   const now = useNow();
-  const [detail, setDetail] = useState<WorkDetail | null>(null);
-  const [missing, setMissing] = useState(false);
-  /** The last read failed for another reason than not-found: the previous detail stays on screen. */
-  const [loadError, setLoadError] = useState('');
-  const [attempt, setAttempt] = useState(0);
-  // The ledger row in the snapshot is current; the detail bundle adds children, decisions and effects.
-  const work = state.works.find(item => item.id === workId) ?? detail?.work ?? null;
-  useEffect(() => {
-    let alive = true;
-    // Reloads can overlap; only the newest response may replace the detail.
-    let latest = 0;
-    const load = () => {
-      const ticket = ++latest;
-      return client.work(workId).then(next => { if (alive && ticket === latest) { setDetail(next); setMissing(false); setLoadError(''); } })
-        .catch((e: unknown) => {
-          if (!alive || ticket !== latest) return;
-          // Only the host saying the Work is gone means gone; a dropped connection is not.
-          if (e instanceof HostError && e.code === 'not_found') { setMissing(true); setLoadError(''); }
-          else setLoadError(e instanceof Error ? e.message : '스레드를 읽지 못했습니다.');
-        });
-    };
-    void load();
-    // The root's updatedAt also changes on a reconnect snapshot. Child updates arrive independently.
-    const stop = store.onLedgerEvent(event => {
-      const data = event.data;
-      const touched = data.type === 'work' && 'work' in data ? data.work.parentId === workId
-        : data.type === 'decision' && 'decision' in data ? data.decision.workId === workId : false;
-      if (touched) void load();
-    });
-    return () => { alive = false; stop(); };
-  }, [client, store, workId, attempt, work?.updatedAt]);
+  const { detail, notFound: missing, loadError, reloading, reload: refreshDetail } = useWorkDetail(workId);
+  const work = missing ? null : state.works.find(item => item.id === workId) ?? detail?.work ?? null;
   const { feed, loading, olderLoading, loadOlder, error: feedError, reload } = useConversationFeed(work?.conversationId ?? null);
   useEffect(() => {
     // An open popover or dialog consumes Escape first (Radix marks it handled); Escape while typing belongs to the field.
@@ -105,7 +74,7 @@ export function ThreadPanel({ workId, state, closing = false, onClosed, onClose,
       </div>}
     </header>
     <div className="thread-panel__body">
-      {loadError && <InlineError onRetry={() => setAttempt(value => value + 1)} retryLabel="다시 시도">스레드를 새로 읽지 못했습니다 · {loadError}</InlineError>}
+      {loadError && <InlineError onRetry={refreshDetail} pending={reloading} retryLabel="다시 시도">스레드를 새로 읽지 못했습니다 · {loadError}</InlineError>}
       {!work && !missing && !loadError && <SkeletonChat label="스레드를 불러오는 중"/>}
       {work && <>
       {!TERMINAL_WORK_STATES.includes(work.state) && <LifecycleTrack state={work.state} needsOwner={pending.length > 0}/>}
@@ -114,8 +83,12 @@ export function ThreadPanel({ workId, state, closing = false, onClosed, onClose,
         <h3 className="section-title">맡긴 내용</h3>
         <p>{work.brief}</p>
       </div>}
+      {!reviewing && work.acceptance.criteria.trim() && <div className="thread-request">
+        <h3 className="section-title">완료 기준</h3>
+        <p>{work.acceptance.criteria}</p>
+      </div>}
       {!reviewing && detail && work.updatedAt === detail.work.updatedAt && <WorkReport detail={detail}/>}
-      {pending.map(decision => <DecisionCard inWork key={decision.id} decision={decision} ghostName={names.get(decision.ghostId) ?? 'Ghost'} workTitle={work.title} onResolved={() => undefined}/>)}
+      {pending.map(decision => <DecisionCard inWork key={decision.id} decision={decision} ghostName={names.get(decision.ghostId) ?? 'Ghost'} workTitle={work.title} onResolved={() => void refreshDetail()}/>)}
       {children.length > 0 && <section className="thread-panel__section">
         <h3 className="section-title">위임한 스레드</h3>
         {children.map(child => <Row key={child.id} size="menu" className="w-full" onClick={() => onOpenThread(child.id)}>

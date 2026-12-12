@@ -305,7 +305,14 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
     const bytes = await core.artifacts.read(digest);
     // Store reads allocate fresh ArrayBuffer-backed bytes, which is what Bun's body union accepts.
     const body = bytes as Uint8Array<ArrayBuffer>;
-    return new Response(body, { headers: { "content-type": rows[0]?.mediaType ?? "application/octet-stream", "x-content-type-options": "nosniff" } });
+    // Published files are data, not pages on the authenticated Host origin. Previews fetch the bytes.
+    return new Response(body, { headers: {
+      "content-type": rows[0]?.mediaType ?? "application/octet-stream",
+      "content-disposition": "attachment",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+    } });
   }
 
   function serveEvents(request: Request, url: URL, access: Access): Response {

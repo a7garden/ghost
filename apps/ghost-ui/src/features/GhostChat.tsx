@@ -128,7 +128,8 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
     : ghost.deletedAt !== null || ghost.state === 'retired' ? '보관된 Ghost의 대화입니다.'
     : ghost.state === 'paused' ? 'Ghost를 재개하면 이 대화에 메시지를 보낼 수 있습니다.'
     : project?.state === 'paused' ? '프로젝트를 재개하면 이 대화에 메시지를 보낼 수 있습니다.' : null;
-  const { feed: page, loading, olderLoading, loadOlder, error, setError } = useConversationFeed(conversationId);
+  const { feed: page, loading, olderLoading, loadOlder, error: readError, reload } = useConversationFeed(conversationId);
+  const [error, setError] = useState('');
   const [savedDraft] = useState(() => conversationId ? composerDrafts(client).get(conversationId) : undefined);
   const [draft, setDraft] = useState(savedDraft?.text ?? '');
   const instanceId = useId();
@@ -284,7 +285,7 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
         onOpen={() => openThread(work.id, true)} onOpenPage={() => openWork(work.id)}/> };
     }) : [];
 
-  const empty = !hasContent && !running && !loading && !error && extras.length === 0;
+  const empty = !hasContent && !running && !loading && !readError && !error && extras.length === 0;
   const welcome = setup && empty && !readOnly && !draft && !savedDraft && !pending.length;
   const setupLink = setup && <Button asChild><a href={`#${settingsPath(setup)}`}>
     {setup === 'providers' ? '제공자 설정' : '기본 모델 선택'}<ArrowRight aria-hidden="true"/>
@@ -370,6 +371,8 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
           onPost={command => { setFollowKey(key => key + 1); outbox.post(command); }} onStop={stop} onError={setError} nextMessages={suggestions.filter(item => !page.messages.slice(-12).some(row => row.role === 'assistant' && row.text.trim() === item.trim()))}/>
       </>}
       footer={<>
+        {readError && <div className="chat-error" role="alert"><CircleAlert size={15} aria-hidden="true"/><span>{readError}</span>
+          <Button type="button" variant="ghost" size="sm" onClick={reload}>다시 시도</Button></div>}
         {error && <div className="chat-error" role="alert"><CircleAlert size={15} aria-hidden="true"/><span>{error}</span><Button type="button" variant="ghost" size="icon" className="size-6 shrink-0" aria-label="오류 메시지 닫기" onClick={() => setError('')}><X size={14}/></Button></div>}
         {!welcome && !readOnly && <p id={keyboardHelpId} className="sr-only m-0">{touch ? '보내기 버튼으로 전송 · Return으로 줄바꿈' : 'Enter로 보내기 · Shift + Enter로 줄바꿈'}{busy ? ' · 추가 지시는 진행 중인 응답에 전달됩니다.' : ''}</p>}
       </>}>

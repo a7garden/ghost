@@ -71,6 +71,8 @@ export class HostError extends Error {
 }
 
 export type StreamHandlers = {
+  /** The Host has installed its watchers. Live conversation frames have no replay cursor. */
+  open(): void;
   ledger(event: LedgerEvent): void;
   live(event: LiveEvent): void;
   /** `after` is too old; refetch state. */
@@ -187,6 +189,20 @@ export type CodingSessionChanges = {
   dirty: boolean;
 };
 
+/** Combine caller cancellation and a resettable read deadline, including on WebKit without AbortSignal.any. */
+function readDeadline(parent?: AbortSignal, ms = 30_000) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (parent?.aborted) abort();
+  else parent?.addEventListener('abort', abort, { once: true });
+  let timer = setTimeout(abort, ms);
+  return {
+    signal: controller.signal,
+    heartbeat() { clearTimeout(timer); timer = setTimeout(abort, ms); },
+    dispose() { clearTimeout(timer); parent?.removeEventListener('abort', abort); },
+  };
+}
+
 const codingSessionsPath = '/api/coding/sessions';
 const codingSessionPath = (id: string) => `${codingSessionsPath}/${encodeURIComponent(id)}`;
 const codingJson = (method: 'POST' | 'PATCH', input: unknown): RequestInit => ({
@@ -230,14 +246,22 @@ export class HostClient {
     } catch (caught) {
       throw caught instanceof HostError ? caught : new HostError('network', 'Ghost 호스트에 연결할 수 없습니다.');
     }
-    const body = (await response.json().catch(() => null)) as { error?: ApiError } | null;
+    const body = (await response.json().catch(() => {
+      if (response.ok) throw new HostError('network', '호스트 응답을 끝까지 읽지 못했습니다.');
+      return null;
+    })) as { error?: ApiError } | null;
     if (response.status === 401 && shell) void shellCall({ type: 'revoked' }).catch(() => {});
     if (!response.ok) throw new HostError(body?.error?.code ?? 'internal', body?.error?.message ?? `요청이 실패했습니다 (${response.status}).`);
     return body as T;
   }
 
-  state(): Promise<State> {
-    return this.json('/api/state');
+  private read<T>(path: string, signal?: AbortSignal): Promise<T> {
+    const deadline = readDeadline(signal);
+    return this.json<T>(path, { signal: deadline.signal }).finally(deadline.dispose);
+  }
+
+  state(signal?: AbortSignal): Promise<State> {
+    return this.read('/api/state', signal);
   }
 
   notification(id: string, signal: AbortSignal): Promise<Notification> {
@@ -474,14 +498,14 @@ export class HostClient {
     });
   }
 
-  conversation(id: string, before?: string | null, limit = 50): Promise<ConversationPage> {
+  conversation(id: string, before?: string | null, limit = 50, signal?: AbortSignal): Promise<ConversationPage> {
     const query = new URLSearchParams({ limit: String(limit) });
     if (before) query.set('before', before);
-    return this.json(`/api/conversations/${encodeURIComponent(id)}?${query}`);
+    return this.read(`/api/conversations/${encodeURIComponent(id)}?${query}`, signal);
   }
 
-  work(id: string): Promise<WorkDetail> {
-    return this.json(`/api/works/${encodeURIComponent(id)}`);
+  work(id: string, signal?: AbortSignal): Promise<WorkDetail> {
+    return this.read(`/api/works/${encodeURIComponent(id)}`, signal);
   }
 
   searchCompletedWorks(query: string, signal: AbortSignal): Promise<CompletedWorkMatch[]> {
@@ -853,13 +877,24 @@ export class HostClient {
     });
   }
 
-  /** Artifact bytes as an object URL; callers may type an image/PDF for its native decoder. Revoke when done. */
+  /** Preview bytes without turning untrusted markup into a document on the app origin. Revoke when done. */
   async artifactUrl(digest: string, mediaType?: string): Promise<string> {
     const response = await this.request(`/api/artifacts/${digest}`, { headers: this.headers() });
     if (response.status === 401 && shell) void shellCall({ type: 'revoked' }).catch(() => {});
     if (!response.ok) throw new HostError('not_found', '파일을 불러올 수 없습니다.');
     const blob = await response.blob();
-    return URL.createObjectURL(mediaType ? blob.slice(0, blob.size, mediaType) : blob);
+    // Object URLs inherit our origin, not the download response's CSP. Keep SVG images on an opaque origin.
+    const type = (mediaType ?? blob.type).split(';')[0].trim().toLowerCase();
+    if (type === 'image/svg+xml') {
+      return new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob.slice(0, blob.size, type));
+      });
+    }
+    const preview = /^image\/(?:png|apng|gif|jpeg|webp|avif|bmp|x-icon|heic|heif)$/.test(type) || type === 'application/pdf';
+    return URL.createObjectURL(blob.slice(0, blob.size, preview ? type : 'application/octet-stream'));
   }
 
   async artifactText(digest: string): Promise<string> {
@@ -876,20 +911,30 @@ export class HostClient {
   async stream(after: number, conversations: string[], handlers: StreamHandlers, signal: AbortSignal): Promise<void> {
     const query = new URLSearchParams({ after: String(after) });
     for (const id of conversations) query.append('conversation', id);
-    const response = await this.request(`/api/events?${query}`, { headers: this.headers({ Accept: 'text/event-stream' }), signal });
-    if (response.status === 401 && shell) void shellCall({ type: 'revoked' }).catch(() => {});
-    if (!response.ok || !response.body) throw new HostError('network', '이벤트 스트림에 연결할 수 없습니다.');
-    for await (const { event, data } of serverEvents(response.body)) {
-      if (!data) continue;
-      const payload = JSON.parse(data) as unknown;
-      if (event === 'ledger') handlers.ledger(payload as LedgerEvent);
-      else if (event === 'live') handlers.live(payload as LiveEvent);
-      else if (event === 'reset') handlers.reset();
-    }
+    // The Host sends a comment every 15s even when idle. A half-open socket may never report EOF.
+    const idle = readDeadline(signal, 45_000);
+    try {
+      const response = await this.request(`/api/events?${query}`, {
+        headers: this.headers({ Accept: 'text/event-stream' }), signal: idle.signal,
+      });
+      if (response.status === 401 && shell) void shellCall({ type: 'revoked' }).catch(() => {});
+      if (!response.ok || !response.body || !/^text\/event-stream(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')) {
+        void response.body?.cancel().catch(() => {});
+        throw new HostError('network', '이벤트 스트림에 연결할 수 없습니다.');
+      }
+      handlers.open();
+      for await (const { event, data } of serverEvents(response.body, idle.heartbeat)) {
+        if (!data) continue;
+        const payload = JSON.parse(data) as unknown;
+        if (event === 'ledger') handlers.ledger(payload as LedgerEvent);
+        else if (event === 'live') handlers.live(payload as LiveEvent);
+        else if (event === 'reset') handlers.reset();
+      }
+    } finally { idle.dispose(); }
   }
 }
 
-async function* serverEvents(body: ReadableStream<Uint8Array>) {
+async function* serverEvents(body: ReadableStream<Uint8Array>, heartbeat?: () => void) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   try {
@@ -899,6 +944,7 @@ async function* serverEvents(body: ReadableStream<Uint8Array>) {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) return;
+      heartbeat?.();
       buffer += decoder.decode(value, { stream: true });
       let start = 0;
       for (let end = buffer.indexOf('\n'); end >= 0; end = buffer.indexOf('\n', start)) {

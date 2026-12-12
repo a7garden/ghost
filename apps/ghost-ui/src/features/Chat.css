@@ -40,7 +40,7 @@
   }
   .chat-layout .chat-composer { --composer-surface-padding: 13px 12px 10px; --composer-text-padding: 4px 6px; }
   .chat-layout .composer-chip {
-    flex: none;
+    flex: 0 1 auto;
     min-height: var(--composer-action-size);
     border-radius: var(--radius-control);
     color: var(--ghost-ink2);
@@ -53,7 +53,14 @@
     background: var(--ghost-signal-tint);
   }
   .chat-layout .ghost-composer__footer:has(.composer-chip) { gap: 4px; }
-  .chat-layout .ghost-composer__footer:has(.composer-chip) .ghost-composer__footer-actions { flex: 1 1 5rem; }
+  .chat-layout .ghost-composer__footer > .composer-chip { flex: none; }
+  /* Reserve the submit/stop targets. A long model name can truncate, never cover another action. */
+  .chat-layout .ghost-composer__footer-actions:has(.chat-composer__model) {
+    flex: 1 1 calc(var(--composer-action-size) + 5rem);
+  }
+  .chat-layout .ghost-composer__footer-actions:has(.chat-stop) {
+    flex-basis: calc(2 * var(--composer-action-size) + 5.5rem);
+  }
   .chat-layout .ghost-composer__send[data-labeled] { padding-inline: 14px; }
   .chat-signature {
     display: inline-flex;
@@ -75,7 +82,7 @@
     .chat-layout .composer-mode__close { min-width: 44px; min-height: 44px; }
     .chat-layout .composer-field > input { font-size: 16px; }
   }
-  .chat-layout .chat-composer__project { margin-inline-end: auto; }
+  .chat-layout .chat-composer__project { min-width: 0; max-width: min(12rem, 34%); margin-inline-end: auto; }
   .chat-layout .composer-plus__trigger { background: none; }
   .chat-layout .composer-plus__trigger:is(:hover, [aria-expanded='true']) { color: var(--ghost-ink); background: var(--ghost-hover2); }
   .chat-readonly { margin: 0; padding: 8px 0; color: var(--ghost-ink2); font-size: var(--text-ui); }
@@ -278,7 +285,9 @@
   @container (max-width: 30rem) {
     .chat-layout .thread-card__end { display: none; }
     .chat-layout .thread-card:has(.touch-context__trigger) .thread-card__arrow { display: none; }
-    .chat-layout .chat-composer__project { order: -1; flex: 1 0 100%; max-width: 100%; }
+    .chat-layout .ghost-composer__footer:has(.chat-composer__model) .chat-composer__project {
+      order: -1; flex: 1 0 100%; max-width: 100%;
+    }
   }
 
   .transcript-event[data-kind='note'] { margin-inline: 0; color: var(--ghost-ink3); text-align: start; }

@@ -25,8 +25,9 @@ export function conversationPath(row: Conversation, ghost?: Ghost) {
   return row.id === ghost?.directConversationId && row.scopeId == null ? base : `${base}?conversation=${encodeURIComponent(row.id)}`;
 }
 
-export function originConversation(state: State, work: Work) {
-  const root = work.parentId ? state.works.find(item => item.id === work.rootId) : work;
+export function originConversation(state: State, work: Work, ancestors: readonly Work[] = []) {
+  // A historical root can be outside the bounded state snapshot but still be in the detail bundle.
+  const root = work.parentId ? ancestors.find(item => item.id === work.rootId) ?? state.works.find(item => item.id === work.rootId) : work;
   return root && state.conversations.find(row => row.kind === 'direct' && row.id === root.originConversationId);
 }
 

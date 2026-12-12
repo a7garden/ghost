@@ -16,6 +16,82 @@ describe('HostClient on the Cloudflare Access origin', () => {
     expect(fetch).toHaveBeenCalledWith('/api/state', expect.objectContaining({ redirect: 'manual' }));
   });
 
+  it('keeps downloaded markup inert without changing bytes or overriding a raster preview', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<p>보고서</p>', { headers: { 'content-type': 'text/html' } })));
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
+    try {
+      const client = new HostClient();
+      await client.artifactUrl('abc');
+      const download = create.mock.calls[0]![0] as Blob;
+      expect(download.type).toBe('application/octet-stream');
+      expect(await download.text()).toBe('<p>보고서</p>');
+      await client.artifactUrl('abc', 'image/png');
+      expect((create.mock.calls[1]![0] as Blob).type).toBe('image/png');
+    } finally { create.mockRestore(); }
+  });
+
+  it('rejects a truncated response instead of substituting a null snapshot or confirming a write', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"seq":')));
+    const client = new HostClient();
+    await expect(client.state()).rejects.toMatchObject({ code: 'network' });
+    await expect(client.send({ type: 'notification.read', notificationIds: ['n'] })).rejects.toMatchObject({ code: 'network' });
+  });
+
+  it('opens only genuine event streams, including a quiet Host with no replay', async () => {
+    const handlers = { open: vi.fn(), ledger: vi.fn(), live: vi.fn(), reset: vi.fn() };
+    const client = new HostClient();
+    const signal = new AbortController().signal;
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response('gateway'))
+      .mockResolvedValueOnce(new Response('retry: 5000\n\n', { headers: { 'content-type': 'text/event-stream' } })));
+    await expect(client.stream(0, [], handlers, signal)).rejects.toMatchObject({ code: 'network' });
+    expect(handlers.open).not.toHaveBeenCalled();
+    await client.stream(0, [], handlers, signal);
+    expect(handlers.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts idle keepalives as traffic but ends a silently stalled stream', async () => {
+    vi.useFakeTimers();
+    let push!: () => void;
+    vi.stubGlobal('fetch', vi.fn(async (_url, { signal }) => new Response(new ReadableStream({
+      start(controller) {
+        push = () => controller.enqueue(new TextEncoder().encode(': keepalive\n\n'));
+        signal.addEventListener('abort', () => controller.error(signal.reason));
+      },
+    }), { headers: { 'content-type': 'text/event-stream; charset=utf-8' } })));
+    const handlers = { open: vi.fn(), ledger: vi.fn(), live: vi.fn(), reset: vi.fn() };
+    const stopped = vi.fn();
+    try {
+      const done = new HostClient().stream(0, [], handlers, new AbortController().signal).catch(stopped);
+      await vi.advanceTimersByTimeAsync(35_000);
+      push();
+      await vi.advanceTimersByTimeAsync(35_000);
+      expect(stopped).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(11_000);
+      await done;
+      expect(stopped).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('cancels stalled reads on the deadline or caller abort without cancelling the parent', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn((_url, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason));
+    })));
+    try {
+      const client = new HostClient();
+      const parent = new AbortController();
+      const expired = expect(client.state(parent.signal)).rejects.toMatchObject({ code: 'network' });
+      await vi.advanceTimersByTimeAsync(30_000);
+      await expired;
+      expect(parent.signal.aborted).toBe(false);
+      const cancelled = expect(client.work('w', parent.signal)).rejects.toMatchObject({ code: 'network' });
+      parent.abort();
+      await cancelled;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('keeps an unreachable Host a network error without reloading', async () => {
     const reload = vi.fn();
     vi.stubGlobal('window', { location: { reload } });

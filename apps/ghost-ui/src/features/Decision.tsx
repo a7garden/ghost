@@ -145,7 +145,7 @@ function commandRiskIsHigh(proposal: Record<string, unknown>): boolean {
 export function cardDetail(decision: Decision, heading: string, resultSummary: string | null): string {
   let detail = (resultSummary ? decision.detail.replace(resultSummary, '') : decision.detail).trim();
   const head = heading.trim();
-  if (head && detail.startsWith(head)) detail = detail.slice(head.length).trim();
+  if (head && (detail === head || detail.startsWith(`${head}\n`))) detail = detail.slice(head.length).trim();
   const policy = decision.proposal?.policy && typeof decision.proposal.policy === 'object'
     ? decision.proposal.policy as { evaluation?: { reason?: unknown } }
     : null;
@@ -416,7 +416,7 @@ function ResultReport({ text, artifacts, criteria, alone = false }: { text: stri
   return <div className="decision__report" data-alone={alone || undefined}>
     {/* Focusable, so a keyboard can scroll a long report. */}
     {text && <div className="decision__report-text decision__detail--md" role="region" aria-label="결과 보고 전문" tabIndex={0}><MessageBody text={text}/></div>}
-    {artifacts.length > 0 && <div className="decision__files">{artifacts.map(artifact => <ArtifactPreview key={artifact.digest} artifact={artifact}/>)}</div>}
+    {artifacts.length > 0 && <div className="decision__files">{artifacts.map(artifact => <ArtifactPreview key={`${artifact.digest}:${artifact.name}`} artifact={artifact}/>)}</div>}
     {criteria && <div className="decision__criteria"><span>완료 기준</span><p>{criteria}</p></div>}
   </div>;
 }

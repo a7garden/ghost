@@ -6,8 +6,7 @@
 .project-chip svg { flex-shrink: 0; }
 .project-chip:hover { background: var(--ghost-hover); color: var(--ghost-ink); }
 .project-chip:focus-visible { outline: 2px solid var(--ghost-ink2); outline-offset: 2px; }
-.chat-composer__project { min-width: 0; max-width: min(12rem, 34%); }
-.chat-composer__project a { display: flex; align-items: center; gap: 5px; min-height: 28px; padding-inline: 5px; color: var(--ghost-ink3); font-size: var(--text-caption); text-decoration: none; }
+.chat-composer__project a { display: flex; width: fit-content; max-width: 100%; align-items: center; gap: 5px; min-height: 28px; padding-inline: 5px; color: var(--ghost-ink3); font-size: var(--text-caption); text-decoration: none; }
 .chat-composer__project a:hover, .chat-composer__project a:focus-visible { color: var(--ghost-ink); }
 .chat-composer__project svg { flex: none; }
 .chat-composer__project span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

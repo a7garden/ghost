@@ -690,11 +690,20 @@ describe("API server", () => {
     expect(ownerResponse.status).toBe(200);
     expect(ownerResponse.headers.get("content-type")).toBe("text/plain");
     expect(ownerResponse.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(ownerResponse.headers.get("content-disposition")).toBe("attachment");
+    expect(ownerResponse.headers.get("cache-control")).toBe("no-store");
+    expect(ownerResponse.headers.get("content-security-policy")).toContain("sandbox;");
     expect(new Uint8Array(await ownerResponse.arrayBuffer())).toEqual(content);
 
     const deviceResponse = await get(`/api/artifacts/${ref.digest}`, deviceToken);
     expect(deviceResponse.status).toBe(200);
     expect(new Uint8Array(await deviceResponse.arrayBuffer())).toEqual(content);
+    const markup = await core.artifacts.put(new TextEncoder().encode("<p>report</p>"), "report.html", "text/html");
+    ledger.tx(() => ledger.addArtifact(workId, markup));
+    const report = await get(`/api/artifacts/${markup.digest}`, deviceToken);
+    expect(report.headers.get("content-disposition")).toBe("attachment");
+    expect(report.headers.get("content-security-policy")).toContain("default-src 'none'");
+    expect(await report.text()).toBe("<p>report</p>");
     expect((await get(`/api/artifacts/${ref.digest}`)).status).toBe(401);
     expect((await get(`/api/works/${workId}`, deviceToken)).status).toBe(200);
     expect((await get(`/api/artifacts/${"z".repeat(64)}`, OWNER_TOKEN)).status).toBe(404);

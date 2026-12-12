@@ -9,7 +9,7 @@ import { useHost } from '../host/context';
 import { uiTerms } from '../uiText';
 import { DecisionCard, resolvedText } from './Decision';
 import { conversationPath, originConversation } from './conversationThreads';
-import { decisionChip, decisionHeading, decisionTone } from './decisionText';
+import { decisionChip, decisionHeading, decisionTone, settledDecisionLabel } from './decisionText';
 import { deferDecision, ownerOrder, pruneLater, recommendedLabel, recommendedResolution, undeferDecision, useLater } from './decisionQueue';
 import { pendingDecisions } from './ghostState';
 import { relativeTime, useNow } from './time';
@@ -19,8 +19,6 @@ import './Inbox.css';
 
 const SETTLED_PREVIEW = 8;
 const NOTIFICATION_PAGE = 20;
-
-const settledLabel: Record<Decision['state'], string> = { pending: '', approved: '승인됨', denied: '거부됨', answered: '답변됨', cancelled: '취소됨' };
 
 const decisionPath = (id: string) => `/inbox?decision=${encodeURIComponent(id)}`;
 
@@ -206,13 +204,17 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
 
   const settledRow = (decision: Decision) => {
     const by = reviewOf(decision.proposal)?.resolvedBy;
-    const result = settledLabel[decision.state];
-    const glyph = decision.state === 'denied' ? 'failed' : decision.state === 'cancelled' ? 'cancelled' : 'done';
+    const result = settledDecisionLabel(decision);
+    const conversation = !decision.workId && state.conversations.find(row => row.id === decision.conversationId && row.kind === 'direct');
+    const path = decision.workId ? `/work/${encodeURIComponent(decision.workId)}`
+      : conversation && conversationPath(conversation, state.ghosts.find(ghost => ghost.id === conversation.ghostId));
+    const denied = decision.kind === 'accept_result' ? 'attention' : 'failed';
+    const glyph = decision.state === 'denied' ? denied : decision.state === 'cancelled' ? 'cancelled' : 'done';
     return <LedgerRow key={decision.id} kind="settled" head={decisionHeading(decision, state)}
-      mark={<StateGlyph state={glyph} accessibleLabel={result}/>}
-      meta={[ghostName(decision.ghostId), decisionProject(decision), by === 'main' ? `이전 검토 ${result}` : by === 'timeout' ? `자동 ${result}` : result]}
+      mark={<span aria-hidden="true"><StateGlyph state={glyph}/></span>}
+      meta={[ghostName(decision.ghostId), decisionProject(decision), by === 'main' ? `메인 Ghost · ${result}` : by === 'timeout' ? `기한 만료 · ${result}` : result]}
       preview={decision.answer} time={relativeTime(decision.resolvedAt ?? decision.createdAt, now)}
-      onOpen={decision.workId ? () => navigate(`/work/${encodeURIComponent(decision.workId!)}`) : undefined}/>;
+      onOpen={path ? () => navigate(path) : undefined}/>;
   };
 
   const queue = (heading: ReactNode, decisions: Decision[]) =>
@@ -356,7 +358,7 @@ function QueueEntry({ decision, heading, project, selected, disabled, onOpen }: 
 
 /** The same leading mark, title, metadata and trailing value across the secondary groups. */
 function LedgerRow({ kind, mark, head, meta, preview, time, unread, onOpen }: {
-  kind: 'settled' | 'handed-over' | 'notification' | 'completion'; mark: ReactNode; head: string; meta: (string | null)[];
+  kind: 'settled' | 'notification' | 'completion'; mark: ReactNode; head: string; meta: (string | null)[];
   preview?: string | null; time: string; unread?: boolean; onOpen?: () => void;
 }) {
   const metadata = meta.filter(Boolean).join(' · ');
@@ -371,8 +373,8 @@ function LedgerRow({ kind, mark, head, meta, preview, time, unread, onOpen }: {
     {unread && <span className="inbox-row__unread"><span className="sr-only">읽지 않음</span></span>}
   </>;
   return <li data-unread={unread || undefined}>
-    {kind === 'handed-over'
-      ? <div className="inbox-row" data-inbox-kind={kind}>{content}</div>
-      : <button type="button" className="inbox-row disabled:pointer-events-none" data-inbox-kind={kind} disabled={!onOpen} onClick={onOpen}>{content}</button>}
+    {onOpen
+      ? <button type="button" className="inbox-row" data-inbox-kind={kind} onClick={onOpen}>{content}</button>
+      : <div className="inbox-row" data-inbox-kind={kind}>{content}</div>}
   </li>;
 }

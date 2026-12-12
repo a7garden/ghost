@@ -223,6 +223,8 @@
   .work-bar__origin:hover { text-decoration: underline; text-underline-offset: 4px; }
   .work-bar__origin:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
   .work-detail .verdict, .thread-panel .verdict { padding: 0; border: 0; }
+  .work-files > summary { width: fit-content; padding-block: 8px; color: var(--ghost-ink2); font-size: var(--text-ui); cursor: pointer; }
+  .work-files > .receipt__files { margin-block: 4px 12px; }
   .thread-request, .thread-panel .work-result { display: grid; gap: 10px; min-width: 0; }
   .thread-request p {
     max-height: 9em; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;

@@ -23,6 +23,7 @@ it('traces delegated work to its owning conversation, not every chat in that pro
   expect(conversationWorks(state.works, 'a/b', 'p').map(row => row.id)).toEqual(['w', 'child']);
   expect(conversationWorks(state.works, 'a/b', 'other')).toEqual([]);
   expect(originConversation(state, state.works[1]!)?.id).toBe('a/b');
+  expect(originConversation({ ...state, works: [] }, state.works[1]!, [state.works[0]!])?.id).toBe('a/b');
   const noQuestions = { ...state, decisions: [] };
   expect(conversationDirectory(noQuestions)[0]?.status).toBe('진행 중');
   const blocked = state.works.map(row => row.id === 'child' ? { ...row, state: 'blocked' as const } : row);
