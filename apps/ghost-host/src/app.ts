@@ -14,6 +14,7 @@ import { createDocuments } from "./integrations/documents.ts";
 import { MemoryStore } from "./stores/memory.ts";
 import { copyLegacyAdaptations } from "./core/adaptations.ts";
 import { MemoryDreams } from "./memory/dreams.ts";
+import { builtins } from "./plugins/index.ts";
 import { createBrowser } from "./integrations/browser.ts";
 import { LocalAccounts } from "./integrations/local-accounts.ts";
 import { LoginShelf } from "./integrations/login-shelf.ts";
@@ -221,7 +222,8 @@ export async function openApp(config: Config, { persistentTerminals = false, sin
     }));
     core.setCodingSessions(codingSessions);
     workbench = config.coding === false ? null : new Workbench(ledger, codingSessions, { createScope: ownerScopeCreator(core) });
-    const tools = createToolSet({ core, sandbox, memory, memoryEngine: () => openedEngine, documents, skills, host, reach: createReach(config), browser, vault, desktop, codingUi, mail, toss: createToss(), mcp });
+    const plugins = builtins({ core, sandbox, browser, handoff: config.browser?.handoff, vault, desktop, codingUi, mail, toss: createToss() });
+    const tools = createToolSet({ core, sandbox, memory, memoryEngine: () => openedEngine, documents, skills, host, reach: createReach(config), plugins, mcp });
     const engine = (openedEngine = await createEngine({ core, storagePath: join(config.root, "pi.db"), tools, sandbox, memory, log }));
     const memoryDreams = (openedDreams = new MemoryDreams({ core, memory, engine, log }));
     core.attach(engine);

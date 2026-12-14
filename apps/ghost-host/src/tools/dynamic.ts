@@ -16,7 +16,7 @@ export const mcpToolName = (serverId: string, tool: string): string => `mcp.${na
 export const connectionToolName = (id: string): string => `conn.${namespaceSegment(id)}`;
 const text = (value: string): ToolExecutionResult => ({ output: [{ type: "text", text: value.length > 48_000 ? `${value.slice(0, 47_960)}\n[content truncated]` : value }] });
 const BUILTINS: Readonly<Record<string, true>> = Object.fromEntries(GHOST_TOOLS.map(name => [name, true]));
-const CORE_TOOLS = new Set(["complete", "ask_owner", "ask_parent", "ask_peer", "answer_question", "work_create", "work_list", "work_inspect", "work_update", "work_cancel", "delegate", "subagent_run", "skill_read", "decision_settle", "work_status", "work_decide", "capability_request", "plan_next", "verdict"]);
+const CORE_TOOLS = new Set(["complete", "ask_owner", "ask_parent", "ask_peer", "answer_question", "work_create", "work_list", "work_inspect", "work_update", "work_cancel", "delegate", "skill_read", "decision_settle", "work_status", "work_decide", "capability_request", "plan_next", "verdict"]);
 const searchKey = (value: string): string => value.toLowerCase().replace(/[_.-]+/g, " ").trim().replace(/\s+/g, " ");
 const searchRank = (name: string, query: string): number => name === query ? 0 : name.startsWith(query) ? 1 : name.includes(query) ? 2 : 3;
 interface McpInput { serverId: string; tool: string; args: Record<string, unknown>; authority: string }
@@ -107,7 +107,7 @@ export class DynamicCapabilities {
         }
       } catch { /* An unavailable server does not hide unrelated capabilities. Calls still report its current state. */ }
     }
-    for (const connection of this.core.ledger.connections()) {
+    if (this.alias.sources) for (const connection of this.core.ledger.connections()) {
       if (connection.config.kind !== "api" || !connection.config.ghostIds.includes(ghost.id)) continue;
       const name = connectionToolName(connection.id);
       if (allowed(name)) catalog.push(this.harden({ name: "ghost.connection-alias", tools: [createConnectionAlias(this.core, this.alias, name, connection.id)] }).tools![0]!);

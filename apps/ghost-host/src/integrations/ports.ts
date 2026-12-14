@@ -190,7 +190,7 @@ export interface VaultPort {
   /** The secret value of one field, for filling into a page. Throws when not granted, expired or absent. */
   reveal(ghostId: string, itemId: string, field: VaultField, at?: number): string;
   /** Reuse a granted exact-origin/username login, otherwise generate one within the per-Ghost creation quota. Never returns the password. */
-  generateLogin(ghostId: string, input: { origin: string; username: string; title?: string; hints?: string }): VaultItem;
+  generateLogin(ghostId: string, input: { origin: string; username: string; title?: string; hints?: string }, id?: string): VaultItem;
 }
 
 /** The conversation whose browser session a command runs in; logins persist per Ghost. */

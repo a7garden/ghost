@@ -9,13 +9,14 @@ import { digestOf, idFor, newId } from "../core/ids.ts";
 import { connectionRequestIsReadOnly, connectionRequestUrl, SourceError, validateConnectionConfig, type ActivitySourcePort, type ApiRequestInput, type ApiResponse } from "../integrations/activity-sources.ts";
 import { assertFetchableUrl } from "../integrations/netguard.ts";
 import type { BrowserPort, BrowserSessionRef } from "../integrations/ports.ts";
-import type { Vault } from "../stores/vault.ts";
+import type { VaultPort } from "../integrations/ports.ts";
+type Vault = Pick<VaultPort, "itemFor" | "reveal">;
 import { errorResult, requireAllowed, type Scope } from "./shared.ts";
 import { policyRead } from "../core/policy-context.ts";
 import { connectionMetadata } from "../core/configuration.ts";
 import { NotFound } from "../ledger/ledger.ts";
 
-export const CONNECTION_INSTRUCTIONS = "connection_list shows service metadata and granted API endpoints, never credentials. connection_request reads a granted API account with a base-relative path (users/me or /users/me); writes require owner approval and are never replayed. connection_register proposes API, GitHub/Gitea or mail setup using a granted vault item or browser credential field; never copy a key into tool arguments or chat. After generating a key, do not snapshot or screenshot the secret: register using a unique CSS selector for its input/textarea, or a previously known ref. Keep the issuer page open at credential_origin until approval. Host captures and redacts the credential without returning it to you. Use browser_handoff for login/SSO/2FA and vault_request if the issuer cannot expose its key in an input field. Verify API access with a read after registration; never claim authentication was checked just because registration succeeded.";
+export const CONNECTION_INSTRUCTIONS = "connection_list shows service metadata and granted API endpoints, never credentials. connection_request reads a granted API account with a base-relative path (users/me or /users/me); writes require owner approval and are never replayed. connection_register proposes API, GitHub/Gitea or mail setup using a granted vault item or browser credential field; never copy a key into tool arguments or chat. After generating a key, do not snapshot or screenshot the secret: register using a unique CSS selector for its input/textarea, or a previously known ref. Keep the issuer page open at credential_origin until approval. Host captures and redacts the credential without returning it to you. Verify API access with a read after registration; never claim authentication was checked just because registration succeeded.";
 const DAY = 86_400_000;
 const text = (value: string): ToolExecutionResult => ({ output: [{ type: "text", text: value.slice(0, 48_000) }] });
 const sessionOf = (scope: Scope): BrowserSessionRef => ({ ghostId: scope.ghost.id, conversationId: scope.conversation.id });
@@ -212,7 +213,7 @@ export function createConnectionTools(core: Core, deps: { sources: ActivitySourc
 }
 
 /** Same transport and live grants for the generic tool and each open connection namespace. */
-export function createConnectionAlias(core: Core, deps: { sources: ActivitySourcePort | null; vault?: Vault | null; browser?: BrowserPort | null }, name: string, connectionId?: string) {
+export function createConnectionAlias(core: Core, deps: { sources: ActivitySourcePort | null }, name: string, connectionId?: string) {
   const authorize = (api: ToolExecutionApi, connection: Connection, expected: string) => {
     try {
       const scope = requireAllowed(core, api, name);

@@ -4,13 +4,14 @@ import { defineExtension, type Extension } from "@earendil-works/pi-durable";
 import { SecureFormRequest, VaultItemKind, validate } from "@ghost/contract";
 import type { Core } from "../core/core.ts";
 import { idFor } from "../core/ids.ts";
-import { Vault, normalizeOrigin } from "../stores/vault.ts";
+import type { VaultPort } from "../integrations/ports.ts";
+import { normalizeOrigin } from "../stores/vault.ts";
 import { invalid } from "../core/errors.ts";
 import { errorResult, requireAllowed } from "./shared.ts";
 
-export const VAULT_INSTRUCTIONS = "Use vault_list by exact HTTPS origin and hints. Use vault_request for a secure owner form, never credentials in chat. vault_generate_login saves generated passwords without revealing them (200 Ghost-created items per Ghost). Fill credentials with browser_fill_secret and cards with browser_fill_card. Contact items hold the owner's name, phone, email, address, addressDetail and postalCode for forms; these are not secrets, so use browser_fill.";
+export const vaultInstructions = (browser: boolean) => "Use vault_list by exact HTTPS origin and hints. Use vault_request for a secure owner form, never credentials in chat. vault_generate_login saves generated passwords without revealing them (200 Ghost-created items per Ghost)." + (browser ? " Fill credentials with browser_fill_secret and cards with browser_fill_card. Contact items hold the owner's name, phone, email, address, addressDetail and postalCode for forms; these are not secrets, so use browser_fill." : "");
 
-export function createVaultTools(core: Core, vault: Vault): Extension {
+export function createVaultTools(core: Core, vault: Pick<VaultPort, "listFor" | "generateLogin">): Extension {
   return defineExtension({
     name: "ghost.vault",
     tools: [

@@ -10,6 +10,7 @@ import { SourceConnections, validateConnectionConfig, type ActivitySourceFetch }
 import type { BrowserHandoffEnd, BrowserPort, BrowserSessionRef } from "../src/integrations/ports.ts";
 import { Ledger } from "../src/ledger/ledger.ts";
 import { createVault, type Vault } from "../src/stores/vault.ts";
+import { builtins } from "../src/plugins/index.ts";
 import { createToolSet } from "../src/tools/index.ts";
 import type { ToolSet } from "../src/tools/types.ts";
 import { FakeEngine, MemoryArtifacts, MemorySecrets, noSandbox } from "./support.ts";
@@ -127,7 +128,8 @@ function setup(fetch?: ActivitySourceFetch): Setup {
   core.attach(engine);
   const browser = new FakeBrowser();
   const vault = createVault(root);
-  const tools = createToolSet({ core, sandbox: {} as never, memory: null, documents: null, skills: null, vault, browser });
+  const sandbox = {} as never;
+  const tools = createToolSet({ core, sandbox, memory: null, documents: null, skills: null, plugins: builtins({ core, sandbox, vault, browser }) });
   const ghost = core.createGhost({ name: "Garden", persona: "", model: { provider: "test", model: "test-model" } });
   const other = core.createGhost({ name: "Other", persona: "" });
   const connection: Connection = { id: "notion", name: "Notion", config: { ...API_CONFIG, ghostIds: [ghost.id] }, hasCredential: true, credentialVersion: "cred-1", createdAt: 1, updatedAt: 1 };

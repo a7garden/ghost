@@ -8,6 +8,8 @@ import type { ToolExecutionApi } from "@earendil-works/pi-durable";
 import { AgentBrowser, createBrowser } from "../src/integrations/browser.ts";
 import { serveBrowser } from "../src/api/browser.ts";
 import type { BrowserLiveInput, BrowserSessionRef, SandboxEnvFactory, VaultPort } from "../src/integrations/ports.ts";
+import { builtins } from "../src/plugins/index.ts";
+import { installPlugins } from "../src/plugins/registry.ts";
 import { createBrowserTools } from "../src/tools/browser.ts";
 import type { CodingUiRegistry } from "../src/tools/ui-call.ts";
 import { createVaultTools } from "../src/tools/vault.ts";
@@ -659,6 +661,29 @@ describe("browser tools", () => {
       expect(commands(f.root).filter((a) => a[0] === "click")).toHaveLength(1);
     } finally { await f.browser.shutdown(); }
   });
+  test("disabling new handoffs cannot bypass an outstanding decision, even without a vault", async () => {
+    const f = fixture();
+    try {
+      await f.call("browser_snapshot");
+      expect((await f.call("browser_handoff", { reason: "SSO" })).isError).toBeFalsy();
+      const decision = f.ledger.pendingDecisions()[0]!;
+      const codingUi: CodingUiRegistry = new Map();
+      const plugins = installPlugins(builtins({ core: f.core, browser: f.browser, sandbox: sandbox(f.workspace), handoff: false, codingUi }), extension => extension);
+      const tools = plugins.extensions.flatMap(extension => extension.tools ?? []);
+      const names = tools.map(tool => tool.name);
+      for (const name of ["browser_handoff", "browser_fill_secret", "browser_fill_card", "vault_list"]) {
+        expect(names).not.toContain(name);
+        expect(codingUi.has(name)).toBe(false);
+      }
+      expect(codingUi.get("browser_open")?.description).not.toContain("browser_handoff");
+      const snapshot = tools.find(tool => tool.name === "browser_snapshot")!;
+      const read = (callId: string) => snapshot.execute({} as never, { conversationId: "pi-browser", callId, taskId: "task:" + callId } as unknown as ToolExecutionApi, {} as Context);
+      expect(JSON.stringify(await read("locked"))).toContain("owner is using the browser");
+      await f.core.decisions.resolve(decision.id, { outcome: "answer", answer: "Done" });
+      expect((await read("returned")).isError).toBeFalsy();
+    } finally { await f.browser.shutdown(); }
+  });
+
   test("handoff opens a live owner question; a Mac window opens only on the owner's request and ends lazily", async () => {
     const f = fixture();
     try {

@@ -1,5 +1,5 @@
 import type { Conversation, DocRef, Ghost, GhostTool, Work } from "@ghost/contract";
-import { BROWSER_TOOLS, CODE_TOOLS, DESKTOP_TOOLS, FINANCE_TOOLS, HOST_TOOLS, MAIL_TOOLS, matchesToolPatterns } from "@ghost/contract";
+import { CODE_TOOLS, DESKTOP_TOOLS, FINANCE_TOOLS, HOST_TOOLS, matchesToolPatterns } from "@ghost/contract";
 import type { Extension, ToolExecutionApi, ToolExecutionResult, ToolPark } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import type { Core } from "../core/core.ts";
@@ -7,15 +7,11 @@ import { CLOCK_INSTRUCTIONS } from "../core/clock.ts";
 import { describeWork } from "../core/works.ts";
 import { firstLine, workAllowsTool } from "./shared.ts";
 import { modelInputOf } from "../engine/models.ts";
-import type { DocumentsPort, SandboxEnvFactory, SkillsPort, ReachPort, HostPort, BrowserPort, DesktopPort } from "../integrations/ports.ts";
-import type { TossPort } from "../integrations/toss.ts";
+import type { DocumentsPort, SandboxEnvFactory, SkillsPort, ReachPort, HostPort } from "../integrations/ports.ts";
 import type { MemoryStore } from "../stores/memory.ts";
 import type { MemoryEngine } from "../memory/types.ts";
-import type { Vault } from "../stores/vault.ts";
-import { BROWSER_INSTRUCTIONS, createBrowserTools } from "./browser.ts";
+import { installPlugins, type HostPlugin } from "../plugins/registry.ts";
 import { CODING_INSTRUCTIONS, createCodingTools } from "./coding.ts";
-import { createDesktopTools, DESKTOP_INSTRUCTIONS } from "./desktop.ts";
-import type { CodingUiRegistry } from "./ui-call.ts";
 import { createDocumentsTools } from "./documents.ts";
 import { createDirectTools } from "./direct.ts";
 import { createInteractiveTools, INTERACTIVE_INSTRUCTIONS } from "./interactive.ts";
@@ -24,10 +20,7 @@ import { singleToolAllowed } from "../core/single-ghost.ts";
 import { createMemoryTools, MEMORY_INSTRUCTIONS } from "./memory.ts";
 import { createReviewTools } from "./review.ts";
 import { createSkillsTools } from "./skills.ts";
-import { createVaultTools, VAULT_INSTRUCTIONS } from "./vault.ts";
-import { CONNECTION_INSTRUCTIONS, createConnectionTools } from "./connections.ts";
 import { createWebTools } from "./web.ts";
-import { createTossTools, TOSS_INSTRUCTIONS } from "./toss.ts";
 import { createSourceTools, SOURCE_INSTRUCTIONS } from "./sources.ts";
 import type { ToolSet } from "./types.ts";
 import { createWorkTools } from "./work.ts";
@@ -35,8 +28,6 @@ import { createHostTools } from "./host.ts";
 import { createSelfTools } from "./self.ts";
 import { activityTools } from "./activities.ts";
 import { AUTONOMY_DRIVE, DRIVE_OFF, MAIN_DRIVE, MAIN_DRIVE_OFF, TEAM_DRIVE_NOTE, createAutonomyTools } from "./autonomy.ts";
-import type { MailService } from "../integrations/mail.ts";
-import { createMailTools, MAIL_INSTRUCTIONS } from "./mail.ts";
 import { GOALS_INSTRUCTIONS, createGoalTools } from "./goals.ts";
 import { DynamicCapabilities } from "./dynamic.ts";
 import type { McpPort } from "../integrations/mcp.ts";
@@ -196,17 +187,8 @@ export function createToolSet(deps: {
   skills: SkillsPort | null;
   /** Read-only web research (ghost.web); null leaves the tools out. */
   reach?: ReachPort | null;
-  /** Host-side Chrome (ghost.browser); null leaves the tools out. */
-  browser?: BrowserPort | null;
-  /** The Ghost vault (ghost.vault); null leaves the tools out and secret fills unavailable. */
-  vault?: Vault | null;
-  /** PC control through Ghost Control (ghost.desktop); null leaves the tools out. */
-  desktop?: DesktopPort | null;
-  codingUi?: CodingUiRegistry;
-  mail?: MailService | null;
-  /** Read-only Toss Securities API (ghost.toss); needs the vault for its key, null leaves the tool out. */
-  toss?: TossPort | null;
   mcp?: McpPort | null;
+  plugins?: readonly HostPlugin[];
 }): ToolSet {
   const boundary = (extension: Extension): Extension => !deps.core.singleGhost ? extension : {
     ...extension,
@@ -240,15 +222,12 @@ export function createToolSet(deps: {
   const web = deps.reach ? harden(createWebTools(deps.core, deps.reach)) : null;
   // Citation tools come with web_read; the engine hides them from a Ghost without it, never from a reviewer.
   const sources = deps.reach ? boundary(createSourceTools(deps.core)) : null;
-  const browser = deps.browser ? harden(createBrowserTools(deps.core, deps.browser, { vault: deps.vault ?? null, sandbox: deps.sandbox }, deps.codingUi)) : null;
-  const vault = deps.vault ? harden(createVaultTools(deps.core, deps.vault)) : null;
-  const connections = deps.core.activitySources ? harden(createConnectionTools(deps.core, { sources: deps.core.activitySources, vault: deps.vault ?? null, browser: deps.browser ?? null })) : null;
-  const desktop = deps.desktop ? harden(createDesktopTools(deps.core, deps.desktop, deps.codingUi)) : null;
-  const mail = deps.mail ? harden(createMailTools(deps.core, deps.mail)) : null;
-  const toss = deps.toss && deps.vault ? createTossTools(deps.core, deps.vault, deps.toss) : null;
-  const dynamic = new DynamicCapabilities(deps.core, deps.mcp ?? null, { sources: deps.core.activitySources ?? null, vault: deps.vault ?? null, browser: deps.browser ?? null }, harden);
+  const plugins = installPlugins(deps.plugins ?? [], harden);
+  const dynamic = new DynamicCapabilities(deps.core, deps.mcp ?? null, { sources: plugins.has("ghost.connections") ? deps.core.activitySources ?? null : null }, harden);
   const configuration = harden(createConfigurationTools(deps.core));
-  const optional = [memory, documents, host, coding, skills, web, sources, browser, vault, connections, desktop, mail, toss].filter((extension): extension is Extension => extension !== null);
+  const common = [documents, host, coding, skills, web, sources, ...plugins.extensions].filter((extension): extension is Extension => extension !== null);
+  const optional = memory ? [memory, ...common] : common;
+  const available = (project: string | null) => project === null ? optional : common;
   /** Direct chat loads a procedure only while the model has one of its tools. Work and wakes retain their guidance. */
   const capabilityInstructions = (ghost: Ghost, offered?: ReadonlySet<string>) => {
     const active = (grants: readonly string[]) => offered ? grants.some(name => offered.has(name)) : ghost.tools.some(name => grants.includes(name));
@@ -258,13 +237,8 @@ export function createToolSet(deps: {
       web && active(WEB_TOOLS) ? WEB_INSTRUCTIONS : "",
       sources && (active(["web_read"]) || (offered && prefix("source_"))) ? SOURCE_INSTRUCTIONS : "",
       documents && (offered ? prefix("document_") : active(["document_list"])) ? DOCUMENT_INSTRUCTIONS : "",
-      browser && active(BROWSER_TOOLS) ? BROWSER_INSTRUCTIONS : "",
-      vault && (prefix("vault_") || active(["browser_fill_secret", "browser_fill_card"])) ? VAULT_INSTRUCTIONS : "",
-      connections && prefix("connection_") ? CONNECTION_INSTRUCTIONS : "",
-      desktop && ghost.hostExecution && active(DESKTOP_TOOLS) ? DESKTOP_INSTRUCTIONS : "",
+      ...plugins.instructions({ active, prefix, hostExecution: !!ghost.hostExecution }),
       coding && ghost.hostExecution && active(CODE_TOOLS) ? CODING_INSTRUCTIONS : "",
-      mail && active(MAIL_TOOLS) ? MAIL_INSTRUCTIONS : "",
-      toss && active(FINANCE_TOOLS) ? TOSS_INSTRUCTIONS : "",
     ];
   };
 
@@ -308,38 +282,14 @@ export function createToolSet(deps: {
         case "wake":
         case "direct": {
           const selected = [direct, interactive, drive, activities, self, goals, configuration];
-          if (project === null && memory) selected.push(memory);
-          if (documents) selected.push(documents);
-          if (host) selected.push(host);
-          if (coding) selected.push(coding);
-          if (skills) selected.push(skills);
-          if (web) selected.push(web);
-          if (sources) selected.push(sources);
-          if (browser) selected.push(browser);
-          if (vault) selected.push(vault);
-          if (connections) selected.push(connections);
-          if (desktop) selected.push(desktop);
-          if (mail) selected.push(mail);
-          if (toss) selected.push(toss);
+          selected.push(...available(project));
           const boundDecision = conversation.kind === "wake" ? deps.core.ledger.setting<string | null>(`wake:decision:${conversation.id}`, null) : null;
           if (!deps.core.singleGhost && ghost.state === "active") selected.push(ghost.isDefault && boundDecision === null && project === null ? main : settlement);
           return selected;
         }
         case "work": {
           const selected = _work?.activityId ? [work, activities, self] : [work, self];
-          if (memory && project === null) selected.push(memory);
-          if (documents) selected.push(documents);
-          if (host) selected.push(host);
-          if (coding) selected.push(coding);
-          if (skills) selected.push(skills);
-          if (web) selected.push(web);
-          if (sources) selected.push(sources);
-          if (browser) selected.push(browser);
-          if (vault) selected.push(vault);
-          if (connections) selected.push(connections);
-          if (desktop) selected.push(desktop);
-          if (mail) selected.push(mail);
-          if (toss) selected.push(toss);
+          selected.push(...available(project));
           return selected;
         }
         case "subagent":
@@ -397,7 +347,7 @@ export function createToolSet(deps: {
             ownerLanguageRule(language()),
             environment,
             ...capabilityInstructions(ghost),
-            deps.core.singleGhost ? "" : delegationRoster(deps.core, ghost, { web: web !== null, host: host !== null, browser: browser !== null, desktop: desktop !== null, toss: toss !== null }),
+            deps.core.singleGhost ? "" : delegationRoster(deps.core, ghost, { web: web !== null, host: host !== null, browser: plugins.has("ghost.browser"), desktop: plugins.has("ghost.desktop"), toss: plugins.has("ghost.toss") }),
             work ? describeWork(work) : "",
             work ? deps.core.goals.workInstructions(work) : "",
           ]

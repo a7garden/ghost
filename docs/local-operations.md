@@ -51,6 +51,9 @@
 - 자동 로그인 저장은 페이지의 필드 표기만 믿지 않는다. 카드 번호처럼 보이는 12–19자리 값은 로그인 정보로 저장하지 않고, 3–8자리 숫자형 비밀번호는 CVC·인증번호와 구분할 수 없어 제외한다. 실제 숫자 ID·PIN은 **금고**의 보안 양식에 직접 저장한다. 카드 입력 뒤에는 모델 스크린샷 차단과 숫자 형식 변경 마스킹을 유지한다.
 - Host의 비공개 Chrome 관찰 연결이 끊기면 실패한 입력을 자동 재전송하지 않는다. 다음 새 조작에서 복구한다. 실제 Mac 창의 관찰 손실이나 안전하지 않은 관찰 문서는 기존 브라우저 종료를 확인한 뒤 세션 전용 새 저장 키·빈 화면으로 전환하므로 재로그인이 필요할 수 있다. 이전 저장 파일은 삭제하지 않는다. 전화의 화면 스트림 재접속과는 다른 보호 절차이며, 화면 크기 변경·백그라운드 캡처만으로 실제 창을 종료하지 않는다.
 
+<a id="browser-handoff"></a>
+브라우저의 새 로그인 인계 요청을 끄려면 기존 `config.json`의 `browser` 객체에 `"handoff": false`를 추가하고 정상 재시작한다. 생략하면 켜진다. 이미 시작한 인계는 소유자가 답할 때까지 유지되며, 자동화를 재개하면 새 스냅샷이 필요하다. 이 옵션은 금고를 삭제하거나 브라우저 자체를 끄지 않는다.
+
 릴리스는 `stage-chromium.sh`에서 Apple Silicon용 ungoogled-chromium 159.0.8154.58-1.1의 해시·서명자·Gatekeeper 판정을 확인한다. 업데이트할 때 버전과 SHA-256을 함께 갱신하고 로그인 인계와 복귀를 시험한다. Host는 `browser`가 설정된 경우 동봉한 `chromium.zip`을 상태 루트의 `browser/` 아래 해시별로 풀어 쓴다. 개발 실행은 `browser.chrome`이나 설치된 Chrome을 사용한다. Obscura는 배포하거나 도구로 선택하지 않는다.
 
 PC 조작은 릴리스의 `Ghost Control.app`·`agent-desktop` 1.2.0·Geist 1.4.1을 자동 감지한다. 끄려면 `config.json`에 `"desktop": null`을 넣는다. 개발 사본은 `"desktop": {"control": "/절대경로/Ghost Control.app", "agentDesktop": "/절대경로/agent-desktop", "geist": "/절대경로/geist"}`로 지정한다. `stage-desktop.sh`는 Geist 저장소의 고정 커밋 `baffff2`만 빌드하며 미커밋 편집은 포함하지 않는다(`GEIST_REPO`로 저장소 위치 지정).
