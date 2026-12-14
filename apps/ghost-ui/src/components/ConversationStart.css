@@ -68,9 +68,13 @@
   }
   .conversation-start__setup a { min-height: 44px; padding-inline: 18px; font-size: var(--text-body); }
   .chat-setup { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-block: 12px; color: var(--ghost-ink2); word-break: keep-all; }
-  .chat-layout .conversation-start__drafts { grid-template-columns: minmax(0, 1fr); }
-  .chat-layout .conversation-start__drafts button { min-height: 52px; padding-inline: 12px; font-size: var(--text-body); word-break: keep-all; }
-  .chat-layout .conversation-start__drafts button:last-child { border-bottom: 1px solid var(--ghost-line); }
+  .chat-layout .conversation-start__drafts { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .chat-layout .conversation-start__drafts button {
+    min-height: 48px; padding-inline: 12px; font-size: var(--text-body); word-break: keep-all;
+    border: 0; border-radius: var(--radius-control); transition: background-color var(--duration-fast) ease;
+  }
+  .chat-layout .conversation-start__drafts button:enabled svg { color: var(--ghost-ink2); }
+  .chat-layout .conversation-start__drafts button:enabled:is(:focus-visible, :active) { background: var(--ghost-hover); }
   .agent-launch .conversation-start { margin-block-end: 12px; }
   :root[data-keyboard='open'] :is(.chat-layout, .workbench[data-compact]) .conversation-start { display: none; }
 }

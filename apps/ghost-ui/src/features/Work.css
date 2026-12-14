@@ -74,8 +74,11 @@
   }
   .work-group__label span { margin-inline-start: 4px; font-size: var(--text-caption); color: var(--ghost-ink3); font-variant-numeric: tabular-nums; }
   @container work-board (max-width: 43rem) {
-    .work-ledger__controls { grid-template-columns: minmax(0, 1fr); }
+    .work-ledger__controls { grid-template-columns: minmax(0, 1fr); gap: 6px; }
     .work-ledger__controls .work-filter__choice { padding-inline: 8px; }
+  }
+  @container work-board (max-width: 25rem) {
+    .work-ledger__controls .work-filter__choice { flex: 1 0 auto; justify-content: center; }
   }
   @media (pointer: coarse) {
     .work-ledger__controls .work-filter__choice, .work-groups .work-group__more { min-height: 44px; }
@@ -86,8 +89,7 @@
     gap: var(--ghost-space-6);
     --work-row-edge: clamp(8px, 1.5vw, 14px);
     --work-row-gap: clamp(6px, 1.1vw, 14px);
-    --work-track-width: clamp(32px, 9vw, 88px);
-    --work-time-width: 4.25rem;
+    --work-track-width: 4.25rem;
     --work-cancel-width: 0px;
   }
   .work-groups:has(.work-row__cancel) { --work-cancel-width: 44px; }
@@ -127,7 +129,7 @@
   .work-row__open {
     display: grid;
     min-width: 0;
-    grid-template-columns: calc(16px + var(--work-indent)) minmax(0, 1fr) var(--work-track-width) var(--work-time-width);
+    grid-template-columns: calc(16px + var(--work-indent)) minmax(0, 1fr) var(--work-track-width);
     align-items: center;
     gap: var(--work-row-gap);
     padding: 16px var(--work-row-edge);
@@ -142,14 +144,13 @@
   .work-row__copy { display: grid; min-width: 0; gap: 5px; }
   .work-row__title { font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
   .work-row__meta, .work-row__time { color: var(--ghost-ink3); font-size: var(--text-caption); line-height: 1.4; overflow-wrap: anywhere; }
-  .work-row__time { grid-column: 4; align-self: start; padding-block-start: 2px; text-align: end; font-variant-numeric: tabular-nums; }
-  /* The existing track has its own accessible stage; it occupies the reserved third column. */
+  .work-row__time { grid-column: 3; align-self: start; padding-block-start: 2px; text-align: end; font-variant-numeric: tabular-nums; }
+  /* Line up the stage with the status text, directly below the timestamp. */
   .work-row > .lifecycle.work-row__track {
     position: absolute;
-    inset-block-start: 50%;
-    inset-inline-end: calc(var(--work-cancel-width) + var(--work-row-edge) + var(--work-time-width) + var(--work-row-gap));
+    inset-block-end: 21px;
+    inset-inline-end: calc(var(--work-cancel-width) + var(--work-row-edge));
     width: var(--work-track-width);
-    translate: 0 -50%;
     pointer-events: none;
   }
   .work-row__cancel { max-width: 100%; justify-self: center; }
@@ -164,10 +165,9 @@
     }
     .work-row__copy { display: contents; }
     .work-row__title { grid-column: 2; }
-    .work-row__time { grid-column: 3; grid-row: 1; white-space: nowrap; }
+    .work-row__time { grid-row: 1; white-space: nowrap; }
     .work-row__preview, .work-row__meta { grid-column: 2 / -1; }
     .work-row:has(.work-row__track) .work-row__meta { padding-inline-end: calc(var(--work-track-width) + 8px); }
-    .work-row > .lifecycle.work-row__track { inset-block: auto 21px; inset-inline-end: calc(var(--work-cancel-width) + var(--work-row-edge)); translate: none; }
   }
 
   .ghost-page.work-detail { container: work-detail / inline-size; max-width: 64rem; gap: var(--ghost-space-6); }

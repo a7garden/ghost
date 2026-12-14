@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Clock3, MessageCircle, Undo2 } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Clock3, Inbox, MessageCircle, Undo2 } from 'lucide-react';
 import { Banner, Button, Checkbox, InlineError, Page, PageHeader } from '../ui';
 import type { Decision, Notification, State } from '@ghost/contract';
 import { isOrdinaryQuestion, reviewOf } from '@ghost/contract';
@@ -83,6 +83,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
   const deck = isDeferred ? deferred : viewingOlder ? older : upNow;
   const index = selected ? deck.findIndex(decision => decision.id === selected.id) : -1;
 
+  const clear = !unavailable && !ordered.length;
   const showIndex = !unavailable && (ordered.length > 1 || deferred.length > 0 || older.length > 0);
   useEffect(() => {
     const list = indexList.current;
@@ -240,7 +241,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
       </details>}
       {queue(<h2 id="queue-later">나중에 <span>{deferred.length}</span></h2>, deferred)}
     </nav>}
-    <section className="inbox__deck" aria-labelledby="queue-now"
+    <section className="inbox__deck" data-clear={clear || undefined} aria-labelledby="queue-now"
       onKeyDown={event => {
         if (batch || acting || !selected || !deckKey(event)) return;
         if (event.code === 'KeyL' && !isDeferred) { event.preventDefault(); putOff(selected); }
@@ -250,7 +251,9 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
         }
       }}>
       <header className="inbox__deck-head">
-        <h2 id="queue-now" className="section-title" ref={queueHeading} tabIndex={-1}>{isDeferred ? '나중에' : viewingOlder ? '이전 요청' : '확인 필요'}</h2>
+        <h2 id="queue-now" className={clear ? 'inbox__empty' : 'section-title'} ref={queueHeading} tabIndex={-1}>
+          {clear ? <><Inbox size={18} aria-hidden="true"/>지금 확인할 일이 없습니다.</> : isDeferred ? '나중에' : viewingOlder ? '이전 요청' : '확인 필요'}
+        </h2>
         {selected && deck.length > 1 && <nav className="inbox__pager" aria-label="결정 넘기기">
           <Button variant="ghost" size="icon" aria-label="이전 결정" title="이전 결정" disabled={index <= 0 || Boolean(batch || acting)} onClick={() => flip(-1)}><ChevronLeft aria-hidden="true"/></Button>
           <span role="status"><span className="sr-only">{`${deck.length}건 중 ${index + 1}번째`}</span><span aria-hidden="true">{index + 1} / {deck.length}</span></span>
@@ -262,7 +265,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
       {unavailable ? <div className="inbox__empty">
         <Banner variant="info">{unavailable}</Banner>
         <Button variant="ghost" size="sm" onClick={() => select()}>확인할 일로 돌아가기</Button>
-      </div> : !selected && <p className="inbox__empty">{older.length ? '최근 7일 동안 새로 들어온 확인 요청이 없습니다.' : deferred.length ? '미뤄 둔 결정만 남았습니다.' : '확인을 기다리는 결정이 없습니다.'}</p>}
+      </div> : !selected && !clear && <p className="inbox__empty">{older.length ? '최근 7일 동안 새로 들어온 확인 요청이 없습니다.' : '미뤄 둔 결정만 남았습니다.'}</p>}
       {selected && <div key={selected.id} id={`queue-card-${selected.id}`} className="inbox__evidence" data-deck-card
         hidden={Boolean(batch)} inert={acting === selected.id}
         onPointerDown={event => {

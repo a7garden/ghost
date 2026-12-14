@@ -61,6 +61,26 @@
   .ghost-titlebar { overflow-x: clip; }
   .title-nav__step, .shell-actions .shell-search, .shell-icon-button { width: 44px; height: 44px; }
   .shell-actions .shell-search { justify-content: center; padding: 0; }
+  /* Keep the page name readable at 320px even when both activity counts are present. */
+  .shell-header:not([data-focused-coding], [data-focused-chat]) {
+    .title-nav, .ghost-titlebar__slot--right, .shell-actions { gap: 2px; }
+    .shell-search { border-color: transparent; }
+    .shell-search svg { width: 17px; height: 17px; }
+    .shell-actions .island {
+      display: grid; grid-template-columns: 16px auto; grid-template-rows: 1fr 1fr; gap: 2px 3px;
+      justify-content: center; min-width: var(--ghost-touch-target); height: var(--ghost-touch-target);
+      padding: 4px 2px; border-radius: var(--radius-control); background: none; box-shadow: none;
+    }
+    .island[data-state="open"] { background: var(--ghost-hover); }
+    .island > svg { grid-row: 1 / -1; }
+    .island__count {
+      grid-column: 2; justify-content: center; min-width: 16px; height: 16px; padding-inline: 4px;
+      border-radius: var(--radius-pill); background: var(--ghost-signal-tint); font-size: var(--text-micro); font-weight: 650;
+    }
+    .island__count:only-of-type { grid-row: 1 / -1; }
+    .island__count[data-tone="amber"] { background: var(--ghost-amber-tint); }
+    .island__count > i { display: none; }
+  }
   .shell-actions .shell-search__label, .shell-actions .shell-search kbd { display: none; }
   .ghost-titlebar:is([data-focused-coding], [data-focused-chat]) { min-height: calc(48px + env(safe-area-inset-top)); }
   .ghost-titlebar :is(.title-nav__step, .shell-icon-button)::after { content: none; }
@@ -98,8 +118,6 @@
   .chat-layout .ghost-conversation__transcript-content { padding-top: 8px; }
   .compact-settings-list { overflow-y: auto; padding: 8px 18px max(24px, env(safe-area-inset-bottom)); }
   .compact-settings-list h2 { margin: 20px 4px 4px; font-size: var(--text-caption); color: var(--ghost-ink3); font-weight: 600; }
-  .compact-settings-list .settings-index-fold > summary { margin: 20px 4px 4px; font-size: var(--text-caption); color: var(--ghost-ink3); font-weight: 600; cursor: pointer; list-style: none; }
-  .compact-settings-list .settings-index-fold > summary::-webkit-details-marker { display: none; }
   .compact-settings-list .settings-index-row { display: flex; min-height: 48px; width: 100%; align-items: center; gap: 12px; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--ghost-line); background: none; color: var(--ghost-ink); text-align: left; font-size: var(--text-body); cursor: pointer; }
   .settings-index-row span { flex: 1; }
   .settings-index-row svg { color: var(--ghost-ink3); }

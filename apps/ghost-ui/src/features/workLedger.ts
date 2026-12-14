@@ -6,7 +6,7 @@ import { workReason } from './workText';
 export const workFilters = ['전체', '확인 필요', '진행 중', '끝난 일'] as const;
 export type WorkFilter = typeof workFilters[number];
 
-export function ledgerGroup(work: Work, waiting: ReadonlySet<string>): Exclude<WorkFilter, '전체'> {
+export function ledgerGroup(work: Work, waiting: Pick<ReadonlySet<string>, 'has'>): Exclude<WorkFilter, '전체'> {
   if (!liveWork(work)) return '끝난 일';
   return waiting.has(work.id) || work.state === 'blocked' ? '확인 필요' : '진행 중';
 }
