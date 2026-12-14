@@ -642,8 +642,9 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
         const manage = () => {
           if (!access.isOwner) throw new CommandError("forbidden", "Pi 패키지는 소유자만 변경할 수 있습니다.");
         };
+        if (pathname === "/api/pi/commands" && method === "GET") return json(sessions.piCommands());
         if (pathname === "/api/pi/settings") {
-          if (method === "GET") return json({ settings: sessions.piConfig.defaults(), canManagePackages: access.isOwner,
+          if (method === "GET") return json({ settings: sessions.piConfig.defaults(), tools: sessions.baseTools, canManagePackages: access.isOwner,
             imageResizeAvailable: sessions.piConfig.imageResizeAvailable });
           if (method === "PUT") return json(await sessions.savePiSettings(parse(PiSettings, await body())));
         }
@@ -666,9 +667,10 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
             return json({ ok: true });
           }
         }
-        const session = /^\/api\/pi\/sessions\/([A-Za-z0-9-]+)(?:\/(compact|packages)(?:\/([A-Za-z0-9-]+))?)?$/.exec(pathname);
+        const session = /^\/api\/pi\/sessions\/([A-Za-z0-9-]+)(?:\/(compact|packages|commands)(?:\/([A-Za-z0-9-]+))?)?$/.exec(pathname);
         if (session) {
           const [, id, action, packageId] = session;
+          if (action === "commands" && !packageId && method === "GET") return json(sessions.piCommands(id!));
           if (!action && method === "GET") return json({ ...sessions.piSession(id!), canManagePackages: access.isOwner });
           if (!action && method === "PUT") return json({ ...await sessions.setPiSession(id!, parse(PiSessionConfigUpdate, await body()).overrides), canManagePackages: access.isOwner });
           if (action === "compact" && !packageId && method === "POST") return json({ ...await sessions.compactPiSession(id!), canManagePackages: access.isOwner });

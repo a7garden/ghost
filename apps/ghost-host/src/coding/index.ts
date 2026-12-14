@@ -13,7 +13,7 @@ import { installedSkillPath, PiExtensions, type PiResources } from "./extensions
 import { Dialogs } from "./dialogs.ts";
 import { CodingModels, type CodingModelSelection, type CodingModelSource } from "./models.ts";
 import { ghostCodingSessionId, type CodingRequester, type CodingSessionsPort, type CodingSettled } from "./ports.ts";
-import { codingBash, codingFileTools, toolExtension, WORKER_TOOLS } from "./tools.ts";
+import { codingBash, codingFileTools, toolExtension, PI_TOOLS } from "./tools.ts";
 import { Transcript } from "./transcript.ts";
 import { codingUiTools, type CodingUi } from "./ui-tools.ts";
 import { changesFor, CodingFiles, prepareWorkspace, readRegular, safePath, worktreeGit } from "./workspace.ts";
@@ -21,7 +21,6 @@ import { changesFor, CodingFiles, prepareWorkspace, readRegular, safePath, workt
 const busy = (session: CodingSession) => session.state === "working" || session.state === "waiting";
 const PAGE_SIZE = 100;
 const MAX_PENDING = 16;
-const PI_TOOLS = [...WORKER_TOOLS, "ask_owner_choices"];
 type Prompt = { text: string; images: ImageContent[]; attachments: CodingImage[] };
 type FollowUp = Prompt & { turn: number };
 type Listener = (event: CodingEvent) => void;
@@ -73,7 +72,20 @@ interface SessionHandle {
   aborting: boolean;
 }
 
+// Same first-readable precedence as Pi's loadContextFileFromDir, but only
+// for regular files under this session's authorized root.
+function projectContext(cwd: string) {
+  for (const name of ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"]) {
+    try {
+      const path = safePath(cwd, name);
+      return [{ path, content: readRegular(path, 128_000).toString("utf8").replace(/^\uFEFF/, "") }];
+    } catch { /* missing or not an approved file */ }
+  }
+  return [];
+}
+
 export class CodingSessions implements CodingSessionsPort {
+  readonly baseTools = PI_TOOLS;
   readonly models: CodingModels;
   readonly piConfig: PiConfig;
   readonly piExtensions: PiExtensions;
@@ -228,7 +240,7 @@ export class CodingSessions implements CodingSessionsPort {
         this.save(handle, { turn });
         return { disposition: "queued" };
       }
-      const agent = await this.parentAgent(handle);
+      const agent = await this.sessionAgent(handle);
       this.writable(handle);
       authorize?.();
       // A session still carrying a default name is named by its first instruction; an explicit title is kept.
@@ -284,6 +296,30 @@ export class CodingSessions implements CodingSessionsPort {
     });
   }
 
+  private resources(handle: SessionHandle) {
+    const id = handle.record.session.id;
+    const settings = this.piConfig.effective(id);
+    const external = handle.record.requester.kind === "owner" ? this.piExtensions.resources(id) : undefined;
+    const uiNames = this.uiCatalog(handle);
+    const key = JSON.stringify([settings.toolAllowlist, uiNames, external?.additionalExtensionPaths, external?.additionalSkillPaths, external?.additionalPromptTemplatePaths]);
+    return { settings, external, uiNames, key };
+  }
+
+  // Match Pi RPC get_commands. A read must not start a session or run package code.
+  piCommands(id?: string): string[] {
+    const handle = id ? this.require(id) : undefined;
+    if (handle && handle.record.requester.kind !== "owner") return [];
+    if (handle?.agent && handle.piResourcesKey === this.resources(handle).key) {
+      const agent = handle.agent;
+      return [...new Set([
+        ...agent.extensionRunner.getRegisteredCommands().map(command => command.invocationName),
+        ...agent.promptTemplates.map(template => template.name),
+        ...agent.resourceLoader.getSkills().skills.map(skill => "skill:" + skill.name),
+      ])];
+    }
+    return this.piExtensions.commands(id);
+  }
+
   piSession(id: string): PiSessionConfig {
     const handle = this.require(id);
     const packages = this.piExtensions.list();
@@ -330,7 +366,7 @@ export class CodingSessions implements CodingSessionsPort {
       this.writable(handle);
       if (busy(handle.record.session) || handle.compacting) throw conflict("작업이 끝난 뒤 압축할 수 있습니다.");
       if (!this.transcript(handle).page(undefined, 1).length) throw conflict("압축할 기록이 없습니다.");
-      const agent = await this.parentAgent(handle);
+      const agent = await this.sessionAgent(handle);
       handle.compacting = true;
       const run = agent.compact().catch(error => {
         throw invalid(error instanceof Error ? error.message : String(error));
@@ -483,7 +519,7 @@ export class CodingSessions implements CodingSessionsPort {
       if (this.stopping || handle.aborting || handle.record.session.state === "closed") return;
       const input = handle.followUps.shift();
       if (!input) return;
-      try { this.start(handle, await this.parentAgent(handle), input); }
+      try { this.start(handle, await this.sessionAgent(handle), input); }
       catch (error) { handle.record.active = input.turn; this.finish(handle, input.turn, error); }
     });
   }
@@ -523,14 +559,10 @@ export class CodingSessions implements CodingSessionsPort {
     return ui?.registry.size ? ui.authority.catalog(handle.record.session.id, handle.record.requester, [...ui.registry.keys()]) : [];
   }
 
-  private async parentAgent(handle: SessionHandle): Promise<AgentSession> {
+  private async sessionAgent(handle: SessionHandle): Promise<AgentSession> {
     const id = handle.record.session.id;
     const selection = await this.piSelection(handle);
-    const settings = this.piConfig.effective(id);
-    // Project discovery and Ghost-started sessions never load Host-privileged owner extensions.
-    const external = handle.record.requester.kind === "owner" ? this.piExtensions.resources(id) : undefined;
-    const uiNames = this.uiCatalog(handle);
-    const key = JSON.stringify([settings.toolAllowlist, uiNames, external?.additionalExtensionPaths, external?.additionalSkillPaths, external?.additionalPromptTemplatePaths]);
+    const { settings, external, uiNames, key } = this.resources(handle);
     if (handle.agent && handle.piResourcesKey === key) {
       await this.applyPiModel(handle, selection);
       this.applyPiSettings(handle.agent, settings);
@@ -585,9 +617,8 @@ export class CodingSessions implements CodingSessionsPort {
       return !this.stopping && !handle.aborting && (!live || live.includes(name)) ? handle.record.active : null;
     }) : [];
     const settings = SettingsManager.inMemory(sdkPiSettings(config));
-    // Do not give Pi's discovery machinery the owner's agent dir or even the project cwd.
-    // Load only the root AGENTS.md and CLAUDE.md in the checked-out tree (or chosen plain cwd).
-    // No parent instructions, symlinks or project .pi settings. Only explicit owner resources.
+    // Pi resolves resources only inside the Host's approved package snapshot.
+    // The SDK's unrestricted context walk would also read parents and symlinks.
     const anchor = join(this.directory, "resources");
     mkdirSync(anchor, { recursive: true, mode: 0o700 });
     const skillPath: ((path: string) => string | null) | undefined = external?.additionalSkillPaths.length
@@ -597,11 +628,8 @@ export class CodingSessions implements CodingSessionsPort {
       additionalExtensionPaths: external?.additionalExtensionPaths,
       additionalSkillPaths: external?.additionalSkillPaths,
       additionalPromptTemplatePaths: external?.additionalPromptTemplatePaths,
-      agentsFilesOverride: () => ({ agentsFiles: ["AGENTS.md", "CLAUDE.md"].flatMap(name => {
-        try { const path = safePath(files.cwd, name); return [{ path, content: readRegular(path, 128_000).toString("utf8") }]; }
-        catch { return []; }
-      }) }),
-      extensionFactories: [toolExtension(files, dialogs!, true, skillPath)],
+      agentsFilesOverride: () => ({ agentsFiles: projectContext(files.cwd) }),
+      extensionFactories: [toolExtension(files, dialogs!, skillPath)],
     });
     await resources.reload();
     if (external) this.piExtensions.observe(external, resources);

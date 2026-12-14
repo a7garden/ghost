@@ -176,11 +176,15 @@ test("owner-confirmed local extensions load only when enabled; tools, commands a
       expect(context.messages.at(-1)).toMatchObject({ role: "toolResult", content: [{ type: "text", text: "hello from extension" }] });
       return fauxAssistantMessage("Loaded");
     }, absent]);
+    expect(await (await f.request("/commands")).json()).toEqual([]);
     await f.execute(session.id, "Enabled");
+    expect(await (await f.request(`/sessions/${session.id}/commands`)).json()).toContain("hello");
     const packages = await (await f.request("/packages")).json() as PiPackage[];
     expect(packages.find(item => item.id === installed.id)).toMatchObject({ tools: ["pi_test_greet"], commands: ["hello"], error: null });
     expect(packages.find(item => item.id === failed.id)?.error).toContain("isolated fixture crash");
     expect((await f.request(sessionPackage, "PUT", { extensions: false })).status).toBe(200);
+    expect(await (await f.request(`/sessions/${session.id}/commands`)).json()).not.toContain("hello");
+    expect(await (await f.request("/commands")).json()).toContain("hello");
     await f.execute(session.id, "Disabled for this session");
     expect((await f.request(packageRoute, "DELETE")).status).toBe(200);
     expect(await (await f.request("/packages")).json()).toHaveLength(1);
@@ -220,7 +224,9 @@ test("skills/templates load independently and only read enabled skill files; Gho
       expect(results.find(message => message.toolCallId === "outside-skill")).toMatchObject({ isError: true });
       return fauxAssistantMessage("done");
     }]);
+    expect(await (await f.request("/commands")).json()).toEqual(["hello", "skill:test-skill"]);
     await f.execute(session.id, "/hello");
+    expect(f.sessions.piCommands(session.id)).toEqual(expect.arrayContaining(["hello", "skill:test-skill"]));
     expect(readFileSync(support, "utf8")).toBe("ENABLED_SKILL_SUPPORT");
 
     const git = Bun.spawnSync(["git", "-C", f.cwd, "init", "-q"]);
@@ -235,6 +241,7 @@ test("skills/templates load independently and only read enabled skill files; Gho
       return fauxAssistantMessage("done");
     }]);
     await f.execute(ghost.id, "/hello");
+    expect(await (await f.request(`/sessions/${ghost.id}/commands`)).json()).toEqual([]);
   } finally { await f.close(); }
 });
 

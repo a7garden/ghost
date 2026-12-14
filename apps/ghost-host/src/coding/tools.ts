@@ -12,9 +12,8 @@ import { shellPath } from "../sandbox/shell-path.ts";
 import type { Dialogs } from "./dialogs.ts";
 import { type CodingFiles, readRegular, safePath, writePatch, writeRegular } from "./workspace.ts";
 
-export const READ_TOOLS = ["read", "grep", "find", "ls"];
-export const WORKER_TOOLS = [...READ_TOOLS, "edit", "write", "bash"];
-const FILE_TOOLS = new Set([...READ_TOOLS, "edit", "write"]);
+const FILE_TOOLS = new Set(["read", "grep", "find", "ls", "edit", "write"]);
+export const PI_TOOLS = [...FILE_TOOLS, "bash", "ask_owner_choices"];
 const MAX_TIMEOUT = 15 * 60;
 
 const choices = Type.Object({
@@ -27,7 +26,7 @@ const choices = Type.Object({
   allowText: Type.Optional(Type.Boolean()),
 });
 
-export function toolExtension(files: CodingFiles, dialogs: Dialogs, ownerChoices: boolean, skillPath?: (path: string) => string | null): ExtensionFactory {
+export function toolExtension(files: CodingFiles, dialogs: Dialogs, skillPath?: (path: string) => string | null): ExtensionFactory {
   return pi => {
     const beforeWrites = new Map<string, { path: string; text: string | null }>();
     pi.on("tool_call", event => {
@@ -56,7 +55,6 @@ export function toolExtension(files: CodingFiles, dialogs: Dialogs, ownerChoices
       const patch = writePatch(before.path, before.text, event.input.content);
       if (patch !== undefined) return { details: { patch } };
     });
-    if (!ownerChoices) return;
     pi.registerTool(defineTool({
       name: "ask_owner_choices", label: "Ask the owner", description: "Pause for the owner's choice. Ask one short question as the title and name each distinct option in a few words. Add a sentence only for a tradeoff the owner needs. Image and HTML previews must be relative files in the current directory. HTML is static, without scripts.",
       parameters: choices,

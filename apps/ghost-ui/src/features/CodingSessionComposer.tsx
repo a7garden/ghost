@@ -61,21 +61,9 @@ export function CodingSessionComposer({ sessionId, state, disabled, stopping, on
     setCommands([]);
     if (!typing) return;
     const request = new AbortController();
-    const load = async () => {
-      const config = sessionId ? await client.piSession(sessionId, request.signal) : null;
-      if (config && !config.resourcesAllowed) return;
-      const packages = config?.packages ?? await client.piPackages(request.signal);
-      const names = new Set<string>();
-      for (const pkg of packages) {
-        if (pkg.error) continue;
-        const flags = { ...pkg.enabled, ...config?.packageOverrides[pkg.id] };
-        if (flags.extensions) for (const name of pkg.commands) names.add(name);
-        if (flags.prompts) for (const name of pkg.prompts) names.add(name);
-        if (flags.skills) for (const name of pkg.skills) names.add('skill:' + name);
-      }
-      if (!request.signal.aborted) setCommands([...names].sort());
-    };
-    void load().catch(reason => {
+    void client.piCommands(sessionId, request.signal).then(names => {
+      if (!request.signal.aborted) setCommands(names);
+    }, reason => {
       if (!request.signal.aborted) setError(codingError(reason, 'Pi 명령을 불러오지 못했습니다.'));
     });
     return () => request.abort();

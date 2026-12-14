@@ -326,7 +326,7 @@ update/cache/                shell bundle and iPhone IPA proxied from the newest
 | `direct` | Owner conversation, requests and interactive responses. Optional tools depend on live grants, project and integrations. |
 | `wake` | Isolated autonomous check, schedule or report. Only the [wake subset](#self-directed-drive) is available. |
 | `work` | Work lifecycle, task-local questions, optional execution and delegation. Activity tools only for bound runs. |
-| `subagent` | Read-only helper returning evidence to its caller. |
+| `subagent` | Historical records only. No new submissions, tool execution or resumption. |
 | `review` | [Evidence, artifact and effect tools](../apps/ghost-host/src/tools/review.ts) and `verdict`. Review commands use disposable scratch, no network and read-only access to reviewed material. |
 
 - Direct owner turns initially offer only `tool_search`; this is a model-context filter, not a permission or approval step. A search loads the matching authorized definitions into the rest of that turn. The next owner turn starts with just search, including when it is already queued. A known built-in name is resolved without contacting MCP servers. The `toolSearchThreshold` setting applies to wake and Work catalogs, not direct owner turns.
@@ -386,7 +386,7 @@ update/cache/                shell bundle and iPhone IPA proxied from the newest
 - The Host retains authority, execution checks, the effect journal, durable decisions, session recovery and resource shutdown. Guidance visibility is not authorization. The same Host boundary wraps each plugin before use. New built-ins belong in the composition root, not in each conversation branch. Keep extension and tool identifiers stable for outstanding calls.
 - Vault tools use metadata and login generation only. Trusted browser and connection adapters use a separate granted-field interface; no raw secrets go to the model. Without a Vault provider the browser does not register secret/card fills, including in the coding UI registry. A Vault provider can be supplied without Browser. The installed app still uses its existing local vault for owner and account services.
 - [Handoff](../apps/ghost-host/src/plugins/handoff.ts) shares Browser's authorization, session and UI dispatch. Disabling new requests does not remove the ownership check: pending decisions still block automation, and an answered decision still requires a fresh snapshot after resumption. See [browser settings](local-operations.md#browser-handoff).
-- Desktop, Mail, account connections and the read-only Toss integration use the same registry. Memory, Work and scheduling retain their existing Host lifecycles. Pi coding extensions remain separate.
+- Desktop, Mail, account connections and the read-only Toss integration use the same registry. The [feature plugins](../apps/ghost-host/src/plugins/features.ts) contribute tools for direct conversations, Work, activities and review. Names must be unique within each audience. Memory, documents, Work and schedules keep their storage and recovery lifecycles even when tools are absent. [Voice](../apps/ghost-host/src/plugins/voice.ts) starts and stops with the server. Pi coding extensions remain separate.
 
 ### Agent settings and management
 

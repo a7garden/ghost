@@ -4,7 +4,7 @@ import type { PiGlobalConfig, PiSessionView } from '../host/client';
 import { useHost } from '../host/context';
 import { Button, InlineError, SettingsGroup, SettingsRow, SkeletonRows } from '../ui';
 import { codingBusy, codingError } from './CodingSessionModel';
-import { PI_BASE_TOOLS, PiCompactionFields, PiDeliveryField, PiDisclosure, PiImageField, PiRetryFields, PiToolFields } from './PiConfigFields';
+import { PiCompactionFields, PiDeliveryField, PiDisclosure, PiImageField, PiRetryFields, PiToolFields } from './PiConfigFields';
 import { PiConfigPackages, PiPackageRows } from './PiConfigPackages';
 import './PiConfig.css';
 import './SettingsLists.css';
@@ -34,7 +34,7 @@ export function PiConfigSettings() {
       : <SkeletonRows label="코딩 설정을 불러오는 중…" rows={4} className="px-4 py-3"/>}
   </SettingsGroup>;
 
-  const tools = [...new Set([...PI_BASE_TOOLS, ...packages.flatMap(item => item.tools)])];
+  const tools = [...new Set([...config.tools, ...packages.flatMap(item => item.tools)])];
   const dirty = JSON.stringify(config.settings) !== JSON.stringify(draft);
   const change = (value: PiSettings) => { setDraft(value); setNotice(''); };
   return <>

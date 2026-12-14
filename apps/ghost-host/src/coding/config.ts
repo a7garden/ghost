@@ -7,11 +7,13 @@ import { invalid } from "../core/errors.ts";
 import type { Ledger } from "../ledger/ledger.ts";
 import type { CodingModels } from "./models.ts";
 
+const sdk = SettingsManager.inMemory();
+const retry = sdk.getRetrySettings();
 const defaults: PiSettings = {
   model: null, thinking: null,
-  compaction: { enabled: true, reserveTokens: 16384, keepRecentTokens: 20000 },
-  retry: { enabled: true, maxRetries: 3, baseDelayMs: 2000 },
-  steeringMode: "one-at-a-time", followUpMode: "one-at-a-time",
+  compaction: sdk.getCompactionSettings(),
+  retry: { enabled: retry.enabled, maxRetries: retry.maxRetries, baseDelayMs: retry.baseDelayMs },
+  steeringMode: sdk.getSteeringMode(), followUpMode: sdk.getFollowUpMode(),
   toolAllowlist: null, imageAutoResize: false,
 };
 

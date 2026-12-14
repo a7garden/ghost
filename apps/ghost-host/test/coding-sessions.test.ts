@@ -108,7 +108,7 @@ test("faux provider streams thinking/text, sees the image, and persists edit and
       (context) => {
         const system = context.messages.filter(message => message.role === "system").map(getSystemMessageText).join("\n");
         expect(system).toContain("ALLOWED_AGENTS_CONTEXT");
-        expect(system).toContain("ALLOWED_CLAUDE_CONTEXT");
+        expect(system).not.toContain("ALLOWED_CLAUDE_CONTEXT");
         expect(system).not.toContain("FORBIDDEN_");
         expect(getCurrentTools(context.messages).map(tool => tool.name).sort()).toEqual(["ask_owner_choices", "bash", "edit", "read", "write"]);
         const user = context.messages.find(msg => msg.role === "user");

@@ -159,6 +159,8 @@ for (const width of [1440, 390]) {
       const position = async () => [(await heading.boundingBox())!.y, (await send.boundingBox())!.y];
       await expect(heading).toBeInViewport({ ratio: 1 });
       await expect(send).toBeInViewport({ ratio: 1 });
+      // Measure the settled panel, not a frame of its rise-in transform.
+      await panel.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
       const before = await position();
       await expect.poll(() => transcript.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
       await transcript.press('Home');
@@ -198,6 +200,22 @@ for (const busy of [false, true]) test(`a chosen folder starts ${busy ? 'directl
   await launch.getByRole('button', { name: '지시 보내기' }).click();
   await expect.poll(() => api.creates).toEqual([{ cwd: folder }]);
   await expect.poll(() => api.prompts.at(-1)?.text).toEqual('로그인 흐름 점검');
+});
+
+test('completes Pi command names supplied by the Host without starting a turn', async ({ page }) => {
+  const api = await mockCodingSessions(page);
+  await page.route('**/api/pi/commands', route => route.fulfill({ json: ['review:2', 'skill:test-skill'] }));
+  const launch = await openLaunch(page, api.creates);
+  const input = launch.getByRole('textbox', { name: '코딩 지시' });
+  await input.fill('/rev');
+  await expect(launch.getByRole('option', { name: /review:2/ })).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(input).toHaveValue('/review:2 ');
+  await input.fill('/skill:');
+  await launch.getByRole('option', { name: /skill:test-skill/ }).click();
+  await expect(input).toHaveValue('/skill:test-skill ');
+  expect(api.creates).toEqual([]);
+  expect(api.prompts).toEqual([]);
 });
 
 test('opens the model picker from a slash command, then keeps closed history read-only', async ({ page }) => {

@@ -2,7 +2,7 @@ import { cp, mkdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { DefaultPackageManager, SettingsManager, loadSkills, type DefaultResourceLoader } from "@earendil-works/pi-coding-agent";
+import { DefaultPackageManager, SettingsManager, DefaultResourceLoader } from "@earendil-works/pi-coding-agent";
 import type { PiInstall, PiPackage, PiPackageFlags, PiPackageOverrides } from "@ghost/contract";
 import { conflict, invalid, notFound } from "../core/errors.ts";
 import { newId } from "../core/ids.ts";
@@ -141,12 +141,19 @@ export class PiExtensions {
       if (folder) {
         try { manifest = JSON.parse(await readFile(join(root, "package.json"), "utf8")); } catch { /* Optional for standalone resources. */ }
       }
+      // Let Pi parse names and resolve conflicts, without executing package extensions.
+      const inventory = new DefaultResourceLoader({
+        cwd: directory, agentDir: directory, settingsManager: SettingsManager.inMemory(),
+        noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true,
+        additionalSkillPaths: paths.skills, additionalPromptTemplatePaths: paths.prompts,
+      });
+      await inventory.reload();
       const item: PiPackage = {
         id, source, name: typeof manifest?.name === "string" ? manifest.name : basename(root),
         version: typeof manifest?.version === "string" ? manifest.version : null, enabled: { ...OFF },
         extensions: paths.extensions.map(path => relative(folder ? root : dirname(root), path)),
-        skills: loadSkills({ cwd: directory, agentDir: directory, skillPaths: paths.skills, includeDefaults: false }).skills.map(skill => skill.name),
-        prompts: paths.prompts.map(path => basename(path, extname(path))), tools: [], commands: [], error: null,
+        skills: inventory.getSkills().skills.map(skill => skill.name),
+        prompts: inventory.getPrompts().prompts.map(prompt => prompt.name), tools: [], commands: [], error: null,
       };
       this.store([...this.installed(), { item, paths }]);
       return item;
@@ -161,6 +168,19 @@ export class PiExtensions {
     if (!rows.some(row => row.item.id === id)) throw notFound("설치된 Pi 패키지가 없습니다.");
     this.store(rows.filter(row => row.item.id !== id));
     await rm(join(this.directory, id), { recursive: true, force: true });
+  }
+
+  /** Before Pi binds a session, only expose known names from approved snapshots. */
+  commands(sessionId?: string): string[] {
+    const overrides = sessionId ? this.overrides(sessionId) : {};
+    return [...new Set(this.list().flatMap(item => {
+      const flags = { ...item.enabled, ...overrides[item.id] };
+      return [
+        ...(flags.extensions && !item.error ? item.commands : []),
+        ...(flags.prompts ? item.prompts : []),
+        ...(flags.skills ? item.skills.map(name => "skill:" + name) : []),
+      ];
+    }))].sort();
   }
 
   resources(sessionId: string): PiResources {

@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 let temp: string;
@@ -21,7 +22,7 @@ function start(args: string[], cwd: string, env: NodeJS.ProcessEnv, ready?: (out
   let output = '';
   const log = (chunk: Buffer) => {
     output = (output + chunk.toString()).slice(-8000);
-    const value = ready?.(output);
+    const value = ready?.(stripVTControlCharacters(output));
     if (value) resolve(value);
   };
   process.stdout?.on('data', log);

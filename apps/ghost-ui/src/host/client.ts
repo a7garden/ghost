@@ -174,7 +174,7 @@ export type CodingSessionModel = CodingSession['model'] & { name: string; thinki
 /** The model a new agent starts on: the owner's last choice, with its level when that was recorded. */
 export type CodingLastModel = CodingSession['model'] & { thinking: CodingSession['thinking'] | null };
 export type CodingSessionPatch = Partial<Pick<CodingSession, 'title' | 'model' | 'thinking'>>;
-export type PiGlobalConfig = { settings: PiSettings; canManagePackages: boolean; imageResizeAvailable: boolean };
+export type PiGlobalConfig = { tools: string[]; settings: PiSettings; canManagePackages: boolean; imageResizeAvailable: boolean };
 export type PiSessionView = PiSessionConfig & { canManagePackages: boolean };
 export type CodingSessionChanges = {
   files: { path: string; status: WorkbenchChanges['files'][number]['status'] | 'renamed'; additions: number; deletions: number }[];
@@ -376,6 +376,9 @@ export class HostClient {
   }
   savePiSettings(settings: PiSettings): Promise<PiSettings> {
     return this.json('/api/pi/settings', piJson('PUT', settings));
+  }
+  piCommands(id?: string, signal?: AbortSignal): Promise<string[]> {
+    return this.json(id ? `${piSessionPath(id)}/commands` : '/api/pi/commands', { signal, cache: 'no-store' });
   }
   piPackages(signal?: AbortSignal): Promise<PiPackage[]> {
     return this.json(piPackagesPath, { signal, cache: 'no-store' });

@@ -27,8 +27,6 @@ export class Transcript {
   private activeUser: string | undefined;
   private activeAssistant: string | undefined;
   private readonly currentTools = new Map<string, string>();
-  private readonly childTools = new Map<string, ToolItem>();
-  private childToolCount = 0;
   private readonly attachments: CodingImage[][] = [];
 
   constructor(private readonly manager: SessionManager, private readonly files: CodingFiles, private readonly emit: (item: CodingItem) => void) {
@@ -82,24 +80,7 @@ export class Transcript {
     this.put(item, false);
   }
 
-  receive(event: AgentSessionEvent, subagent?: string): void {
-    if (subagent) {
-      if (event.type === "tool_execution_start") {
-        const id = `${subagent}:tool:${event.toolCallId}:${++this.childToolCount}`;
-        const item = this.toolStart(id, event.toolName, event.args, Date.now(), subagent);
-        this.childTools.set(`${subagent}:${event.toolCallId}`, item);
-        this.display(item);
-      } else if (event.type === "tool_execution_update" || event.type === "tool_execution_end") {
-        const item = this.childTools.get(`${subagent}:${event.toolCallId}`);
-        if (!item) return;
-        if (event.type === "tool_execution_update") this.put(this.withResult(item, event.partialResult, "running"), true);
-        else {
-          this.childTools.delete(`${subagent}:${event.toolCallId}`);
-          this.display(this.withResult(item, event.result, event.isError ? "error" : "done"));
-        }
-      }
-      return;
-    }
+  receive(event: AgentSessionEvent): void {
     switch (event.type) {
       case "message_start":
         if (event.message.role === "user") {
@@ -172,10 +153,10 @@ export class Transcript {
     }
   }
 
-  private toolStart(id: string, tool: string, args: unknown, at: number, subagent?: string): ToolItem {
+  private toolStart(id: string, tool: string, args: unknown, at: number): ToolItem {
     const input = args as { path?: unknown; command?: unknown; pattern?: unknown } | undefined;
     const argument = input?.path ?? input?.command ?? input?.pattern;
-    return { id, kind: "tool", at, tool, summary: `${tool}${typeof argument === "string" ? ` ${argument.replace(/\s+/g, " ")}` : ""}`.slice(0, 400), status: "running", output: "", images: [], ...(subagent ? { subagent } : {}) };
+    return { id, kind: "tool", at, tool, summary: `${tool}${typeof argument === "string" ? ` ${argument.replace(/\s+/g, " ")}` : ""}`.slice(0, 400), status: "running", output: "", images: [] };
   }
 
   private toolResult(callId: string, result: unknown, isError: boolean, emit: boolean, partial = false): void {

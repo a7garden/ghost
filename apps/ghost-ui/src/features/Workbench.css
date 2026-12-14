@@ -169,10 +169,6 @@
   .agent-launch__folders .coding-model-menu__list button > span { overflow-wrap: anywhere; white-space: normal; }
   .agent-launch__folders .coding-model-menu__list button[aria-pressed] > span { font-family: var(--font-mono); }
   .agent-launch__placement { display: inline-flex; align-items: center; gap: 5px; color: var(--ghost-ink2); font-size: var(--text-caption); padding-inline: 4px; }
-  .agent-launch__work-mode { margin-block-start: 4px; border-block-start: 1px solid var(--ghost-line); }
-  .agent-launch__work-mode > summary { display: list-item; align-content: center; min-height: 44px; padding-inline: 8px; color: var(--ghost-ink2); font-size: var(--text-ui); cursor: pointer; }
-  .agent-launch__work-mode > summary:focus-visible { outline: 2px solid var(--ghost-signal); outline-offset: -2px; }
-  .agent-launch__work-mode [role='radiogroup'] { margin: 0 4px 4px; }
   .workbench-pane .coding-model-chip { min-width: 0; }
   @container workbench-pane (max-width: 31rem) {
     .agent-launch__target { align-items: flex-start; flex-direction: column; }

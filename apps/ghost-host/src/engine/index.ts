@@ -45,9 +45,9 @@ import { voiceTurnNote } from "../core/calls.ts";
 import { FallbackDoc, FallbackReceiptsDoc, fallbackReason, quotaError, quotaHit } from "./fallback.ts";
 import { digestOf, idFor } from "../core/ids.ts";
 import { modelResolution, slotResolution } from "./resolution.ts";
-import { SUBAGENT_READ_TOOLS, requireAllowed, scopeOf } from "../tools/shared.ts";
+import { EVIDENCE_READ_TOOLS } from "../tools/shared.ts";
 import { requireLiveIdentity, singleToolAllowed } from "../core/single-ghost.ts";
-import { WakeRepliesDoc, helperRole, subagentRegistry } from "./subagents.ts";
+import { WakeRepliesDoc } from "./wake-replies.ts";
 import { withClockStamp } from "../core/clock.ts";
 import { recordMetricUsage } from "../core/metrics.ts";
 import { connectionToolName, mcpToolName } from "../tools/dynamic.ts";
@@ -276,25 +276,13 @@ class HostEngine implements Engine, MemoryEngine {
       }), hook(ToolTask, {
         beforeTool: async (call, api) => {
           const host = deps.core.ledger.conversationByPiId(String(api.conversationId));
+          if (host?.kind === "subagent") return { block: "historical conversations cannot execute tools" };
           if (host?.kind === "wake" && !this.currentWake(host)) return { block: "this wake was superseded" };
           if (host) await this.activateInputContext(await this.ensureState(host.id));
           if (host?.kind === "wake") {
             const bound = deps.core.ledger.setting<string | null>(`wake:decision:${host.id}`, null);
-            if (bound && (call.name === "decision_settle" ? call.arguments.decision_id !== bound : !DECISION_READ_TOOLS[call.name] && !this.helperRead(call.name))) return { block: "this decision wake only permits bound settlement and read-only evidence" };
+            if (bound && (call.name === "decision_settle" ? call.arguments.decision_id !== bound : !DECISION_READ_TOOLS[call.name] && !this.evidenceRead(call.name))) return { block: "this decision wake only permits bound settlement and read-only evidence" };
           }
-          if (host?.kind !== "subagent") return;
-          if (!this.helperRead(call.name)) return { block: `${call.name} is not a read-only helper tool` };
-          const scope = scopeOf(deps.core, api);
-          if (scope.work && (!["running", "waiting"].includes(scope.work.state) || (scope.work.deadlineAt !== null && scope.work.deadlineAt <= Date.now()))) return { block: "the parent Work no longer authorizes helper reads" };
-          const allowed = deps.core.ledger.setting<string[]>(`subagent:tools:${host.id}`, []);
-          if (!allowed.includes(call.name)) return { block: `${call.name} was not selected for this helper` };
-          if (call.name.startsWith("source_")) for (let current = scope.work; current; current = current.parentId ? deps.core.ledger.work(current.parentId) : null) {
-            if (current.toolScope && !matchesToolPatterns(current.toolScope, "web_read")) return { block: "source reads exceed an ancestor Work boundary" };
-          }
-          // Hook APIs carry the tool task, not the call id; read admission is keyed by both.
-          const read = { conversationId: api.conversationId, taskId: api.taskId, callId: call.id };
-          if ((SELECTABLE_TOOLS.has(call.name) || /^(mcp|conn)\./.test(call.name)) && !(call.name === "skill_read" && call.arguments.name === "ghost-guide")) requireAllowed(deps.core, read, call.name);
-          else if (call.name.startsWith("source_") && !matchesToolPatterns(scope.ghost.tools, "web_read")) return { block: "source reads require web_read" };
         },
       })],
     });
@@ -377,9 +365,8 @@ class HostEngine implements Engine, MemoryEngine {
   private instructionsFor({ conversation, ghost, work }: ConversationSetup): string | undefined {
     const kind = this.tools.instructionsFor(conversation, ghost, work);
     if (work) markPolicyRead(this.core, conversation.id, this.core.ledger.setting<EffectTaint>(`work:source-taint:${work.id}`, { untrustedInput: false, privateData: false }));
-    const role = conversation.kind === "subagent" ? helperRole(this.core, conversation.id) : null;
-    const persona = this.core.singleGhost && conversation.kind === 'review' ? '' : ghost.persona;
-    return [role?.instructions ?? persona, kind].filter(Boolean).join("\n\n").trim() || undefined;
+    const persona = conversation.kind === "subagent" || (this.core.singleGhost && conversation.kind === "review") ? "" : ghost.persona;
+    return [persona, kind].filter(Boolean).join("\n\n").trim() || undefined;
   }
 
   private memoryFor({ conversation, ghost, work }: ConversationSetup): string | undefined {
@@ -410,9 +397,7 @@ class HostEngine implements Engine, MemoryEngine {
   /** Apply the conversation's agent: model, thinking level, instructions and tools. */
   private async configure(state: ConversationState, setup: ConversationSetup, servingModel?: ModelRef, resetDirectTools = false): Promise<void> {
     const { conversation, ghost, work } = setup;
-    const role = conversation.kind === "subagent" ? helperRole(this.core, conversation.id) : null;
-    // A permission refresh must not overwrite a route already handed off in Pi.
-    const model = servingModel ?? (role ? undefined : this.resolveModel(this.core.ledger.settings(), conversation, ghost, work));
+    const model = servingModel ?? (conversation.kind === "subagent" ? undefined : this.resolveModel(this.core.ledger.settings(), conversation, ghost, work));
     let extensions = [...this.tools.extensionsFor(conversation, ghost, work), this.fallbackExtension];
     if (conversation.kind === "work" || conversation.kind === "subagent") extensions.push(this.guardExtension);
     if (this.tools.prepare) extensions = await this.tools.prepare(conversation, ghost, work, extensions);
@@ -441,12 +426,11 @@ class HostEngine implements Engine, MemoryEngine {
     const toolScopes: string[][] = [];
     const project = projectOf(this.core.ledger, conversation, work);
     for (let current = work; current; current = current.parentId ? this.core.ledger.work(current.parentId) : null) if (current.toolScope) toolScopes.push(current.toolScope);
-    const helperTools = conversation.kind === "subagent" ? this.core.ledger.setting<string[]>(`subagent:tools:${conversation.id}`, []) : null;
+    if (conversation.kind === "subagent") return () => false;
     return ({ name }) => {
       if (!singleToolAllowed(this.core, conversation, name)) return false;
-      if (decisionWake && name !== "decision_settle" && !DECISION_READ_TOOLS[name] && !this.helperRead(name)) return false;
+      if (decisionWake && name !== "decision_settle" && !DECISION_READ_TOOLS[name] && !this.evidenceRead(name)) return false;
       if (name === "self_persona" && (conversation.kind !== "direct" || project !== null || ghost.state !== "active")) return false;
-      if (helperTools && (!this.helperRead(name) || !helperTools.includes(name))) return false;
       if (SELECTABLE_TOOLS.has(name) || /^(mcp|conn)\./.test(name)) {
         // The ghost-guide is available to the default Ghost outside a Work; inside one, grants and boundaries decide.
         if (!matchesToolPatterns(ghost.tools, name) && !(name === "skill_read" && ghost.isDefault && !work)) return false;
@@ -548,8 +532,8 @@ class HostEngine implements Engine, MemoryEngine {
     await this.submit(id, { ...submission, scopeId });
   }
 
-  private helperRead(name: string): boolean {
-    if (SUBAGENT_READ_TOOLS[name]) return true;
+  private evidenceRead(name: string): boolean {
+    if (EVIDENCE_READ_TOOLS[name]) return true;
     if (name.startsWith("mcp.")) return this.core.ledger.mcpServers().some((server) => server.enabled && server.readTools.some((tool) => mcpToolName(server.id, tool) === name));
     return name.startsWith("conn.") && this.core.ledger.connections().some((connection) => connectionToolName(connection.id) === name);
   }
@@ -558,6 +542,7 @@ class HostEngine implements Engine, MemoryEngine {
     authorize?.();
     const conversation = this.core.ledger.findConversation(conversationId);
     if (!conversation) throw new CommandError("not_found", `conversation ${conversationId} does not exist`);
+    if (conversation.kind === "subagent") throw new CommandError("unavailable", "historical conversations are read-only");
     requireLiveIdentity(this.core, conversation.ghostId);
     if (conversation.kind === "direct" && (submission.origin === "schedule" || submission.origin === "report")) return this.wake(conversation.ghostId, submission, { ownerConversationId: conversation.id, sourceConversationId: submission.sourceConversationId });
     if (conversation.kind === "wake" && !this.currentWake(conversation)) { this.core.quota.cancel(conversation.id); return; }
@@ -594,7 +579,6 @@ class HostEngine implements Engine, MemoryEngine {
     const chain = this.quotaProviders(conversationId);
     if (!this.core.quota.admitting(conversationId, chain, submission.requestId)) {
       if (authorize) throw new CommandError("unavailable", "the guarded Work input is waiting for provider quota; nothing was queued");
-      if (conversation.kind === "subagent") throw new CommandError("unavailable", "the helper's model is waiting for provider quota; no background helper was queued");
       this.core.quota.hold(conversationId, submission, chain, conversation.kind);
       return;
     }
@@ -1126,8 +1110,7 @@ class HostEngine implements Engine, MemoryEngine {
     if (!end || state.aborted) return false;
     const conversation = this.core.ledger.findConversation(state.hostId);
     if (!conversation) return false;
-    // Named helpers settle inside their parent tool task, never in the background quota queue.
-    if (conversation.kind === "subagent" && helperRole(this.core, conversation.id)) return false;
+    if (conversation.kind === "subagent") return false;
     const settings = this.core.ledger.settings();
     const ghost = this.core.ledger.ghost(conversation.ghostId);
     const work = conversation.workId ? this.core.ledger.work(conversation.workId) : null;
@@ -1573,7 +1556,7 @@ export async function createEngine(deps: EngineDeps): Promise<Engine & MemoryEng
       storage,
       {
         models: guard.models,
-        registry: subagentRegistry(memoryRegistry(registry), core),
+        registry: memoryRegistry(registry),
         settings: {
           ...deps.harnessSettings,
           followUpMode: "one-at-a-time",

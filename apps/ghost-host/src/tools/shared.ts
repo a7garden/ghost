@@ -129,12 +129,8 @@ export function requireAllowed(core: Core, api: ToolCaller, name: string): Scope
   } else scope = scopeOf(core, api);
   if (!singleToolAllowed(core, scope.conversation, name)) throw forbidden('This action is unavailable in this execution.');
   const kind = scope.conversation.kind === "wake" ? "direct" : scope.conversation.kind;
-  const kinds = TOOL_KINDS[name as BuiltinGhostTool] ?? (/^(mcp|conn)\./.test(name) ? ["direct", "work", "subagent"] : []);
-  if (kind === "subagent") {
-    if (!SUBAGENT_READ_TOOLS[name] && !name.startsWith("mcp.") && !name.startsWith("conn.")) throw forbidden(`${name} is not read-only`);
-    const selected = core.ledger.setting<string[]>(`subagent:tools:${scope.conversation.id}`, []);
-    if (!selected.includes(name)) throw forbidden(`${name} was not selected for this subagent`);
-  } else if (!kinds.includes(kind)) throw forbidden(`${name} does not run in a ${scope.conversation.kind} conversation`);
+  const kinds = TOOL_KINDS[name as BuiltinGhostTool] ?? (/^(mcp|conn)\./.test(name) ? ["direct", "work"] : []);
+  if (kind === "subagent" || !kinds.includes(kind)) throw forbidden(`${name} does not run in a ${scope.conversation.kind} conversation`);
   if (!matchesToolPatterns(scope.ghost.tools, name)) throw forbidden(`${name} is not enabled for ${scope.ghost.name}; if the goal needs it, ask once with capability_request (tools: ["${name}"]) and end your turn`);
   if (!workAllowsTool(core, scope.work, name)) throw forbidden(`${name} is outside this Work's activity rule, which only the owner changes; do the step with another tool or report it in complete`);
   if (scope.work?.execution?.kind === "host" && ["read", "write", "edit", "bash", "publish_artifact", "code_agents", "code_run"].includes(name) && !scope.ghost.hostExecution) throw forbidden("direct PC execution was revoked by the owner");
@@ -164,7 +160,7 @@ export function workAllowsTool(core: Core, work: Work | null, name: string, pref
   return true;
 }
 
-export const SUBAGENT_READ_TOOLS: Readonly<Record<string, true>> = Object.fromEntries(["web_search", "web_read", "reach", "document_scopes", "document_list", "document_read", "skill_read", "source_list", "source_check", "host_read", "host_list", "host_search", "host_status", "host_services", "host_disk_scan", "host_disk_usage", "host_nodes", "memory_search", "memory_read", "connection_list", "toss_read"].map(name => [name, true]));
+export const EVIDENCE_READ_TOOLS: Readonly<Record<string, true>> = Object.fromEntries(["web_search", "web_read", "reach", "document_scopes", "document_list", "document_read", "skill_read", "source_list", "source_check", "host_read", "host_list", "host_search", "host_status", "host_services", "host_disk_scan", "host_disk_usage", "host_nodes", "memory_search", "memory_read", "connection_list", "toss_read"].map(name => [name, true]));
 
 /** Resolve the calling conversation from the Pi conversation id the harness puts on every call. */
 export function scopeOf(core: Core, api: Pick<PiCaller, "conversationId">): Scope {

@@ -21,6 +21,7 @@ import type { McpPort } from "../src/integrations/mcp.ts";
 import { createToolSet } from "../src/tools/index.ts";
 import { Ledger } from "../src/ledger/ledger.ts";
 import { MemoryStore } from "../src/stores/memory.ts";
+import { createScheduleTools } from "../src/tools/schedules.ts";
 import { createDirectTools } from "../src/tools/direct.ts";
 import { errorResult, requireAllowed } from "../src/tools/shared.ts";
 import { createAutonomyTools } from "../src/tools/autonomy.ts";
@@ -733,7 +734,7 @@ test("owner input in project B does not cancel project A's scheduled result", as
     const due = Date.now() + 60_000;
     const aSchedule = f.core.schedules.create({ ghostId: f.ghost.id, conversationId: a.id, prompt: "Inspect A", spec: { kind: "at", at: due } });
     const bSchedule = f.core.schedules.create({ ghostId: f.ghost.id, conversationId: b.id, prompt: "Inspect B", spec: { kind: "at", at: due + 60_000 } });
-    const tools = createDirectTools(f.core).tools!;
+    const tools = createScheduleTools(f.core).tools!;
     const caller = { conversationId: Number(f.ledger.piConversationId(a.id)), callId: "schedule-isolation", taskId: 5005 } as unknown as ToolExecutionApi;
     const list = await tools.find(tool => tool.name === "schedule_list")!.execute({}, caller, BACKGROUND_CONTEXT);
     expect(list.output).toEqual([{ type: "text", text: expect.stringContaining(aSchedule.id) }]);
