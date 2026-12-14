@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type CompositionEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowLeft, ArrowRight, CornerDownLeft, Monitor, RotateCw, Send } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CornerDownLeft, LoaderCircle, Monitor, RotateCw, Search, Send } from 'lucide-react';
 import { Button, InlineError, Input } from '../ui';
 import { HostError, type BrowserInput } from '../host/client';
 import { useHost } from '../host/context';
@@ -96,9 +96,14 @@ export function BrowserWorkspace({ conversationId, live }: { conversationId: str
     finally { setBusy(false); }
   }
   return <div className="browser-workspace">
-    <form onSubmit={open}>
-      <input aria-label="웹 주소" autoComplete="off" inputMode="url" autoCapitalize="none" spellCheck={false} placeholder="주소 또는 검색어 입력" value={value} onFocus={event => event.currentTarget.select()} onChange={event => setAddress(event.target.value)}/>
-      <button disabled={busy || !value.trim()}>{busy ? '여는 중…' : '이동'}</button>
+    <form onSubmit={open} className="browser-address" aria-busy={busy || undefined}>
+      <label>
+        <Search size={16} aria-hidden="true"/>
+        <input aria-label="웹 주소" autoComplete="off" inputMode="url" enterKeyHint="go" autoCapitalize="none" spellCheck={false} placeholder="Google 검색 또는 주소 입력" value={value} onFocus={event => event.currentTarget.select()} onChange={event => setAddress(event.target.value)}/>
+      </label>
+      <button type="submit" disabled={busy || !value.trim()} aria-label={busy ? '여는 중…' : '이동'} title="이동">
+        {busy ? <LoaderCircle size={18} aria-hidden="true"/> : <ArrowRight size={18} aria-hidden="true"/>}
+      </button>
     </form>
     {error && <p role="alert">{error}</p>}
     {(live || started) && <BrowserLiveView conversationId={conversationId} onUrl={setPageUrl}/>}

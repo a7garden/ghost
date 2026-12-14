@@ -20,3 +20,35 @@
 .browser-dock__modes { display: flex; gap: 2px; padding: 2px; background: var(--ghost-inset); border-radius: 8px; }
 .browser-dock__modes button { padding: 4px 9px; font-size: 12px; border-radius: 6px; color: var(--ghost-ink2); }
 .browser-dock__modes button[aria-pressed=true] { background: var(--ghost-surface); color: var(--ghost-ink); box-shadow: 0 1px 3px #0001; }
+
+/* The streamed browser uses the same address affordance as a native tab.
+   Leave the live viewport its full measure, especially over a phone keyboard. */
+.browser-workspace > .browser-address {
+  padding: 3px 4px 3px 15px; gap: 8px; min-width: 0; color: var(--ghost-ink2);
+  border: 1px solid transparent; border-radius: var(--radius-pill); background: var(--ghost-inset);
+}
+.browser-address:focus-within { border-color: var(--ghost-ink3); }
+.browser-address label { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; cursor: text; }
+.browser-address label svg { flex: none; }
+.browser-address input { min-height: 34px; padding: 0; background: none; color: var(--ghost-ink); }
+.browser-address button {
+  display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%;
+  color: var(--ghost-primary-ink); background: var(--ghost-primary);
+}
+.browser-address button:disabled { background: none; color: var(--ghost-ink2); }
+.browser-workspace:not(:has(.browser-live)) > :is(.browser-address, [role=alert]) {
+  width: min(100%, 560px); align-self: center; overflow-wrap: anywhere;
+}
+.browser-workspace:not(:has(.browser-live)) > .browser-address { margin-block-start: min(19dvh, 170px); }
+.browser-workspace [role=alert] { font-size: var(--text-ui); }
+@media (prefers-reduced-motion: no-preference) {
+  .browser-address[aria-busy=true] button svg { animation: ghost-spin 900ms linear infinite; }
+}
+@media (pointer: coarse), (max-width: 56rem) {
+  .browser-address button { width: var(--ghost-touch-target); height: var(--ghost-touch-target); }
+  .browser-address input { min-height: var(--ghost-touch-target); font-size: 16px; }
+}
+@media (max-height: 34rem) {
+  .browser-workspace:not(:has(.browser-live)) > .browser-address { margin-block-start: 0; }
+}
+:root[data-keyboard=open] .browser-workspace > .browser-address { margin-block-start: 0; }

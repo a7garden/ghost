@@ -20,6 +20,12 @@
   .chat-head[data-presence='attention'] .chat-head__state { color: var(--ghost-amber-ink); }
   /* Preserve the navigable trail for older conversations and open threads. */
   .shell:has(.chat-head, .chat-title-identity__name) .title-nav__crumb:only-child { display: none; }
+  /* In a named conversation the chooser already labels this page. Keep
+     the parent link, history controls and all nested Work breadcrumbs. */
+  @media (min-width: 56rem) {
+    .shell[data-section="ghosts"]:has(.chat-navigation-slot .chat-switcher):has(.chat-layout:not([data-thread]))
+      .title-nav__crumb:nth-child(2):last-child { display: none; }
+  }
   .chat-layout .ghost-conversation__transcript-content { padding-block: 20px 16px; }
   .chat-layout .ghost-conversation__dock { padding-block-start: 8px; }
   .home .ghost-composer__surface { box-shadow: inset 0 0 0 1px var(--ghost-line-strong); }
@@ -35,8 +41,19 @@
     outline: none;
     transition: border-color var(--duration-fast) ease;
   }
-  :is(.chat-layout > .ghost-conversation, .embedded-workspace) .ghost-composer__surface:focus-within {
+  .embedded-workspace .ghost-composer__surface:focus-within {
     border-color: color-mix(in srgb, var(--ghost-ink3) 62%, var(--ghost-line-strong));
+  }
+  /* The draft gets focus on entry. Don't give it the weight of a selected action. */
+  .chat-layout > .ghost-conversation .ghost-composer__surface:focus-within {
+    border-color: color-mix(in srgb, var(--ghost-ink3) 22%, var(--ghost-line-strong));
+  }
+  @media (prefers-contrast: more) {
+    .chat-layout > .ghost-conversation .ghost-composer__surface { outline: 1px solid var(--ghost-ink2); }
+    .chat-layout > .ghost-conversation .ghost-composer__surface:focus-within {
+      outline: 2px solid var(--ghost-ink);
+      outline-offset: 2px;
+    }
   }
   .chat-layout .chat-composer { --composer-surface-padding: 11px 12px 10px; --composer-text-padding: 4px 6px; }
   @container (max-width: 30rem) {
@@ -96,7 +113,8 @@
     .chat-layout .ghost-conversation__messages > * + [data-role='user'] { margin-block-start: 24px; }
   }
   .chat-layout .ghost-conversation__messages > .touch-context:has([data-role='user']) + * { margin-block-start: 8px; }
-  .chat-layout .ghost-conversation__messages > .touch-context:has([data-role='assistant']) + [data-kind='activity'] { margin-block-start: 12px; }
+  .chat-layout .ghost-conversation__messages > .touch-context:has([data-role='assistant']) + [data-kind='activity'],
+  .chat-layout > .ghost-conversation .ghost-conversation__messages > [data-kind='activity'] + .touch-context:has([data-role='assistant']) { margin-block-start: 12px; }
   .chat-layout .ghost-conversation__messages > [data-kind='speaker'] + * { margin-block-start: 6px; }
   .chat-layout .ghost-conversation__messages > :is([data-role='assistant'], [data-kind='activity'], [data-kind='note']) + :is([data-role='assistant'], [data-kind='activity'], [data-kind='note']) { margin-block-start: 12px; }
   .chat-layout .ghost-conversation__messages > :is([data-kind='thinking'], [data-kind='activity']) + :is([data-kind='thinking'], [data-kind='activity']) { margin-block-start: 2px; }
@@ -128,6 +146,15 @@
   .chat-layout > .ghost-conversation .reasoning__body .message-body { font-size: var(--text-ui); }
   .chat-layout > .ghost-conversation .trail__steps { margin-inline-start: 8px; }
   .chat-layout .ghost-conversation-message__actions { margin-block-start: 3px; }
+  /* A continuation has no signature to hold its action. Let it sit next to
+     the reply instead of reserving a blank row before the next receipt.
+     On wide screens the existing absolute gutter action leaves the flow. */
+  .chat-layout > .ghost-conversation .ghost-conversation-message[data-role='assistant']:has(> .ghost-conversation-message__actions):not(:has(.chat-signature)) {
+    flex-direction: row; column-gap: 4px;
+  }
+  .chat-layout > .ghost-conversation .ghost-conversation-message[data-role='assistant'] > .ghost-conversation-message__actions {
+    flex: none; align-self: start; margin-block: 0;
+  }
   /* Align copy/more with the speaker, leaving the full measure to the answer.
      The float reserves just the first line, including when the name wraps. */
   .chat-layout .ghost-conversation-message:has(.chat-signature) { position: relative; }
@@ -151,6 +178,15 @@
       .chat-layout .ghost-conversation-message:not(:hover, :focus-within) .ghost-conversation-message__actions { pointer-events: none; }
     }
   }
+  .chat-layout > .thread-panel .chat-pane__head { padding-block: 8px 12px; padding-inline-start: 18px; }
+  .chat-layout > .thread-panel .chat-pane__meta { padding-inline-start: 24px; gap: 4px 10px; }
+  .chat-layout > .thread-panel .work-head__who { min-width: 0; overflow-wrap: anywhere; }
+  .chat-layout > .thread-panel .thread-panel__body { padding-block-start: 18px; gap: 20px; }
+  .chat-layout > .thread-panel :is(.thread-request, .thread-panel__section) > .section-title {
+    color: var(--ghost-ink2); font-size: var(--text-ui); font-weight: 600;
+  }
+  .chat-layout > .thread-panel .thread-request { gap: 6px; }
+  .chat-layout > .thread-panel .work-result > h2 { color: var(--ghost-ink); }
   .thread-panel__transcript > * + [data-kind='activity'] { margin-block-start: 8px; }
   .chat-layout[data-activity-space] { --chat-activity-width: clamp(250px, 25cqi, 340px); }
   /* Keep the rail and copy buttons out from under Activity. Restore centering
@@ -323,6 +359,12 @@
   .chat-layout .thread-card__copy { gap: 5px; }
   .chat-layout .thread-card[data-settled] .thread-card__title { color: var(--ghost-ink); font-weight: 590; }
   @container (max-width: 30rem) {
+    .chat-layout > .ghost-conversation .ghost-conversation-message[data-role='user'] .ghost-conversation-message__content { padding: 8px 13px; }
+    .chat-layout > .ghost-conversation .transcript-activity :is(.thread-card > button:first-child, .outcome__head) {
+      padding-block: 8px;
+      padding-inline-start: 12px;
+      gap: 8px;
+    }
     .chat-layout .thread-card__end { display: none; }
     .chat-layout .thread-card:has(.touch-context__trigger) .thread-card__arrow { display: none; }
     .chat-layout .ghost-composer__footer:has(.chat-composer__model) .chat-composer__project {
