@@ -796,7 +796,14 @@ export class HostClient {
     await this.json(`/api/browser/sessions/${encodeURIComponent(conversationId)}/input`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
   }
 
-  /** Move the conversation's browser into a visible Chrome window on the Mac running the host. */
+  codingBrowser(id: string): Promise<{ conversationId: string }> {
+    return this.json(`/api/browser/coding/${encodeURIComponent(id)}`, { method: 'POST' });
+  }
+
+  async browserOpen(conversationId: string, url: string): Promise<void> {
+    await this.json(`/api/browser/sessions/${encodeURIComponent(conversationId)}/open`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+  }
+
   async browserWindow(conversationId: string): Promise<void> {
     await this.json(`/api/browser/sessions/${encodeURIComponent(conversationId)}/window`, { method: 'POST' });
   }

@@ -18,7 +18,7 @@ import type { Notification } from '@ghost/contract';
 import { HostError } from './host/client';
 import { HostProvider, useHost } from './host/context';
 import { useHostState } from './host/store';
-import { liveWorks, pendingDecisions } from './features/ghostState';
+import { currentDecisions, liveWorks, pendingDecisions } from './features/ghostState';
 import { waitingDecisions } from './components/WaitingLine';
 import { decisionHeading } from './features/decisionText';
 import { isMac } from './ui/keys';
@@ -221,7 +221,7 @@ function Shell() {
   useEffect(() => {
     if (legacySettings && currentRoute() === route) navigateRef.current(legacySettings, { replace: true });
   }, [legacySettings, route]);
-  const attentionCount = state ? pendingDecisions(state).length : 0;
+  const attentionCount = state ? currentDecisions(state).length : 0;
   const status = hostStatus(connection, Boolean(state), offlineSince, Date.now());
 
   // Old actor URLs survive only as links to their original, read-only transcripts.

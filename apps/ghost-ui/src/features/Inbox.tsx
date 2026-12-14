@@ -3,7 +3,7 @@ import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Clock3, MessageCircle, 
 import { Banner, Button, Checkbox, InlineError, Page, PageHeader } from '../ui';
 import type { Decision, Notification, State } from '@ghost/contract';
 import { isOrdinaryQuestion, reviewOf } from '@ghost/contract';
-import { glyphLabel, PresenceAvatar, StateGlyph, type GlyphState } from '../components/agent';
+import { glyphLabel, StateGlyph, type GlyphState } from '../components/agent';
 import { nameWorkReferences } from '../components/refs';
 import { useHost } from '../host/context';
 import { uiTerms } from '../uiText';
@@ -11,7 +11,7 @@ import { DecisionCard, resolvedText } from './Decision';
 import { conversationPath, originConversation } from './conversationThreads';
 import { decisionChip, decisionHeading, decisionTone, settledDecisionLabel } from './decisionText';
 import { deferDecision, ownerOrder, pruneLater, recommendedLabel, recommendedResolution, undeferDecision, useLater } from './decisionQueue';
-import { pendingDecisions } from './ghostState';
+import { isOlderRequest, pendingDecisions } from './ghostState';
 import { relativeTime, useNow } from './time';
 import { newsNotifications, notificationRoute } from './notificationRoute';
 import { decisionScopeId } from './scopeState';
@@ -59,7 +59,9 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
   const decisionProject = (decision: Decision) => projectName(decisionScopeId(decision, state));
   const pending = pendingDecisions(state);
   const ordered = ownerOrder(handled.size ? pending.filter(decision => !handled.has(decision.id)) : pending, later);
-  const upNow = ordered.filter(decision => later[decision.id] === undefined);
+  const active = ordered.filter(decision => later[decision.id] === undefined);
+  const older = active.filter(item => isOlderRequest(item, now));
+  const upNow = active.filter(item => !isOlderRequest(item, now));
   const deferred = ordered.filter(decision => later[decision.id] !== undefined);
   // “나중에” is a deliberate deferral, not consent to include it in a batch.
   const quick = upNow.filter(decision => recommendedResolution(decision));
@@ -77,10 +79,11 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
   const unavailable = focusDecisionId === null || selected ? null
     : !focused ? '이 결정을 확인할 수 없습니다.' : '이미 처리됐거나 보관된 결정입니다.';
   const isDeferred = Boolean(selected && later[selected.id] !== undefined);
-  const deck = isDeferred ? deferred : upNow;
+  const viewingOlder = selected && older.includes(selected);
+  const deck = isDeferred ? deferred : viewingOlder ? older : upNow;
   const index = selected ? deck.findIndex(decision => decision.id === selected.id) : -1;
 
-  const showIndex = !unavailable && (ordered.length > 1 || deferred.length > 0);
+  const showIndex = !unavailable && (ordered.length > 1 || deferred.length > 0 || older.length > 0);
   useEffect(() => {
     const list = indexList.current;
     const current = list?.querySelector<HTMLElement>('[aria-current="true"]');
@@ -94,7 +97,9 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
   const recentSettled = ordered.length === 0 ? settled[0] : undefined;
   const historyRows = recentSettled ? settled.slice(1) : settled;
   const shownSettled = allSettled ? historyRows : historyRows.slice(0, SETTLED_PREVIEW);
-  const notifications = newsNotifications(state);
+  const [allNews, setAllNews] = useState(false);
+  const news = newsNotifications(state);
+  const notifications = allNews ? news : news.filter(item => item.createdAt > now - 7 * 86_400_000);
   const unread = notifications.some(item => item.readAt === null);
   const shownNotifications = notifications.slice(0, notificationLimit);
   const moreNotifications = notifications.length - shownNotifications.length;
@@ -229,6 +234,10 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
     <div className="inbox__workspace" data-index={showIndex || undefined}>
     {showIndex && <nav ref={indexList} className="inbox-index" aria-label="확인 요청 목록">
       {queue(<h2>확인 필요 <span>{upNow.length}</span></h2>, upNow)}
+      {older.length > 0 && <details className="inbox__history" key={viewingOlder ? 'selected' : 'older'} open={Boolean(viewingOlder)}>
+        <summary>7일 지난 요청 · {older.length}건</summary>
+        {queue(<h2>이전 요청</h2>, older)}
+      </details>}
       {queue(<h2 id="queue-later">나중에 <span>{deferred.length}</span></h2>, deferred)}
     </nav>}
     <section className="inbox__deck" aria-labelledby="queue-now"
@@ -241,7 +250,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
         }
       }}>
       <header className="inbox__deck-head">
-        <h2 id="queue-now" className="section-title" ref={queueHeading} tabIndex={-1}>{isDeferred ? '나중에' : '확인 필요'}</h2>
+        <h2 id="queue-now" className="section-title" ref={queueHeading} tabIndex={-1}>{isDeferred ? '나중에' : viewingOlder ? '이전 요청' : '확인 필요'}</h2>
         {selected && deck.length > 1 && <nav className="inbox__pager" aria-label="결정 넘기기">
           <Button variant="ghost" size="icon" aria-label="이전 결정" title="이전 결정" disabled={index <= 0 || Boolean(batch || acting)} onClick={() => flip(-1)}><ChevronLeft aria-hidden="true"/></Button>
           <span role="status"><span className="sr-only">{`${deck.length}건 중 ${index + 1}번째`}</span><span aria-hidden="true">{index + 1} / {deck.length}</span></span>
@@ -253,7 +262,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
       {unavailable ? <div className="inbox__empty">
         <Banner variant="info">{unavailable}</Banner>
         <Button variant="ghost" size="sm" onClick={() => select()}>확인할 일로 돌아가기</Button>
-      </div> : !selected && <p className="inbox__empty">{deferred.length ? '미뤄 둔 결정만 남았습니다.' : '확인을 기다리는 결정이 없습니다.'}</p>}
+      </div> : !selected && <p className="inbox__empty">{older.length ? '최근 7일 동안 새로 들어온 확인 요청이 없습니다.' : deferred.length ? '미뤄 둔 결정만 남았습니다.' : '확인을 기다리는 결정이 없습니다.'}</p>}
       {selected && <div key={selected.id} id={`queue-card-${selected.id}`} className="inbox__evidence" data-deck-card
         hidden={Boolean(batch)} inert={acting === selected.id}
         onPointerDown={event => {
@@ -319,7 +328,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
         const isUnread = item.readAt === null;
         const preview = processed ? null : message && item.body ? nameWorkReferences(item.body, state.works) : item.body;
         return <LedgerRow key={item.id} kind={glyph === 'done' ? 'completion' : 'notification'} unread={isUnread}
-          mark={glyph ? <StateGlyph state={glyph}/> : item.ghostId ? <PresenceAvatar ghostId={item.ghostId} state="idle" size={22}/> : <MessageCircle size={15} aria-hidden="true"/>}
+          mark={glyph ? <StateGlyph state={glyph}/> : <MessageCircle size={15} aria-hidden="true"/>}
           head={message && ghost ? ghost : item.title} meta={[message ? null : ghost, projectName(scope), processed ? '처리됨' : glyph ? glyphLabel[glyph] : null]}
           preview={preview} time={relativeTime(item.createdAt, now)}
           onOpen={isUnread || notificationRoute(item, state) ? () => openNotification(item) : undefined}/>;
@@ -328,6 +337,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
         {Math.min(moreNotifications, NOTIFICATION_PAGE)}건 더 보기</Button>}
     </section>}
 
+    {!allNews && news.length > notifications.length && <Button variant="ghost" size="sm" onClick={() => setAllNews(true)}>이전 소식 {news.length - notifications.length}건 보기</Button>}
     {recentSettled && <section className="inbox__group" aria-labelledby="queue-recent">
       <h2 id="queue-recent" className="section-title">최근 처리한 결정</h2>
       <ul className="inbox__rows">{settledRow(recentSettled)}</ul>

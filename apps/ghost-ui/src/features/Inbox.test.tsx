@@ -8,7 +8,7 @@ import { deferDecision, undeferDecision } from './decisionQueue';
 
 const decision = (patch: Partial<Decision>): Decision => ({
   id: 'd', kind: 'question', ghostId: 'mate', conversationId: 'c1', workId: null, effectId: null,
-  title: '질문', detail: '자세한 근거', options: ['A', 'B'], proposal: null, state: 'pending', answer: null, createdAt: 1, resolvedAt: null, ...patch,
+  title: '질문', detail: '자세한 근거', options: ['A', 'B'], proposal: null, state: 'pending', answer: null, createdAt: Date.now() - 1000, resolvedAt: null, ...patch,
 });
 const ghost = (id: string, isDefault: boolean) => ({ id, name: id === 'main' ? '메인' : '메이트', isDefault, state: 'active', deletedAt: null }) as unknown as Ghost;
 
@@ -19,7 +19,7 @@ const state = {
   settings: { approvals: { autoMinutes: 30, delegate: 'reversible' } },
   decisions: [
     decision({ id: 'quick', title: '어느 쪽으로 할까요?', proposal: { review: { recommend: 'answer', answer: 'A', expiresAt: null } } }),
-    decision({ id: 'owner', kind: 'approve_effect', title: '메일 보내기 승인', options: [], createdAt: 2 }),
+    decision({ id: 'owner', kind: 'approve_effect', title: '메일 보내기 승인', options: [], createdAt: Date.now() }),
     decision({ id: 'handed', title: '맡긴 질문', proposal: { review: { recommend: 'answer', answer: 'B', expiresAt: null, delegatedAt: 3 } }, createdAt: 3 }),
   ],
 } as unknown as State;
@@ -42,6 +42,16 @@ it('shows one actionable card and its progress without delegating owner decision
   expect(markup).toContain('2건 중 1번째');
   expect(markup).not.toContain('data-inbox-kind="handed-over"');
   expect(markup).toContain('자세한 근거');
+});
+
+it('keeps week-old requests accessible without selecting them or offering batch approval', () => {
+  const old = decision({ id: 'old', createdAt: Date.now() - 8 * 86_400_000, title: '이전 검토 요청' });
+  const render = (focusDecisionId: string | null) => renderToStaticMarkup(createElement(HostProvider, null, createElement(InboxView, {
+    state: { ...state, decisions: [old] }, navigate() {}, focusDecisionId,
+  })));
+  expect(render(null)).toContain('7일 지난 요청');
+  expect(render(null)).not.toContain('id="queue-card-old"');
+  expect(render('old')).toContain('id="queue-card-old"');
 });
 
 it('names past actions by their actual consequence and links a direct answer back to its chat', () => {

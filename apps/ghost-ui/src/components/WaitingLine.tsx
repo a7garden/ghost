@@ -1,14 +1,13 @@
 import { ArrowRight } from 'lucide-react';
 import type { Decision, State } from '@ghost/contract';
-import { PresenceAvatar } from './agent';
-import { pendingDecisions } from '../features/ghostState';
+import { currentDecisions } from '../features/ghostState';
 import { decisionChip, decisionHeading } from '../features/decisionText';
 import { relativeTime } from '../features/time';
 
 /** Pending decisions, oldest first: the one that has waited longest leads. Pure; tests pin it. */
 export function waitingDecisions(state: State): Decision[] {
   // 무엇이 「답을 기다림」인지는 pendingDecisions 한 곳이 정한다 — 홈 줄과 탭 배지가 어긋나지 않게.
-  return [...pendingDecisions(state)].sort((a, b) => a.createdAt - b.createdAt);
+  return [...currentDecisions(state)].sort((a, b) => a.createdAt - b.createdAt);
 }
 
 /** The phone shows the longest-waiting request and takes its answer to 확인할 일. */
@@ -27,7 +26,6 @@ export function WaitingLine({ state, now, navigate }: { state: State; now: numbe
     <ul>
       <li>
         <button type="button" onClick={() => navigate(`/inbox?decision=${encodeURIComponent(decision.id)}`)}>
-          <span className="waiting-line__mark" aria-hidden="true"><PresenceAvatar ghostId={decision.ghostId} state="attention" size={24}/></span>
           <span className="waiting-line__copy">
             <span className="waiting-line__question">{decisionHeading(decision, state)}</span>
             <span className="waiting-line__meta">{name ?? 'Ghost'} · {decisionChip(decision)}</span>

@@ -26,8 +26,10 @@ async function encodeImage({ file, name, type }: LocalImage): Promise<PromptImag
   return { data, mimeType: type, name: name.slice(0, 200) };
 }
 
-export function CodingSessionComposer({ sessionId, state, disabled, stopping, onPrompt, onAbort, promptHistory, placeholder = '코딩 지시를 입력하세요', leadingTools, model, start, workContext }: {
+export function CodingSessionComposer({ sessionId, onNew, onBrowser, state, disabled, stopping, onPrompt, onAbort, promptHistory, placeholder = '코딩 지시를 입력하세요', leadingTools, model, start, workContext }: {
   sessionId?: string;
+  onNew?(): void;
+  onBrowser?(): void;
   state: CodingSession['state']; disabled: boolean; stopping: boolean;
   onPrompt(prompt: CodingPrompt): Promise<{ disposition: 'started' | 'queued' }>; onAbort(): void;
   promptHistory?(): string[];
@@ -55,11 +57,11 @@ export function CodingSessionComposer({ sessionId, state, disabled, stopping, on
   const [dismissed, setDismissed] = useState(false);
   const [commands, setCommands] = useState<string[]>([]);
   const busy = codingBusy(state);
-  const typing = !busy && !disabled && !pending && !dismissed && /^\/\S*$/.test(draft);
+  const typing = !disabled && !pending && !dismissed && /^\/\S*$/.test(draft);
 
   useEffect(() => {
     setCommands([]);
-    if (!typing) return;
+    if (!typing || busy) return;
     const request = new AbortController();
     void client.piCommands(sessionId, request.signal).then(names => {
       if (!request.signal.aborted) setCommands(names);
@@ -67,9 +69,25 @@ export function CodingSessionComposer({ sessionId, state, disabled, stopping, on
       if (!request.signal.aborted) setError(codingError(reason, 'Pi 명령을 불러오지 못했습니다.'));
     });
     return () => request.abort();
-  }, [typing, client, sessionId]);
+  }, [typing, busy, client, sessionId]);
 
   function local(text: string) {
+    if (text === '/new' && (onNew || start)) {
+      setDraft('');
+      onNew?.();
+      input.current?.focus();
+      return true;
+    }
+    if (text === '/browser' && onBrowser) {
+      setDraft('');
+      onBrowser();
+      return true;
+    }
+    if (text === '/stop' && state === 'working') {
+      setDraft('');
+      onAbort();
+      return true;
+    }
     if (text === '/model' && model) {
       setDraft('');
       input.current?.closest('[data-slot="ghost-composer"]')?.querySelector<HTMLButtonElement>('.coding-model-chip')?.click();
@@ -97,8 +115,11 @@ export function CodingSessionComposer({ sessionId, state, disabled, stopping, on
       }
     } });
   }
-  if (model) offer('model', '모델 선택');
-  if (sessionId) offer('compact', '대화 압축');
+  if (state === 'working') offer('stop', '작업 중단');
+  if (!busy && model) offer('model', '모델 선택');
+  if (onNew || start) offer('new', '새 대화');
+  if (onBrowser) offer('browser', '브라우저 열기');
+  if (!busy && sessionId) offer('compact', '대화 압축');
   for (const name of commands) offer(name, 'Pi');
   const open = items.length > 0;
   const current = Math.min(active, items.length - 1);
@@ -129,7 +150,7 @@ export function CodingSessionComposer({ sessionId, state, disabled, stopping, on
 
   async function send(text: string, delivery: CodingPrompt['mode']) {
     if (disabled || sending.current || tooLong || (!text && !attached.current.length)) return;
-    if (!busy && local(text.trim())) return;
+    if ((!busy || ['/stop', '/new', '/browser'].includes(text.trim())) && local(text.trim())) return;
     sending.current = true;
     setPending(true);
     setQueued(false);

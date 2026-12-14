@@ -324,6 +324,20 @@ describe("isolated browser port", () => {
   });
 });
 
+test("owner can open a public page before automation, but cannot open local services or bypass a revoked grant", async () => {
+  const f = fixture();
+  try {
+    f.ledger.tx(() => f.ledger.putGhost({ ...f.ledger.ghost(f.ghost.id), isDefault: true }));
+    const url = new URL(`http://host/api/browser/sessions/${f.direct.id}/open`);
+    const open = (target: string) => serveBrowser(new Request(url, { method: "POST", body: JSON.stringify({ url: target }) }), url, f.core, f.browser);
+    expect((await open("http://127.0.0.1:62062")).status).toBe(403);
+    expect((await open("https://example.com")).status).toBe(200);
+    expect(f.browser.sessions().some(s => s.conversationId === f.direct.id)).toBe(true);
+    f.ledger.tx(() => f.ledger.putGhost({ ...f.ledger.ghost(f.ghost.id), tools: [] }));
+    expect((await open("https://example.com")).status).toBe(403);
+  } finally { await f.browser.shutdown(); f.core.stop(); await f.core.idle(); f.ledger.close(); }
+});
+
 const agentBrowserExecutable = process.env.GHOST_TEST_AGENT_BROWSER;
 const chromeExecutable = process.env.GHOST_TEST_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 (agentBrowserExecutable && process.platform === "darwin" && existsSync(chromeExecutable) ? test : test.skip)(

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Activity, ArrowRight } from 'lucide-react';
 import type { State } from '@ghost/contract';
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui';
-import { liveWorks, pendingDecisions } from '../../features/ghostState';
+import { liveWorks, currentDecisions } from '../../features/ghostState';
 import { relativeTime, useNow } from '../../features/time';
 import { decisionChip, decisionHeading } from '../../features/decisionText';
 import { uiTerms } from '../../uiText';
@@ -20,7 +20,7 @@ export function ActivityIsland({ state, navigate, inline = false, attentionOnly 
   const [open, setOpen] = useState(false);
   const now = useNow();
   const names = new Map(state.ghosts.map(ghost => [ghost.id, ghost.name]));
-  const decisions = pendingDecisions(state).sort((a, b) => a.createdAt - b.createdAt);
+  const decisions = currentDecisions(state).sort((a, b) => a.createdAt - b.createdAt);
   const waitingWorks = new Set(decisions.map(decision => decision.workId).filter(Boolean));
   const works = liveWorks(state).filter(work => !waitingWorks.has(work.id));
   const talking = state.conversations.filter(conversation => conversation.kind === 'direct' && conversation.busy);

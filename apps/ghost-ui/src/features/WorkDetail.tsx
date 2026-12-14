@@ -3,13 +3,13 @@ import { ChevronRight, MessageCircle, Pencil, Play, Square } from 'lucide-react'
 import { Button, Page, InlineError, SkeletonChat, SkeletonDetail } from '../ui';
 import type { CodingRun, Effect, Message, State, Work } from '@ghost/contract';
 import { LifecycleTrack, StateGlyph, glyphLabel, workGlyph, type GlyphState } from '../components/agent';
-import { DotAvatar } from '../components/DotAvatar';
+
 import { GhostRunLabel, LiveReply, Transcript, endsInGhostRun } from '../components/TranscriptMessage';
 import { WorkReport } from './WorkReport';
 import { conversationPath, originConversation } from './conversationThreads';
 import { InlineText, MessageBody } from '../components/MessageBody';
 import { DecisionCard } from './Decision';
-import { handedOver, liveWork, pendingDecisions, toneFor } from './ghostState';
+import { handedOver, liveWork, pendingDecisions } from './ghostState';
 import { useConversationFeed } from './conversationFeed';
 import { absoluteTime, relativeTime, useNow } from './time';
 import { useHost } from '../host/context';
@@ -280,7 +280,7 @@ export function WorkHeader({ work, ancestors, originPath, glyph, pending, ghostN
         {editor ? editor.deadline : live && work.deadlineAt !== null && <span className="work-bar__due" data-overdue={overdue || undefined}>{overdue ? '기한 지남' : '기한'} {absoluteTime(work.deadlineAt)}</span>}
       </div>
       <div className="work-bar__who">
-        <span className="work-head__who"><DotAvatar profileId={work.ghostId} tone={toneFor(work.ghostId)} size={16}/>{ghostName}</span>
+        <span className="work-head__who">{ghostName}</span>
         <span aria-hidden="true">·</span>
         <time dateTime={new Date(at).toISOString()} title={absoluteTime(at)}>{relativeTime(at, now)} {live ? '맡김' : '끝남'}</time>
       </div>

@@ -63,6 +63,43 @@ type Status = 'connecting' | 'live' | 'reconnecting' | 'ended';
  * as JPEG frames and replays pointers, keys, text and IME into the same session. Nothing here
  * reaches a model. The stream pauses while the document is hidden and reconnects with backoff.
  */
+export function BrowserWorkspace({ conversationId, live }: { conversationId: string; live?: boolean }) {
+  const { client } = useHost();
+  const [address, setAddress] = useState('');
+  const [started, setStarted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (live !== undefined) return;
+    let active = true;
+    void client.browserSessions().then(({ sessions }) => {
+      if (active && sessions.some(s => s.conversationId === conversationId)) setStarted(true);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [client, conversationId, live]);
+  async function open(event: FormEvent) {
+    event.preventDefault();
+    const value = address.trim();
+    if (busy || !value) return;
+    setBusy(true);
+    setError('');
+    try {
+      await client.browserOpen(conversationId, /^[a-z]+:/i.test(value) ? value : 'https://' + value);
+      setStarted(true);
+      setAddress('');
+    } catch (reason) { setError(reason instanceof Error ? reason.message : '페이지를 열 수 없습니다.'); }
+    finally { setBusy(false); }
+  }
+  return <div className="browser-workspace">
+    <form onSubmit={open}>
+      <input aria-label="웹 주소" autoComplete="off" inputMode="url" autoCapitalize="none" spellCheck={false} placeholder="웹 주소 입력" value={address} onChange={event => setAddress(event.target.value)}/>
+      <button disabled={busy || !address.trim()}>{busy ? '여는 중…' : '이동'}</button>
+    </form>
+    {error && <p role="alert">{error}</p>}
+    {(live || started) && <BrowserLiveView conversationId={conversationId}/>}
+  </div>;
+}
+
 export function BrowserLiveView({ conversationId, compact = false }: { conversationId: string; compact?: boolean }) {
   const { client } = useHost();
   const touch = useTouch();

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { BriefcaseBusiness, Clock3, Folder, Paperclip, Square, X } from 'lucide-react';
+import { Globe, SquarePen, BriefcaseBusiness, Clock3, Folder, Paperclip, Square, X } from 'lucide-react';
 import type { DocRef, Ghost } from '@ghost/contract';
 import { Composer } from '../ui';
 import { ComposerPlus, type PlusAction } from '../components/composer/ComposerPlus';
@@ -22,6 +22,7 @@ import { DocAttachmentTray } from '../components/composer/DocAttachmentTray';
 
 /** Words each `/` command also answers to, so `/파일` and `/work` find the same action. */
 const commandWords: Record<string, string[]> = {
+  new: ['new'], browser: ['browser'],
   files: ['첨부', '파일', '사진', 'file', 'attach'],
   work: ['맡기기', '일', 'work', 'assign'],
   later: ['나중', '예약', 'later', 'schedule'],
@@ -37,7 +38,8 @@ const whenLabel = (at: number) => new Date(at).toLocaleString('ko-KR', { month: 
  * Typing `/` at the start offers the same actions by keyboard; `@` hands the message to a Ghost as a 맡긴 일
  * that reports back here.
  */
-export function ChatComposer({ ghost, conversationId, running, busy, draft, setDraft, saved, recoveredMessage, setRecoveredMessage, inputRef, onPost, onStop, onError, promptHistory, nextMessages = [], initialScopeIds = [], project, initialMode = 'talk', inputId = 'message-input', keyboardHelpId }: {
+export function ChatComposer({ ghost, onNew, onBrowser, conversationId, running, busy, draft, setDraft, saved, recoveredMessage, setRecoveredMessage, inputRef, onPost, onStop, onError, promptHistory, nextMessages = [], initialScopeIds = [], project, initialMode = 'talk', inputId = 'message-input', keyboardHelpId }: {
+  onNew?(): void; onBrowser?(): void;
   ghost: Ghost;
   conversationId: string | null;
   running: boolean;
@@ -168,6 +170,8 @@ export function ChatComposer({ ghost, conversationId, running, busy, draft, setD
   const placeholder = !conversationId ? '열린 대화가 없어 보낼 수 없습니다' : mode === 'work' ? '맡길 일을 적어 주세요. 첫 줄이 제목이 됩니다.' : mode === 'later' ? '나중에 보낼 메시지' : running ? '응답 중에도 덧붙일 수 있습니다' : `${ghost.name}에게 메시지`;
   // work.create and schedule.create carry text only; files ride on message.send alone.
   const actions: PlusAction[] = [
+    ...(onNew ? [{ id: 'new', icon: <SquarePen/>, label: '새 대화', onSelect: onNew, disabled: hasFiles }] : []),
+    ...(onBrowser ? [{ id: 'browser', icon: <Globe/>, label: '브라우저 열기', onSelect: onBrowser }] : []),
     { id: 'files', icon: <Paperclip/>, label: '사진·파일 첨부', disabled: mode !== 'talk', reason: '맡기기·예약 메시지에는 파일을 붙일 수 없습니다 · 대화로 보내세요', onSelect: () => fileInput.current?.click() },
     { id: 'work', icon: <BriefcaseBusiness/>, label: '일로 맡기기', disabled: hasFiles || mode === 'work', reason: hasFiles ? '파일이 붙은 메시지는 일로 맡길 수 없습니다 · 대화로 보내세요' : undefined, onSelect: () => switchMode('work') },
     { id: 'later', icon: <Clock3/>, label: '나중에 보내기', disabled: hasFiles || mode === 'later' || projects.scopeIds.length > 0, reason: hasFiles ? '파일이 붙은 메시지는 예약할 수 없습니다 · 바로 보내세요' : projects.scopeIds.length > 0 ? '프로젝트를 연결한 메시지는 예약할 수 없습니다 · 바로 보내세요' : undefined, onSelect: () => switchMode('later') },

@@ -74,6 +74,13 @@ export class CodingUiAuthority {
     };
   }
 
+  /** The owner's browser panel shares the agent's project-bound conversation, never a delegated Work. */
+  ownerBrowser(sessionId: string): string | null {
+    const authority = this.resolve(sessionId, { kind: "owner" });
+    if (!authority || authority.kind !== "owner" || !this.permits(authority, "browser_open")) return null;
+    return this.bindOwner(sessionId, authority, authority.active ?? authority.boundTurn ?? 0);
+  }
+
   private bindOwner(sessionId: string, authority: OwnerAuthority, turn: number): string {
     if (authority.conversationId !== null && authority.boundTurn === turn) return authority.conversationId;
     return this.core.ledger.tx(() => {

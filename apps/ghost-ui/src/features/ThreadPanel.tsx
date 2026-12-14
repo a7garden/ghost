@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { ArrowUpRight, X } from 'lucide-react';
 import { TERMINAL_WORK_STATES, type State } from '@ghost/contract';
 import { LifecycleTrack, StateGlyph, glyphLabel, workGlyph } from '../components/agent';
-import { DotAvatar } from '../components/DotAvatar';
+
 import { InlineText } from '../components/MessageBody';
 import { Transcript } from '../components/TranscriptMessage';
 import { useWorkDetail } from './workDetailFeed';
@@ -10,7 +10,7 @@ import { InlineError, Row, SkeletonChat } from '../ui';
 import { DecisionCard } from './Decision';
 import { useConversationFeed } from './conversationFeed';
 import { WorkReport } from './WorkReport';
-import { liveWork, pendingDecisions, toneFor } from './ghostState';
+import { liveWork, pendingDecisions } from './ghostState';
 import { relativeTime, useNow } from './time';
 import { workReason } from './workText';
 
@@ -68,7 +68,7 @@ export function ThreadPanel({ workId, state, closing = false, onClosed, onClose,
       {work && <button type="button" className="shell-icon-button" aria-label="맡긴 일 전체 화면" title="전체 화면" onClick={() => onOpenPage(work.id)}><ArrowUpRight aria-hidden="true"/></button>}
       <button type="button" className="shell-icon-button" aria-label="스레드 닫기" title="닫기" onClick={onClose}><X aria-hidden="true"/></button>
       {work && <div className="chat-pane__meta">
-        <span className="work-head__who"><DotAvatar profileId={work.ghostId} tone={toneFor(work.ghostId)} size={16}/>{carrier}</span>
+        <span className="work-head__who">{carrier}</span>
         <span>{glyphLabel[workGlyph(work.state, pending.length > 0)]}</span>
         <time className="tabular">{relativeTime(work.updatedAt, now)}</time>
       </div>}
@@ -94,7 +94,7 @@ export function ThreadPanel({ workId, state, closing = false, onClosed, onClose,
         {children.map(child => <Row key={child.id} size="menu" className="w-full" onClick={() => onOpenThread(child.id)}>
           <StateGlyph state={workGlyph(child.state, waiting.has(child.id))} size={15}/>
           <span className="min-w-0 flex-1 truncate">{child.title}</span>
-          <DotAvatar profileId={child.ghostId} tone={toneFor(child.ghostId)} size={16}/>
+
         </Row>)}
       </section>}
       <section className="thread-panel__section">

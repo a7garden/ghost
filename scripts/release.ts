@@ -143,8 +143,20 @@ step("host");
 const hostBundle = join(stage, HOST_BUNDLE);
 const hostBinary = join(stage, HOST_EXECUTABLE);
 for (const directory of ["Contents/MacOS", "Contents/Resources"]) mkdirSync(join(hostBundle, directory), { recursive: true });
+// Pi's compiled runtime resolves this exact worker entry and needs an embedded QuickJS image.
+const hostSource = join(repoRoot, "apps/ghost-host/src");
+const piDist = dirname(Bun.resolveSync("@earendil-works/pi-coding-agent", hostSource));
+const worker = join(out, "src/extensions/codemode/worker.ts");
+mkdirSync(dirname(worker), { recursive: true });
+writeFileSync(worker, `import ${JSON.stringify(join(piDist, "extensions/codemode/worker.js"))};\n`);
+const entry = join(out, "host.ts");
+writeFileSync(entry, `import { setEmbeddedQuickJSWasmPath } from ${JSON.stringify(join(piDist, "config.js"))};
+import wasm from ${JSON.stringify(Bun.resolveSync("quickjs-wasi/quickjs.wasm", piDist))} with { type: "file" };
+setEmbeddedQuickJSWasmPath(wasm);
+await import(${JSON.stringify(join(hostSource, "main.ts"))});
+`);
 run("bun", [
-  "build", "apps/ghost-host/src/main.ts", "--compile", "--outfile", hostBinary,
+  "build", entry, worker, "--compile", "--outfile", hostBinary,
   "--define", `GHOST_RELEASE_REPOSITORY=${JSON.stringify(repository)}`,
   "--define", `GHOST_RELEASE_COMMIT=${JSON.stringify(commit)}`,
   "--define", `GHOST_RELEASE_PUBKEY=${JSON.stringify(pubkey)}`,

@@ -37,6 +37,9 @@ export function liveWorks(state: State): Work[] {
 export const handedOver = (decision: Decision) => decision.state === 'pending' && typeof reviewOf(decision.proposal)?.delegatedAt === 'number';
 
 /** 주인이 답할 차례인 결정 — 배지 · 홈 · 펫 · 확인할 일이 모두 이것을 센다. 메인에게 맡긴 것은 빠진다. */
+export const isOlderRequest = (decision: Decision, now = Date.now()) =>
+  decision.createdAt <= now - 7 * 86_400_000 && !decision.proposal?.browserHandoff;
+export const currentDecisions = (state: State) => pendingDecisions(state).filter(item => !isOlderRequest(item));
 export const pendingDecisions = (state: State) => state.decisions.filter(decision => decision.state === 'pending' && !handedOver(decision));
 
 /** What one Ghost is doing right now, in the owner's words; no line when idle. */

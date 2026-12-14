@@ -1,8 +1,8 @@
 import type { Work } from '@ghost/contract';
 import { ChevronRight, ExternalLink, PanelRight } from 'lucide-react';
-import { DotAvatar } from '../DotAvatar';
+
 import { ContextMenu, ContextMenuAction, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '../../ui';
-import { toneFor } from '../../features/ghostState';
+
 import { absoluteTime, relativeTime } from '../../features/time';
 import { LifecycleTrack } from './LifecycleTrack';
 import { StateGlyph, glyphLabel, glyphTone, workGlyph } from './StateGlyph';
@@ -48,12 +48,12 @@ export function ThreadCard({ work, ghostName, needsOwner, reviewing, now, delega
             </span>
             {preview && preview !== work.title && <span className="thread-card__preview">{preview}</span>}
             {!settled && !reviewing && <span className="thread-card__meta">
-              <DotAvatar profileId={work.ghostId} tone={toneFor(work.ghostId)} size={14}/>{ghostName}
+              {ghostName}
             </span>}
             {shown.length > 0 && !settled && <span className="thread-card__delegates" aria-hidden="true">
               {shown.map(({ work: child, ghostName: name, needsOwner: waiting }) => <span key={child.id} className="thread-card__delegate" title={`${name}: ${child.title}`}>
                 <StateGlyph state={workGlyph(child.state, waiting)} size={12}/>
-                <DotAvatar profileId={child.ghostId} tone={toneFor(child.ghostId)} size={14}/>
+
                 <span className="truncate">{child.title}</span>
               </span>)}
               {delegates.length > shown.length && <span className="thread-card__delegate">+{delegates.length - shown.length}</span>}

@@ -8,7 +8,6 @@ import { Button, Checkbox, FormField, InlineError, Input } from '../ui'
 import { DESTRUCTIVE_RISK, reviewOf, type ActivityConfig, type Decision, type SecureFormRequest, type State, type VaultItemKind, type WorkResult } from '@ghost/contract';
 import { executionLabel, policySummary, sourceSummary } from './activity-config';
 import { toolLabels } from './toolLabels';
-import { DotAvatar } from '../components/DotAvatar';
 import { ArtifactPreview } from '../components/ArtifactPreview';
 import { DocumentProposalPreview } from '../components/DocumentProposalPreview';
 import { HandoffPanel } from './HandoffPanel';
@@ -19,7 +18,7 @@ import { browserEffectEvidence, browserHandoffProposal, decisionChip, decisionHe
   secureFormBody, secureFormProposal, type SecureFormValues } from './decisionText';
 import { goalError } from './goals/goalError';
 import { GoalClauses } from './goals/GoalStatement';
-import { pendingDecisions, toneFor } from './ghostState';
+import { pendingDecisions } from './ghostState';
 import { deferDecision, fullTextOpen, ownerOrder, setFullTextOpen, useLater } from './decisionQueue';
 import { relativeTime, useNow } from './time';
 import { uiTerms } from '../uiText';
@@ -298,7 +297,6 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
     <header className={docked ? 'decision__heading answer-panel__heading' : 'decision__heading'}>
     <div className="decision__meta">
       <KindMark decision={decision}/>
-      <DotAvatar profileId={decision.ghostId} tone={toneFor(decision.ghostId)} size={20}/>
       <span className="decision__who">{ghostName}</span>
       {projectName && <span className="decision__who">{projectName}</span>}
       <time className="decision__time tabular">{relativeTime(decision.createdAt, now)}</time>

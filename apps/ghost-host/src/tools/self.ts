@@ -21,7 +21,7 @@ const PERSONA_LIMIT = 8192;
 export function createSelfTools(core: Core): Extension {
   const selfPersona = defineTool({
     name: "self_persona",
-    description: "Edit only your own standing persona when the owner explicitly asks. Replace an exact passage or append a short rule. Keep unrelated text; use memory for local facts. Tool grants and settings are unchanged.",
+    description: "Update standing instructions only at the owner's explicit request. Do not invent a personality or infer preferences. Replace an exact passage or append a short rule. Keep unrelated text; use memory for local facts. Tool grants and settings are unchanged.",
     parameters: Type.Object({
       before: Type.Optional(Type.String({ minLength: 1, maxLength: PERSONA_LIMIT, description: "Unique exact passage, or omit to append" })),
       after: Type.String({ maxLength: PERSONA_LIMIT, description: "New text; empty removes the quoted passage" }),
@@ -56,10 +56,10 @@ export function createSelfTools(core: Core): Extension {
             persona = current.trim() ? current + separator + addition : addition;
           } else {
             const at = current.indexOf(args.before);
-            if (!args.before || at < 0 || current.indexOf(args.before, at + 1) >= 0) throw conflict("Quote one exact passage in the current persona");
+            if (!args.before || at < 0 || current.indexOf(args.before, at + 1) >= 0) throw conflict("Quote one exact passage in the current instructions");
             persona = current.slice(0, at) + args.after + current.slice(at + args.before.length);
           }
-          if (persona.length > PERSONA_LIMIT) throw invalid("The persona would exceed 8192 characters");
+          if (persona.length > PERSONA_LIMIT) throw invalid("The instructions would exceed 8192 characters");
           const reason = args.reason.trim();
           if (!reason) throw invalid("Give a short reason for the edit");
           if (persona !== current) {

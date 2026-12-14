@@ -202,6 +202,25 @@ for (const busy of [false, true]) test(`a chosen folder starts ${busy ? 'directl
   await expect.poll(() => api.prompts.at(-1)?.text).toEqual('로그인 흐름 점검');
 });
 
+test('opens the embedded browser and starts a fresh conversation without sending slash commands', async ({ page }) => {
+  const api = await mockCodingSessions(page);
+  await page.route('**/api/browser/coding/*', route => route.fulfill({ json: { conversationId: 'bound' } }));
+  await page.route('**/api/browser/sessions', route => route.fulfill({ json: { sessions: [] } }));
+  const launch = await openLaunch(page, api.creates);
+  await launch.getByRole('region', { name: '이전 세션' }).getByRole('button', { name: new RegExp(sampleSession.title) }).click();
+  await expect(page.getByText(partialReply.text)).toBeVisible();
+  await api.patch({ state: 'idle' });
+  const input = page.getByRole('textbox', { name: '코딩 지시' });
+  await input.fill('/browser');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('textbox', { name: '웹 주소' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await input.fill('/new');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: '어떤 작업부터 시작할까요?' })).toBeVisible();
+  expect(api.prompts).toEqual([]);
+});
+
 test('completes Pi command names supplied by the Host without starting a turn', async ({ page }) => {
   const api = await mockCodingSessions(page);
   await page.route('**/api/pi/commands', route => route.fulfill({ json: ['review:2', 'skill:test-skill'] }));

@@ -71,6 +71,7 @@ import type { Vault } from "../stores/vault.ts";
 import type { MemoryStore } from "../stores/memory.ts";
 import { serveVault } from "./vault.ts";
 import { serveMemory } from "./memory.ts";
+import { CodingUiAuthority } from "../coding/ui-authority.ts";
 import { serveBrowser } from "./browser.ts";
 import { isIosTokenRoute, serveIosUpdate, serveUpdate } from "../update/api.ts";
 import type { Updater } from "../update/index.ts";
@@ -530,6 +531,19 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
       try { return await serveUpdate(request, url, updater); } catch (caught) { return failure(caught); }
     }
     if (pathname === "/api/vault" || pathname.startsWith("/api/vault/")) return serveVault(request, url, core, vault);
+    if (pathname.startsWith("/api/browser/") && (fetchSite === "cross-site" || (viaEdge && fetchSite === "same-site")))
+      return error("forbidden", "다른 사이트에서는 브라우저를 조작할 수 없습니다.", 403);
+    const codingBrowser = /^\/api\/browser\/coding\/([A-Za-z0-9-]+)$/.exec(pathname);
+    if (codingBrowser && request.method === "POST") {
+      const { workbench } = deps;
+      if (!browser || !workbench) return error("unavailable", "브라우저가 설정되지 않았습니다.", 503);
+      try {
+        const authority = new CodingUiAuthority(core, id => workbench.projectForSession(id));
+        const conversationId = authority.ownerBrowser(codingBrowser[1]!);
+        if (!conversationId) return error("forbidden", "이 세션에서는 브라우저를 열 수 없습니다.", 403);
+        return json({ conversationId });
+      } catch (caught) { return failure(caught); }
+    }
     if (pathname.startsWith("/api/browser/")) return serveBrowser(request, url, core, browser, () => viaEdge || viaIdentity || authenticate(request) !== null, deps.logins ?? null);
     if (pathname === "/api/shade") return serveShade(request, url, deps.shade ?? null);
     if (pathname.startsWith("/api/connect/")) return serveConnect(request, url, core, access, deps.localAccounts ?? null, publicOrigin);

@@ -66,7 +66,7 @@ describe('GhostSheet contextual navigation', () => {
       ghost: ghost({ name: '분석가', persona: '긴 페르소나 본문', model: model('Alpha'), tools: ['read', 'write', 'mcp.custom.*' as Ghost['tools'][number]] }),
       navigate() {}, onChat() {},
     })));
-    const personaIndex = markup.indexOf('>페르소나</h3>');
+    const personaIndex = markup.indexOf('>사용자 지침</h3>');
     const navIndex = markup.indexOf('aria-label="Ghost 세부 설정"');
     expect(personaIndex).toBeGreaterThan(-1);
     expect(navIndex).toBeGreaterThan(personaIndex);

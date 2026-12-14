@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { TERMINAL_WORK_STATES, type Work } from '@ghost/contract';
-import { DotAvatar } from '../DotAvatar';
-import { toneFor } from '../../features/ghostState';
+
+
 import { relativeTime } from '../../features/time';
 import { workReason } from '../../features/workText';
 import { StateGlyph, glyphLabel, workGlyph } from './StateGlyph';
@@ -37,7 +37,7 @@ export function WorkLane({ work, ghostName, projectName, needsOwner, now, onOpen
           <span className="lane__copy">
             <span className="lane__title">{work.title}</span>
             <span className="lane__meta">
-              {showGhost && <span className="lane__ghost"><DotAvatar profileId={work.ghostId} tone={toneFor(work.ghostId)} size={14}/><span className="truncate">{ghostName}</span></span>}
+              {showGhost && <span className="lane__ghost"><span className="truncate">{ghostName}</span></span>}
               {projectName && <span className="lane__project">{projectName}</span>}
               <span className="lane__state" aria-hidden="true">{glyphLabel[glyph]}</span>
               {note && <span className="lane__note">{note}</span>}

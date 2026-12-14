@@ -43,7 +43,7 @@ export function RenameConversation({ row, ghost, onSaved, onCancel }: {
 }
 
 /** Keep the request ID on a retry, including a lost response after creation. */
-export function NewConversation({ navigate, iconOnly = false }: { navigate(path: string): void; iconOnly?: boolean }) {
+export function useNewConversation(navigate: (path: string) => void) {
   const host = useOptionalHost();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -63,6 +63,11 @@ export function NewConversation({ navigate, iconOnly = false }: { navigate(path:
       setError(reason instanceof Error ? reason.message : '대화를 열지 못했습니다.');
     } finally { setBusy(false); }
   };
+  return { start, busy, error, host };
+}
+
+export function NewConversation({ navigate, iconOnly = false }: { navigate(path: string): void; iconOnly?: boolean }) {
+  const { start, busy, error, host } = useNewConversation(navigate);
   return <>
     <Button type="button" className="new-conversation" variant={iconOnly ? 'ghost' : 'default'} size={iconOnly ? 'icon' : 'default'}
       title="새 대화" aria-label="새 대화" aria-busy={busy} disabled={busy || !host} onClick={() => void start()}>

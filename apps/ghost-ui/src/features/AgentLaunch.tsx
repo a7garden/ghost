@@ -16,7 +16,7 @@ export type Launch = { prompt: CodingPrompt; place: LaunchPlace; choice: ModelCh
 const EARLIER_SHOWN = 5;
 
 /** Start with a folder and an instruction; isolation only needs a choice when overriding the default. */
-export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume, disabled, onManageFolders, projectFolderHost, terminal, paneMenu }: {
+export function AgentLaunch({ folders, initialFolder, busyFolders, earlier, onLaunch, onResume, disabled, onManageFolders, projectFolderHost, terminal, paneMenu }: {
   folders: readonly string[];
   busyFolders: ReadonlySet<string>;
   earlier: readonly CodingSession[];
@@ -28,9 +28,10 @@ export function AgentLaunch({ folders, busyFolders, earlier, onLaunch, onResume,
   projectFolderHost?: HTMLDivElement | null;
   terminal?(folder: string | null): ReactNode;
   paneMenu?: ReactNode;
+  initialFolder?: string | null;
 }) {
   // Until the owner picks, the project's first folder (which may arrive after the pane opens).
-  const [picked, setFolder] = useState<{ folder: string | null; adHoc: boolean }>();
+  const [picked, setFolder] = useState<{ folder: string | null; adHoc: boolean } | undefined>(initialFolder === undefined ? undefined : { folder: initialFolder, adHoc: initialFolder !== null && !folders.includes(initialFolder) });
   const folder = picked && (picked.adHoc || picked.folder === null || folders.includes(picked.folder)) ? picked.folder : folders[0] ?? null;
   const folderOptions = { folder, folders, onChange: (next: string | null, adHoc = false) => setFolder({ folder: next, adHoc }) };
   const [choice, setChoice] = useState<ModelChoice>({ model: null, thinking: null });

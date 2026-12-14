@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import { homedir } from "node:os";
-import { createAgentSession, DefaultResourceLoader, SessionManager, SettingsManager, type AgentSession } from "@earendil-works/pi-coding-agent";
+import { createAgentSession, createCodemodeExtension, DefaultResourceLoader, SessionManager, SettingsManager, type AgentSession } from "@earendil-works/pi-coding-agent";
 import type { AssistantMessage, ImageContent } from "@earendil-works/pi-ai";
 import { type CodingDialog, type CodingDialogAnswer, type CodingEvent, type CodingImage, type CodingItem, type CodingPrompt, type CodingSession, type CodingSessionCreate } from "@ghost/contract";
 import type { PiPackageOverrides, PiSessionConfig, PiSettings, PiSettingsOverrides } from "@ghost/contract";
@@ -629,13 +629,13 @@ export class CodingSessions implements CodingSessionsPort {
       additionalSkillPaths: external?.additionalSkillPaths,
       additionalPromptTemplatePaths: external?.additionalPromptTemplatePaths,
       agentsFilesOverride: () => ({ agentsFiles: projectContext(files.cwd) }),
-      extensionFactories: [toolExtension(files, dialogs!, skillPath)],
+      extensionFactories: [toolExtension(files, dialogs!, skillPath), createCodemodeExtension({ models: false })],
     });
     await resources.reload();
     if (external) this.piExtensions.observe(external, resources);
     const error = resources.getExtensions().errors.find(error => error.path.startsWith("<inline:"));
     if (error) throw new Error(`coding extension initialization failed: ${error.error}`);
-    const tools = allowlist ?? (offered.length ? offered.map(name => `+${name}`) : undefined);
+    const tools = allowlist ?? ["+codemode", ...offered.map(name => `+${name}`)];
     const git = worktreeGit(handle.record.session);
     const { session } = await createAgentSession({ cwd: files.cwd, agentDir: anchor,
       model: selected.model, modelRuntime: selected.runtime, thinkingLevel: selected.thinking,

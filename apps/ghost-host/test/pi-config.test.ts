@@ -58,6 +58,24 @@ function setup() {
     async close() { await server.stop(); await sessions.shutdown(); core.stop(); ledger.close(); rmSync(dir, { recursive: true, force: true }); } };
 }
 
+test("codemode runs by default through the session's authorized tools", async () => {
+  const f = setup();
+  try {
+    const session = await f.sessions.create({ cwd: f.cwd }, owner);
+    writeFileSync(join(f.cwd, "sample.txt"), "FROM_SANDBOX");
+    f.faux.setResponses([context => {
+      expect(getCurrentTools(context.messages).map(tool => tool.name)).toContain("codemode");
+      return fauxAssistantMessage(fauxToolCall("codemode", { code: 'return await tools.read({path:"sample.txt"})' }), { stopReason: "toolUse" });
+    }, context => {
+      const result = context.messages.at(-1);
+      expect(result?.role).toBe("toolResult");
+      expect(result?.role === "toolResult" && result.content.some(block => block.type === "text" && block.text === "FROM_SANDBOX")).toBe(true);
+      return fauxAssistantMessage("done");
+    }]);
+    await f.execute(session.id, "read via codemode");
+  } finally { await f.close(); }
+});
+
 test("changing compaction settings affects a running Pi and persists real compaction entries", async () => {
   const f = setup();
   try {

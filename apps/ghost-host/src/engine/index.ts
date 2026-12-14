@@ -365,8 +365,9 @@ class HostEngine implements Engine, MemoryEngine {
   private instructionsFor({ conversation, ghost, work }: ConversationSetup): string | undefined {
     const kind = this.tools.instructionsFor(conversation, ghost, work);
     if (work) markPolicyRead(this.core, conversation.id, this.core.ledger.setting<EffectTaint>(`work:source-taint:${work.id}`, { untrustedInput: false, privateData: false }));
-    const persona = conversation.kind === "subagent" || (this.core.singleGhost && conversation.kind === "review") ? "" : ghost.persona;
-    return [persona, kind].filter(Boolean).join("\n\n").trim() || undefined;
+    // The persisted field predates single-Ghost mode. It contains owner instructions, not a role to impersonate.
+    const instructions = conversation.kind === "subagent" || (this.core.singleGhost && conversation.kind === "review") ? "" : ghost.persona.trim();
+    return [instructions && this.core.singleGhost ? "Owner instructions:\n" + instructions : instructions, kind].filter(Boolean).join("\n\n").trim() || undefined;
   }
 
   private memoryFor({ conversation, ghost, work }: ConversationSetup): string | undefined {

@@ -86,7 +86,13 @@
     .roster-search input, .ghost-sheet .persona-note textarea { font-size: 16px; }
   }
 
-  .ghost-sheet { display: grid; min-width: 0; gap: var(--ghost-space-4); }
+  .ghost-sheet { display: grid; width: 100%; max-width: 46rem; min-width: 0; gap: clamp(18px, 3vw, 32px); }
+  .ghost-sheet__links .ghost-detail-link { min-height: 52px; padding-block: 12px; }
+  @media (max-width: 560px) {
+    .ghost-sheet__links .ghost-detail-link { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+    .ghost-sheet__links .ghost-detail-link small { grid-row: 2; text-align: start; }
+    .ghost-sheet__links .ghost-detail-link svg { grid-column: 2; grid-row: 1 / 3; }
+  }
   .ghost-sheet__identity {
     display: grid;
     grid-template-columns: 50px minmax(0, 1fr) auto;

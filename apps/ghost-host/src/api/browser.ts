@@ -1,5 +1,7 @@
 import { BrowserLoginFill, validate } from "@ghost/contract";
 import type { Core } from "../core/core.ts";
+import { matchesToolPatterns } from "@ghost/contract";
+import { assertFetchableUrl } from "../integrations/netguard.ts";
 import { CommandError, invalid, notFound } from "../core/errors.ts";
 import type { LoginShelf } from "../integrations/login-shelf.ts";
 import type { BrowserLiveInput, BrowserPort } from "../integrations/ports.ts";
@@ -51,6 +53,29 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { "cache-control": "no-store" } });
   try {
     if (!browser) throw new CommandError("unavailable", "the browser is not configured");
+    const open = /^\/api\/browser\/sessions\/([^/]{1,128})\/open$/.exec(url.pathname);
+    if (open && request.method === "POST") {
+      const conversationId = decodeURIComponent(open[1]!);
+      const input = await body(request);
+      if (!input || typeof input !== "object" || !("url" in input) || typeof input.url !== "string") throw invalid("URL required");
+      const ghostId = core.ledger.defaultGhost()?.id;
+      if (!ghostId) throw notFound("Ghost not found");
+      const authorize = () => {
+        const ghost = core.ledger.ghost(ghostId);
+        const chat = core.ledger.findConversation(conversationId);
+        const allowed = chat?.kind === "direct" && chat.ghostId === ghostId &&
+          (!chat.scopeId || core.ledger.scope(chat.scopeId).state === "active");
+        if (!allowed || ghost.state !== "active" || !matchesToolPatterns(ghost.tools, "browser_open") || (isAuthorized && !isAuthorized()))
+          throw new CommandError("forbidden", "이 대화에서는 브라우저를 열 수 없습니다.");
+        if (core.ledger.pendingDecisions().some(d => d.conversationId === conversationId && d.proposal?.browserHandoff))
+          throw new CommandError("conflict", "직접 조작을 마친 뒤 이동하세요.");
+      };
+      authorize();
+      const target = await assertFetchableUrl(input.url, "url");
+      const result = await browser.run({ ghostId, conversationId }, ["open", target.href], { authorize });
+      if (!result.ok) throw new CommandError("unavailable", "페이지를 열 수 없습니다.");
+      return json({ ok: true });
+    }
     const sessions = browser.sessions();
     if (url.pathname === "/api/browser/sessions" && request.method === "GET") return json({ sessions: sessions.map((s) => ({ ...s, handoffDecisionId: core.ledger.pendingDecisions().find((d) => d.conversationId === s.conversationId && d.kind === "question" && d.proposal?.browserHandoff)?.id ?? null })) });
     const match = /^\/api\/browser\/sessions\/([^/]{1,128})\/(live|input|window|login|fill|login\/shade)$/.exec(url.pathname);

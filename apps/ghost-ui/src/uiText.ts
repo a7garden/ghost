@@ -37,7 +37,7 @@ export const uiTerms = {
   advanced: '고급',
   connections: '연결 계정',
   conversationHistory: '대화 기록',
-  persona: '페르소나',
+  persona: '사용자 지침',
   ghostSettings: 'Ghost 설정',
   settings: '설정',
   noProject: '프로젝트 없음',

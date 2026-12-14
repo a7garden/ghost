@@ -295,7 +295,10 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
     navigate(workbenchSessionPath(target.scopeId, target.sessionId));
   }
 
-  function newAgent(beside = false) {
+  const [restart, setRestart] = useState<{ scope: string | null; folder: string | null }>();
+  function newAgent(beside = false, previous?: Session) {
+    setRestart(previous ? { scope: selected, folder: previous.repo || /\/sandbox-[a-f0-9]{12}$/.test(previous.cwd) ? null : previous.cwd } : undefined);
+    if (inProject) { navigate(workbenchPath(selected, 'launch=1')); return; }
     setLayout(current => beside ? split(current, LAUNCH) : show(current, LAUNCH));
     if (compact) navigate(workbenchPath(selected, 'launch=1'));
     else if (sessionId) navigate(workbenchPath(selected), { replace: true });
@@ -489,11 +492,11 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
 
   const paneBody = (id: string, index: number) => id === LAUNCH
     // A launch pad belongs to its project: folder and model picks never carry over to another one.
-    ? <AgentLaunch key={selected ?? 'none'} folders={launchFolders} busyFolders={busyFolders} earlier={earlier} disabled={!state} onLaunch={launch} onResume={resume}
+    ? <AgentLaunch key={selected ?? 'none'} folders={launchFolders} initialFolder={restart?.scope === selected ? restart.folder : undefined} busyFolders={busyFolders} earlier={earlier} disabled={!state} onLaunch={launch} onResume={resume}
       terminal={inProject ? folder => terminalToggle(id, true, folder) : undefined}
       projectFolderHost={projectFolderHost} paneMenu={projectPaneMenu}
       onManageFolders={projectFolderHost === undefined && inProject && selected ? () => navigate(`/scopes/${encodeURIComponent(selected)}?view=settings`) : undefined}/>
-    : <CodingSession id={id} onUpdate={observer} readingHeader={inProject ? paneHead(id, index) : undefined}
+    : <CodingSession id={id} onNew={previous => newAgent(false, previous)} onUpdate={observer} readingHeader={inProject ? paneHead(id, index) : undefined}
       changesRevision={value => setChangeRevisions(all => all[id] === value ? all : { ...all, [id]: value })}/>;
 
   const projectErrorStyle = inProject ? 'bg-transparent px-0' : undefined;

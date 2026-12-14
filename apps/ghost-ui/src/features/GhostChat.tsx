@@ -18,12 +18,12 @@ import { quoteForReply } from '../components/MessageMenu';
 import { ChatComposer } from './ChatComposer';
 import { composerDrafts } from './composerDrafts';
 import { conversationName, conversationWorks } from './conversationThreads';
-import { NewConversation, RenameConversation } from './NewConversation';
+import { NewConversation, RenameConversation, useNewConversation } from './NewConversation';
 export { conversationName } from './conversationThreads';
 import { lastReply, useNextSuggestions } from './nextSuggestions';
 import { chatDecisions, DecisionCard } from './Decision';
 import { ChatDecisions } from './ChatDecisions';
-import { BrowserLiveView } from './BrowserLiveView';
+import { BrowserWorkspace } from './BrowserLiveView';
 import { BrowserPaneContext } from './BrowserPaneContext';
 import { browserHandoffProposal } from './decisionText';
 import { GhostDesignEditor } from './GhostDesign';
@@ -32,7 +32,6 @@ import { GhostAgenda } from './GhostAgenda';
 import { useConversationFeed } from './conversationFeed';
 import { useOutbox } from './outbox';
 import { conversationSuggestions } from './conversationSuggestions';
-import { profileSummary } from './profileSummary';
 import { pendingDecisions, type DotState } from './ghostState';
 import { relativeTime, useNow } from './time';
 import { uiTerms } from '../uiText';
@@ -130,6 +129,8 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
     : project?.state === 'paused' ? '프로젝트를 재개하면 이 대화에 메시지를 보낼 수 있습니다.' : null;
   const { feed: page, loading, olderLoading, loadOlder, error: readError, reload } = useConversationFeed(conversationId);
   const [error, setError] = useState('');
+  const newChat = useNewConversation(navigate);
+  useEffect(() => { if (newChat.error) setError(newChat.error); }, [newChat.error]);
   const [savedDraft] = useState(() => conversationId ? composerDrafts(client).get(conversationId) : undefined);
   const [draft, setDraft] = useState(savedDraft?.text ?? '');
   const instanceId = useId();
@@ -293,7 +294,7 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
 
   const callBlocked = calls ? callStartBlock(ghost, calls.occupied) : null;
   const profilePresence = workspacePane && presence === 'attention' && pending.some(decision => decision.kind !== 'accept_result') ? 'idle' : presence;
-  const profile = <GhostProfile ghostID={ghost.id} name={ghost.name} showName={Boolean(centeredIdentity)} summary={profileSummary(ghost.persona)} presence={profilePresence}
+  const profile = <GhostProfile ghostID={ghost.id} name={ghost.name} showName={Boolean(centeredIdentity)} presence={profilePresence}
       onCall={calls && !callBlocked && !readOnly && projectId === null ? trigger => calls.start(ghost, trigger) : undefined}
       activity={{ model: projectGhostActivity(ghost, {
         ...state, decisions: pending, works, conversations: currentConversation ? [currentConversation] : [],
@@ -310,7 +311,7 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
   const today = new Date(now).toDateString();
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
-  const canOpenBrowser = Boolean(conversationId && ((browserCapable && browserSession) || liveHandoff || paneOpen));
+  const canOpenBrowser = Boolean(conversationId && (browserCapable || liveHandoff || paneOpen));
   const history = !workspacePane && !(compact && (threadId || overlay)) && <DirectConversations ghost={ghost} state={state} conversations={conversations} currentId={conversationId} projectId={projectId} now={now}
     navigate={navigate} onOpen={id => navigate(id === ghost.directConversationId ? ghostPath : `${ghostPath}?conversation=${encodeURIComponent(id)}`)}
     onStart={id => navigate(`/scopes/${encodeURIComponent(id)}?newChat=1`)} />;
@@ -366,7 +367,9 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
           <ChatDecisions state={state} navigate={navigate} decisions={decisions.filter(decision => decision.kind !== 'accept_result' && decision.id !== activeHandoff?.id)}
             onOpenWork={openThread}/>
         </BrowserPaneContext.Provider>
-        <ChatComposer ghost={ghost} conversationId={conversationId} running={running} busy={busy} draft={draft} setDraft={setDraft}
+        <ChatComposer ghost={ghost} conversationId={conversationId}
+          onNew={() => projectId ? navigate(`/scopes/${encodeURIComponent(projectId)}?newChat=1`) : void newChat.start()}
+          onBrowser={canOpenBrowser ? openBrowser : undefined} running={running} busy={busy} draft={draft} setDraft={setDraft}
           promptHistory={() => page.messages.flatMap(message =>
             message.role === 'user' && (message.origin === null || message.origin === 'owner') ? [message.text] : [])}
           saved={savedDraft} recoveredMessage={recoveredMessage} setRecoveredMessage={setRecoveredMessage} inputRef={inputRef} initialScopeIds={initialScopeIds} project={project}
@@ -391,7 +394,7 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
             </div>
           </ConversationStart>
         : <ConversationStart title="무엇부터 이야기할까요?" mark={<PresenceAvatar ghostId={ghost.id} state={presence} size={72}/>}
-            drafts={conversationSuggestions(ghost.persona)} locked={Boolean(draft)}
+            drafts={conversationSuggestions} locked={Boolean(draft)}
             onChoose={prompt => { setDraft(current => current || prompt); inputRef.current?.focus({ preventScroll: true }); }}/>)}
       {loading && <SkeletonChat label="대화 기록을 읽는 중"/>}
       {conversationId && page.before && <div className="grid justify-items-center">
@@ -462,9 +465,7 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
           ? <DecisionCard key={activeHandoff.id} decision={activeHandoff} ghostName={names.get(activeHandoff.ghostId) ?? ghost.name}
               workTitle={state.works.find(item => item.id === activeHandoff.workId)?.title}
               onOpenWork={openThread} onResolved={closeBrowser} autoFocus/>
-          : browserSession
-            ? <BrowserLiveView key={conversationId} conversationId={conversationId}/>
-            : <p className="browser-pane__empty">브라우저 세션 없음</p>}
+          : <BrowserWorkspace key={conversationId} conversationId={conversationId} live={Boolean(browserSession)}/>}
       </div>
     </aside>}
     {panelId && <ThreadPanel key={panelId} workId={panelId} state={state} closing={panelClosing} onClosed={() => setPanelId(null)}

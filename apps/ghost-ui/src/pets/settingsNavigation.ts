@@ -6,7 +6,7 @@ export const connectionStatusPath = '/settings?tab=host';
 
 const page = (label: string, icon: LucideIcon, keywords?: string) => ({ label, icon, keywords });
 export const settingsPages = {
-  team: page('Ghost', Users, `${uiTerms.ghostSettings} 페르소나 역할 기억 도구 권한 스킬 PC 직접 실행 참고 자료`),
+  team: page('Ghost', Users, `${uiTerms.ghostSettings} 사용자 지침 기억 도구 권한 스킬 PC 직접 실행 참고 자료`),
   models: page('모델', Cpu, '기본 모델 대체 경로'),
   providers: page('제공자', KeyRound, '프로바이더 모델 API 키 인증 로그인'),
   slots: page(uiTerms.modelCombos, Layers),
@@ -33,11 +33,11 @@ export const isSettingsId = (id: string | null): id is SettingsId => id !== null
 export const settingsPath = (id: SettingsId) => `/settings?tab=${id}`;
 
 export const settingsGroups: { label: string; folded?: boolean; ids: readonly SettingsId[] }[] = [
-  { label: 'Ghost와 일', ids: ['team', 'models', 'approvals', 'activities'] },
-  { label: '개발', ids: ['coding'] },
+  { label: '기본 설정', ids: ['team', 'models', 'coding', 'appearance'] },
+  { label: '자동화와 권한', ids: ['approvals', 'activities', 'limits'] },
   { label: '계정과 기기', ids: ['connections', 'vault', 'devices'] },
-  { label: '앱', ids: ['appearance', 'update'] },
-  { label: uiTerms.advanced, folded: true, ids: ['limits', 'mcp', 'history'] },
+  { label: '앱', ids: ['update'] },
+  { label: uiTerms.advanced, folded: true, ids: ['mcp', 'history'] },
 ];
 
 /** The old detail URLs still work. These siblings share one directory row, not one stored setting. */

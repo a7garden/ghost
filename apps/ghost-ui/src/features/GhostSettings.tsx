@@ -151,12 +151,12 @@ export function GhostSheet({ ghost, detail, navigate, onChat }: {
       {detail === 'attachments' && <div className="ghost-sheet__model"><GhostAttachments key={JSON.stringify(ghost.attachments)} ghost={ghost}/></div>}
     </> : <>
       <div className="ghost-sheet__persona">
-        <GhostInstruction title={uiTerms.persona} description="Ghost가 일하는 방식과 지켜야 할 원칙" text={ghost.persona} maxLength={8192}
+        <GhostInstruction title={uiTerms.persona} description="대화와 맡긴 일에 항상 적용할 규칙입니다. 필요할 때 찾아볼 내용은 기억에 저장하세요." text={ghost.persona} maxLength={8192}
           onSave={persona => client.send({ type: 'ghost.update', ghostId: ghost.id, persona })}/>
       </div>
-      <Panel title="작동 방식">
+      <Panel title="자동 실행">
         <SettingsRow label="스스로 일하기" description={planLine(plan)}>
-          <Switch checked={plan?.enabled !== false} disabled={saving} aria-label="스스로 일하기"
+          <Switch checked={plan?.enabled === true} disabled={saving} aria-label="스스로 일하기"
             onCheckedChange={next => void save({ type: 'autonomy.set', ghostId: ghost.id, enabled: next })}/>
         </SettingsRow>
       </Panel>

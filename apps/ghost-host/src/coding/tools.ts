@@ -13,7 +13,7 @@ import type { Dialogs } from "./dialogs.ts";
 import { type CodingFiles, readRegular, safePath, writePatch, writeRegular } from "./workspace.ts";
 
 const FILE_TOOLS = new Set(["read", "grep", "find", "ls", "edit", "write"]);
-export const PI_TOOLS = [...FILE_TOOLS, "bash", "ask_owner_choices"];
+export const PI_TOOLS = [...FILE_TOOLS, "bash", "ask_owner_choices", "codemode"];
 const MAX_TIMEOUT = 15 * 60;
 
 const choices = Type.Object({
