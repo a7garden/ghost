@@ -42,7 +42,7 @@
 
 ## 브라우저·메일·문자 연결
 
-- 대화의 **브라우저 화면**은 Mac·iPhone에서 같은 세션을 표시한다. Obscura 화면에서 처음 조작하면 안전한 Chrome으로 전환하고 그 첫 입력은 재생하지 않는다. 새 화면에서 다시 선택한다. `browser_handoff`는 전환 후 질문을 띄운다. **Mac 창으로 열기**는 실제 Chrome 창이며, CAPTCHA·패스키는 소유자가 처리한다. Obscura에서 쿠키·URL·화면 크기만 옮기고 DOM·localStorage는 옮기지 않는다.
+- 대화의 **브라우저 화면**은 Mac·iPhone에서 같은 세션을 표시한다. `browser_handoff`로 직접 조작한 뒤 제어권을 돌려주면 Ghost가 새 화면을 확인하고 이어간다. CAPTCHA·패스키는 소유자가 처리한다.
 - **메일 → 메일 계정 연결**에서 공용 연결 설정을 연다. Gmail·iCloud·Naver·Daum 프리셋이나 직접 IMAP/SMTP, 등록한 Outlook OAuth2를 지원한다. IMAP은 TLS, SMTP는 465 암시적 TLS 또는 587 STARTTLS다. Gmail·iCloud는 제공자 앱 비밀번호가 필요하다. 기존 Google OAuth 연결은 계정 식별·Drive용이지 Gmail 메일 권한이 아니다. 주 계정 비밀번호나 임의 OAuth 클라이언트로 우회하지 않는다.
 - 메일 쓰기·답장·전달은 소유자가 앱에서 직접 보낸다. Ghost의 메일 도구는 별도 허용이며, `mail_send`는 수신인·제목·본문 전체 승인 뒤 전송한다. 전송 결과가 불명확하면 같은 요청의 상태만 확인하고 새 요청으로 재발송하지 않는다. 전송 뒤 목록을 다시 읽으며, **메일 새로고침**으로 이후 도착한 메일을 확인할 수 있다.
 - **메일** 화면은 계정이 둘 이상이면 **전체 계정**(모든 받은편지함을 날짜순으로 합침)으로 열린다. 한 번 고른 계정 또는 전체 계정은 기억한다. 목록은 90초마다와 화면으로 돌아올 때 조용히 새 메일을 읽어 맨 위에 더하며, 검색 중에는 갱신하지 않는다. 새로 쓰는 메일과 전달은 보내는 계정을 고르고, 답장은 받은 계정에서만 보낸다.
@@ -51,11 +51,7 @@
 - 자동 로그인 저장은 페이지의 필드 표기만 믿지 않는다. 카드 번호처럼 보이는 12–19자리 값은 로그인 정보로 저장하지 않고, 3–8자리 숫자형 비밀번호는 CVC·인증번호와 구분할 수 없어 제외한다. 실제 숫자 ID·PIN은 **금고**의 보안 양식에 직접 저장한다. 카드 입력 뒤에는 모델 스크린샷 차단과 숫자 형식 변경 마스킹을 유지한다.
 - Host의 비공개 Chrome 관찰 연결이 끊기면 실패한 입력을 자동 재전송하지 않는다. 다음 새 조작에서 복구한다. 실제 Mac 창의 관찰 손실이나 안전하지 않은 관찰 문서는 기존 브라우저 종료를 확인한 뒤 세션 전용 새 저장 키·빈 화면으로 전환하므로 재로그인이 필요할 수 있다. 이전 저장 파일은 삭제하지 않는다. 전화의 화면 스트림 재접속과는 다른 보호 절차이며, 화면 크기 변경·백그라운드 캡처만으로 실제 창을 종료하지 않는다.
 
-Obscura를 켤 때는 운영 설정의 기존 `browser` 항목에
-`"obscura": {"executable": "~/.local/share/ghost/current/obscura", "loginOrigins": []}`를
-추가한다. `loginOrigins`에는 검증한 로그인 주소의 정확한 HTTPS origin만 넣는다.
-운영 전에는 설치 사본의 절대 경로를 `GHOST_TEST_OBSCURA`와
-`GHOST_TEST_AGENT_BROWSER`에 넣어 `bun test apps/ghost-host/test/browser.test.ts`를 실행한다.
+릴리스는 `stage-chromium.sh`에서 Apple Silicon용 ungoogled-chromium 159.0.8154.58-1.1의 해시·서명자·Gatekeeper 판정을 확인한다. 업데이트할 때 버전과 SHA-256을 함께 갱신하고 로그인 인계와 복귀를 시험한다. Host는 `browser`가 설정된 경우 동봉한 `chromium.zip`을 상태 루트의 `browser/` 아래 해시별로 풀어 쓴다. 개발 실행은 `browser.chrome`이나 설치된 Chrome을 사용한다. Obscura는 배포하거나 도구로 선택하지 않는다.
 
 PC 조작은 릴리스의 `Ghost Control.app`·`agent-desktop` 1.2.0·Geist 1.4.1을 자동 감지한다. 끄려면 `config.json`에 `"desktop": null`을 넣는다. 개발 사본은 `"desktop": {"control": "/절대경로/Ghost Control.app", "agentDesktop": "/절대경로/agent-desktop", "geist": "/절대경로/geist"}`로 지정한다. `stage-desktop.sh`는 Geist 저장소의 고정 커밋 `baffff2`만 빌드하며 미커밋 편집은 포함하지 않는다(`GEIST_REPO`로 저장소 위치 지정).
 

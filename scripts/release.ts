@@ -176,14 +176,16 @@ step("ui");
 run("bun", ["run", "build"], { cwd: join(repoRoot, "apps/ghost-ui") });
 cpSync(join(repoRoot, "apps/ghost-ui/dist"), join(stage, "ui"), { recursive: true });
 
+step("Chromium");
+run("bash", ["apps/ghost-host/scripts/stage-chromium.sh", stage]);
+
 step("agent-browser 0.41.2 + connected-target/focus patch");
 const browser = join(stage, "agent-browser");
 run("bash", ["apps/ghost-host/scripts/stage-agent-browser.sh", stage]);
 run("codesign", ["--force", "--sign", identity, "--timestamp", "--identifier", "dev.projectoxi.ghost.agent-browser", browser]);
 run("codesign", ["--verify", "--strict", browser]);
 
-step("obscura");
-run("sh", ["apps/ghost-host/scripts/stage-obscura.sh", stage]);
+
 
 step("pc control");
 run("bash", ["apps/ghost-host/scripts/stage-desktop.sh", stage, version, identity]);
@@ -200,7 +202,7 @@ const hostAsset = `ghost-${version}-darwin-arm64.tar.gz`;
 const hostArchive = join(out, hostAsset);
 // ustar with explicit top-level names: no pax/xattr records and no "./" root entry,
 // which the Host's archive check refuses.
-const payloadNames = ["ghost", HOST_BUNDLE, "ui", "agent-browser", "obscura", "OBSCURA-LICENSE", "Ghost Control.app", "agent-desktop", "agent-desktop-macos-helper", "AGENT-DESKTOP-LICENSE", "geist", "release.json"];
+const payloadNames = ["ghost", HOST_BUNDLE, "ui", "agent-browser", "chromium.zip", "Ghost Control.app", "agent-desktop", "agent-desktop-macos-helper", "AGENT-DESKTOP-LICENSE", "geist", "release.json"];
 const extra = readdirSync(stage).filter(name => !payloadNames.includes(name));
 if (extra.length > 0) throw new Error(`unexpected payload entries: ${extra.join(", ")}`);
 run("tar", ["--format", "ustar", "--no-mac-metadata", "--no-xattrs", "-czf", hostArchive, "-C", stage, ...payloadNames], { env: { COPYFILE_DISABLE: "1" } });

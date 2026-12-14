@@ -69,12 +69,11 @@ export async function updateFixture(options: FixtureOptions = {}): Promise<Updat
   write(HOST_EXECUTABLE, "#!/bin/sh\nexit 1\n", true);
   write("ui/index.html", "<!doctype html>Ghost");
   write("agent-browser", "browser", true);
-  write("obscura", "obscura", true);
-  write("OBSCURA-LICENSE", "license");
+  write("chromium.zip", "chromium");
   writeFileSync(join(stage, "release.json"), JSON.stringify({ format: "ghost-release-files/1", version: options.releaseMismatch ? "0.0.0" : version, commit, storage, files }));
   if (options.unlisted) writeFileSync(join(stage, "unlisted"), "not in manifest");
   const archive = join(temp, "release.tar.gz");
-  const tar = Bun.spawn(["/usr/bin/tar", "--format", "ustar", "--no-mac-metadata", "--no-xattrs", "-czf", archive, "-C", stage, "ghost", HOST_BUNDLE, "ui", "agent-browser", "obscura", "OBSCURA-LICENSE", "release.json", ...(options.unlisted ? ["unlisted"] : [])], { env: { ...process.env, COPYFILE_DISABLE: "1" }, stdout: "pipe", stderr: "pipe" });
+  const tar = Bun.spawn(["/usr/bin/tar", "--format", "ustar", "--no-mac-metadata", "--no-xattrs", "-czf", archive, "-C", stage, "ghost", HOST_BUNDLE, "ui", "agent-browser", "chromium.zip", "release.json", ...(options.unlisted ? ["unlisted"] : [])], { env: { ...process.env, COPYFILE_DISABLE: "1" }, stdout: "pipe", stderr: "pipe" });
   const [code, stderr] = await Promise.all([tar.exited, new Response(tar.stderr).text()]);
   if (code !== 0) throw new Error(stderr);
   let tarball = readFileSync(archive);

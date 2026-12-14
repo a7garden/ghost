@@ -9,7 +9,7 @@ Mac 릴리스는 `v<version>` 태그로 GitHub Releases에, iPhone 빌드는 별
 **릴리스 생성 — `scripts/release.ts` (전부 로컬 Mac 수동 실행)**
 - 버전 원천: `apps/ghost-host/package.json` (셸·iOS는 각각 `tauri.conf.json`·`project.yml`/pbxproj). 태그 `v<version>`, 저장소는 git 원격 중 github.com 매칭(`a7garden/ghost`).
 - 검사: 루트 typecheck·test(호스트+계약), `apps/ghost-ui` typecheck·test, 셸 `cargo test` — 통과해야 빌드.
-- 호스트 페이로드: `bun build --compile`로 단일 실행 파일 생성, `GHOST_RELEASE_REPOSITORY/COMMIT/PUBKEY`를 빌드 시 주입(release.ts:139). `Ghost Host.app` 번들 + `ghost` 셸 shim, Developer ID 서명. agent-browser는 고정 소스+패치(pnpm+cargo 빌드, `stage-agent-browser.sh`), obscura는 프리빌드 다운로드, PC 제어는 swiftc + agent-desktop 프리빌드 + Geist를 고정 커밋 `f6254cc`로 cargo 빌드(`stage-desktop.sh:19,40`).
+- 호스트 페이로드: `bun build --compile`로 단일 실행 파일 생성, `GHOST_RELEASE_REPOSITORY/COMMIT/PUBKEY`를 빌드 시 주입(release.ts:139). `Ghost Host.app` 번들 + `ghost` 셸 shim, Developer ID 서명. agent-browser는 고정 소스+패치(pnpm+cargo 빌드, `stage-agent-browser.sh`), Chromium은 고정한 공증 빌드 검증 후 동봉, PC 제어는 swiftc + agent-desktop 프리빌드 + Geist를 고정 커밋 `f6254cc`로 cargo 빌드(`stage-desktop.sh:19,40`).
 - 셸: `tauri build --bundles app`이 `Ghost.app.tar.gz` + `.sig` 생성(`tauri.conf.json` `createUpdaterArtifacts: true`).
 - iPhone: `xcodebuild archive` + debugging export로 `Ghost.ipa`(개발 프로필, 등록 기기 OTA). 서명·내장 프로필 양쪽에서 `aps-environment=development` 강제 확인, 없으면 중단.
 - 매니페스트: `ghost-release.json`(format `ghost-release/1`, host/shell/ios 항목, 파일 해시)을 `~/.tauri/ghost.key`(minisign)로 서명 → `.sig`.

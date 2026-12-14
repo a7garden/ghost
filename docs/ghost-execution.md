@@ -67,7 +67,7 @@
 근거와 주의점이다.
 
 - Claude Code는 컨테이너 없이 OS 수준 샌드박스(macOS Seatbelt, Linux bubblewrap)로 파일과 네트워크를 가두고 승인 요청을 84% 줄였다고 보고했다([Anthropic](https://www.anthropic.com/engineering/claude-code-sandboxing)). Cursor는 macOS에서 App Sandbox, 컨테이너, VM, Seatbelt를 비교해 Seatbelt를 골랐다. 컨테이너는 Linux 바이너리로 제한되고 VM은 시작 지연과 메모리 부담이 크다는 이유다. 샌드박스 안의 에이전트는 40% 덜 멈췄다([Cursor](https://cursor.com/blog/agent-sandboxing)).
-- 이 저장소는 이미 Seatbelt를 쓴다(`integrations/obscura.ts`의 `sandbox-exec` 프로필).
+- 브라우저 엔진을 실행 격리 수단으로 간주하지 않는다.
 - 빌드와 테스트 도구는 캐시 디렉터리처럼 예상 밖의 쓰기를 한다. Cursor도 같은 문제를 적었다. 프로필은 실제 과업으로 다듬어야 하고, 막힌 이유를 도구 결과에 그대로 보여 줘야 같은 명령의 반복을 피한다.
 - PC 보호가 목적이 아니어도 남는 위험이 하나 있다. 웹과 메일 같은 신뢰할 수 없는 입력을 읽는 일이 비밀 파일을 읽고 밖으로 보낼 수 있으면, 주입된 문장이 그 경로를 탄다. 7절의 규칙으로 다룬다. 작업 공간의 읽기 제한과 프록시는 그 규칙을 지키는 수단이다.
 

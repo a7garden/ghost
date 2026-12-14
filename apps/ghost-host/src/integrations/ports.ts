@@ -217,7 +217,7 @@ export type BrowserLiveInput =
   | { type: "viewport"; width: number; height: number }
   | { type: "navigate"; action: "back" | "forward" | "reload" };
 export interface BrowserOwnerEpoch { readonly control: object; readonly epoch: number }
-export interface BrowserSessionInfo extends BrowserSessionRef { engine: "chrome" | "obscura"; headed: boolean }
+export interface BrowserSessionInfo extends BrowserSessionRef { engine: "chrome"; headed: boolean }
 export interface BrowserLogin { origin: string; username: string; password: string }
 
 export interface BrowserHandoffEnd {
@@ -227,7 +227,7 @@ export interface BrowserHandoffEnd {
 
 export interface BrowserRunOptions {
   /** Selected only on the first open of a conversation session. */
-  engine?: "chrome" | "obscura";
+  engine?: "chrome";
   stdin?: string;
   timeoutMs?: number;
   /** Rechecked after adapter waits, immediately before dispatch. */
@@ -243,8 +243,6 @@ export interface BrowserRunOptions {
  * private, link-local or tailnet destinations, including page-issued requests). Implemented in src/integrations/browser.ts.
  */
 export interface BrowserPort {
-  readonly supportsObscura?: boolean;
-  assertVaultFill?(session: BrowserSessionRef, field: VaultField, origin: string): void;
   /** One command in the conversation's session. Secret material may only travel through `stdin`. */
   run(session: BrowserSessionRef, argv: string[], options?: BrowserRunOptions): Promise<BrowserCommandResult>;
   /** Host-only atomic issuer-field capture; protects the value from subsequent model output. */

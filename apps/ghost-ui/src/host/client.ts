@@ -99,7 +99,7 @@ export type VaultItemWrite = {
 export type BrowserSession = {
   conversationId: string;
   ghostId: string;
-  engine: 'chrome' | 'obscura';
+  engine: 'chrome';
   headed: boolean;
   /** The pending handoff question waiting on the owner for this conversation, when one is open. */
   handoffDecisionId: string | null;

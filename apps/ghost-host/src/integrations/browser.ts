@@ -9,11 +9,11 @@ import { NoEffect, KnownOutcome } from "../core/effects.ts";
 import type { BrowserCommandResult, BrowserLiveInput, BrowserLiveEvent, BrowserLogin, BrowserOwnerEpoch, BrowserPort, BrowserRunOptions, BrowserSessionRef, VaultField } from "./ports.ts";
 import { createEgressProxy, type EgressProxy } from "./egress-proxy.ts";
 import { assertFetchableUrl } from "./netguard.ts";
-import { startObscura, type ObscuraProcess } from "./obscura.ts";
 import { confineDirChain, readFileNoFollow } from "../sandbox/workspace-env.ts";
 import { LoginCapture, UnknownOwnerText, isPanLike, type LoginEdit, type LoginPage } from "./login-capture.ts";
 import { ChromeLoginObserver, type LoginObserver } from "./browser-login.ts";
 import { ChromeViewportFrames } from "./browser-frames.ts";
+import { bundledChromium } from "./chromium.ts";
 import { responsibleLauncher } from "./responsible.ts";
 
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -64,8 +64,6 @@ interface Session {
   ref: BrowserSessionRef;
   control: BrowserControl;
   engine?: BrowserRunOptions["engine"];
-  obscura?: ObscuraProcess;
-  obscuraIdle?: ReturnType<typeof setTimeout>;
   headed: boolean;
   handoffUrl: string | null;
   handoffFallback: boolean;
@@ -113,7 +111,6 @@ export function createBrowser(config: Config, deps: { root: string; onLogin?: (r
 
 /** A private HOME/config/key and namespace prevent owner plugins and sessions from entering Ghost. */
 export class AgentBrowser implements BrowserPort {
-  get supportsObscura() { return this.config.obscura !== undefined; }
   private readonly home: string;
   private readonly configPath: string;
   private readonly initPath: string;
@@ -144,7 +141,7 @@ export class AgentBrowser implements BrowserPort {
     this.initPath = join(base, "network-init.js");
     writeFileSync(this.initPath, NETWORK_INIT, { mode: 0o600 });
     // Chrome answers to macOS privacy itself; under the Host its updater looked like Ghost modifying apps.
-    this.chrome = responsibleLauncher(base, "chrome-launch", expand(this.config.chrome ?? CHROME));
+    this.chrome = responsibleLauncher(base, "chrome-launch", bundledChromium(base) ?? expand(this.config.chrome ?? CHROME));
     const rootHash = createHash("sha256").update(resolve(root)).digest("hex");
     this.namespace = `g${rootHash.slice(0, 12)}`;
     // macOS sockaddr_un permits only 103 path bytes; sockets are ephemeral, not login state.
@@ -305,28 +302,6 @@ export class AgentBrowser implements BrowserPort {
     if (session.bridge && ["open", "back", "forward", "reload", "close"].includes(argv[0]!)) {
       session.bridge.frame = undefined; session.bridge.damage = undefined; session.bridge.renderer?.invalidate();
     }
-    const obscura = session.engine === "obscura";
-    if (obscura) {
-      clearTimeout(session.obscuraIdle);
-      session.obscuraIdle = undefined;
-      if (argv[0] !== "close" && !session.obscura?.running()) {
-        if (argv[0] !== "open") throw new NoEffect("The Obscura session ended. Open the page again before continuing.");
-        // An engine can die independently of the agent-browser daemon. Discard
-        // that connection before supplying a new listener and bearer token.
-        if (!(await this.invoke(session, ["close"], { authorize: options?.authorize })).ok) throw new NoEffect("Could not clear the previous Obscura connection");
-        const executable = this.config.obscura?.executable;
-        if (!executable) throw new NoEffect("Obscura is not configured");
-        const proxy = await (this.proxy ??= createEgressProxy());
-        options?.authorize?.();
-        try { session.obscura = await startObscura(expand(executable), proxy.url, this.root); }
-        catch (error) { session.engine = undefined; throw error; }
-        session.secrets = [];
-        session.unknownNumericDigits?.clear();
-        session.unknownNumericPage = undefined; session.unknownDigitCount = 0;
-        session.screenshotsBlocked = false;
-        session.lockedTabs.clear();
-      }
-    }
     if (argv[0] === "close") {
       session.loginResetPage = false;
       session.loginNeedsRecovery = undefined;
@@ -336,7 +311,7 @@ export class AgentBrowser implements BrowserPort {
       // Closing a runtime for handoff is not the end of its Host privacy session.
       for (const entry of session.secrets) entry.ownerScope = undefined;
       session.ownerRedactions?.clear();
-    } else if (!obscura && (this.onLogin || session.headed || session.captureArmed) && !session.loginObserver && !session.loginBootstrapping) {
+    } else if ((this.onLogin || session.headed || session.captureArmed) && !session.loginObserver && !session.loginBootstrapping) {
       // Install Chrome's isolated preload on a blank document before any site's own scripts run.
       // --restore and the network init still apply to this bootstrap just as to the real navigation.
       session.loginBootstrapping = true;
@@ -347,28 +322,7 @@ export class AgentBrowser implements BrowserPort {
     }
     // An awaited bootstrap may itself lose observation before the real command.
     if (argv[0] !== "close" && (session.loginObserver?.ended || session.loginNeedsRecovery)) throw new CommandError("unavailable","Trusted browser observation ended; take a new explicit action to reconnect");
-    try { return await this.invokeCli(session, argv, options); }
-    finally {
-      if (obscura && session.obscura) {
-        const process = session.obscura;
-        if (argv[0] === "close") {
-          await process.stop();
-          session.obscura = undefined;
-        } else {
-          const idle = setTimeout(() => {
-            if (this.sessionMap.get(session.ref.conversationId) !== session) return;
-            void this.enqueueSession(session.ref, async (current) => {
-              if (current === session && session.obscuraIdle === idle && !this.isHeld(session)) {
-                await this.invoke(session, ["close"]);
-                this.disconnect(session, "idle_timeout"); this.clearFiles(session);
-                this.sessionMap.delete(session.ref.conversationId);
-              }
-            }).catch(() => {});
-          }, (this.config.idleTimeoutMinutes ?? 10) * 60_000);
-          session.obscuraIdle = idle.unref();
-        }
-      }
-    }
+    return this.invokeCli(session, argv, options);
   }
   private async invokeCli(session: Session, argv: string[], options?: { stdin?: string; timeoutMs?: number; batch?: boolean; authorize?: () => void }): Promise<BrowserCommandResult> {
     const proxy = await (this.proxy ??= createEgressProxy());
@@ -379,11 +333,7 @@ export class AgentBrowser implements BrowserPort {
     catch { await this.stopDownloads(session); throw new CommandError("unavailable", "Browser download limit exceeded; session closed"); }
     const screenshot = argv[0] === "screenshot" ? join(download, `${randomUUID()}.${argv.includes("jpeg") ? "jpg" : "png"}`) : null;
     const command = screenshot ? ["screenshot", screenshot, ...argv.slice(1)] : argv;
-    // Chromium needs the WebRTC init script; Obscura's OS policy limits all
-    // outbound sockets to the Host proxy, including requests outside HTTP.
-    const connection = session.engine === "obscura"
-      ? (argv[0] !== "close" && session.obscura ? ["--cdp", session.obscura.websocket] : [])
-      : ["--restore", session.privateRestoreKey ?? `ghost-${session.ref.ghostId}`,
+    const connection = ["--restore", session.privateRestoreKey ?? `ghost-${session.ref.ghostId}`,
       "--executable-path", this.chrome,
       "--init-script", this.initPath,
       "--args", `--proxy-server=${proxy.url},--proxy-bypass-list=<-loopback>,--force-webrtc-ip-handling-policy=disable_non_proxied_udp`,
@@ -396,7 +346,7 @@ export class AgentBrowser implements BrowserPort {
     this.ensureSocketDir();
     const env = { HOME: this.home, PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", TMPDIR: process.env.TMPDIR ?? "/tmp",
       AGENT_BROWSER_ENCRYPTION_KEY: this.key, AGENT_BROWSER_NO_VERSION_CHECK: "1", AGENT_BROWSER_SOCKET_DIR: this.socketDir,
-      ...(session.engine === "obscura" && session.obscura ? { AGENT_BROWSER_CDP_HEADERS: JSON.stringify(session.obscura.headers) } : {}) };
+    };
     let child: Bun.Subprocess<"pipe", "pipe", "pipe">;
     options?.authorize?.();
     try { child = Bun.spawn(args, { cwd: this.home, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" }); }
@@ -516,7 +466,7 @@ export class AgentBrowser implements BrowserPort {
     return session;
   }
   /**
-   * An owner approval answers within a day, but agent-browser and Obscura close a session after `idleTimeoutMinutes`
+   * An owner approval answers within a day, but agent-browser closes a session after `idleTimeoutMinutes`
    * and admission evicts idle sessions. A held session is never evicted and is touched before its idle timeout, so the
    * approved click or fill still finds the page the owner saw.
    * 2026.11.11 : 승인 · 인계를 기다리는 세션이 10분 유휴 종료 · 축출로 사라져 승인해도 「URL 이 바뀜」으로 거절되던 것을 막는다.
@@ -545,12 +495,6 @@ export class AgentBrowser implements BrowserPort {
       finally { this.release(session); }
     });
   }
-  assertVaultFill(ref: BrowserSessionRef, field: VaultField, origin: string) {
-    if (this.sessionMap.get(ref.conversationId)?.engine === "obscura" &&
-      (!["username", "password", "totp"].includes(field) || !this.config.obscura?.loginOrigins?.includes(origin))) {
-      throw new NoEffect("Vault login is unavailable on this Obscura site");
-    }
-  }
   private protectValue(session: Session, value: string, field: VaultField): void {
     // A username is an identifier, not a secret: redacting it also hid every URL that carries it, so `currentUrl`
     // refused all later proposals and fills. 2026.11.11 : 아이디는 가리지 않는다.
@@ -575,7 +519,6 @@ export class AgentBrowser implements BrowserPort {
       try { origin = new URL(input.origin); } catch { throw new NoEffect("Choose an exact HTTPS issuer origin"); }
       if (origin.protocol !== "https:" || origin.origin !== input.origin) throw new NoEffect("Choose an exact HTTPS issuer origin");
       session.engine ??= "chrome";
-      this.assertVaultFill(ref, "value", input.origin);
       if (input.ref !== undefined && !(await this.invoke(session, ["focus", input.ref])).ok) throw new NoEffect("The credential field changed");
       const selection = input.selector === undefined ? "const e = document.activeElement;" : `const fields = document.querySelectorAll(${JSON.stringify(input.selector)}); if (fields.length !== 1) return null; const e = fields[0];`;
       const script = `(() => { if (window.top !== window || location.origin !== ${JSON.stringify(input.origin)}) return null; ${selection} return e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement ? e.value : null; })()`;
@@ -603,16 +546,13 @@ export class AgentBrowser implements BrowserPort {
       }
       if (options?.engine) {
         if (argv[0] !== "open" || session.engine && session.engine !== options.engine) throw new NoEffect("Close the browser session before choosing a different engine");
-        if (options.engine === "obscura" && !this.supportsObscura) throw new NoEffect("Obscura is not configured");
       }
       session.engine ??= options?.engine ?? "chrome";
-      if (session.engine === "obscura" && options?.transfer) throw new NoEffect("Obscura file transfers are unavailable");
       if (options?.sensitive) {
         session.captureArmed = false;
         session.login?.clear();
         if (options.sensitive.field === "password") (session.modelPasswords ??= new Set()).add(options.sensitive.value);
         const { value, field } = options.sensitive;
-        this.assertVaultFill(ref, field, options.sensitive.origin);
         this.protectValue(session, value, field);
         if (field === "password") {
           const tab = this.activeTab((await this.invoke(session, ["tab", "list"])).data);
@@ -931,7 +871,7 @@ export class AgentBrowser implements BrowserPort {
   }
   private async ensureLogin(session: Session) {
     if (session.loginNeedsRecovery || session.loginObserver?.ended) throw new CommandError("unavailable","Private browser observation needs a new explicit action");
-    if (session.engine === "obscura" || session.loginObserver) return;
+    if (session.loginObserver) return;
     if (session.loginStarting) return session.loginStarting;
     const starting = this.startLogin(session);
     session.loginStarting = starting;
@@ -1027,7 +967,7 @@ export class AgentBrowser implements BrowserPort {
   }
   private requestChromeFrame(session: Session) {
     const bridge = session.bridge;
-    if (session.engine === "obscura" || !bridge?.targetId || !bridge.maxFps || session.ownerBusy || session.promoting || bridge.socket?.readyState !== WebSocket.OPEN) return;
+    if (!bridge?.targetId || !bridge.maxFps || session.ownerBusy || session.promoting || bridge.socket?.readyState !== WebSocket.OPEN) return;
     if (!bridge.renderer) {
       const current = (): boolean => !this.stopping && this.sessionMap.get(session.ref.conversationId) === session && session.bridge === bridge && bridge.renderer === created && bridge.subscribers.size > 0 && !session.ownerBusy && !session.promoting && bridge.socket?.readyState === WebSocket.OPEN;
       const created: ChromeViewportFrames = new ChromeViewportFrames({
@@ -1166,14 +1106,8 @@ export class AgentBrowser implements BrowserPort {
               if (changed) this.requestChromeFrame(session);
             }
           } else if (event.type === "frame" && typeof event.data === "string" && event.data.length > 0 && event.data.length <= Math.ceil(8 * 1024 * 1024 * 4 / 3) && /^[A-Za-z0-9+/]*={0,2}$/.test(event.data) && bridge.width && bridge.height) {
-            if (session.engine !== "obscura") {
-              if (!bridge.subscribers.size) { bridge.damage = undefined; bridge.frame = undefined; }
-              else if (event.data !== bridge.damage) { bridge.damage = event.data; this.requestChromeFrame(session); }
-            } else {
-              // Obscura is damage-driven: retain exactly one bounded native frame for late viewers.
-              bridge.frame = { type: "frame", data: event.data, width: bridge.width, height: bridge.height };
-              for (const sink of bridge.subscribers.keys()) sink(bridge.frame);
-            }
+            if (!bridge.subscribers.size) { bridge.damage = undefined; bridge.frame = undefined; }
+            else if (event.data !== bridge.damage) { bridge.damage = event.data; this.requestChromeFrame(session); }
           }
         } catch { /* Malformed upstream messages are never observations. */ }
       };
@@ -1275,10 +1209,6 @@ export class AgentBrowser implements BrowserPort {
         this.requestChromeFrame(session);
         return;
       }
-      if (session.engine === "obscura") {
-        await this.handoff(ref,null,{headed:false});
-        throw new CommandError("conflict","안전한 Chrome 브라우저로 전환했어요. 새 화면에서 다시 선택해 주세요");
-      }
       const perform = async () => {
         this.ownerActivity(session);
         session.captureArmed = true;
@@ -1349,7 +1279,6 @@ export class AgentBrowser implements BrowserPort {
       if (headed ? session.headed : session.engine === "chrome") return;
       session.promoting = true;
       session.ownerGeneration = (session.ownerGeneration ?? 0) + 1;
-      let cookies: unknown = null;
       try {
         await session.ownerBusy;
         await session.bridge?.connecting?.catch(() => {});
@@ -1362,28 +1291,12 @@ export class AgentBrowser implements BrowserPort {
         }
         if (url !== "about:blank") await assertFetchableUrl(url,"takeover page URL");
         if (this.hasProtectedValue(session,url)) throw new CommandError("forbidden","Cannot reopen a URL containing a protected value");
-        if (session.engine === "obscura") {
-          const exported = await this.invoke(session, ["cookies", "get"], { authorize: options.authorize });
-          if (!exported.ok) throw new CommandError("unavailable", "Could not migrate browser cookies");
-          cookies = exported.data;
-        } else if (session.captureArmed) await this.capture(session);
+        if (session.captureArmed) await this.capture(session);
         options.authorize?.();
         this.disconnect(session,"engine_changed");
         if (!(await this.invoke(session, ["close"], { authorize: options.authorize })).ok) throw new CommandError("unavailable", "Could not save browser state");
-        // Obscura's CDP pages are connection-scoped and have no isolated realm. Owner interaction uses Chrome.
-        // Cookies survive migration; DOM/localStorage/JS state cannot transfer. Chrome remains the session engine.
         session.engine = "chrome"; session.headed = headed; session.handoffUrl = headed ? url : null; session.handoffFallback = false;
-        if (!(await this.invoke(session, ["open", cookies ? "about:blank" : url], { authorize: options.authorize })).ok) throw new CommandError("unavailable", "Could not open the owner browser");
-        if (cookies) {
-          const staging = this.sessionDirs(session)[1]!; mkdirSync(staging, { recursive: true, mode: 0o700 });
-          const path = join(staging, randomUUID());
-          try {
-            const data = typeof cookies === "object" && "cookies" in cookies ? cookies.cookies : cookies;
-            writeFileSync(path, JSON.stringify({cookies:data,origins:[]}), { flag: "wx", mode: 0o600 });
-            if (!(await this.invoke(session, ["state", "load", path], { authorize: options.authorize })).ok) throw new CommandError("unavailable", "Could not restore browser cookies");
-          } finally { rmSync(path, { force: true }); cookies = null; }
-          if (!(await this.invoke(session, ["open", url], { authorize: options.authorize })).ok) throw new CommandError("unavailable", "Could not open migrated page");
-        }
+        if (!(await this.invoke(session, ["open", url], { authorize: options.authorize })).ok) throw new CommandError("unavailable", "Could not open the owner browser");
         if (session.ownerViewport && !(await this.invoke(session, ["set", "viewport", String(session.ownerViewport.width), String(session.ownerViewport.height)], { authorize: options.authorize })).ok) throw new CommandError("unavailable", "Could not restore the owner viewport");
         if (headed) {
           session.captureArmed = true;
@@ -1394,7 +1307,7 @@ export class AgentBrowser implements BrowserPort {
           }, 1500).unref();
         }
         session.notice = `${session.notice ?? ""}\nThe browser runtime changed. Cached refs and observations were discarded; take a fresh browser_snapshot before acting.`.trim();
-      } finally { cookies = null; session.promoting = false; }
+      } finally { session.promoting = false; }
     });
   }
   async beginHandoff(ref: BrowserSessionRef, authorize?: () => void) {
@@ -1408,7 +1321,6 @@ export class AgentBrowser implements BrowserPort {
         await session.ownerBusy;
         authorize?.();
       });
-      if (current.engine === "obscura") await this.handoff(ref, null, { headed: false, authorize });
       authorize?.();
       if (this.sessionMap.get(ref.conversationId) !== current || !current.control.settle(epoch, "owner")) throw new CommandError("conflict", "Browser session closed during transfer");
     } catch (error) {

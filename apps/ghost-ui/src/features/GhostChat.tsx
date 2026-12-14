@@ -454,7 +454,7 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
           <Monitor size={16} aria-hidden="true"/>
           <h2>{activeHandoff ? '브라우저 직접 조작' : '브라우저'}</h2>
         </div>
-        {!activeHandoff && browserSession && <span className="browser-pane__engine">{browserSession.engine === 'obscura' ? 'Obscura' : 'Chrome'}</span>}
+        {!activeHandoff && browserSession && <span className="browser-pane__engine">Chromium</span>}
         <button type="button" className="shell-icon-button" aria-label="브라우저 화면 닫기" title="닫기" onClick={closeBrowser}><X aria-hidden="true"/></button>
       </header>
       <div className="browser-pane__body" data-handoff={activeHandoff ? '' : undefined}>

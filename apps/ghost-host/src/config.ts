@@ -38,7 +38,7 @@ export interface Config {
   /** Read-only web research through the installed `agent-reach` CLI; null turns it off. */
   reach: null | { executable: string };
   /** Host-owned browser sessions behind the public-internet egress proxy. */
-  browser: null | { executable: string; chrome?: string; idleTimeoutMinutes?: number; obscura?: { executable: string; loginOrigins?: string[] } };
+  browser: null | { executable: string; chrome?: string; idleTimeoutMinutes?: number };
   /**
    * PC control: the signed Ghost Control bundle (the macOS privacy identity) and the two runtimes it runs.
    * A release finds its own copies beside its Host bundle; `"desktop": null` turns it off.
@@ -94,14 +94,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       (b.chrome !== undefined && (typeof b.chrome !== "string" || !b.chrome.trim())) ||
       (b.idleTimeoutMinutes !== undefined && (!Number.isFinite(b.idleTimeoutMinutes) || b.idleTimeoutMinutes <= 0 || b.idleTimeoutMinutes > 1440))) {
       throw new Error("config.json: invalid browser configuration");
-    }
-    if (b.obscura !== undefined) {
-      const engine = b.obscura;
-      if (!engine || typeof engine.executable !== "string" || !engine.executable.trim() ||
-        (engine.loginOrigins !== undefined && (!Array.isArray(engine.loginOrigins) || !engine.loginOrigins.every((origin) => {
-          try { return typeof origin === "string" && origin.startsWith("https://") && !origin.includes("*") && new URL(origin).origin === origin; }
-          catch { return false; }
-        })))) throw new Error("config.json: invalid Obscura executable or HTTPS login origins");
     }
   }
   let desktop: DesktopConfig | null;

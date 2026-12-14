@@ -7,8 +7,6 @@ import type { Context } from "@earendil-works/chord/context";
 import type { ToolExecutionApi } from "@earendil-works/pi-durable";
 import { AgentBrowser, createBrowser } from "../src/integrations/browser.ts";
 import { serveBrowser } from "../src/api/browser.ts";
-import { startObscura } from "../src/integrations/obscura.ts";
-import { createEgressProxy } from "../src/integrations/egress-proxy.ts";
 import type { BrowserLiveInput, BrowserSessionRef, SandboxEnvFactory, VaultPort } from "../src/integrations/ports.ts";
 import { createBrowserTools } from "../src/tools/browser.ts";
 import type { CodingUiRegistry } from "../src/tools/ui-call.ts";
@@ -164,17 +162,6 @@ function fixture(config?: ConstructorParameters<typeof AgentBrowser>[0]) {
 }
 
 describe("isolated browser port", () => {
-  test("Obscura config accepts exact HTTPS origins only", () => {
-    const root = tempDir();
-    const config = { browser: { executable: "/test/agent-browser", obscura: { executable: "/test/obscura", loginOrigins: ["https://example.com"] } } };
-    writeFileSync(join(root, "config.json"), JSON.stringify(config));
-    expect(loadConfig({}, root).browser).toEqual(config.browser);
-    for (const origin of ["http://example.com", "https://example.com/", "https://user@example.com", "https://example.com/login", "https://*.example.com"]) {
-      config.browser.obscura.loginOrigins = [origin];
-      writeFileSync(join(root, "config.json"), JSON.stringify(config));
-      expect(() => loadConfig({}, root)).toThrow("invalid Obscura");
-    }
-  });
   test("config, private HOME, encrypted key, namespace, restore and proxy flags are host-owned", async () => {
     const root = tempDir();
     expect(createBrowser(loadConfig({}, root), { root })).toBeNull();
@@ -335,102 +322,8 @@ describe("isolated browser port", () => {
   });
 });
 
-const obscuraExecutable = process.env.GHOST_TEST_OBSCURA;
 const agentBrowserExecutable = process.env.GHOST_TEST_AGENT_BROWSER;
 const chromeExecutable = process.env.GHOST_TEST_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const obscuraTest = obscuraExecutable && agentBrowserExecutable && process.platform === "darwin" ? test : test.skip;
-obscuraTest("isolated Obscura: CDP discovery and the WebSocket both require the token", async () => {
-  const proxy = await createEgressProxy();
-  try {
-    const engine = await startObscura(obscuraExecutable!, proxy.url, tempDir());
-    try {
-      expect((await fetch(`${engine.endpoint}/json/list`)).status).toBe(401);
-      const socket = new WebSocket(engine.websocket);
-      try {
-        const refused = await new Promise<boolean>((resolve) => {
-          socket.addEventListener("open", () => resolve(false), { once: true });
-          socket.addEventListener("error", () => resolve(true), { once: true });
-        });
-        expect(refused).toBe(true);
-      } finally { socket.close(); }
-    } finally { await engine.stop(); }
-  } finally { await proxy.close(); }
-}, 10_000);
-
-(existsSync(chromeExecutable) ? obscuraTest : test.skip)(
-  "isolated Obscura: vault restrictions, egress refusal and secure Chrome live takeover",
-  async () => {
-    const f = fixture({ executable: agentBrowserExecutable!, chrome: chromeExecutable,
-      obscura: { executable: obscuraExecutable!, loginOrigins: ["https://example.com"] } });
-    const ref = { ghostId: f.ghost.id, conversationId: f.direct.id };
-    let localHits = 0;
-    const local = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch() { localHits++; return new Response("fixture"); } });
-    try {
-      expect((await f.call("browser_open", { url: "https://example.com", engine: "obscura" })).isError).toBeFalsy();
-      await expect(f.browser.run(ref, ["open", "https://example.com"], { engine: "chrome" })).rejects.toThrow("Close the browser session");
-      const blocked = await f.browser.run(ref, ["eval", `fetch("http://127.0.0.1:${local.port}/").then(()=>"unsafe").catch(()=>"blocked")`]);
-      expect(blocked.data).toMatchObject({ result: "blocked" }); expect(localHits).toBe(0);
-      expect(() => f.browser.assertVaultFill(ref, "password", "https://www.iana.org")).toThrow("unavailable");
-      expect(() => f.browser.assertVaultFill(ref, "card_number", "https://example.com")).toThrow("unavailable");
-      expect((await f.browser.run(ref, ["eval", `document.body.insertAdjacentHTML("afterbegin", '<label for="probe">Probe password</label><input type="password" id="probe">'); "ready"`])).ok).toBe(true);
-      const snapshot = await f.browser.run(ref, ["snapshot", "-i"]);
-      const refs = (snapshot.data as { refs: Record<string, { name: string }> }).refs;
-      const field = Object.entries(refs).find(([, entry]) => entry.name === "Probe password")?.[0];
-      expect(field).toBeDefined();
-      const fill = await f.call("browser_fill_secret", { ref: `@${field}`, item_id: f.item.id, field: "password" });
-      expect(fill.isError).toBeFalsy();
-      expect(JSON.stringify([fill, f.ledger.db.query("SELECT * FROM effects").all()])).not.toContain(SECRET);
-      expect((await f.browser.run(ref, ["eval", 'document.querySelector("#probe").value'])).data).toMatchObject({ result: "[redacted]" });
-      await expect(f.browser.run(ref, ["screenshot"])).rejects.toThrow("until that tab's URL changes");
-      expect((await f.call("browser_handoff", { reason: "Test owner input" })).isError).toBeFalsy();
-      expect(f.browser.sessions()[0]).toMatchObject({engine:"chrome",headed:false});
-      await expect(f.browser.run(ref, ["get", "url"])).rejects.toThrow();
-      const decision = f.ledger.pendingDecisions()[0]!;
-      expect((await f.call("browser_snapshot")).isError).toBe(true);
-      const handoff = (action: "live" | "input", input?: object, signal?: AbortSignal) => {
-        const url = new URL(`http://localhost/api/browser/sessions/${ref.conversationId}/${action}`);
-        return serveBrowser(new Request(url, action === "live" ? { signal } : { method: "POST", body: JSON.stringify(input ?? {}) }), url, f.core, f.browser);
-      };
-      const abort = new AbortController();
-      const response = await handoff("live", undefined, abort.signal);
-      expect(response.status).toBe(200);
-      const reader = response.body!.getReader();
-      let frame: { data: string } | undefined;
-      while (!frame) {
-        const value = await reader.read();
-        if (value.done) throw new Error("Stream ended before a frame");
-        for (const line of new TextDecoder().decode(value.value).trim().split("\n")) { const event = JSON.parse(line); if (event.type === "frame") frame = event; }
-      }
-      expect(Buffer.from(frame.data, "base64").subarray(0, 3).toString("hex")).toBe("ffd8ff");
-      await f.core.decisions.resolve(decision.id, { outcome: "answer", answer: "Done" });
-      expect((await f.call("browser_snapshot")).isError).toBeFalsy();
-      // Obscura transferred cookies, not its live DOM. Plant a synthetic field while Chrome is back in model mode.
-      expect((await f.browser.run(ref, ["eval", 'document.querySelector("#probe") === null'])).data).toMatchObject({ result: true });
-      expect((await f.browser.run(ref, ["eval", `document.body.insertAdjacentHTML("afterbegin", "<input id=owner style=position:fixed;left:20px;top:20px>"); "ready"`])).ok).toBe(true);
-      const position = await f.browser.run(ref, ["eval", `(() => { const r = document.querySelector("#owner").getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2}; })()`]);
-      expect((await f.call("browser_handoff", { reason: "Test synthetic owner input in Chrome" })).isError).toBeFalsy();
-      const chromeHandoff = f.ledger.pendingDecisions({ conversationId: ref.conversationId })[0]!;
-      const coordinates = (position.data as { result: { x: number; y: number } }).result;
-      expect((await handoff("input", { type: "mouse", event: "down", ...coordinates })).ok).toBe(true);
-      expect((await handoff("input", { type: "mouse", event: "up", ...coordinates })).ok).toBe(true);
-      expect((await handoff("input", { type: "text", text: "한글 test" })).ok).toBe(true);
-      abort.abort(); await reader.cancel();
-      await f.core.decisions.resolve(chromeHandoff.id, { outcome: "answer", answer: "Done" });
-      expect((await f.call("browser_snapshot")).isError).toBeFalsy();
-      expect((await f.browser.run(ref, ["eval", 'document.querySelector("#owner").value'])).data).toMatchObject({ result: "한글 test" });
-      expect((await f.browser.run(ref, ["eval", 'localStorage.setItem("ephemeral", "yes"); "stored"'])).ok).toBe(true);
-      await f.browser.close(ref);
-      expect((await f.call("browser_open", { url: "https://example.com", engine: "obscura" })).isError).toBeFalsy();
-      expect((await f.browser.run(ref, ["eval", 'localStorage.getItem("ephemeral")'])).data).toMatchObject({ result: null });
-    } finally {
-      await f.browser.shutdown();
-      await local.stop(true);
-      f.core.stop();
-      f.ledger.close();
-    }
-  }, 45_000,
-);
-
 (agentBrowserExecutable && process.platform === "darwin" && existsSync(chromeExecutable) ? test : test.skip)(
   "real Chrome: owner login handoff preserves a live form and rejects stale input",
   async () => {
@@ -489,6 +382,20 @@ obscuraTest("isolated Obscura: CDP discovery and the WebSocket both require the 
     let seq = 0;
     const call = (name: string, args: unknown = {}) => [...browserTools.tools!, ...vaultTools.tools!].find((tool) => tool.name === name)!
       .execute(args as never, { conversationId: "pi-browser", taskId: `task:native-${++seq}`, callId: `native-${++seq}` } as unknown as ToolExecutionApi, { abortSignal: undefined } as Context);
+    const approvedFill = async (ref: string, text: string) => {
+      const result = await call("browser_fill", { ref, text });
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.output)).toContain("rule-of-two");
+      const pending = f.ledger.pendingDecisions();
+      expect(pending).toHaveLength(1);
+      const approval = pending[0]!;
+      expect(approval.kind).toBe("approve_effect");
+      expect(JSON.stringify(approval.proposal?.policy)).toContain("rule-of-two");
+      await f.core.decisions.resolve(approval.id, { outcome: "approve" });
+      const effect = f.ledger.effect(approval.effectId!);
+      expect(effect.state).toBe("done");
+    };
+    const authorize = () => expect(f.ledger.conversation(ref.conversationId).id).toBe(ref.conversationId);
     const evaluate = async (script: string) => {
       const result = await f.browser.run(ref, ["eval", script]);
       expect(result.ok).toBe(true);
@@ -540,22 +447,21 @@ obscuraTest("isolated Obscura: CDP discovery and the WebSocket both require the 
       for (const key of Object.keys(labels) as (keyof typeof labels)[]) {
         const value = shared[key];
         if (typeof value !== "string") throw new Error(`Vault contact lacks ${key}`);
-        const filled = await call("browser_fill", { ref: field(refs, labels[key]), text: value });
-        expect(filled.isError, `contact field ${key}: ${JSON.stringify(filled.output)}`).toBeFalsy();
+        await approvedFill(field(refs, labels[key]), value);
         expected[key] = value;
         // Every insertion must leave all other fields (including earlier fills) exact.
         expect(await evaluate(`Object.fromEntries([...document.querySelectorAll('input')].map(e => [e.id,e.value]))`)).toEqual(expected);
       }
       await evaluate(`document.body.innerHTML = '<input id=prior value=unchanged><input id=target aria-label="Detaching target">'; document.querySelector('#prior').focus(); document.querySelector('#target').onfocus = function() { this.remove(); document.querySelector('#prior').focus(); }; 'ready'`);
       const detachedRefs = await snapshot();
-      expect((await call("browser_fill", { ref: field(detachedRefs, "Detaching target"), text: "must not insert" })).isError).toBe(true);
+      await expect(f.browser.run(ref, ["fill", field(detachedRefs, "Detaching target"), "must not insert"], { authorize })).rejects.toMatchObject({ code: "unavailable" });
       expect(await evaluate("document.querySelector('#prior').value")).toBe("unchanged");
       // A connected target that redirects focus must also fail for secret-fill's
       // focus/clear primitives, not merely for public fill/type.
       for (const command of ["focus", "clear", "type"] as const) {
         await evaluate(`document.querySelector('#prior').insertAdjacentHTML('afterend', '<input id=target aria-label="Redirecting target">'); document.querySelector('#target').onfocus = () => document.querySelector('#prior').focus(); 'ready'`);
         const redirectRefs = await snapshot();
-        await expect(f.browser.run(ref, [command, field(redirectRefs, "Redirecting target"), ...(command === "type" ? ["must not insert"] : [])]))
+        await expect(f.browser.run(ref, [command, field(redirectRefs, "Redirecting target"), ...(command === "type" ? ["must not insert"] : [])], { authorize }))
           .rejects.toMatchObject({ code: "unavailable" });
         expect(await evaluate("document.querySelector('#prior').value")).toBe("unchanged");
         await evaluate("document.querySelector('#target').remove(); 'ready'");
@@ -582,16 +488,16 @@ obscuraTest("isolated Obscura: CDP discovery and the WebSocket both require the 
       // A false report must not block real CDP fills with correct DOM ownership.
       await evaluate(`Object.defineProperty(document, 'hasFocus', {value: () => false, configurable: true}); false`);
       for (const label of ["Nested closed shadow", "Open shadow", "Frame input", "Editor"]) {
-        expect((await call("browser_fill", { ref: field(shadowRefs, label), text: label })).isError).toBeFalsy();
+        await approvedFill(field(shadowRefs, label), label);
       }
       expect(await evaluate(`({closed: window.nativeShadowInput.value, open: window.nativeOpenInput.value, frame: document.querySelector('#frame').contentDocument.querySelector('input').value, editor: document.querySelector('[contenteditable]').textContent})`))
         .toEqual({ closed: "Nested closed shadow", open: "Open shadow", frame: "Frame input", editor: "Editor" });
       await evaluate(`delete document.hasFocus; document.body.insertAdjacentHTML('beforeend', '<input id=framePrior value=unchanged>'); document.querySelector('#frame').contentDocument.querySelector('input').onfocus = () => document.querySelector('#framePrior').focus(); 'ready'`);
-      expect((await call("browser_fill", { ref: field(shadowRefs, "Frame input"), text: "must not insert" })).isError).toBe(true);
+      await expect(f.browser.run(ref, ["fill", field(shadowRefs, "Frame input"), "must not insert"], { authorize })).rejects.toMatchObject({ code: "unavailable" });
       expect(await evaluate("document.querySelector('#framePrior').value")).toBe("unchanged");
       expect(await evaluate("document.querySelector('#frame').contentDocument.querySelector('input').value")).toBe("Frame input");
       await evaluate(`document.querySelector('[contenteditable]').innerHTML = '<span id=descendant>old</span>'; 'ready'`);
-      expect((await f.browser.run(ref, ["type", "#descendant", " + descendant"])).ok).toBe(true);
+      expect((await f.browser.run(ref, ["type", "#descendant", " + descendant"], { authorize })).ok).toBe(true);
       expect(await evaluate("document.querySelector('[contenteditable]').textContent")).toBe("old + descendant");
     } finally {
       await f.browser.shutdown();
