@@ -10,7 +10,7 @@ const WAKE_TOOLS = new Set([
   'plan_next', 'goal_list', 'work_list', 'work_inspect', 'skill_read',
   'web_search', 'web_read', 'reach', 'source_list', 'source_check',
   'document_scopes', 'document_list', 'document_read', 'mail_search', 'mail_read',
-  'memory', 'memory_search', 'subagent_run',
+  'memory', 'memory_search',
 ]);
 
 /** Apply at admission, when advertising tools and when a persisted call actually runs. */

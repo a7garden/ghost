@@ -320,7 +320,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
 
   async function launch({ prompt, place, choice }: Launch) {
     const input: CodingSessionCreate = {
-      ...(place.folder ? place.worktree ? { repo: place.folder } : { cwd: place.folder } : {}),
+      ...(place.folder ? { cwd: place.folder } : {}),
       ...(choice.model && { model: choice.model }), ...(choice.thinking && { thinking: choice.thinking }),
     };
     const session = await client.createCodingSession(input);

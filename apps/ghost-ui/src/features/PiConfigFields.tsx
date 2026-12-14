@@ -47,7 +47,7 @@ export function PiImageField({ value = false, change }: { value?: boolean; chang
     description={!change ? '이 Host에서는 이미지를 자동 축소할 수 없습니다.' : undefined}/>;
 }
 
-export const PI_BASE_TOOLS = ['read', 'write', 'edit', 'bash', 'grep', 'find', 'ls', 'ask_owner_choices', 'subagent'];
+export const PI_BASE_TOOLS = ['read', 'write', 'edit', 'bash', 'grep', 'find', 'ls', 'ask_owner_choices'];
 
 export function PiToolFields({ value, change, tools }: Editor<PiSettings['toolAllowlist']> & { tools: string[] }) {
   return <>

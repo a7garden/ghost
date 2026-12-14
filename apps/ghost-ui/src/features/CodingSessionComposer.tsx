@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useHost } from "../host/context";
+import { ComposerSuggest, type Suggestion } from "../components/composer/ComposerSuggest";
+import { useId, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CodeXml, Paperclip, Square } from 'lucide-react';
 import { ConversationStart } from '../components/ConversationStart';
 import type { CodingPrompt, CodingSession } from '@ghost/contract';
@@ -24,7 +26,8 @@ async function encodeImage({ file, name, type }: LocalImage): Promise<PromptImag
   return { data, mimeType: type, name: name.slice(0, 200) };
 }
 
-export function CodingSessionComposer({ state, disabled, stopping, onPrompt, onAbort, promptHistory, placeholder = '코딩 지시를 입력하세요', leadingTools, model, start, workContext }: {
+export function CodingSessionComposer({ sessionId, state, disabled, stopping, onPrompt, onAbort, promptHistory, placeholder = '코딩 지시를 입력하세요', leadingTools, model, start, workContext }: {
+  sessionId?: string;
   state: CodingSession['state']; disabled: boolean; stopping: boolean;
   onPrompt(prompt: CodingPrompt): Promise<{ disposition: 'started' | 'queued' }>; onAbort(): void;
   promptHistory?(): string[];
@@ -46,7 +49,71 @@ export function CodingSessionComposer({ state, disabled, stopping, onPrompt, onA
   const input = useRef<HTMLTextAreaElement>(null);
   const sending = useRef(false);
   const attached = useRef<LocalImage[]>([]);
+  const { client } = useHost();
+  const menu = useId();
+  const [active, setActive] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
+  const [commands, setCommands] = useState<string[]>([]);
   const busy = codingBusy(state);
+  const typing = !busy && !disabled && !pending && !dismissed && /^\/\S*$/.test(draft);
+
+  useEffect(() => {
+    setCommands([]);
+    if (!typing) return;
+    const request = new AbortController();
+    const load = async () => {
+      const config = sessionId ? await client.piSession(sessionId, request.signal) : null;
+      if (config && !config.resourcesAllowed) return;
+      const packages = config?.packages ?? await client.piPackages(request.signal);
+      const names = new Set<string>();
+      for (const pkg of packages) {
+        if (pkg.error) continue;
+        const flags = { ...pkg.enabled, ...config?.packageOverrides[pkg.id] };
+        if (flags.extensions) for (const name of pkg.commands) names.add(name);
+        if (flags.prompts) for (const name of pkg.prompts) names.add(name);
+        if (flags.skills) for (const name of pkg.skills) names.add('skill:' + name);
+      }
+      if (!request.signal.aborted) setCommands([...names].sort());
+    };
+    void load().catch(reason => {
+      if (!request.signal.aborted) setError(codingError(reason, 'Pi 명령을 불러오지 못했습니다.'));
+    });
+    return () => request.abort();
+  }, [typing, client, sessionId]);
+
+  function local(text: string) {
+    if (text === '/model' && model) {
+      setDraft('');
+      input.current?.closest('[data-slot="ghost-composer"]')?.querySelector<HTMLButtonElement>('.coding-model-chip')?.click();
+      return true;
+    }
+    if (text === '/compact' && sessionId) {
+      setPending(true);
+      setError('');
+      void client.compactPiSession(sessionId).then(() => setDraft(''))
+        .catch(reason => setError(codingError(reason, '대화를 압축하지 못했습니다.')))
+        .finally(() => setPending(false));
+      return true;
+    }
+    return false;
+  }
+
+  const items: Suggestion[] = [];
+  function offer(name: string, hint: string) {
+    const label = '/' + name;
+    if (!typing || !label.toLowerCase().startsWith(draft.toLowerCase()) || items.some(item => item.id === label)) return;
+    items.push({ id: label, label, hint, icon: <CodeXml size={14}/>, onSelect() {
+      if (!local(label)) {
+        setDraft(label + ' ');
+        input.current?.focus();
+      }
+    } });
+  }
+  if (model) offer('model', '모델 선택');
+  if (sessionId) offer('compact', '대화 압축');
+  for (const name of commands) offer(name, 'Pi');
+  const open = items.length > 0;
+  const current = Math.min(active, items.length - 1);
   const mode = state === 'working' ? 'steer' : state === 'waiting' ? 'follow_up' : 'prompt';
   const label = mode === 'steer' ? '방향 수정' : mode === 'follow_up' ? '후속 지시 예약' : '지시 보내기';
   const readyToSend = Boolean(draft.trim() || images.length);
@@ -74,6 +141,7 @@ export function CodingSessionComposer({ state, disabled, stopping, onPrompt, onA
 
   async function send(text: string, delivery: CodingPrompt['mode']) {
     if (disabled || sending.current || tooLong || (!text && !attached.current.length)) return;
+    if (!busy && local(text.trim())) return;
     sending.current = true;
     setPending(true);
     setQueued(false);
@@ -105,10 +173,25 @@ export function CodingSessionComposer({ state, disabled, stopping, onPrompt, onA
     {attachmentError && <InlineError>{attachmentError}</InlineError>}
     {tooLong && <InlineError>지시는 24,000자까지 보낼 수 있습니다.</InlineError>}
     {queued && busy && <p className="embedded-prompt-status" role="status">후속 지시를 예약했습니다.</p>}
-    <Composer label="코딩 지시" placeholder={placeholder} value={draft} onValueChange={setDraft} inputRef={input}
+    <Composer label="코딩 지시" placeholder={placeholder} value={draft} onValueChange={value => { setDraft(value); setActive(0); setDismissed(false); }} inputRef={input}
+      above={open && <ComposerSuggest id={menu} label="Pi 명령" items={items} active={current} onActive={setActive}/>}
+      inputAria={{ role: open ? 'combobox' : undefined, 'aria-expanded': open || undefined, 'aria-controls': open ? menu : undefined,
+        'aria-activedescendant': open ? `${menu}-${current}` : undefined, 'aria-autocomplete': 'list' }}
       submitLabel={label} onSubmit={text => void send(text, mode)} disabled={disabled} pending={pending} running={state === 'working'}
       canSubmitEmpty={images.length > 0} onFiles={add} promptHistory={!images.length ? promptHistory : undefined}
       onKeyDown={event => {
+        if (open && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            setActive((current + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length);
+          } else if (event.key === 'Escape') {
+            event.preventDefault();
+            setDismissed(true);
+          } else if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey && items[current]?.label !== draft)) {
+            event.preventDefault();
+            items[current]?.onSelect();
+          }
+        }
         if (state !== 'working' || event.key !== 'Enter' || !event.altKey || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || matchMedia('(pointer: coarse)').matches) return;
         event.preventDefault();
         void send(draft.trim(), 'follow_up');

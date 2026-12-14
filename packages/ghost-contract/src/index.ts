@@ -10,7 +10,6 @@ export * from "./duty.ts";
 export * from "./coding.ts";
 export * from "./coding-run.ts";
 export * from "./coding-session.ts";
-export * from "./orchestration.ts";
 export * from "./workbench.ts";
 export * from "./pi-config.ts";
 export * from "./goals.ts";

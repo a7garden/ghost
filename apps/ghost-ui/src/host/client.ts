@@ -17,11 +17,6 @@ import type {
   CodingPrompt,
   CodingSession,
   CodingSessionCreate,
-  OrchestrationConfig,
-  OrchestrationImportPreview,
-  OrchestrationImportSource,
-  OrchestrationImportSources,
-  OrchestrationView,
   ConnectionOAuthView,
   ConnectionOAuthClientInput,
   ConnectionOAuthStart,
@@ -321,31 +316,6 @@ export class HostClient {
   changeWorkbench(path: string, method: 'POST' | 'PATCH' | 'DELETE', input: { version: number }): Promise<WorkbenchState> {
     return this.json(`/api/workbench/${path}`, {
       method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
-    });
-  }
-
-  orchestration(signal?: AbortSignal): Promise<OrchestrationView> {
-    return this.json('/api/orchestration/config', { signal, cache: 'no-store' });
-  }
-
-  saveOrchestration(config: OrchestrationConfig): Promise<OrchestrationConfig> {
-    return this.json('/api/orchestration/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(config) });
-  }
-
-  orchestrationImportSources(signal?: AbortSignal): Promise<OrchestrationImportSources> {
-    return this.json('/api/orchestration/import', { signal, cache: 'no-store' });
-  }
-
-  previewOrchestrationImport(source: OrchestrationImportSource): Promise<OrchestrationImportPreview> {
-    return this.json('/api/orchestration/import', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source }),
-    });
-  }
-
-  orchestrationForSession(id: string, enabled?: boolean, signal?: AbortSignal): Promise<{ enabled: boolean }> {
-    return this.json(`/api/orchestration/sessions/${encodeURIComponent(id)}`, {
-      ...(enabled === undefined ? { cache: 'no-store' } : { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }) }),
-      signal,
     });
   }
 

@@ -11,7 +11,7 @@ import { useHistoryNav } from './features/historyNav';
 import { ActivityIsland, glyphLabel, workGlyph } from './components/agent';
 import { PortraitAppearances } from './components/DotAvatar';
 import { Settings } from './pets/Settings';
-import { connectionStatusPath, ghostSettingsDetail, ghostSettingsPath, legacySettingsDestination, orchestrationPath, settingsGroups, settingsPages, settingsPath, workMetricsPath } from './pets/settingsNavigation';
+import { connectionStatusPath, ghostSettingsDetail, ghostSettingsPath, legacySettingsDestination, settingsGroups, settingsPages, settingsPath, workMetricsPath } from './pets/settingsNavigation';
 import { AvatarProvider } from './pets/AvatarProvider';
 import { usePreferences } from './pets/preferences';
 import type { Notification } from '@ghost/contract';
@@ -35,7 +35,6 @@ import { InboxView } from './features/Inbox';
 import { HostView } from './features/HostView';
 import { PiConfigSettings } from './features/PiConfig';
 import { Workbench } from './features/Workbench';
-import { Orchestration } from './features/Orchestration';
 import { workbenchPath, workbenchScope } from './features/workbenchRoute';
 import type { Attention } from './features/WorkbenchAttention';
 import { GhostSettings } from './features/GhostSettings';
@@ -217,7 +216,6 @@ function Shell() {
   const params = new URLSearchParams(query);
   const section = path.split('/')[1] || 'ghosts';
   const settingsTab = params.get('tab');
-  const orchestrationOpen = path === orchestrationPath;
   const legacySettings = path === '/settings' ? legacySettingsDestination(settingsTab) : undefined;
   const workMetricsOpen = path === '/work' && params.get('view') === 'metrics';
   useEffect(() => {
@@ -317,7 +315,6 @@ function Shell() {
       group: uiTerms.settings, onSelect: go(settingsPath(id)),
     })),
     { id: 'metrics', label: uiTerms.metrics, group: uiTerms.work, onSelect: go(workMetricsPath) },
-    { id: 'import-harness', label: uiTerms.importHarness, group: uiTerms.advanced, onSelect: go(`${orchestrationPath}?import=1`) },
     { id: 'settings', label: uiTerms.settings, group: uiTerms.settings, onSelect: go('/settings') },
   ] : [];
 
@@ -373,14 +370,13 @@ function Shell() {
         <AppFrame desktop={desktopShell} macOSInset={desktopMac ? 80 : 0}
           section={section} attentionCount={attentionCount} navigate={navigate} chatPath={tabChatPath}
           detached={Boolean(workspaceWindow)}
-          hideDock={Boolean(workspaceWindow) || orchestrationOpen || codingDetail || (section === 'ghosts' && path !== '/') || (section === 'work' && (workMetricsOpen || Boolean(path.split('/')[2]))) || (section === 'settings' && params.has('tab'))}
+          hideDock={Boolean(workspaceWindow) || codingDetail || (section === 'ghosts' && path !== '/') || (section === 'work' && (workMetricsOpen || Boolean(path.split('/')[2]))) || (section === 'settings' && params.has('tab'))}
           location={workspaceWindow && (section !== 'scopes' || selectedScope !== workspaceWindow.scopeId || params.has('view'))
             ? <Button variant="ghost" size="sm" onClick={() => {
               void returnWorkspaceWindow(workspaceWindow.scopeId, workspaceWindow.tabId).catch(reason => setWindowError(String(reason)));
             }}>원래 창으로 합치기</Button>
             : <TitleNav crumbs={compactParent ? [{ label: compactParent, path: null }] : agentCrumbs ?? crumbsFor(route, state)} canBack={historyNav.canBack} canForward={historyNav.canForward}
-            compactBack={orchestrationOpen ? '/settings'
-              : section === 'settings' && params.has('tab') ? (settingsTab === 'team' && ghostSettingsDetail(params.get('detail')) ? ghostSettingsPath() : '/settings')
+            compactBack={section === 'settings' && params.has('tab') ? (settingsTab === 'team' && ghostSettingsDetail(params.get('detail')) ? ghostSettingsPath() : '/settings')
               : section === 'ghosts' ? (path !== '/' || routeConversationId ? '/conversations' : undefined)
               : section === 'work' ? (workMetricsOpen || path.split('/')[2] ? '/work' : '/conversations')
               : section === 'goals' || section === 'mail' ? '/conversations'
@@ -408,7 +404,7 @@ function Shell() {
             <Banner variant={setup ? 'info' : 'warning'} className="mb-4" action={<Button variant="outline" onClick={() => setup === 'providers' ? navigate(settingsPath('providers')) : navigate('/settings?tab=models')}>{setup === 'providers' ? '제공자 설정' : '모델 설정'}</Button>}>
               {setup === 'providers' ? '대화하려면 먼저 모델 제공자를 연결해 주세요.' : setup === 'models' ? '대화에 쓸 기본 모델을 선택해 주세요.' : `Ghost가 지금 응답할 수 없습니다. ${state.runtime.detail}`}
             </Banner>}
-          {section === 'settings' && !orchestrationOpen && !legacySettings && (state || settingsTab === 'host') &&
+          {section === 'settings' && !legacySettings && (state || settingsTab === 'host') &&
             <Settings tab={settingsTab} providerId={params.get('provider')} navigate={navigate} preferences={preferences} updatePreferences={updatePreferences}
               storageError={storageError} pages={settingsPagesContent} monitor={update}/>}
           {!state && !(section === 'settings' && settingsTab === 'host') && loadingView}
@@ -416,7 +412,6 @@ function Shell() {
             {section === 'conversations' && <Conversations state={state} navigate={navigate}/>}
             {section === 'inbox' && <InboxView state={state} navigate={navigate} focusDecisionId={params.get('decision')} focusNews={params.get('news') === '1'}/>}
             {section === 'mail' && <MailView navigate={navigate}/>}
-            {orchestrationOpen && <Orchestration importRequested={params.get('import') === '1'} onImportOpened={() => navigate(orchestrationPath, { replace: true })}/>}
             {!codingProjectId && workbench}
             {section === 'goals' && <Goals state={state} navigate={navigate}/>}
             {section === 'work' && (workMetricsOpen ? <WorkMetrics/> : path.split('/')[2]

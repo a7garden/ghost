@@ -58,7 +58,6 @@ import { CommandError, invalid, notFound } from "../core/errors.ts";
 import { PiInstall, PiPackageFlags, PiPackageOverrides, PiSessionConfigUpdate, PiSettings } from "@ghost/contract";
 import { CodingSessions } from "../coding/index.ts";
 import { CodingModels } from "../coding/models.ts";
-import { serveOrchestration } from "../orchestration/routes.ts";
 import { readRegular as readCodingFile } from "../coding/workspace.ts";
 import type { TerminalService } from "../terminal/index.ts";
 import { serveTerminals, terminalStreamBearer, terminalWebSocket, type TerminalSocket } from "../terminal/routes.ts";
@@ -629,13 +628,6 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
       } catch (caught) {
         return failure(caught);
       }
-    }
-
-    if (pathname.startsWith("/api/orchestration/")) {
-      // Ghost can use delegation, but policy and omp import are owner/device HTTP operations only.
-      if (fetchSite === "cross-site" || (viaEdge && fetchSite === "same-site")) return error("forbidden", "다른 사이트에서는 오케스트레이션을 변경할 수 없습니다.", 403);
-      try { return json(await serveOrchestration(request, pathname, core)); }
-      catch (caught) { return failure(caught); }
     }
 
     if (pathname.startsWith("/api/pi/")) {

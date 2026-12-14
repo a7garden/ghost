@@ -1,5 +1,4 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
-import type { OrchestrationAgent } from "@ghost/contract";
 import { forbidden } from "../core/errors.ts";
 import { idFor, newId } from "../core/ids.ts";
 import type { CodingUiRegistry } from "../tools/ui-call.ts";
@@ -12,10 +11,6 @@ export interface CodingUi {
 }
 
 const observation = ["browser_read", "browser_snapshot", "browser_screenshot", "desktop_apps", "desktop_snapshot", "desktop_screenshot"];
-export function roleAllowsUi(role: OrchestrationAgent, name: string): boolean {
-  return role.tools.includes(name.startsWith("browser_") ? "browser" : "desktop") && (!role.readOnly || observation.includes(name));
-}
-
 export function codingUiTools(ui: CodingUi, names: string[], id: string, requester: CodingRequester, currentTurn: (name: string) => number | null) {
   const agentId = newId(); // The provider's tool call ID is not unique across agents or turns.
   return names.map(name => {

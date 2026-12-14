@@ -49,7 +49,6 @@
 | 도구 카드의 diff, 변경 보기 | 세션 변경 보기 | `CodingSessionChanges.tsx` | 동등 | |
 | 권한 대화상자·목업 선택 | `CodingDialog`, `ask_owner_choices` | `coding/dialogs.ts` | 동등 | |
 | 모델·생각 수준·자동 압축·재시도·확장 | 세션 설정, Pi 설정 | `pi-config.test.ts` | 동등 | |
-| 하위 에이전트와 omp 역할 구성 | 오케스트레이션 화면과 가져오기 | `orchestration.test.ts` | 동등 | |
 | omp 슬래시 명령 목록·`/switch` | 내장 세션에는 해당 없음(설정 화면이 대신) | | 대체 | |
 | 쓰기 격리 | worktree + seatbelt, 밖은 건별 승인 | `coding-git-sandbox.test.ts` | 동등(herdr는 격리 없음) | |
 

@@ -180,7 +180,7 @@ for (const width of [1440, 390]) {
   });
 }
 
-for (const busy of [false, true]) test(`a chosen folder starts ${busy ? 'separately when occupied' : 'directly when free'} without a mode choice`, async ({ page }) => {
+for (const busy of [false, true]) test(`a chosen folder starts ${busy ? 'directly when occupied' : 'directly when free'} without a mode choice`, async ({ page }) => {
   await page.setViewportSize({ width: busy ? 390 : 1440, height: 844 });
   const api = await mockCodingSessions(page);
   const folder = tmpdir();
@@ -191,16 +191,16 @@ for (const busy of [false, true]) test(`a chosen folder starts ${busy ? 'separat
   await page.getByRole('dialog', { name: '작업 폴더' }).getByRole('button', { name: '다른 폴더…' }).click();
   await page.getByRole('button', { name: '이 폴더 선택' }).click();
   await expect(launch.getByRole('radiogroup', { name: '작업 방식' })).toHaveCount(0);
-  await expect(launch.getByText('별도 작업 공간에서 시작')).toHaveCount(busy ? 1 : 0);
+  await expect(launch.getByText('다른 에이전트와 같은 폴더에서 시작')).toHaveCount(busy ? 1 : 0);
   await expect.poll(() => launch.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
   await capture(page, busy ? '390-folder-busy' : '1440-folder-free');
   await launch.getByRole('textbox', { name: '코딩 지시' }).fill('로그인 흐름 점검');
   await launch.getByRole('button', { name: '지시 보내기' }).click();
-  await expect.poll(() => api.creates).toEqual([busy ? { repo: folder } : { cwd: folder }]);
+  await expect.poll(() => api.creates).toEqual([{ cwd: folder }]);
   await expect.poll(() => api.prompts.at(-1)?.text).toEqual('로그인 흐름 점검');
 });
 
-test('can override automatic location from the folder menu, then keeps closed history read-only', async ({ page }) => {
+test('opens the model picker from a slash command, then keeps closed history read-only', async ({ page }) => {
   const api = await mockCodingSessions(page);
   await page.route('**/api/folders**', route => route.fulfill({ json: { path: tmpdir(), parent: null, home: tmpdir(), shortcuts: [], truncated: false, entries: [] } }));
   const launch = await openLaunch(page, api.creates);
@@ -216,21 +216,21 @@ test('can override automatic location from the folder menu, then keeps closed hi
   await expect(launch.getByRole('radiogroup', { name: '작업 방식' })).toHaveCount(0);
   await folder.click();
   await expect(folders.getByRole('radiogroup', { name: '작업 방식' })).toBeHidden();
-  await folders.getByText('작업 방식 직접 지정').click();
-  await expect(folders.getByRole('radio', { name: '자동' })).toBeChecked();
-  await capture(page, 'manual-work-mode');
-  await folders.getByRole('radio', { name: '별도 worktree' }).click();
   await page.keyboard.press('Escape');
   await expect(folder).toBeFocused();
-  await expect(launch.getByText('별도 작업 공간에서 시작')).toBeVisible();
-  await launch.getByRole('button', { name: /^모델 Sparrow/ }).click();
+  const input = launch.getByRole('textbox', { name: '코딩 지시' });
+  await input.fill('/mo');
+  await expect(launch.getByRole('option', { name: /model/ })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(input).toHaveValue('');
+  await expect.poll(() => api.creates).toEqual([]);
   const models = page.getByRole('dialog', { name: '모델 선택' });
   await models.getByRole('button', { name: 'Atlas' }).click();
   await models.getByRole('radio', { name: '높음' }).click();
   await page.keyboard.press('Escape');
-  await expect(launch.getByRole('textbox', { name: '코딩 지시' })).toHaveValue('로그인 흐름 점검');
+  await input.fill('로그인 흐름 점검');
   await launch.getByRole('button', { name: '지시 보내기' }).click();
-  await expect.poll(() => api.creates).toEqual([{ repo: tmpdir(), model: { provider: 'sample', model: 'atlas' }, thinking: 'high' }]);
+  await expect.poll(() => api.creates).toEqual([{ cwd: tmpdir(), model: { provider: 'sample', model: 'atlas' }, thinking: 'high' }]);
   await expect.poll(() => api.prompts.at(-1)?.text).toBe('로그인 흐름 점검');
   const agent = page.getByRole('region', { name: '에이전트: 새 작업 트리', exact: true });
   await expect(agent).toBeVisible();

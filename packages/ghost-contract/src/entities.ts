@@ -146,7 +146,7 @@ export const BuiltinGhostTool = Type.Union([
   Type.Literal("mail_update"),
   Type.Literal("mail_send"),
   Type.Literal("toss_read"),
-  Type.Literal("subagent_run"),
+  Type.Literal("subagent_run"), // Legacy stored grants only; not selectable.
   Type.Literal("scope_create"),
   Type.Literal("scope_update"),
   Type.Literal("scope_attach"),
@@ -179,7 +179,6 @@ export const GhostTool = Type.Union([
 
 /** Every selectable tool, in contract order. */
 export const GHOST_TOOLS: readonly BuiltinGhostTool[] = [
-  "subagent_run",
   "scope_create", "scope_update", "scope_attach", "scope_delete",
   "slot_set", "slot_delete", "limits_set",
   "rule_create", "rule_update", "rule_delete",

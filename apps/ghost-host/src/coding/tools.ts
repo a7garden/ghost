@@ -27,7 +27,7 @@ const choices = Type.Object({
   allowText: Type.Optional(Type.Boolean()),
 });
 
-export function toolExtension(files: CodingFiles, dialogs: Dialogs, ownerChoices: boolean, subagent?: ToolDefinition, skillPath?: (path: string) => string | null): ExtensionFactory {
+export function toolExtension(files: CodingFiles, dialogs: Dialogs, ownerChoices: boolean, skillPath?: (path: string) => string | null): ExtensionFactory {
   return pi => {
     const beforeWrites = new Map<string, { path: string; text: string | null }>();
     pi.on("tool_call", event => {
@@ -73,7 +73,6 @@ export function toolExtension(files: CodingFiles, dialogs: Dialogs, ownerChoices
         return { content: [{ type: "text", text: JSON.stringify(answer) }], details: undefined };
       },
     }));
-    if (subagent) pi.registerTool(subagent);
   };
 }
 

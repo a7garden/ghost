@@ -26,7 +26,7 @@ export { MAX_FALLBACKS, editFallbacks, type FallbackAction } from './fallbacks';
 /** 용도별 묶음. contract의 GHOST_TOOLS를 따르고 여기 없는 새 도구는 기타로 내려간다. Exported for the coverage test. */
 export const toolGroups: readonly { title: string; tools: readonly GhostTool[]; privileged?: boolean }[] = [
   { title: '맡긴 일', tools: ['work_create', 'work_list', 'work_inspect', 'work_update', 'work_cancel'] },
-  { title: '하위 작업과 결과', tools: ['delegate', 'publish_artifact', 'subagent_run'] },
+  { title: '하위 작업과 결과', tools: ['delegate', 'publish_artifact'] },
   { title: '파일과 명령', tools: ['read', 'write', 'edit', 'bash'] },
   { title: '웹', tools: ['web_search', 'web_read', 'reach'] },
   { title: '연결', tools: ['connection_list', 'connection_register', 'connection_request'] },

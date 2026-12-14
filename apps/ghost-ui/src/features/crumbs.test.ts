@@ -51,9 +51,3 @@ it('places performance and cost under the work board', () => {
     { label: '맡긴 일', path: '/work' }, { label: '성과와 비용', path: null },
   ]);
 });
-
-it('places orchestration under Settings, including when opening the import panel', () => {
-  expect(crumbsFor('/settings/orchestration?import=1', state)).toEqual([
-    { label: '설정', path: '/settings' }, { label: '오케스트레이션', path: null },
-  ]);
-});

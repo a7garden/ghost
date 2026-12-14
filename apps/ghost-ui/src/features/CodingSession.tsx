@@ -61,7 +61,7 @@ export function CodingSession({ id, onUpdate, readingHeader, changesRevision: on
     composer={session && !closed && <>
       {dialog && <CodingSessionDialog key={dialog.id} sessionId={id} dialog={dialog} disabled={!connected}
         onAnswer={answer => client.answerCodingSession(id, dialog.id, answer)}/>}
-      <CodingSessionComposer state={session.state} disabled={!ready || !connected} stopping={pending}
+      <CodingSessionComposer sessionId={id} state={session.state} disabled={!ready || !connected} stopping={pending}
         promptHistory={() => items.flatMap(item => item.kind === 'user' ? [item.text] : [])}
         start={empty && session.state === 'idle' && !error}
         model={<CodingModelChip value={{ model: session.model, thinking: session.thinking }} disabled={!connected || pending}

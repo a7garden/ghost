@@ -41,7 +41,6 @@ import { GOALS_INSTRUCTIONS, createGoalTools } from "./goals.ts";
 import { DynamicCapabilities } from "./dynamic.ts";
 import type { McpPort } from "../integrations/mcp.ts";
 import { createConfigurationTools } from "./configuration.ts";
-import { createSubagentTools } from "./subagent.ts";
 import { attachmentLayer } from "../engine/attachments.ts";
 import { markPolicyRead } from "../core/policy-context.ts";
 import { CODING_CONDUCT, CONTEXT_ECONOMY, DESIGN_CONDUCT, WRITING_CONDUCT } from "../core/conduct.ts";
@@ -233,7 +232,6 @@ export function createToolSet(deps: {
   const settlement: Extension = { name: "ghost.decision-settlement", tools: [settlementTool] };
   const goals = harden(createGoalTools(deps.core));
   const self = harden(createSelfTools(deps.core));
-  const subagent = boundary(createSubagentTools(deps.core));
   const memory = deps.memory === null ? null : boundary(createMemoryTools(deps.core, deps.memory, deps.memoryEngine));
   const documents = deps.documents === null ? null : harden(createDocumentsTools(deps.core, deps.documents));
   const host = deps.host ? harden(createHostTools(deps.core, deps.host)) : null;
@@ -300,7 +298,7 @@ export function createToolSet(deps: {
       ]))].filter(Boolean).join("\n\n");
     },
     all(): Extension[] {
-      return [direct, interactive, drive, activities, work, review, main, settlement, goals, self, configuration, dynamic.extension, subagent, ...optional];
+      return [direct, interactive, drive, activities, work, review, main, settlement, goals, self, configuration, dynamic.extension, ...optional];
     },
     prepare: (conversation, ghost, work, extensions) => dynamic.prepare(conversation, ghost, work, extensions),
     bindLoader: load => dynamic.bindLoader(load),
@@ -309,7 +307,7 @@ export function createToolSet(deps: {
       switch (conversation.kind) {
         case "wake":
         case "direct": {
-          const selected = [direct, interactive, drive, activities, self, goals, subagent, configuration];
+          const selected = [direct, interactive, drive, activities, self, goals, configuration];
           if (project === null && memory) selected.push(memory);
           if (documents) selected.push(documents);
           if (host) selected.push(host);
@@ -328,7 +326,7 @@ export function createToolSet(deps: {
           return selected;
         }
         case "work": {
-          const selected = _work?.activityId ? [work, activities, self, subagent] : [work, self, subagent];
+          const selected = _work?.activityId ? [work, activities, self] : [work, self];
           if (memory && project === null) selected.push(memory);
           if (documents) selected.push(documents);
           if (host) selected.push(host);

@@ -1,8 +1,7 @@
-import { Bot, BriefcaseBusiness, Clock3, Cpu, Gauge, History, KeyRound, Layers, ListChecks, Mic, MonitorSmartphone, Palette, PlugZap, RefreshCw, Repeat2, ShieldCheck, Smartphone, Users, Wifi, Workflow, Wrench, type LucideIcon } from 'lucide-react';
+import { Bot, BriefcaseBusiness, Clock3, Cpu, Gauge, History, KeyRound, Layers, ListChecks, Mic, MonitorSmartphone, Palette, PlugZap, RefreshCw, Repeat2, ShieldCheck, Smartphone, Users, Wifi, Wrench, type LucideIcon } from 'lucide-react';
 import { routeLabels, uiTerms } from '../uiText';
 
 export const workMetricsPath = '/work?view=metrics';
-export const orchestrationPath = '/settings/orchestration';
 export const connectionStatusPath = '/settings?tab=host';
 
 const page = (label: string, icon: LucideIcon, keywords?: string) => ({ label, icon, keywords });
@@ -24,7 +23,6 @@ export const settingsPages = {
   voice: page('음성', Mic, '통화 목소리'),
   update: page('업데이트', RefreshCw),
   coding: page(routeLabels.coding, Bot, '내장 코딩 Pi'),
-  orchestration: page(uiTerms.orchestration, Workflow, '코딩 에이전트 위임 하네스'),
   limits: page(uiTerms.limits, Gauge),
   mcp: page(uiTerms.mcp, Wrench, 'MCP'),
   history: page(uiTerms.configHistory, History),
@@ -32,11 +30,11 @@ export const settingsPages = {
 };
 export type SettingsId = keyof typeof settingsPages;
 export const isSettingsId = (id: string | null): id is SettingsId => id !== null && Object.hasOwn(settingsPages, id);
-export const settingsPath = (id: SettingsId) => id === 'orchestration' ? orchestrationPath : `/settings?tab=${id}`;
+export const settingsPath = (id: SettingsId) => `/settings?tab=${id}`;
 
 export const settingsGroups: { label: string; folded?: boolean; ids: readonly SettingsId[] }[] = [
   { label: 'Ghost와 일', ids: ['team', 'models', 'approvals', 'activities'] },
-  { label: '개발', ids: ['coding', 'orchestration'] },
+  { label: '개발', ids: ['coding'] },
   { label: '계정과 기기', ids: ['connections', 'vault', 'devices'] },
   { label: '앱', ids: ['appearance', 'update'] },
   { label: uiTerms.advanced, folded: true, ids: ['limits', 'mcp', 'history'] },
@@ -61,6 +59,4 @@ export const ghostSettingsPath = (_historicalId?: string, detail?: GhostSettings
 
 export function legacySettingsDestination(tab: string | null): string | undefined {
   if (tab === 'metrics') return workMetricsPath;
-  if (tab === 'import-harness') return `${orchestrationPath}?import=1`;
-  if (tab === 'orchestration') return orchestrationPath;
 }

@@ -8,7 +8,6 @@ import { NoEffect } from "../core/effects.ts";
 import { idFor } from "../core/ids.ts";
 import { NotFound } from "../ledger/ledger.ts";
 import { markPolicyRead, policyRead } from "../core/policy-context.ts";
-import { orchestrationStore } from "../orchestration/config.ts";
 import { singleToolAllowed } from "../core/single-ghost.ts";
 import type { CodingUiCall } from "./ui-call.ts";
 
@@ -24,7 +23,7 @@ export type ToolCaller = PiCaller | CodingUiCall;
 
 /** The conversation kinds each selectable tool runs in; `Record<GhostTool, …>` stays exhaustive over the contract list. */
 const TOOL_KINDS: Record<BuiltinGhostTool, readonly Conversation["kind"][]> = {
-  subagent_run: ["direct", "work"],
+  subagent_run: [], // Historical grants never authorize a call.
   scope_create: ["direct"], scope_update: ["direct"], scope_attach: ["direct"], scope_delete: ["direct"],
   slot_set: ["direct"], slot_delete: ["direct"], limits_set: ["direct"],
   rule_create: ["direct"], rule_update: ["direct"], rule_delete: ["direct"],
@@ -137,7 +136,6 @@ export function requireAllowed(core: Core, api: ToolCaller, name: string): Scope
     if (!selected.includes(name)) throw forbidden(`${name} was not selected for this subagent`);
   } else if (!kinds.includes(kind)) throw forbidden(`${name} does not run in a ${scope.conversation.kind} conversation`);
   if (!matchesToolPatterns(scope.ghost.tools, name)) throw forbidden(`${name} is not enabled for ${scope.ghost.name}; if the goal needs it, ask once with capability_request (tools: ["${name}"]) and end your turn`);
-  if (name === "subagent_run" && !orchestrationStore(core.ledger).get().enabled) throw forbidden("subagent orchestration is disabled");
   if (!workAllowsTool(core, scope.work, name)) throw forbidden(`${name} is outside this Work's activity rule, which only the owner changes; do the step with another tool or report it in complete`);
   if (scope.work?.execution?.kind === "host" && ["read", "write", "edit", "bash", "publish_artifact", "code_agents", "code_run"].includes(name) && !scope.ghost.hostExecution) throw forbidden("direct PC execution was revoked by the owner");
   if (scope.work && scope.ghost.state !== "active") throw forbidden("the executing Ghost is no longer active");

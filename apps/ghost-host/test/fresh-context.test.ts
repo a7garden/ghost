@@ -18,11 +18,9 @@ import { createEngine } from "../src/engine/index.ts";
 import { modelResolution } from "../src/engine/resolution.ts";
 import type { SandboxEnvFactory } from "../src/integrations/ports.ts";
 import type { McpPort } from "../src/integrations/mcp.ts";
-import { defaultOrchestration, orchestrationStore } from "../src/orchestration/config.ts";
 import { createToolSet } from "../src/tools/index.ts";
 import { Ledger } from "../src/ledger/ledger.ts";
 import { MemoryStore } from "../src/stores/memory.ts";
-import { createSubagentTools } from "../src/tools/subagent.ts";
 import { createDirectTools } from "../src/tools/direct.ts";
 import { errorResult, requireAllowed } from "../src/tools/shared.ts";
 import { createAutonomyTools } from "../src/tools/autonomy.ts";
@@ -69,7 +67,7 @@ async function fixture(extra?: (core: Core) => Extension[], factory?: (core: Cor
       catch (error) { return errorResult(error); }
     },
   })] });
-  const extensions = [createSubagentTools(core), read, ...(extra?.(core) ?? [])];
+  const extensions = [read, ...(extra?.(core) ?? [])];
   const tools: ToolSet = factory?.(core) ?? {
     all: () => extensions, extensionsFor: () => extensions,
     instructionsFor: createToolSet({ core, sandbox, memory: null, documents: null, skills: null }).instructionsFor,
@@ -136,311 +134,20 @@ test("selected scope reaches actual model input without changing owner text", as
   } finally { await f.close(); }
 });
 
-test("read-only helper calls are actually parallel and create no Work or effect", async () => {
-  const f = await fixture();
-  const both = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  let started = 0;
-  try {
-    const helper = async () => { if (++started === 2) both.resolve(); await release.promise; return fauxAssistantMessage("Helper evidence"); };
-    f.faux.setResponses([
-      fauxAssistantMessage([
-        fauxToolCall("subagent_run", { task: "Research one", tools: [] }, { id: "helper-one" }),
-        fauxToolCall("subagent_run", { task: "Research two", tools: [] }, { id: "helper-two" }),
-      ], { stopReason: "toolUse" }),
-      helper, helper, fauxAssistantMessage("Parent joined"),
-    ]);
-    const done = message(f.engine, f.ghost.directConversationId, m => m.text === "Parent joined");
-    await f.engine.submit(f.ghost.directConversationId, { text: "Compare two sources", origin: "owner", requestId: "parallel" });
-    await both.promise;
-    expect(started).toBe(2);
-    release.resolve();
-    await done;
-    expect(f.ledger.conversations().filter(c => c.kind === "subagent")).toHaveLength(2);
-    expect(f.ledger.worksInState("queued", "running", "waiting", "verifying", "done", "failed", "cancelled")).toHaveLength(0);
-    expect((["pending", "done", "unknown", "denied"] as const).flatMap(state => f.ledger.effectsInState(state))).toHaveLength(0);
-  } finally { release.resolve(); await f.close(); }
-}, 10000);
-
-function scoutConfig() {
-  const config = defaultOrchestration();
-  const scout = config.agents.find(agent => agent.name === "scout")!;
-  scout.description = "Trace fixture evidence";
-  scout.instructions = "SCOUT_ROLE: Confirm the evidence before answering.";
-  scout.modelRole = "research";
-  config.modelRoles.research = { provider: "faux", model: "faux-2", thinking: "low" };
-  config.fallbackChains.research = [{ provider: "faux", model: "faux-1", thinking: "off" }];
-  return config;
-}
-
-test("a named Ghost scout uses its live role, then continues a quota failure after the committed read", async () => {
+test("direct conversations no longer offer orchestration", async () => {
   const f = await fixture();
   try {
-    orchestrationStore(f.ledger).set(scoutConfig());
-    let description: string | undefined;
-    let system = "";
-    let tools: string[] = [];
-    let fallbackContext: unknown;
-    const models: string[] = [];
-    f.faux.setResponses([
-      context => {
-        description = getCurrentTools(context.messages).find(tool => tool.name === "subagent_run")?.description;
-        return fauxAssistantMessage(fauxToolCall("subagent_run", { agent: "scout", task: "Read evidence", tools: ["host_read"] }), { stopReason: "toolUse" });
-      },
-      (context, options, _state, model) => {
-        models.push(`${model.id}:${options?.reasoning}`);
-        system = getCurrentSystemPrompt(context.messages);
-        tools = getCurrentTools(context.messages).map(tool => tool.name);
-        return fauxAssistantMessage(fauxToolCall("host_read", {}), { stopReason: "toolUse" });
-      },
-      (_context, options, _state, model) => {
-        models.push(`${model.id}:${options?.reasoning}`);
-        return fauxAssistantMessage("", { stopReason: "error", errorMessage: "429 rate limit; retry in 60s" });
-      },
-      (context, _options, _state, model) => {
-        models.push(model.id);
-        fallbackContext = context.messages.filter(message => message.role === "user" || message.role === "toolResult");
-        return fauxAssistantMessage("Fallback researched evidence.");
-      },
-      fauxAssistantMessage("Scout joined."),
-    ]);
-    const id = f.ghost.directConversationId;
-    const done = message(f.engine, id, m => m.text === "Scout joined.");
-    await f.engine.submit(id, { text: "Run the scout", origin: "owner", requestId: "named-scout" });
+    let names: string[] = [];
+    f.faux.setResponses([context => {
+      names = getCurrentTools(context.messages).map(tool => tool.name);
+      return fauxAssistantMessage("Done");
+    }]);
+    const done = message(f.engine, f.ghost.directConversationId, m => m.text === "Done");
+    await f.engine.submit(f.ghost.directConversationId, { text: "Check", origin: "owner", requestId: "no-orchestration" });
     await done;
-    expect(description).toContain("scout: Trace fixture evidence");
-    expect(description).not.toContain("worker");
-    expect(system).toContain("SCOUT_ROLE");
-    expect(system).toContain("never authority");
-    expect(system).toContain("Context economy.");
-    expect(system).not.toContain("Be exact.");
-    expect(tools).toEqual(["host_read"]);
-    expect(models).toEqual(["faux-2:low", "faux-2:low", "faux-1"]);
-    expect(fallbackContext).toMatchObject([{ role: "user" }, { role: "toolResult", content: [{ text: "READ_EVIDENCE" }] }]);
-    expect(f.reads()).toBe(1);
-    const helpers = f.ledger.conversations().filter(c => c.kind === "subagent");
-    expect(helpers).toHaveLength(1);
-    const page = await f.engine.page(helpers[0]!.id, null, 50);
-    expect(page.messages.filter(m => m.role === "user")).toHaveLength(1);
-    expect(page.messages.filter(m => m.role === "tool")).toHaveLength(1);
-    expect((await f.engine.page(id, null, 50)).messages.find(m => m.role === "tool")?.text).toBe("Fallback researched evidence.");
+    expect(names).not.toContain("subagent_run");
   } finally { await f.close(); }
 });
-
-test("global orchestration disable hides the tool in an open conversation and refuses a stale call", async () => {
-  const f = await fixture();
-  try {
-    const store = orchestrationStore(f.ledger);
-    const id = f.ghost.directConversationId;
-    store.setSessionEnabled(id, false); // Session flags apply only to coding.
-    const offered: boolean[] = [];
-    f.faux.setResponses([
-      context => {
-        offered.push(getCurrentTools(context.messages).some(tool => tool.name === "subagent_run"));
-        store.set({ ...store.get(), enabled: false });
-        return fauxAssistantMessage(fauxToolCall("subagent_run", { task: "Stale research call" }), { stopReason: "toolUse" });
-      },
-      context => {
-        offered.push(getCurrentTools(context.messages).some(tool => tool.name === "subagent_run"));
-        return fauxAssistantMessage("Orchestration disabled.");
-      },
-    ]);
-    const done = message(f.engine, id, m => m.text === "Orchestration disabled.");
-    await f.engine.submit(id, { text: "Check tool access", origin: "owner", requestId: "disable-helpers" });
-    await done;
-    expect(offered).toEqual([true, false]);
-    expect((await f.engine.page(id, null, 50)).messages.find(m => m.role === "tool")?.tool?.isError).toBe(true);
-    const stale = createSubagentTools(f.core).tools![0]!;
-    const api = { conversationId: Number(f.ledger.piConversationId(id)) } as ToolExecutionApi;
-    expect(await stale.execute({ task: "Disabled" }, api, BACKGROUND_CONTEXT)).toMatchObject({
-      isError: true, output: [{ text: "subagent orchestration is disabled" }],
-    });
-    expect(f.ledger.conversations().filter(c => c.kind === "subagent")).toHaveLength(0);
-  } finally { await f.close(); }
-});
-
-test("Ghost refuses write agents and roles with no usable model", async () => {
-  const f = await fixture();
-  try {
-    const config = scoutConfig();
-    config.modelRoles.research = { provider: "missing", model: "unavailable", thinking: null };
-    config.fallbackChains.research = [{ provider: "faux", model: "unknown-model", thinking: null }];
-    orchestrationStore(f.ledger).set(config);
-    f.faux.setResponses([
-      fauxAssistantMessage([
-        fauxToolCall("subagent_run", { agent: "worker", task: "Make an edit" }, { id: "writer" }),
-        fauxToolCall("subagent_run", { agent: "scout", task: "Use the unavailable role" }, { id: "unavailable" }),
-      ], { stopReason: "toolUse" }),
-      fauxAssistantMessage("Both calls refused."),
-    ]);
-    const id = f.ghost.directConversationId;
-    const done = message(f.engine, id, m => m.text === "Both calls refused.");
-    await f.engine.submit(id, { text: "Check invalid helpers", origin: "owner", requestId: "refuse-helpers" });
-    await done;
-    const results = (await f.engine.page(id, null, 50)).messages.filter(m => m.role === "tool");
-    expect(results).toHaveLength(2);
-    expect(results.every(m => m.tool?.isError)).toBe(true);
-    expect(results.find(m => m.tool?.callId === "writer")?.text).toBe("orchestration agent worker is not read-only");
-    expect(results.find(m => m.tool?.callId === "unavailable")?.text).toBe("no usable model for orchestration role research");
-    expect(f.ledger.conversations().filter(c => c.kind === "subagent")).toHaveLength(0);
-  } finally { await f.close(); }
-});
-
-test("a configured model without credentials is skipped and an exhausted role returns a tool error", async () => {
-  const f = await fixture();
-  try {
-    const keyless = fauxProvider({ provider: "keyless", models: [{ id: "keyless-1", name: "No key" }] });
-    f.models.setProvider(keyless.provider);
-    f.ledger.putProvider({ id: "keyless", kind: "openai_compatible", name: "No key", baseUrl: null, models: [{ id: "keyless-1", name: "No key" }] });
-    const config = scoutConfig();
-    config.modelRoles.research = { provider: "keyless", model: "keyless-1", thinking: null };
-    config.fallbackChains.research = [{ provider: "faux", model: "faux-2", thinking: "off" }];
-    orchestrationStore(f.ledger).set(config);
-    const models: string[] = [];
-    f.faux.setResponses([
-      fauxAssistantMessage(fauxToolCall("subagent_run", { agent: "scout", task: "Try models in order" }), { stopReason: "toolUse" }),
-      (_context, _options, _state, model) => {
-        models.push(model.id);
-        return fauxAssistantMessage("", { stopReason: "error", errorMessage: "429 rate limit" });
-      },
-      fauxAssistantMessage("Role exhausted."),
-    ]);
-    const id = f.ghost.directConversationId;
-    const done = message(f.engine, id, m => m.text === "Role exhausted.");
-    await f.engine.submit(id, { text: "Check credentials", origin: "owner", requestId: "scout-credentials" });
-    await done;
-    expect(keyless.state.callCount).toBe(0);
-    expect(models).toEqual(["faux-2"]);
-    expect((await f.engine.page(id, null, 50)).messages.find(m => m.role === "tool")).toMatchObject({
-      text: "no remaining usable model for orchestration role research: 429 rate limit", tool: { isError: true },
-    });
-  } finally { await f.close(); }
-});
-
-test("the configured concurrency limit refuses a second Ghost helper but releases the slot", async () => {
-  const f = await fixture();
-  const started = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  try {
-    const config = scoutConfig();
-    config.limits.maxConcurrency = 1;
-    orchestrationStore(f.ledger).set(config);
-    f.faux.setResponses([
-      fauxAssistantMessage([
-        fauxToolCall("subagent_run", { task: "First", tools: [] }, { id: "helper-slot-one" }),
-        fauxToolCall("subagent_run", { task: "Second", tools: [] }, { id: "helper-slot-two" }),
-      ], { stopReason: "toolUse" }),
-      async () => { started.resolve(); await release.promise; return fauxAssistantMessage("First helper finished."); },
-      fauxAssistantMessage(fauxToolCall("subagent_run", { task: "After the first", tools: [] }, { id: "helper-after" }), { stopReason: "toolUse" }),
-      fauxAssistantMessage("Slot reused."),
-      fauxAssistantMessage("Helpers joined."),
-    ]);
-    const id = f.ghost.directConversationId;
-    const refused = message(f.engine, id, m => m.role === "tool" && m.text === "subagent concurrency limit reached");
-    const done = message(f.engine, id, m => m.text === "Helpers joined.");
-    await f.engine.submit(id, { text: "Check helper slots", origin: "owner", requestId: "helper-cap" });
-    const [error] = await Promise.all([refused, started.promise]);
-    expect(error.tool?.isError).toBe(true);
-    expect(f.ledger.conversations().filter(c => c.kind === "subagent")).toHaveLength(1);
-    release.resolve();
-    await done;
-    expect(f.ledger.conversations().filter(c => c.kind === "subagent")).toHaveLength(2);
-  } finally { release.resolve(); await f.close(); }
-});
-
-test("quota failures count toward the named helper's turn bound", async () => {
-  const f = await fixture();
-  try {
-    orchestrationStore(f.ledger).set(scoutConfig());
-    const models: string[] = [];
-    f.faux.setResponses([
-      fauxAssistantMessage(fauxToolCall("subagent_run", { agent: "scout", task: "One attempt", tools: [], max_turns: 1 }), { stopReason: "toolUse" }),
-      (_context, _options, _state, model) => {
-        models.push(model.id);
-        return fauxAssistantMessage("", { stopReason: "error", errorMessage: "429 rate limit" });
-      },
-      (_context, _options, _state, model) => { models.push(model.id); return fauxAssistantMessage("Bounded scout joined."); },
-    ]);
-    const id = f.ghost.directConversationId;
-    const done = message(f.engine, id, m => m.text === "Bounded scout joined.");
-    await f.engine.submit(id, { text: "Bound the scout", origin: "owner", requestId: "scout-attempt-bound" });
-    await done;
-    expect(models).toEqual(["faux-2", "faux-1"]);
-    expect((await f.engine.page(id, null, 50)).messages.find(m => m.role === "tool")?.text).toContain("turn or token bound");
-  } finally { await f.close(); }
-});
-
-test("helper read authorization rejects a stale parent grant", async () => {
-  const f = await fixture();
-  try {
-    let refused = false;
-    f.faux.setResponses([
-      fauxAssistantMessage(fauxToolCall("subagent_run", { task: "Read evidence", tools: ["host_read"] }), { stopReason: "toolUse" }),
-      () => {
-        f.ledger.tx(() => f.ledger.putGhost({ ...f.ledger.ghost(f.ghost.id), tools: ["subagent_run"] }));
-        return fauxAssistantMessage(fauxToolCall("host_read", {}), { stopReason: "toolUse" });
-      },
-      context => { refused = context.messages.some(m => m.role === "toolResult" && m.isError); return fauxAssistantMessage("Read refused"); },
-      fauxAssistantMessage("Parent saw refusal"),
-    ]);
-    const done = message(f.engine, f.ghost.directConversationId, m => m.text === "Parent saw refusal");
-    await f.engine.submit(f.ghost.directConversationId, { text: "Research", origin: "owner", requestId: "revoke" });
-    await done;
-    expect(refused).toBe(true);
-    expect(f.reads()).toBe(0);
-  } finally { await f.close(); }
-});
-
-test("a replayed helper invocation returns its recorded result", async () => {
-  const f = await fixture(core => [defineExtension({ name: "fixture.replay", tools: [defineTool({
-    name: "replay_helper", description: "Exercise helper replay", parameters: Type.Object({}), replay: "safe",
-    async execute(_args, api, context) {
-      const host = core.ledger.conversationByPiId(String(api.conversationId))!;
-      const first = await core.engine.runSubagent!(host.id, { task: "Read once", tools: [] }, api, context);
-      const second = await core.engine.runSubagent!(host.id, { task: "Read once", tools: [] }, api, context);
-      return { output: [{ type: "text", text: `${first}|${second}` }] };
-    },
-  })] })]);
-  try {
-    let replayed = false;
-    f.faux.setResponses([
-      fauxAssistantMessage(fauxToolCall("replay_helper", {}), { stopReason: "toolUse" }),
-      fauxAssistantMessage("Recorded evidence"),
-      context => { replayed = JSON.stringify(context.messages).includes("Recorded evidence|Recorded evidence"); return fauxAssistantMessage("Replay joined"); },
-    ]);
-    const done = message(f.engine, f.ghost.directConversationId, m => m.text === "Replay joined");
-    await f.engine.submit(f.ghost.directConversationId, { text: "Replay", origin: "owner", requestId: "replay" });
-    await done;
-    expect(replayed).toBe(true);
-    expect(f.ledger.conversations().filter(c => c.kind === "subagent")).toHaveLength(1);
-    expect(f.faux.state.callCount).toBe(3);
-  } finally { await f.close(); }
-});
-
-test("cancelling the parent stops its task-owned helper", async () => {
-  const f = await fixture();
-  const started = Promise.withResolvers<void>();
-  let cancelled = false;
-  try {
-    f.faux.setResponses([
-      fauxAssistantMessage(fauxToolCall("subagent_run", { agent: "scout", task: "Long research", tools: [] }), { stopReason: "toolUse" }),
-      async (_context, options) => {
-        started.resolve();
-        const aborted = Promise.withResolvers<void>();
-        if (options?.signal?.aborted) { cancelled = true; aborted.resolve(); }
-        else options?.signal?.addEventListener("abort", () => { cancelled = true; aborted.resolve(); }, { once: true });
-        await aborted.promise;
-        return fauxAssistantMessage("Cancelled helper");
-      },
-    ]);
-    await f.engine.submit(f.ghost.directConversationId, { text: "Research", origin: "owner", requestId: "cancel" });
-    await started.promise;
-    await f.engine.abort(f.ghost.directConversationId);
-    expect(cancelled).toBe(true);
-    const child = f.ledger.conversations().find(c => c.kind === "subagent")!;
-    expect((await f.engine.page(child.id, null, 50)).live?.running).toBe(false);
-  } finally { await f.close(); }
-}, 10000);
 
 test("same-Ghost child Work inherits scope and still obeys tree limits", async () => {
   const h = harness();
@@ -797,25 +504,7 @@ test("quiet wakes remain silent and owner steering cancels an active wake", asyn
   } finally { await f.close(); }
 }, 10000);
 
-test("helper turn bounds stop further provider requests while returning observed evidence", async () => {
-  const f = await fixture();
-  try {
-    let returnedEvidence = false;
-    f.faux.setResponses([
-      fauxAssistantMessage(fauxToolCall("subagent_run", { task: "Read once", tools: ["host_read"], max_turns: 1 }), { stopReason: "toolUse" }),
-      fauxAssistantMessage(fauxToolCall("host_read", {}), { stopReason: "toolUse" }),
-      context => { returnedEvidence = JSON.stringify(context.messages).includes("READ_EVIDENCE"); return fauxAssistantMessage("Bounded helper joined"); },
-    ]);
-    const done = message(f.engine, f.ghost.directConversationId, m => m.text === "Bounded helper joined");
-    await f.engine.submit(f.ghost.directConversationId, { text: "One bounded read", origin: "owner", requestId: "turn-bound" });
-    await done;
-    expect(returnedEvidence).toBe(true);
-    expect(f.reads()).toBe(1);
-    expect(f.faux.state.callCount).toBe(3);
-  } finally { await f.close(); }
-});
-
-test("live helper kind authorization denies stale Work mutation and recursive helper calls", async () => {
+test("live helper kind authorization denies stale Work mutation after orchestration removal", async () => {
   const h = harness();
   try {
     const ghost = h.core.createGhost({ name: "Reader", persona: "", tools: ["work_create", "host_read", "subagent_run"] });
@@ -830,8 +519,6 @@ test("live helper kind authorization denies stale Work mutation and recursive he
     const stale = createDirectTools(h.core).tools!.find(tool => tool.name === "work_create")!;
     const denied = await stale.execute({ ghost_id: ghost.id, title: "Forbidden", brief: "No" }, api, BACKGROUND_CONTEXT);
     expect(denied.isError).toBe(true);
-    const recurse = createSubagentTools(h.core).tools![0]!;
-    expect((await recurse.execute({ task: "Nested helper" }, api, BACKGROUND_CONTEXT)).isError).toBe(true);
     expect(h.ledger.worksForState()).toHaveLength(0);
   } finally { h.core.stop(); await h.core.idle(); h.ledger.close(); }
 });

@@ -110,7 +110,7 @@ test("faux provider streams thinking/text, sees the image, and persists edit and
         expect(system).toContain("ALLOWED_AGENTS_CONTEXT");
         expect(system).toContain("ALLOWED_CLAUDE_CONTEXT");
         expect(system).not.toContain("FORBIDDEN_");
-        expect(getCurrentTools(context.messages).map(tool => tool.name).sort()).toEqual(["ask_owner_choices", "bash", "edit", "read", "subagent", "write"]);
+        expect(getCurrentTools(context.messages).map(tool => tool.name).sort()).toEqual(["ask_owner_choices", "bash", "edit", "read", "write"]);
         const user = context.messages.find(msg => msg.role === "user");
         expect(user?.role === "user" && Array.isArray(user.content) && user.content.some(block => block.type === "image" && block.mimeType === "image/png")).toBe(true);
         return fauxAssistantMessage([fauxThinking("considering"), fauxText("I will edit."), fauxToolCall("edit", { path: "index.txt", edits: [{ oldText: "before", newText: "after" }] })], { stopReason: "toolUse" });
@@ -213,39 +213,6 @@ test("owner routes authenticate, stream a snapshot and items, and answer a pause
     expect(await (await request(`${route}/close`, "POST")).json()).toMatchObject({ state: "closed" });
     await reader.cancel();
   } finally { streamAbort.abort(); await server.stop(); await f.close(); }
-});
-
-test("parallel scouts own separate transcript items and both abort with the parent", async () => {
-  const f = fixture();
-  try {
-    const session = await f.sessions.create({ repo: f.repo }, owner);
-    let ready = 0, aborted = 0;
-    const child: FauxResponseFactory = async (context, options) => {
-      expect(getCurrentTools(context.messages).map(tool => tool.name).sort()).toEqual(["find", "grep", "ls", "read"]);
-      if (!context.messages.some(message => message.role === "toolResult")) return fauxAssistantMessage(fauxToolCall("read", { path: "index.txt" }), { stopReason: "toolUse" });
-      ready++;
-      const signal = options!.signal!;
-      const { promise, reject } = Promise.withResolvers<never>();
-      signal.addEventListener("abort", () => { aborted++; reject(signal.reason); }, { once: true });
-      return promise;
-    };
-    f.faux.setResponses([
-      fauxAssistantMessage(fauxToolCall("subagent", { tasks: [{ agent: "scout", task: "First" }, { agent: "scout", task: "Second" }] }), { stopReason: "toolUse" }),
-      child, child, child, child,
-    ]);
-    const outcomes: CodingSettled[] = [];
-    f.sessions.onSettled(report => outcomes.push(report));
-    await f.sessions.prompt(session.id, { text: "Scout" });
-    await until(() => ready === 2);
-    const items = f.sessions.items(session.id);
-    const children = items.filter(item => item.kind === "subagent");
-    expect(children.map(item => item.status)).toEqual(["running", "running"]);
-    expect(new Set(items.filter(item => item.kind === "tool" && item.subagent).map(item => item.kind === "tool" && item.subagent))).toEqual(new Set(children.map(item => item.id)));
-    await f.sessions.abort(session.id);
-    expect(aborted).toBe(2);
-    expect(outcomes.map(outcome => outcome.outcome)).toEqual(["aborted"]);
-    expect(f.sessions.items(session.id).filter(item => item.kind === "subagent").map(item => item.status)).toEqual(["error", "error"]);
-  } finally { await f.close(); }
 });
 
 test.skipIf(process.platform !== "darwin")("file escapes fail and a Seatbelt refusal needs explicit approval for that call only", async () => {

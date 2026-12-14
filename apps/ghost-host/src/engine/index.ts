@@ -31,15 +31,13 @@ import {
 } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { GHOST_TOOLS, matchesToolPatterns, type Conversation as HostConversation, type Ghost, type Live, type LiveEvent, type Message, type MessageOrigin, type ModelRef, type Settings, type Work } from "@ghost/contract";
-import type { DocRef, EffectTaint, OrchestrationConfig } from "@ghost/contract";
+import type { DocRef, EffectTaint } from "@ghost/contract";
 import type { Core } from "../core/core.ts";
 import { CommandError } from "../core/errors.ts";
 import { boundScope, ownerEpochKey, projectOf, wakeIsCurrent } from "../core/conversation-scope.ts";
 import type { ConversationSetup, Engine, Submission, SubmissionRecovery, TranscriptPage } from "../core/ports.ts";
 import type { SandboxEnvFactory } from "../integrations/ports.ts";
 import type { ToolSet } from "../tools/types.ts";
-import { modelChain, orchestrationStore } from "../orchestration/config.ts";
-import { liveSubagentTools, SUBAGENT_EXTENSION } from "../tools/subagent.ts";
 import { liveFrom, renderUserContent, sameLive, toMessage, type UserMeta } from "./messages.ts";
 import { applyProviders, buildModels } from "./models.ts";
 import { OriginsDoc, type OriginRecord } from "./origins.ts";
@@ -49,7 +47,7 @@ import { digestOf, idFor } from "../core/ids.ts";
 import { modelResolution, slotResolution } from "./resolution.ts";
 import { SUBAGENT_READ_TOOLS, requireAllowed, scopeOf } from "../tools/shared.ts";
 import { requireLiveIdentity, singleToolAllowed } from "../core/single-ghost.ts";
-import { HelperRouteDoc, HelpersDoc, WakeRepliesDoc, helperRole, subagentRegistry, type HelperRole } from "./subagents.ts";
+import { WakeRepliesDoc, helperRole, subagentRegistry } from "./subagents.ts";
 import { withClockStamp } from "../core/clock.ts";
 import { recordMetricUsage } from "../core/metrics.ts";
 import { connectionToolName, mcpToolName } from "../tools/dynamic.ts";
@@ -154,7 +152,6 @@ class HostEngine implements Engine, MemoryEngine {
   /** Listeners that arrived before the conversation was opened. */
   private readonly pendingListeners = new Map<string, Set<(event: LiveEvent) => void>>();
   private readonly unsubscribeLedger: () => void;
-  private readonly unsubscribeOrchestration?: () => void;
   private readonly commits: CommitObservation;
   private readonly memory?: MemoryStore;
   private readonly memoryCatchups = new Map<string, Promise<void>>();
@@ -164,7 +161,6 @@ class HostEngine implements Engine, MemoryEngine {
   private metricCatchup: Promise<void> | null = null;
   private memoryRepair: Promise<void> | null = null;
   private readonly toolLoads = new Map<number, Promise<ToolRegistration[]>>();
-  private readonly runningHelpers = new Map<string, number>();
   private closing = false;
 
   constructor(deps: EngineDeps, harness: Harness, private readonly models: Models, ownedModels: MutableModels | null, private readonly registry: Registry, private readonly guardExtension: Extension) {
@@ -303,13 +299,6 @@ class HostEngine implements Engine, MemoryEngine {
       })],
     });
     registry.install(this.fallbackExtension);
-    const helpers = registry.snapshot().extension(SUBAGENT_EXTENSION);
-    if (helpers) {
-      const store = orchestrationStore(this.core.ledger);
-      const update = (config: OrchestrationConfig) => registry.install(liveSubagentTools(helpers, config));
-      update(store.get());
-      this.unsubscribeOrchestration = store.subscribe(update);
-    }
     this.unsubscribeLedger = this.core.ledger.subscribe((event) => {
       if (event.data.type === "settings") this.rebuildModels();
     });
@@ -330,7 +319,6 @@ class HostEngine implements Engine, MemoryEngine {
       } });
     } catch (error) {
       this.unsubscribeLedger();
-      this.unsubscribeOrchestration?.();
       throw error;
     }
   }
@@ -522,10 +510,6 @@ class HostEngine implements Engine, MemoryEngine {
       this.core.catalog.modelsFor(provider, this.core.secrets.credential(provider.id)?.type).some((item) => item.id === model.model);
   }
 
-  private usableHelperModel(model: ModelRef, settings: Settings): boolean {
-    return this.usable(model, settings) && !this.core.quota.blocked(model.provider) && this.models.getModel(model.provider, model.model) !== undefined;
-  }
-
   // Submitting
   async wake(ghostId: string, submission: Submission, options: { slot?: string; decisionId?: string; ownerConversationId?: string; sourceConversationId?: string } = {}): Promise<void> {
     const ghost = this.core.ledger.ghost(ghostId);
@@ -568,93 +552,6 @@ class HostEngine implements Engine, MemoryEngine {
     if (SUBAGENT_READ_TOOLS[name]) return true;
     if (name.startsWith("mcp.")) return this.core.ledger.mcpServers().some((server) => server.enabled && server.readTools.some((tool) => mcpToolName(server.id, tool) === name));
     return name.startsWith("conn.") && this.core.ledger.connections().some((connection) => connectionToolName(connection.id) === name);
-  }
-
-  async runSubagent(parentId: string, input: Parameters<NonNullable<Engine["runSubagent"]>>[1], api: ToolExecutionApi, context: Context): Promise<string> {
-    const recorded = await api.memo<string>("result", context);
-    if (recorded !== undefined) return recorded;
-    const config = orchestrationStore(this.core.ledger).get();
-    if (!config.enabled) throw new CommandError("forbidden", "subagent orchestration is disabled");
-    const parent = this.core.ledger.conversation(parentId);
-    if (!["direct", "wake", "work"].includes(parent.kind)) throw new CommandError("forbidden", "subagents cannot spawn helpers");
-    const active = this.runningHelpers.get(parentId) ?? 0;
-    if (active >= config.limits.maxConcurrency) throw new CommandError("conflict", "subagent concurrency limit reached");
-    this.runningHelpers.set(parentId, active + 1);
-    try {
-      const work = parent.workId ? this.core.ledger.work(parent.workId) : null;
-      const parentState = await this.ensureState(parentId);
-      const agent = await parentState.pi.agent(context);
-      const offered = agent.tools.map((tool) => tool.name);
-      const allowed = offered.filter((name) => this.helperRead(name) && (!input.tools || input.tools.includes(name)));
-      if (input.tools?.some((name) => !allowed.includes(name))) throw new CommandError("forbidden", "helper tools must be a read-only subset of the parent's current tools");
-      const inherited = this.core.ledger.setting<{ scopeId: string | null; docAttachments: DocRef[] }>(`context:${parentId}`, { scopeId: work?.scopeId ?? null, docAttachments: [] });
-      const id = idFor(parentId, `subagent:${api.callId}`);
-      const previous = this.core.ledger.findConversation(id);
-      const parentModel = agent.model && { provider: agent.model.provider, model: agent.model.modelId };
-      const thinking = agent.thinkingLevel === "low" || agent.thinkingLevel === "medium" || agent.thinkingLevel === "high" ? agent.thinkingLevel : "off";
-      let role = previous ? helperRole(this.core, id) : null;
-      if (!previous && input.agent !== undefined) {
-        const selected = config.agents.find(candidate => candidate.name === input.agent);
-        if (!selected) throw new CommandError("invalid", `unknown orchestration agent: ${input.agent}`);
-        if (!selected.readOnly) throw new CommandError("forbidden", `orchestration agent ${selected.name} is not read-only`);
-        if (!parentModel) throw new CommandError("unavailable", "the parent conversation has no resolved model");
-        const chain = modelChain(config, selected.modelRole, { model: parentModel, thinking })
-          .map<ModelRef>(({ provider, model, thinking }) => ({ provider, model, thinking: thinking ?? "off" }));
-        const settings = this.core.ledger.settings();
-        const first = chain.findIndex(model => this.usableHelperModel(model, settings));
-        if (first < 0) throw new CommandError("unavailable", `no usable model for orchestration role ${selected.modelRole}`);
-        role = { modelRole: selected.modelRole, instructions: selected.instructions, models: chain.slice(first) };
-      }
-      const piId = await api.commit(async (tx) => {
-        const helpers = await tx.doc(HelpersDoc, api.conversationId);
-        if (helpers.byCall[api.callId] !== undefined) return helpers.byCall[api.callId]!;
-        const child = await tx.createConversation({ ownership: { kind: "task", taskId: api.taskId } });
-        helpers.byCall[api.callId] = child.id;
-        return child.id;
-      }, context);
-      this.core.ledger.tx(() => {
-        if (!this.core.ledger.findConversation(id)) {
-          const child = { ...this.core.newConversation(parent.ghostId, "subagent", null, "Read-only helper", id), scopeId: inherited.scopeId };
-          child.model = role?.models[0] ?? (parentModel ? { ...parentModel, thinking } : null);
-          this.core.ledger.putConversation(child);
-          this.core.ledger.putSetting(`subagent:parent:${id}`, parentId);
-          this.core.ledger.putSetting(`subagent:work:${id}`, parent.workId);
-          this.core.ledger.putSetting(`subagent:scope:${id}`, inherited.scopeId);
-          this.core.ledger.putSetting(`subagent:tools:${id}`, allowed);
-          this.core.ledger.putSetting(`subagent:bounds:${id}`, { turns: input.max_turns ?? 12, tokens: input.max_tokens ?? 16000 });
-          if (role) this.core.ledger.putSetting(`subagent:role:${id}`, role);
-        }
-        this.core.ledger.setPiConversationId(id, String(piId));
-      });
-      markPolicyRead(this.core, id, policyTaint(this.core, parentId));
-      const handle = await api.conversation(piId as ConversationId, context);
-      if (!handle) throw new CommandError("unavailable", "helper conversation is missing");
-      try {
-        context.abortSignal?.throwIfAborted();
-        await this.submit(id, { text: input.task, origin: "work", requestId: `subagent:${api.callId}`, ...inherited });
-        const childState = await this.ensureState(id);
-        for (;;) {
-          await handle.waitForIdle(context);
-          const entries = await childState.pi.entries({}, 20, undefined, context);
-          const final = entries.items.find((entry) => entry.kind === "pi.assistant")?.model?.find((item): item is AssistantMessage => item.role === "assistant");
-          const quota = role && final && quotaHit(final);
-          if (role && quota) {
-            if (await this.continueFallback(childState, role, context)) continue;
-            throw new CommandError("unavailable", `no remaining usable model for orchestration role ${role.modelRole}: ${quota.reason}`);
-          }
-          const answer = final && (final.stopReason === "stop" || final.stopReason === "length")
-            ? final.content.filter((part) => part.type === "text").map((part) => part.text).join("\n")
-            : `Read-only helper ended without a final answer: ${final?.errorMessage ?? final?.stopReason ?? "no assistant entry"}`;
-          return await api.memo("result", answer, context);
-        }
-      } finally {
-        if (context.abortSignal?.aborted) await handle.abort(ctx);
-      }
-    } finally {
-      const remaining = this.runningHelpers.get(parentId)! - 1;
-      if (remaining) this.runningHelpers.set(parentId, remaining);
-      else this.runningHelpers.delete(parentId);
-    }
   }
 
   async submit(conversationId: string, submission: Submission, authorize?: () => void): Promise<void> {
@@ -1078,7 +975,6 @@ class HostEngine implements Engine, MemoryEngine {
     this.closing = true;
     await Promise.allSettled(this.core.ledger.conversations().filter((host) => host.kind === "subagent").map(async (host) => (await this.stateFor(host.id))?.pi.abort(ctx)));
     await Promise.allSettled([...this.memoryCatchups.values(), this.memoryRepair, this.metricCatchup, ...this.toolLoads.values()]);
-    this.unsubscribeOrchestration?.();
     this.unsubscribeLedger();
     this.commits.detach();
     await Promise.allSettled([...this.states.values()].map((state) => state.dispatch));
@@ -1253,15 +1149,15 @@ class HostEngine implements Engine, MemoryEngine {
   }
 
   /** Continue committed context, not input: no second user entry or request-id admission. */
-  private async continueFallback(state: ConversationState, helper?: HelperRole, context = ctx): Promise<boolean> {
+  private async continueFallback(state: ConversationState, context = ctx): Promise<boolean> {
     // Merely opening an idle historical conversation must not retry its old error.
-    if ((!helper && !state.busy) || state.aborted || this.closing) return false;
+    if (!state.busy || state.aborted || this.closing) return false;
     const conversation = this.core.ledger.findConversation(state.hostId);
     if (!conversation) return false;
     const settings = this.core.ledger.settings();
     const ghost = this.core.ledger.ghost(conversation.ghostId);
     const work = conversation.workId ? this.core.ledger.work(conversation.workId) : null;
-    const candidates = helper?.models ?? this.resolution(settings, conversation, ghost, work).fallbacks;
+    const candidates = this.resolution(settings, conversation, ghost, work).fallbacks;
     if (!candidates.length) return false;
     const switched = await state.pi.commit(async (tx) => {
       const live = await tx.doc(LiveDoc, state.piId);
@@ -1270,14 +1166,13 @@ class HostEngine implements Engine, MemoryEngine {
       const tail = entries.items.find((entry) => entry.kind === "pi.assistant" || entry.kind === "pi.user");
       if (!tail || tail.kind !== "pi.assistant") return null;
       const message = tail.model?.find((item): item is AssistantMessage => item.role === "assistant");
-      const reason = message ? (helper ? quotaHit(message)?.reason ?? null : fallbackReason(message)) : null;
+      const reason = message ? fallbackReason(message) : null;
       if (!message || reason === null) return null;
       const fallback = await tx.doc(FallbackDoc, state.piId);
       if (fallback.lastError >= tail.id) return null;
-      const route = helper ? await tx.doc(HelperRouteDoc, state.piId) : null;
-      const failedIndex = route?.index ?? candidates.findIndex((candidate) => candidate.provider === message.provider && candidate.model === message.model);
+      const failedIndex = candidates.findIndex((candidate) => candidate.provider === message.provider && candidate.model === message.model);
       const nextIndex = candidates.findIndex((candidate, index) => index > failedIndex &&
-        (helper ? this.usableHelperModel(candidate, settings) : this.available(candidate, settings)));
+        this.available(candidate, settings));
       const next = candidates[nextIndex];
       fallback.lastError = tail.id;
       if (!next) return null;
@@ -1289,11 +1184,6 @@ class HostEngine implements Engine, MemoryEngine {
         below = older.items.at(-1)?.id;
       }
       if (!input) return null;
-      if (route) {
-        route.index = nextIndex;
-        route.failedTurns++;
-        route.failedTokens += message.usage.totalTokens;
-      }
       const receipts = await tx.doc(FallbackReceiptsDoc, state.piId);
       await configureAgent(tx, state.piId, {
         model: { provider: next.provider, modelId: next.model },
