@@ -1076,8 +1076,10 @@ version = "0.2.6"
 dependencies = [
  "block2",
  "libc",
+ "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "objc2-web-kit",
  "reqwest",
  "serde",
  "serde_json",

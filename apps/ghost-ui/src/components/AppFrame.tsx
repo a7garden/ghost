@@ -137,7 +137,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
           </ChatIdentitySlot.Provider>
         </CompactTitleSlot.Provider>
       </main>
-      {dock && <BrowserDock key={dock.coding ?? dock.conversation} {...dock} close={close}/>}
+      <BrowserDock visible={!!dock} {...dock} close={close}/>
     </div>
     {!desktop && <nav className="compact-dock" aria-label="주요 화면" data-hidden={hideDock || undefined}>
       {destinations.map(item => <button key={item.id} type="button" aria-current={item.sections.includes(section) ? 'page' : undefined} onClick={() => navigate(item.id === 'conversations' && chatPath ? chatPath : item.path)}>

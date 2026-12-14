@@ -285,7 +285,7 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 .browser-dock .browser-live__url { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .browser-dock .browser-live__screen { min-height: 0; }
 .browser-dock[data-wide] { position: absolute; inset: 0; width: auto; z-index: 12; }
-.shell-body:has(> .browser-dock) { position: relative; }
+.shell-body:has(> .browser-dock:not([hidden])) { position: relative; }
 @media (max-width: 960px) {
   .browser-dock { position: absolute; inset: 0; width: auto; z-index: 12; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .browser-dock .browser-dock__expand { display: none; }

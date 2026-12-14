@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { keyInputOf, modifierBitsOf, viewportPoint } from './BrowserLiveView';
 
+import { webDestination } from './NativeBrowser';
+
+it('distinguishes an address from a search without submitting local or explicit schemes to search', () => {
+  expect(webDestination('  example.com/path  ')).toBe('https://example.com/path');
+  expect(webDestination('blue & green')).toBe('https://www.google.com/search?q=blue%20%26%20green');
+  expect(webDestination('localhost')).toBe('https://localhost');
+  expect(webDestination('file:///private/example')).toBe('file:///private/example');
+  expect(webDestination('')).toBe('');
+});
+
 describe('viewportPoint', () => {
   it('scales by the shown image when the frame fits the box exactly', () => {
     const box = { left: 0, top: 0, width: 800, height: 500 };

@@ -1,0 +1,22 @@
+.native-browser { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 10px; }
+.native-browser[hidden], .browser-dock[hidden] { display: none; }
+.native-browser button { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 30px; border-radius: 8px; }
+.native-browser button:hover:not(:disabled) { background: var(--ghost-hover2); }
+.native-browser button:disabled { opacity: .35; }
+.native-tabs, .native-tabs [role=tablist], .native-tab, .native-address, .native-address label { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.native-tabs [role=tablist] { overflow-x: auto; scrollbar-width: thin; }
+.native-tab { flex: 0 1 180px; min-width: 94px; padding: 2px; border-radius: 9px; color: var(--ghost-ink2); }
+.native-tab[data-selected] { background: var(--ghost-inset); color: var(--ghost-ink); }
+.native-tab button[role=tab] { flex: 1; min-width: 0; padding-inline-start: 8px; justify-content: start; font-size: 13px; gap: 7px; }
+.native-tab svg { flex: none; }
+.native-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.native-address label { flex: 1; border-radius: 24px; background: var(--ghost-inset); padding: 3px 6px 3px 12px; gap: 8px; color: var(--ghost-ink2); }
+.native-address label:focus-within { box-shadow: 0 0 0 1px var(--ghost-ink3); }
+.native-address input { min-width: 0; flex: 1; outline: none; font-size: 14px; color: var(--ghost-ink); background: transparent; }
+.native-browser:not(:has(.native-viewport)) .native-address { width: min(100%, 560px); align-self: center; margin-top: min(23vh, 190px); }
+.native-browser:not(:has(.native-viewport)) label { padding-block: 8px; padding-left: 16px; }
+.native-browser [role=alert] { font-size: 13px; color: var(--ghost-danger-ink); }
+.native-viewport { flex: 1; min-height: 0; }
+.browser-dock__modes { display: flex; gap: 2px; padding: 2px; background: var(--ghost-inset); border-radius: 8px; }
+.browser-dock__modes button { padding: 4px 9px; font-size: 12px; border-radius: 6px; color: var(--ghost-ink2); }
+.browser-dock__modes button[aria-pressed=true] { background: var(--ghost-surface); color: var(--ghost-ink); box-shadow: 0 1px 3px #0001; }

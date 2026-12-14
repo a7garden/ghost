@@ -1,0 +1,159 @@
+import { ArrowLeft, ArrowRight, Globe, Plus, RotateCw, Search, X } from 'lucide-react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { desktopInvoke } from '../host/desktop';
+import './NativeBrowser.css';
+
+type Status = { url: string | null; title: string | null; loading: boolean; back: boolean; forward: boolean; error: string | null };
+type Tab = { key: string; page?: Status; draft?: string; error?: string };
+const fresh = (): Tab => ({ key: crypto.randomUUID() });
+const invoke = (key: string, action: string, args?: Record<string, unknown>) => desktopInvoke<Status | null>('browser_tab', { key, action, ...args });
+
+export function webDestination(input: string) {
+  const value = input.trim();
+  if (!value) return '';
+  if (/^[a-z][\w+.-]*:/i.test(value)) return value;
+  return /\s/.test(value) || (!/[./]/.test(value) && value !== 'localhost') ? 'https://www.google.com/search?q=' + encodeURIComponent(value) : 'https://' + value;
+}
+
+/** WebKit owns page rendering, input and history. React draws only the browser chrome. */
+export function NativeBrowser({ visible }: { visible: boolean }) {
+  const [tabs, setTabs] = useState<Tab[]>(() => [fresh()]);
+  const [index, setIndex] = useState(0);
+  const tab = tabs[index] ?? tabs[0];
+  const { key, page } = tab;
+  const strip = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const active = useRef(key);
+  active.current = key;
+  function patch(id: string, next: Partial<Tab>) {
+    setTabs(items => items.map(item => item.key === id ? { ...item, ...next } : item));
+  }
+  async function command(action: string, url?: string) {
+    try {
+      const result = await invoke(key, action, { url });
+      if (result) patch(key, { page: result, draft: undefined, error: undefined });
+    } catch (reason) { patch(key, { error: String(reason) }); }
+  }
+  function add() {
+    if (tabs.length >= 12) return;
+    setTabs([...tabs, fresh()]);
+    setIndex(tabs.length);
+  }
+  function close(i: number) {
+    void invoke(tabs[i].key, 'close').catch(() => {});
+    const rest = tabs.filter((_, j) => j !== i);
+    setTabs(rest.length ? rest : [fresh()]);
+    setIndex(Math.max(0, Math.min(rest.length - 1, index - Number(i < index))));
+  }
+  const shortcut = useEffectEvent((key: string) => {
+    if (!visible) return;
+    if (key === 'l') { field.current?.focus(); field.current?.select(); }
+    if (key === 't') add();
+    if (key === 'w') close(index);
+    if (key === 'r' && page) void command('reload');
+    if (key === '=' && page) void command('larger');
+    if (key === '-' && page) void command('smaller');
+    if (key === '0' && page) void command('actual');
+    if (key === '[' && page?.back) void command('back');
+    if (key === ']' && page?.forward) void command('forward');
+  });
+  useEffect(() => {
+    const native = (e: Event) => shortcut((e as CustomEvent<string>).detail);
+    const local = (e: KeyboardEvent) => {
+      if (!e.metaKey || e.altKey || e.shiftKey || e.ctrlKey || !['l', 't', 'w', 'r', '[', ']', '=', '-', '0'].includes(e.key)) return;
+      if (!(e.target instanceof Element) || !e.target.closest('.native-browser')) return;
+      e.preventDefault();
+      shortcut(e.key);
+    };
+    window.addEventListener('ghost:browser-key', native);
+    window.addEventListener('keydown', local, true);
+    return () => { window.removeEventListener('ghost:browser-key', native); window.removeEventListener('keydown', local, true); };
+  }, []);
+  useEffect(() => {
+    const dispose = () => { void invoke('', 'dispose').catch(() => {}); };
+    window.addEventListener('pagehide', dispose);
+    return () => { window.removeEventListener('pagehide', dispose); dispose(); };
+  }, []);
+  useLayoutEffect(() => {
+    if (!visible) return;
+    strip.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (!page) { field.current?.focus(); return; }
+    const element = canvas.current;
+    if (!element) return;
+    let alive = true;
+    let last = '';
+    let timer = 0;
+    const position = () => {
+      if (!alive) return;
+      const box = element.getBoundingClientRect();
+      const rect = [box.left, box.top, box.width, box.height];
+      const covered = document.hidden || !box.width || !box.height || !!document.querySelector('[aria-modal="true"],dialog[open],[data-radix-popper-content-wrapper]');
+      const stamp = covered ? 'hidden' : rect.join(':');
+      if (last === stamp) return;
+      last = stamp;
+      void invoke(key, covered ? 'hide' : 'show', { rect }).catch(reason => { if (alive) patch(key, { error: String(reason) }); });
+    };
+    const refresh = async () => {
+      if (!alive) return;
+      position();
+      let delay = 850;
+      if (last !== 'hidden') {
+        try {
+          const status = await invoke(key, 'status');
+          if (alive && active.current === key && status) {
+            if (status.loading) delay = 180;
+            setTabs(items => items.map(item => item.key !== key || JSON.stringify(item.page) === JSON.stringify(status) ? item : { ...item, page: status }));
+          }
+        } catch { return; }
+      }
+      if (alive) timer = window.setTimeout(refresh, delay);
+    };
+    const resize = new ResizeObserver(position);
+    resize.observe(element);
+    const overlays = new MutationObserver(position);
+    overlays.observe(document.body, { childList: true, subtree: true, attributeFilter: ['open', 'aria-modal'] });
+    document.addEventListener('visibilitychange', position);
+    window.addEventListener('resize', position);
+    void refresh();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      resize.disconnect(); overlays.disconnect();
+      window.removeEventListener('resize', position);
+      document.removeEventListener('visibilitychange', position);
+      void invoke(key, 'hide').catch(() => {});
+    };
+  }, [key, visible, Boolean(page)]);
+  const error = tab.error || page?.error;
+  return <div className="native-browser" hidden={!visible}>
+    <div className="native-tabs">
+      <div ref={strip} role="tablist" aria-label="브라우저 탭">
+        {tabs.map((item, i) => {
+          const title = item.page?.title || item.page?.url || '새 탭';
+          return <div key={item.key} className="native-tab" data-selected={i === index || undefined}>
+            <button role="tab" aria-selected={i === index} title={title} onClick={() => setIndex(i)}><Globe size={13}/><span>{title}</span></button>
+            <button aria-label={`${title} 닫기`} onClick={() => close(i)}><X size={13}/></button>
+          </div>;
+        })}
+      </div>
+      <button aria-label="새 탭 열기" title="새 탭 · ⌘T" disabled={tabs.length >= 12} onClick={add}><Plus size={17}/></button>
+    </div>
+    <form className="native-address" onSubmit={event => {
+      event.preventDefault();
+      const url = webDestination(field.current?.value ?? '');
+      if (url) void command('open', url);
+    }}>
+      {page && <>
+        <button type="button" aria-label="뒤로" disabled={!page.back} onClick={() => void command('back')}><ArrowLeft size={17}/></button>
+        <button type="button" aria-label="앞으로" disabled={!page.forward} onClick={() => void command('forward')}><ArrowRight size={17}/></button>
+        <button type="button" aria-label={page.loading ? '로드 중지' : '새로고침'} onClick={() => void command(page.loading ? 'stop' : 'reload')}>{page.loading ? <X size={16}/> : <RotateCw size={16}/>}</button>
+      </>}
+      <label><Search size={16}/><input key={key} ref={field} aria-label="웹 주소" autoComplete="off" spellCheck={false} placeholder="Google 검색 또는 주소 입력" value={tab.draft ?? page?.url ?? ''}
+        onFocus={event => event.currentTarget.select()} onChange={event => patch(key, { draft: event.target.value })}/>
+        <button type="submit" aria-label="이동"><ArrowRight size={16}/></button></label>
+    </form>
+    {error && <p role="alert">{error}</p>}
+    {page && <div className="native-viewport" ref={canvas}/>}
+  </div>;
+}

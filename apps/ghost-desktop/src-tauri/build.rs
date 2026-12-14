@@ -3,6 +3,7 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "drag_window",
             "open_external_url",
+            "browser_tab",
             "pick_folder",
             "open_project_tab_window",
             "close_project_tab_window",

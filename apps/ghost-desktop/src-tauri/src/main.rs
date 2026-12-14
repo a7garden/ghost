@@ -1,4 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#[cfg(target_os = "macos")]
+mod browser;
 mod companion;
 mod project_windows;
 
@@ -918,6 +920,7 @@ fn main() {
     let invoke_handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         drag_window,
         open_external_url,
+        browser::browser_tab,
         pick_folder,
         project_windows::open_project_tab_window,
         project_windows::close_project_tab_window,
@@ -958,9 +961,18 @@ fn main() {
         .plugin(ShortcutBuilder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(invoke_handler)
+        .on_page_load(|webview, payload| {
+            #[cfg(target_os = "macos")]
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                let label = webview.label().to_owned();
+                let _ = webview.run_on_main_thread(move || browser::discard(&label));
+            }
+        })
         .setup(|app| {
             let origin: OriginCell = Arc::new(Mutex::new(None));
 
+            #[cfg(target_os = "macos")]
+            browser::install_shortcuts(app.handle().clone());
             let window_origin = origin.clone();
             let window = workspace_window_builder(
                 app,
@@ -1043,6 +1055,15 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("Ghost desktop runtime failed")
         .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::WindowEvent {
+                label,
+                event: WindowEvent::Destroyed,
+                ..
+            } = &event
+            {
+                browser::discard(label);
+            }
             #[cfg(target_os = "macos")]
             if matches!(event, tauri::RunEvent::Reopen { .. }) {
                 if !app.state::<DesktopHost>().exiting.load(Ordering::Acquire) {
