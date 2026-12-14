@@ -24,3 +24,21 @@ it('preserves an old filtered link without offering an assignee picker', () => {
   expect(markup).not.toContain('지난 기록 확인');
   expect(markup).not.toMatch(/<form[^>]+aria-label="일 맡기기"/);
 });
+
+it('shows the decision needed on live work and counts only pending owner requests', () => {
+  const render = (kinds: string[]) => {
+    const state = {
+      ghosts: [], scopes: [],
+      works: [{ id: 'w1', ghostId: 'main', title: '기록 정리', state: 'waiting', updatedAt: Date.now() }],
+      decisions: [
+        { state: 'approved', kind: 'question', workId: 'w1' },
+        ...kinds.map(kind => ({ state: 'pending', kind, workId: 'w1' })),
+      ],
+    } as unknown as State;
+    return renderToStaticMarkup(createElement(HostProvider, null, createElement(WorkView, {
+      state, filterGhostId: null, navigate() {},
+    })));
+  };
+  expect(render(['accept_result'])).toContain('결과 확인');
+  expect(render(['question', 'approve_effect'])).toContain('확인 요청 2건');
+});

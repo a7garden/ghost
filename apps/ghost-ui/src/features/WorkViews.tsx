@@ -5,6 +5,7 @@ import type { State, Work } from '@ghost/contract';
 import { LifecycleTrack, StateGlyph, glyphLabel, workGlyph } from '../components/agent';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { uiTerms } from '../uiText';
+import { decisionChip } from './decisionText';
 import { liveWork, pendingDecisions, visibleGhosts } from './ghostState';
 import { absoluteTime, relativeTime, useNow } from './time';
 import { useHost } from '../host/context';
@@ -20,7 +21,7 @@ const RECENT_FINISHED_MS = 14 * 24 * 60 * 60 * 1_000;
 const workTime = (work: Work) => work.endedAt ?? work.updatedAt;
 
 function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }: {
-  works: Work[]; ghosts: State['ghosts']; scopes: State['scopes']; waiting: Set<string>; now: number;
+  works: Work[]; ghosts: State['ghosts']; scopes: State['scopes']; waiting: ReadonlyMap<string, string[]>; now: number;
   navigate(path: string): void; onCancel(work: Work): void;
 }) {
   const { query, setQuery, visit, selectedRow, remember } =
@@ -65,8 +66,10 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
     const row = (work: Work, depth: number) => {
       const indent = Math.min(depth, 3) * 8;
       const branch = branches.get(work.id);
-      const needsOwner = waiting.has(work.id);
+      const actions = liveWork(work) ? waiting.get(work.id) : undefined;
+      const needsOwner = !!actions;
       const glyph = workGlyph(work.state, needsOwner);
+      const status = !actions ? glyphLabel[glyph] : actions.length === 1 ? actions[0] : `확인 요청 ${actions.length}건`;
       const selected = visit?.selectedId === work.id;
       const at = workTime(work);
       return <li key={work.id} className="work-tree__item">
@@ -77,7 +80,7 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
               <span className="work-row__title">{work.title}</span>
               {previews.has(work.id) && <span className="work-row__preview">{previews.get(work.id)}</span>}
               <span className="work-row__meta">
-                {[work.scopeId && (projects.get(work.scopeId) ?? '삭제된 프로젝트'), archivedNames.get(work.ghostId), glyphLabel[glyph]].filter(Boolean).join(' · ')}
+                {[work.scopeId && (projects.get(work.scopeId) ?? '삭제된 프로젝트'), archivedNames.get(work.ghostId), status].filter(Boolean).join(' · ')}
               </span>
             </span>
             <time className="work-row__time" dateTime={new Date(at).toISOString()} title={absoluteTime(at)}>{relativeTime(at, now)}</time>
@@ -144,8 +147,14 @@ export function WorkView({ state, navigate, filterGhostId, createRequested = fal
   const creating = creator === 'open' || offerBrief;
   const createButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (createRequested || offerBrief) setCreator('open'); }, [createRequested, offerBrief]);
-  const waiting = new Set<string>();
-  for (const decision of pendingDecisions(state)) if (decision.workId) waiting.add(decision.workId);
+  const waiting = new Map<string, string[]>();
+  for (const decision of pendingDecisions(state)) {
+    if (!decision.workId) continue;
+    const actions = waiting.get(decision.workId);
+    const label = decisionChip(decision);
+    if (actions) actions.push(label);
+    else waiting.set(decision.workId, [label]);
+  }
   const closeCreator = () => {
     setCreator('closed');
     if (createRequested) onCreateClosed?.();

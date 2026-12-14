@@ -85,16 +85,18 @@
   .settings-index-row__title { overflow: hidden; font-size: 15px; font-weight: 560; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
   .settings-index-row__value { overflow: hidden; color: var(--ghost-ink2); font-size: 12px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
   .settings-index-row__arrow { color: var(--ghost-ink3); }
-  .settings-index-fold > summary:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
-  .settings-index-fold[open] > summary svg { transform: rotate(180deg); }
+  .settings-index-fold > button:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; }
+  .settings-index-fold > button span { color: var(--ghost-ink3); font-size: var(--text-caption); font-weight: 450; }
+  .settings-index-fold > button svg { margin-inline-start: auto; flex: none; }
 }
 
 /* The phone list predates the frame and has unlayered row rules in mobile.css. */
 @media (max-width: 55.999rem) {
   :root:not([data-desktop-shell]) .compact-settings-list .settings-index__group h2 { margin: 0; padding: 0 4px 6px; }
-  :root:not([data-desktop-shell]) .compact-settings-list .settings-index-fold > summary {
-    display: flex; align-items: center; justify-content: space-between; min-height: var(--ghost-touch-target);
-    margin: 0; padding: 0 4px; border-block-start: 1px solid var(--ghost-line); font-size: var(--text-ui); color: var(--ghost-ink2);
+  :root:not([data-desktop-shell]) .compact-settings-list .settings-index-fold > button {
+    display: flex; align-items: center; gap: var(--ghost-space-3); width: 100%; min-height: var(--ghost-touch-target);
+    padding: 0 4px; border: 0; border-block-start: 1px solid var(--ghost-line); background: none; cursor: pointer;
+    font-size: var(--text-ui); font-weight: 600; color: var(--ghost-ink2);
   }
   :root:not([data-desktop-shell]) .compact-settings-list button.settings-index-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 16px; padding-inline: 4px; }
   :root:not([data-desktop-shell]) .compact-settings-list button.settings-index-row:hover { background: var(--ghost-hover); }

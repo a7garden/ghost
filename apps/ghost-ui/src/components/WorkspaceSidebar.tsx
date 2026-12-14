@@ -61,7 +61,7 @@ export function WorkspaceSidebar({ state, section, currentConversationId, select
               {shown.map(({ row, name, project, status, path }) => <NavigationItem key={row.id} current={row.id === currentConversationId}
                 className="sidebar-recent" title={[project, name].filter(Boolean).join(' · ')} onClick={() => navigate(path)}>
                 <span className="sidebar-recent__copy">
-                  <span className="truncate">{name}</span>
+                  <span className={status === '확인 필요' ? 'line-clamp-2 whitespace-normal break-keep wrap-anywhere' : 'truncate'}>{name}</span>
                   {project && <small className="truncate">{project}</small>}
                 </span>
                 {status && <span className="conversation-status" data-waiting={status === '확인 필요' || undefined}>{status}</span>}

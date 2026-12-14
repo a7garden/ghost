@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ArrowRight, ChevronDown } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { ArrowRight, Minus, Plus } from 'lucide-react';
 import { SettingsGroup, SettingsLayout, SettingsRow, InlineError, Switch } from '../ui';
 import { StateGlyph, type GlyphState } from '../components/agent/StateGlyph';
 import { secureFormProposal } from '../features/decisionText';
@@ -36,6 +36,7 @@ function SettingsStatusMark({ status }: { status: SettingsStatus }) {
 
 function SettingsIndex({ items, select }: { items: SettingsItem[]; select(id: SettingsId): void }) {
   const [query, setQuery] = useState(() => indexPosition()?.query ?? '');
+  const advancedId = useId();
   const [advanced, setAdvanced] = useState(() => indexPosition()?.advanced ?? false);
   const list = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -77,9 +78,15 @@ function SettingsIndex({ items, select }: { items: SettingsItem[]; select(id: Se
           if (!entries.length) return null;
           const rows = <div className="settings-index__rows">{entries.map(row)}</div>;
           return group.folded
-            ? <details key={group.label} className="settings-index-fold" open={advanced} onToggle={event => setAdvanced(event.currentTarget.open)}>
-                <summary>{group.label}<ChevronDown size={15} aria-hidden="true"/></summary>{rows}
-              </details>
+            ? <section key={group.label} className="settings-index-fold">
+                <button type="button" aria-label={group.label} aria-expanded={advanced} aria-controls={advancedId}
+                  aria-describedby={advanced ? undefined : `${advancedId}-hint`} onClick={() => setAdvanced(open => !open)}>
+                  {group.label}
+                  {!advanced && <span id={`${advancedId}-hint`}>{entries.map(item => item.label).join(' · ')}</span>}
+                  {advanced ? <Minus size={16} aria-hidden="true"/> : <Plus size={16} aria-hidden="true"/>}
+                </button>
+                <div id={advancedId} hidden={!advanced}>{rows}</div>
+              </section>
             : <section key={group.label} className="settings-index__group"><h2>{group.label}</h2>{rows}</section>;
         })}
     </div>
