@@ -92,6 +92,13 @@
   .project-workspace .workbench .agent-launch { gap: 12px; padding-block-start: 12px; }
   .project-workspace:not([data-compact]) :is(.workbench .agent-launch, .ghost-conversation__dock) { padding-block-end: 16px; }
   .project-workspace .agent-launch__composer { flex: none; margin-block-start: auto; }
+  /* Balance the empty launch pad only. A keyboard or session history keeps the bottom dock. */
+  :root:not([data-keyboard='open']) .project-workspace .agent-launch__composer:only-child { margin-block-end: auto; }
+  .project-workspace .workbench[data-compact] .agent-launch:has(> .agent-launch__composer:only-child) {
+    justify-content: flex-start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
   .project-workspace .agent-launch__earlier { order: -1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .project-workspace__touch-actions { position: absolute; z-index: 6; inset-block-start: 4px; inset-inline-end: 6px; }
   .project-workspace__pane-head {
