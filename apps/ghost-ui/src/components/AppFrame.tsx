@@ -1,5 +1,6 @@
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Ellipsis, Inbox, Menu, MessageCircle, PanelLeft, PanelsTopLeft, Search, Settings } from 'lucide-react';
+import { BrowserDock, BrowserDockContext } from '../features/BrowserDock';
+import { Ellipsis, Globe, Inbox, Menu, MessageCircle, PanelLeft, PanelsTopLeft, Search, Settings } from 'lucide-react';
 import { CommandPalette, Dialog, DialogContent, DialogTitle, Popover, PopoverContent, PopoverTrigger, TitleBar, type CommandItem } from '../ui';
 import { useCompact, useNarrowPhone } from '../ui/adaptive';
 import { routeLabels } from '../uiText';
@@ -13,7 +14,7 @@ const SIDEBAR_KEY = 'ghost.sidebar';
 /**
  * The window keeps location and live activity above a single reading surface.
  */
-export function AppFrame({ desktop, detached, macOSInset, location, island, duty, callTray, sidebar, fill, commands, searchCommands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, chatPath, hideDock, children }: {
+export function AppFrame({ desktop, detached, macOSInset, location, island, duty, callTray, browserConversation, sidebar, fill, commands, searchCommands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, chatPath, hideDock, children }: {
   /** Inside the Tauri window: draw the draggable title bar above everything. */
   desktop: boolean;
   detached?: boolean;
@@ -25,6 +26,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
   /** 출근 · 퇴근 원버튼. */
   duty?: ReactNode;
   callTray?: ReactNode;
+  browserConversation?: string;
   sidebar: ReactNode;
   /** The page owns its height and scrolling (conversations, settings). */
   fill: boolean;
@@ -81,8 +83,19 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
   ];
   const settings = !desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label={routeLabels.settings} title={routeLabels.settings}
     aria-current={section === 'settings' ? 'page' : undefined} onClick={() => navigate('/settings')}><Settings aria-hidden="true"/></button>;
+  const [handoff, setHandoff] = useState<{ toggle(): void } | null>(null);
+  const [coding, setCoding] = useState<string | null>(null);
+  const [dock, setDock] = useState<{ coding?: string; conversation?: string } | null>(null);
+  const close = () => setDock(null);
+  const open = (id?: string) => {
+    setMenuOpen(false);
+    if (handoff && !id) { handoff.toggle(); return; }
+    setDock({ coding: id ?? coding ?? undefined, conversation: browserConversation });
+  };
+  const browserButton = <button type="button" className="shell-icon-button" aria-label="브라우저 화면" title="브라우저" aria-expanded={!!dock}
+    onClick={() => dock ? close() : open()}><Globe aria-hidden="true"/></button>;
   const right = <div className="shell-actions" data-chat-actions={!compact && section === 'ghosts' || undefined}>
-    {section !== 'ghosts' && island}{search}{settings}{duty}{!compact && section === 'ghosts' && <div className="chat-wide-tools" ref={setTitleSlot}/>}
+    {section !== 'ghosts' && island}{browserButton}{search}{settings}{duty}{!compact && section === 'ghosts' && <div className="chat-wide-tools" ref={setTitleSlot}/>}
   </div>;
   const sidebarToggle = <button type="button" className="shell-icon-button max-[56rem]:hidden" aria-label={sidebarHidden ? '사이드바 펼치기' : '사이드바 접기'}
     aria-expanded={!sidebarHidden} title={`${sidebarHidden ? '사이드바 펼치기' : '사이드바 접기'} · ${shortcut('\\')}`} onClick={toggleSidebar}><PanelLeft aria-hidden="true"/></button>;
@@ -92,13 +105,14 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
     {!sidebarHidden && <span className="shell-wordmark" aria-hidden="true">Ghost</span>}
   </div>}{location}{section === 'ghosts' && <span className="chat-navigation-slot" ref={setChatNavigationSlot}/>}</>;
   const identity = section === 'scopes' || !compact && section === 'ghosts' ? <div ref={setIdentitySlot} className="chat-title-identity"/> : null;
-  return <div className="shell" data-section={section} data-sidebar={detached || sidebarHidden ? 'hidden' : undefined} data-fill={fill || undefined}>
+  return <BrowserDockContext.Provider value={{ visible: !!dock, open, close, setCoding, setHandoff }}><div className="shell" data-section={section} data-sidebar={detached || sidebarHidden ? 'hidden' : undefined} data-fill={fill || undefined}>
     {desktop
       ? <TitleBar aria-label="Ghost" macOSInset={macOSInset} left={left} center={identity} right={right}/>
       : <header className="ghost-titlebar shell-header" data-focused-coding={focusedCoding || undefined} data-focused-chat={focusedChat || undefined}>
         <div className="ghost-titlebar__slot ghost-titlebar__slot--left">{left}</div>
         <div className="ghost-titlebar__slot ghost-titlebar__slot--center">{focusedChat ? <div ref={setTitleSlot} className="chat-title-tools"/> : identity}</div>
         <div className="ghost-titlebar__slot ghost-titlebar__slot--right">
+          {(focusedCoding || focusedChat || overflow) && browserButton}
           {overflow && <div className="shell-actions">{island}{search}</div>}
           {focusedCoding || focusedChat || overflow ? <Popover open={toolsOpen} onOpenChange={setToolsOpen}>
             <PopoverTrigger asChild><button type="button" className="shell-icon-button" aria-label="작업실 메뉴"><Ellipsis aria-hidden="true"/></button></PopoverTrigger>
@@ -123,6 +137,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
           </ChatIdentitySlot.Provider>
         </CompactTitleSlot.Provider>
       </main>
+      {dock && <BrowserDock key={dock.coding ?? dock.conversation} {...dock} close={close}/>}
     </div>
     {!desktop && <nav className="compact-dock" aria-label="주요 화면" data-hidden={hideDock || undefined}>
       {destinations.map(item => <button key={item.id} type="button" aria-current={item.sections.includes(section) ? 'page' : undefined} onClick={() => navigate(item.id === 'conversations' && chatPath ? chatPath : item.path)}>
@@ -144,5 +159,5 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
       strings={{ ariaLabel: '명령', searchPlaceholder: 'Ghost, 화면, 맡긴 일, 확인할 일 검색…', emptyTitle: '일치하는 항목이 없습니다',
         emptyHint: '다른 이름이나 단어로 검색해 주세요.', closeLabel: '닫기',
         searching: '끝난 일 검색 중…', searchFailed: '끝난 일을 검색하지 못했습니다.' }}/>
-  </div>;
+  </div></BrowserDockContext.Provider>;
 }

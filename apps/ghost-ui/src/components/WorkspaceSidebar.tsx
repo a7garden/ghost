@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type RefObject } from 'react';
-import { BriefcaseBusiness, Folder, Inbox, MessageCircle, Plus, Settings2 } from 'lucide-react';
+import { useBrowserDock } from '../features/BrowserDock';
+import { BriefcaseBusiness, Globe, Folder, Inbox, MessageCircle, Plus, Settings2 } from 'lucide-react';
 import { Navigation, NavigationGroup, NavigationItem, ScrollRail } from '../ui';
 import type { Scope, State } from '@ghost/contract';
 import type { Attention } from '../features/WorkbenchAttention';
@@ -24,6 +25,7 @@ export function WorkspaceSidebar({ state, section, currentConversationId, select
   status: HostStatus;
   navigate(path: string): void;
 }) {
+  const browser = useBrowserDock();
   const hostStatusId = useId();
   const scopes = state?.scopes ?? [];
   const digests = state ? scopeDigests(state) : undefined;
@@ -39,6 +41,9 @@ export function WorkspaceSidebar({ state, section, currentConversationId, select
       <div className="sidebar-primary">
         <NavigationItem current={section === 'ghosts' && currentIndex < 0} onClick={() => navigate('/')}>
           <span className="sidebar-row-icon"><MessageCircle aria-hidden="true"/></span><span className="sidebar-row-label">{routeLabels.conversations}</span>
+        </NavigationItem>
+        <NavigationItem aria-expanded={!!browser?.visible} onClick={() => browser?.visible ? browser.close() : browser?.open()}>
+          <span className="sidebar-row-icon"><Globe aria-hidden="true"/></span><span className="sidebar-row-label">브라우저</span>
         </NavigationItem>
         <NavigationItem current={section === 'inbox'} onClick={() => navigate('/inbox')}>
           <span className="sidebar-row-icon"><Inbox aria-hidden="true"/></span><span className="sidebar-row-label">{uiTerms.inbox}</span>

@@ -386,7 +386,7 @@ function Shell() {
             onBack={historyNav.back} onForward={historyNav.forward} navigate={navigate}/>}
           island={state && <ActivityIsland state={state} navigate={navigate} countDecisions={!projectScopeId}/>}
           duty={state && <DutySwitch state={state}/>}
-          callTray={callTray} sidebar={compact ? null : sidebar} fill={ownsGeometry} commands={commandItems}
+          browserConversation={displayedChatId ?? defaultGhost?.directConversationId} callTray={callTray} sidebar={compact ? null : sidebar} fill={ownsGeometry} commands={commandItems}
           searchCommands={searchCompletedWork} paletteOpen={paletteOpen} onPaletteOpenChange={setPaletteOpen}>
           {windowError && <Banner variant="warning" className="shrink-0">{windowError}</Banner>}
           {/* Connection banners stay in view while the sheet scrolls (`.connection-banner`). */}

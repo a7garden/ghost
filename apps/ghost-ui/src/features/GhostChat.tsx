@@ -23,6 +23,7 @@ export { conversationName } from './conversationThreads';
 import { lastReply, useNextSuggestions } from './nextSuggestions';
 import { chatDecisions, DecisionCard } from './Decision';
 import { ChatDecisions } from './ChatDecisions';
+import { useBrowserDock } from './BrowserDock';
 import { BrowserWorkspace } from './BrowserLiveView';
 import { BrowserPaneContext } from './BrowserPaneContext';
 import { browserHandoffProposal } from './decisionText';
@@ -182,8 +183,9 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
   const hasContent = page.messages.length > 0 || outbox.rows.length > 0;
   const speaker = (message: Message) => message.role === 'user' ? '나' : message.role === 'tool' ? '도구 기록' : message.role === 'note' ? '기록' : ghost.name;
   // The in-app browser shows only when the Ghost may drive one at all; the toggle follows the session.
+  const dock = useBrowserDock();
   const browserCapable = !readOnly && ghost.tools.some(tool => tool.startsWith('browser_'));
-  const browserSession = useBrowserSession(conversationId, browserCapable);
+  const browserSession = useBrowserSession(conversationId, browserCapable && !dock);
   const [browserOpen, setBrowserOpen] = useState(false);
   const [dismissedHandoffId, setDismissedHandoffId] = useState<string | null>(null);
   useEffect(() => { setBrowserOpen(false); }, [conversationId]);
@@ -252,8 +254,18 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
     rememberPaneTrigger();
     if (threadId) closeThread();
     if (liveHandoff) setDismissedHandoffId(null);
+    else if (dock) dock.open();
     else setBrowserOpen(true);
   };
+  const setHandoff = dock?.setHandoff;
+  const handoffId = liveHandoff && liveHandoff.id;
+  const closeBrowserDock = useEffectEvent(() => dock?.close());
+  useEffect(() => {
+    if (!handoffId || !paneFocused || !setHandoff) return;
+    closeBrowserDock();
+    setHandoff({ toggle: () => setDismissedHandoffId(id => id === handoffId ? null : handoffId) });
+    return () => setHandoff(null);
+  }, [handoffId, paneFocused, setHandoff]);
   const currentTool = live?.tools.at(-1)?.name;
   const nowDoing = currentTool ? toolLabels[currentTool as GhostTool] ?? currentTool
     : live?.thinking && !live.partial ? '생각 중' : '응답 중';
@@ -324,7 +336,7 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
     {!hasActivityDock && <Threads works={threadWorks} waiting={waiting} now={now}
       onOpenWork={openThread} onOpenAll={() => navigate(workPath)}/>}
     {!hasActivityDock && agenda}
-    {canOpenBrowser &&
+    {canOpenBrowser && !dock &&
       <button type="button" className="chat-tool chat-browser" aria-pressed={paneOpen} data-live={browserSession || liveHandoff ? '' : undefined}
         aria-label="브라우저 화면" title="브라우저 화면" onClick={paneOpen ? closeBrowser : openBrowser}>
         <Monitor aria-hidden="true"/>

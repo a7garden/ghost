@@ -21,6 +21,7 @@ import { useNow } from './time';
 import { foldedAgents, STALE_MS } from './workbenchFold';
 import { close, emptyLayout, LAUNCH, loadLayout, prune, resize, saveLayout, show, split, type Layout } from './workbenchLayout';
 import { projectAgents, sessionProject, type ProjectAgent } from './workbenchProjects';
+import { useBrowserDock } from './BrowserDock';
 import { workbenchPath, workbenchSessionPath } from './workbenchRoute';
 import { resolveSessionLink } from './workbenchSessionLink';
 import './Workbench.css';
@@ -128,6 +129,14 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   // Match the visible pane order in the DOM without remounting a pane on selection.
   const mounted = inProject ? displayedId ? [displayedId] : []
     : new Set([...layout.panes, ...projectRows.filter(row => !folded.has(row.sessionId)).map(row => row.sessionId), ...(singleLaunch ? [LAUNCH] : [])]);
+  const browserDock = useBrowserDock();
+  const setBrowserCoding = browserDock?.setCoding;
+  const narrowRail = railHidden || browserDock?.visible;
+  const codingTarget = activeSession && !sessions.get(activeSession)?.ghostId ? activeSession : null;
+  useEffect(() => {
+    setBrowserCoding?.(codingTarget);
+    return () => setBrowserCoding?.(null);
+  }, [codingTarget, setBrowserCoding]);
   const projectFolder = launchFolders[0];
   // A shell belongs to the pane and folder explicitly requested, not the latest focus or session snapshot.
   const folderOf = (id: string) => (id !== LAUNCH && sessions.get(id)?.cwd) || projectFolder;
@@ -500,9 +509,9 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
       changesRevision={value => setChangeRevisions(all => all[id] === value ? all : { ...all, [id]: value })}/>;
 
   const projectErrorStyle = inProject ? 'bg-transparent px-0' : undefined;
-  return <div className="workbench" data-project-agent={inProject || undefined} data-compact={compact || undefined} data-rail={!single && railHidden ? 'hidden' : undefined}>
+  return <div className="workbench" data-project-agent={inProject || undefined} data-compact={compact || undefined} data-rail={!single && narrowRail ? 'hidden' : undefined}>
     {!inProject && <h1 className="sr-only">{routeLabels.unscopedCoding}</h1>}
-    {inProject ? null : compact ? detail && displayedId && paneHead(displayedId, layout.active) : railHidden ? <aside className="workbench-strip" aria-label="작업대 탐색">
+    {inProject ? null : compact ? detail && displayedId && paneHead(displayedId, layout.active) : narrowRail ? <aside className="workbench-strip" aria-label="작업대 탐색">
       <Button variant="ghost" size="icon" type="button" aria-label="목록 펼치기" title={`목록 펼치기 · ${shortcut('B')}`} onClick={toggleRail}><PanelLeftOpen aria-hidden="true"/></Button>
       {attentionAction}
       {projectRows.filter(row => !folded.has(row.sessionId)).map(row => {

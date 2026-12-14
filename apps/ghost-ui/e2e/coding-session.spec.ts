@@ -202,6 +202,21 @@ for (const busy of [false, true]) test(`a chosen folder starts ${busy ? 'directl
   await expect.poll(() => api.prompts.at(-1)?.text).toEqual('로그인 흐름 점검');
 });
 
+test('opens a side-by-side browser from the sidebar before a session exists', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const api = await mockCodingSessions(page);
+  const launch = await openLaunch(page, api.creates);
+  await page.getByRole('button', { name: '브라우저', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: '브라우저', exact: true });
+  await expect(panel.getByRole('textbox', { name: '웹 주소' })).toBeFocused();
+  const box = (await launch.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual((await panel.boundingBox())!.x + 1);
+  await launch.getByRole('textbox', { name: '코딩 지시' }).fill('옆에서 작업 계속');
+  await panel.getByRole('button', { name: '브라우저 닫기' }).click();
+  await expect(launch.getByRole('textbox', { name: '코딩 지시' })).toHaveValue('옆에서 작업 계속');
+  expect(api.creates).toEqual([]);
+});
+
 test('opens the embedded browser and starts a fresh conversation without sending slash commands', async ({ page }) => {
   const api = await mockCodingSessions(page);
   await page.route('**/api/browser/coding/*', route => route.fulfill({ json: { conversationId: 'bound' } }));

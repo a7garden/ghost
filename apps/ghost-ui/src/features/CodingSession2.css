@@ -1,9 +1,4 @@
 @layer components {
-  .coding-browser { margin: auto; width: min(1100px, 96vw); height: 92dvh; padding: 16px; background: var(--ghost-surface); color: var(--ghost-ink); border-radius: var(--radius-xl); }
-  .coding-browser[open] { display: flex; flex-direction: column; gap: 12px; }
-  .coding-browser::backdrop { background: rgb(0 0 0 / .35); }
-  .coding-browser header { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
-  .coding-browser header button { padding: 8px; }
   .embedded-workspace { --coding-gutter: clamp(12px, 3cqw, 24px); }
   .embedded-workspace :is(.ghost-conversation__header, .ghost-conversation__transcript, .ghost-conversation__dock) {
     padding-inline: max(var(--coding-gutter), env(safe-area-inset-left)) max(var(--coding-gutter), env(safe-area-inset-right));

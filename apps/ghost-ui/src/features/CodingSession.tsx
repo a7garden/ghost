@@ -3,8 +3,8 @@ import type { CodingSession as Session } from '@ghost/contract';
 import type { CodingSessionPatch } from '../host/client';
 import { useHost } from '../host/context';
 import { Conversation, InlineError, SkeletonText } from '../ui';
-import { Globe, X } from 'lucide-react';
-import { BrowserWorkspace } from './BrowserLiveView';
+import { Globe } from 'lucide-react';
+import { useBrowserDock } from './BrowserDock';
 import { CodingModelChip } from './CodingModelChip';
 import { CodingSessionComposer } from './CodingSessionComposer';
 import { CodingSessionDialog } from './CodingSessionDialog';
@@ -25,19 +25,8 @@ export function CodingSession({ id, onUpdate, onNew, readingHeader, changesRevis
   const { client } = useHost();
   const { session, items, ready, connected, error, reconnect, changesRevision, refreshChanges, applyResponse } = useCodingSessionLive(id);
   const [pending, setPending] = useState(false);
-  const browser = useRef<HTMLDialogElement>(null);
-  const [browserId, setBrowserId] = useState('');
-  const openBrowser = () => {
-    const panel = browser.current;
-    if (!panel || panel.open) return;
-    panel.showModal();
-    void client.codingBrowser(id).then(({ conversationId }) => {
-      if (panel.open && panel === browser.current) setBrowserId(conversationId);
-    }).catch(reason => {
-      panel.close();
-      setActionError(codingError(reason, '브라우저를 열 수 없습니다.'));
-    });
-  };
+  const browser = useBrowserDock();
+  const openBrowser = () => browser?.open(id);
   const [actionError, setActionError] = useState('');
   const [follow, followLatest] = useReducer((value: number) => value + 1, 0);
   const active = useRef(false);
@@ -71,7 +60,7 @@ export function CodingSession({ id, onUpdate, onNew, readingHeader, changesRevis
   const dialog = session?.pendingDialog;
   const empty = ready && !items.length && !dialog;
 
-  return <><Conversation className="embedded-workspace" label="내장 코딩 세션" transcriptLabel="코딩 기록" jumpToLatestLabel="최신 기록"
+  return <Conversation className="embedded-workspace" label="내장 코딩 세션" transcriptLabel="코딩 기록" jumpToLatestLabel="최신 기록"
     standaloneNavigation={closed} navigationEnabled={items.length > 0}
     header={readingHeader ? <>{readingHeader}{notices}</> : notices} followKey={follow}
     composer={session && !closed && <>
@@ -97,10 +86,5 @@ export function CodingSession({ id, onUpdate, onNew, readingHeader, changesRevis
     {!ready && !error && <SkeletonText label="코딩 기록을 불러오는 중…" lines={4} className="py-2"/>}
     {empty && closed && <p className="embedded-muted">기록 없음</p>}
     <CodingSessionTranscript id={id} items={items} approval={dialog?.kind === 'approval' ? dialog.tool : undefined}/>
-  </Conversation>
-    <dialog className="coding-browser" aria-label="브라우저" ref={browser} onClose={() => setBrowserId('')}>
-      <header>브라우저<button type="button" aria-label="브라우저 닫기" onClick={() => browser.current?.close()}><X size={18}/></button></header>
-      {browserId && <BrowserWorkspace key={browserId} conversationId={browserId}/>}
-    </dialog>
-  </>;
+  </Conversation>;
 }
