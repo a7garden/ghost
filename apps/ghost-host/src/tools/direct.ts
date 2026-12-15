@@ -100,7 +100,7 @@ export function createDirectTools(core: Core): Extension {
             budgetMinutes: args.budget_minutes,
             originConversationId: scope.conversation.id,
             scopeId,
-            execution: args.execution,
+            execution: args.execution ?? (args.initiative ? { kind: "workspace" } : undefined),
             id,
           });
           if (args.milestone_id) core.goals.link(args.milestone_id, created.id);

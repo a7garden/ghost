@@ -34,7 +34,7 @@ export function ScopeEditor({ scope, onClose, onSaved }: { scope?: Scope; onClos
   return <form className="infra-form" aria-label={scope ? '프로젝트 편집' : '새 프로젝트'} onSubmit={event => void save(event)}>
     <fieldset className="infra-form border-0 p-0 m-0" disabled={busy}>
       <TextField label="프로젝트 이름" required value={name} onChange={setName} maxLength={128}/>
-      <FolderList label="읽기 경로" values={paths} onChange={setPaths}/>
+      <FolderList label="프로젝트 작업 폴더" values={paths} onChange={setPaths}/>
       <FolderField label="문서 금고 경로 (선택)" optional value={vaultPath} onChange={setVaultPath}/>
       <Choice label="상태" value={status} onChange={value => setStatus(value as Scope['state'])} options={[{ value: 'active', label: '진행' }, { value: 'paused', label: '멈춤' }]}/>
       <DocAttachments value={attachments} onChange={setAttachments} scopeId={scope?.id}/>

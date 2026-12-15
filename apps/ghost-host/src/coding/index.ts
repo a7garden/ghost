@@ -170,7 +170,7 @@ export class CodingSessions implements CodingSessionsPort {
       ghostId: requester.kind === "ghost" ? requester.ghostId : null,
       state: "idle", turn: 0, pendingDialog: null, usage: { input: 0, output: 0, cost: 0 }, createdAt: at, updatedAt: at,
     };
-    const record: CodingSessionRecord = { session, requester, active: null, pending: [], reports: [], interrupted: [] };
+    const record: CodingSessionRecord = { session, requester, directFolder: requester.kind === "owner" && !!input.cwd && !input.repo, active: null, pending: [], reports: [], interrupted: [] };
     this.options.ledger.putCodingSession(record);
     // The session keeps the model it started on; the owner's last choice only seeds the next agent.
     this.piConfig.saveOverrides(id, { model: session.model, thinking });
@@ -609,6 +609,7 @@ export class CodingSessions implements CodingSessionsPort {
   private async makeAgent(handle: SessionHandle, selected: CodingModelSelection, config: PiSettings, external: PiResources | undefined, uiNames: string[]): Promise<AgentSession> {
     const { files, dialogs } = handle;
     const id = handle.record.session.id;
+    const direct = handle.record.directFolder === true;
     const allowlist = config.toolAllowlist;
     const offered = uiNames.filter(name => !allowlist || allowlist.includes(name));
     const ui = this.options.ui;
@@ -629,7 +630,7 @@ export class CodingSessions implements CodingSessionsPort {
       additionalSkillPaths: external?.additionalSkillPaths,
       additionalPromptTemplatePaths: external?.additionalPromptTemplatePaths,
       agentsFilesOverride: () => ({ agentsFiles: projectContext(files.cwd) }),
-      extensionFactories: [toolExtension(files, dialogs!, skillPath), createCodemodeExtension({ models: false })],
+      extensionFactories: [toolExtension(files, dialogs!, skillPath, direct ? this.root : undefined), createCodemodeExtension({ models: false })],
     });
     await resources.reload();
     if (external) this.piExtensions.observe(external, resources);
@@ -643,7 +644,7 @@ export class CodingSessions implements CodingSessionsPort {
       sessionManager: handle.manager!,
       // PowerShell has no Ghost execution boundary; never expose Pi's unwrapped implementation.
       tools, excludeTools: ["powershell"],
-      customTools: [...codingFileTools(files, this.root, skillPath), codingBash(this.root, files.cwd, dialogs!, git, this.hostPorts), ...uiTools],
+      customTools: [...(direct ? [] : codingFileTools(files, this.root, skillPath)), codingBash(this.root, files.cwd, dialogs!, git, this.hostPorts, direct), ...uiTools],
     });
     try {
       await dialogs!.bind(session, error => {

@@ -1,12 +1,12 @@
 import { spawn } from "node:child_process";
 import { lstatSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { createBashTool, createEditTool, createLsTool, createReadTool, createWriteTool, defineTool, type ExtensionFactory, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import type { CodingDialogOption } from "@ghost/contract";
 import { invalid } from "../core/errors.ts";
-import { buildSeatbeltPolicy, explainSeatbeltRefusal, SEATBELT_EXEC, seatbeltProfile, type SeatbeltBoundary, type SeatbeltPolicy } from "../sandbox/seatbelt.ts";
+import { insidePath, buildSeatbeltPolicy, explainSeatbeltRefusal, SEATBELT_EXEC, seatbeltProfile, type SeatbeltBoundary, type SeatbeltPolicy } from "../sandbox/seatbelt.ts";
 import { killTree } from "../sandbox/workspace-env.ts";
 import { shellPath } from "../sandbox/shell-path.ts";
 import type { Dialogs } from "./dialogs.ts";
@@ -26,7 +26,7 @@ const choices = Type.Object({
   allowText: Type.Optional(Type.Boolean()),
 });
 
-export function toolExtension(files: CodingFiles, dialogs: Dialogs, skillPath?: (path: string) => string | null): ExtensionFactory {
+export function toolExtension(files: CodingFiles, dialogs: Dialogs, skillPath?: (path: string) => string | null, directHostRoot?: string): ExtensionFactory {
   return pi => {
     const beforeWrites = new Map<string, { path: string; text: string | null }>();
     pi.on("tool_call", event => {
@@ -35,7 +35,18 @@ export function toolExtension(files: CodingFiles, dialogs: Dialogs, skillPath?: 
         const raw = "path" in event.input && typeof event.input.path === "string" ? event.input.path : ".";
         const write = event.toolName === "edit" || event.toolName === "write";
         // Don't pass the model's spelling to Pi: it also expands ~/ @ and file:// paths.
-        const path = (event.toolName === "read" ? skillPath?.(raw) : null) ?? safePath(files.cwd, raw, event.toolName === "write");
+        const skill = event.toolName === "read" ? skillPath?.(raw) : null;
+        const path = skill ?? (directHostRoot
+          ? resolve(files.cwd, raw.startsWith("~/") ? join(homedir(), raw.slice(2)) : raw)
+          : safePath(files.cwd, raw, event.toolName === "write"));
+        if (directHostRoot && !skill) {
+          // Check the existing ancestor too: a new file can be reached through a directory alias.
+          let ancestor = path;
+          while (!lstatSync(ancestor, { throwIfNoEntry: false }) && dirname(ancestor) !== ancestor) ancestor = dirname(ancestor);
+          if (insidePath(path, directHostRoot) || insidePath(realpathSync(ancestor), directHostRoot)) {
+            throw invalid("Ghost Host state is private");
+          }
+        }
         const rel = relative(files.cwd, path);
         if (write && (rel === ".git" || rel.startsWith(".git/"))) throw invalid("file tools cannot rewrite git metadata");
         if (event.toolName === "write") {
@@ -198,9 +209,22 @@ async function shell(root: string, argv: string[], cwd: string, options: ShellOp
   finally { clearTimeout(timer); options.signal?.removeEventListener("abort", stop); }
 }
 
-export function codingBash(root: string, cwd: string, dialogs: Dialogs, git: { common: string; admin: string; branch: string | null } | null, hostPorts: ReadonlySet<number>): ToolDefinition {
+export function codingBash(root: string, cwd: string, dialogs: Dialogs, git: { common: string; admin: string; branch: string | null } | null, hostPorts: ReadonlySet<number>, direct = false): ToolDefinition {
   return { ...createBashTool(cwd, { exposeSessionEnvironment: false, operations: {
     async exec(command, _cwd, options) {
+      if (direct) {
+        if (realpathSync(cwd) !== cwd) throw invalid("coding directory was replaced");
+        const argv = ["/bin/bash", "--noprofile", "--norc", "-c", command];
+        if (process.platform === "darwin") {
+          const profile = [
+            "(version 1)", "(allow default)",
+            '(deny file-read* file-write* (subpath (param "STATE")))',
+            ...Array.from(hostPorts, port => `(deny network-outbound (remote ip "*:${port}"))`),
+          ].join("\n");
+          argv.unshift(SEATBELT_EXEC, "-D", `STATE=${realpathSync(root)}`, "-p", profile);
+        }
+        return { exitCode: await shell(root, argv, cwd, options, options.onData) };
+      }
       if (process.platform !== "darwin") throw new Error("coding bash requires macOS Seatbelt");
       if (realpathSync(cwd) !== cwd) throw invalid("coding directory was replaced");
       const cache = [".bun", ".cache", ".npm", "Library/Caches"].map(path => join(homedir(), path));

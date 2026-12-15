@@ -60,7 +60,7 @@ test("lists agents per project, remembers each project's agent and survives a le
   expect(new Workbench(restarted, sessions).read()).toEqual(snapshot);
 });
 
-test("a project's folders lead with the repository its docs path sits in", async () => {
+test("a project's selected folder precedes its containing repository", async () => {
   const { root, ledger, workbench } = fixture();
   const repo = join(root, "repo");
   const docs = join(repo, "docs");
@@ -69,7 +69,7 @@ test("a project's folders lead with the repository its docs path sits in", async
   mkdirSync(plain);
   Bun.spawnSync(["git", "init", "-q", repo]);
   makeScope(ledger, "scope-docs", [docs, plain]);
-  expect(await workbench.folders("scope-docs")).toEqual([repo, docs, plain]);
+  expect(await workbench.folders("scope-docs")).toEqual([docs, repo, plain]);
   await expect(workbench.folders("missing")).rejects.toMatchObject({ code: "not_found" });
 });
 

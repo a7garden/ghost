@@ -79,10 +79,6 @@ export class Works {
     if (this.core.singleGhost && origin.kind === "wake") throw forbidden("자율 점검은 읽기 전용입니다. 새 작업은 소유자가 맡겨 주세요.");
     if (this.core.singleGhost && input.acceptance?.reviewer?.kind === 'ghost') throw invalid('검토는 별도 실행에서 합니다. 검토 모델을 지정하거나 기본 검토를 사용하세요.');
     if (origin.kind !== "direct" && origin.kind !== "wake") throw invalid("a root Work reports to an owner conversation");
-    // New Works run in the confined Mac workspace unless the caller picks another target; stored
-    // Works without one keep the configured sandbox (legacy reading of `undefined`).
-    const execution = input.execution ?? { kind: "workspace" as const };
-    this.checkExecution(input.ghostId, execution);
     const id = input.id ?? newId();
     const context = this.ledger.setting<{ scopeId: string | null } | null>(`context:${origin.id}`, null);
     const originConversationId = origin.kind === "wake" ? this.ledger.setting<string | null>(`wake:owner:${origin.id}`, null) : origin.id;
@@ -90,7 +86,11 @@ export class Works {
     if (!owner || owner.kind !== "direct" || owner.ghostId !== origin.ghostId || (origin.kind === "wake" && !context)) throw invalid("this wake has no trusted owner origin");
     if (origin.kind === "wake" && input.scopeId !== undefined && input.scopeId !== context!.scopeId) throw invalid("a wake cannot create Work outside its current scope");
     const scopeId = boundScope(owner, input.scopeId === undefined ? owner.scopeId ?? context?.scopeId : input.scopeId);
-    if (scopeId !== null) this.ledger.scope(scopeId);
+    const folder = scopeId === null ? undefined : this.ledger.scope(scopeId).paths[0];
+    const execution = input.execution ?? (folder && ghost.hostExecution && origin.kind === "direct" && !input.activityId
+      ? { kind: "host" as const, cwd: folder }
+      : { kind: "workspace" as const });
+    this.checkExecution(input.ghostId, execution);
     if (owner.scopeId != null && input.attachments?.some(ref => ref.kind === "page" && ref.scopeId !== scopeId)) throw invalid("the attachment belongs to another project");
     checkAttachments(this.core, input.attachments ?? []);
     const work = this.newWork({ ...input, scopeId, originConversationId: owner.id, execution, id, parentId: null, rootId: id });
