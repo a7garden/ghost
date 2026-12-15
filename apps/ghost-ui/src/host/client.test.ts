@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BROWSER_STREAM, browserRecord, BrowserRecords } from '@ghost/contract';
 import { HostClient, HostError, ndjsonLines } from './client';
 
 describe('HostClient on the Cloudflare Access origin', () => {
@@ -100,6 +101,31 @@ describe('HostClient on the Cloudflare Access origin', () => {
     expect((error as HostError).code).toBe('network');
     expect(reload).not.toHaveBeenCalled();
   });
+});
+
+it('decodes split binary control and JPEG records without base64 or lost bytes', async () => {
+  const page = browserRecord(new TextEncoder().encode(JSON.stringify({ type: 'page', title: '한글', url: 'https://example.org' })));
+  const jpeg = new Uint8Array([255,216,0,10,255,217]);
+  const frame = browserRecord(jpeg, 480, 320);
+  const stream = new ReadableStream({ start(controller) {
+    for (const byte of page) controller.enqueue(new Uint8Array([byte]));
+    controller.enqueue(frame.slice(0, 10)); controller.enqueue(frame.slice(10)); controller.close();
+  } });
+  const fetch = vi.fn(async () => new Response(stream, { headers: { 'content-type': BROWSER_STREAM } }));
+  vi.stubGlobal('fetch', fetch);
+  try {
+    const values: (string | Blob)[] = [];
+    await new HostClient(undefined).browserLive('read', 30, event => {
+      if (event.type === 'page') values.push(event.title);
+      if (event.type === 'frame') {
+        expect([event.width, event.height]).toEqual([480, 320]);
+        values.push(event.data);
+      }
+    }, new AbortController().signal);
+    expect(values[0]).toBe('한글');
+    expect(new Uint8Array(await (values[1] as Blob).arrayBuffer())).toEqual(jpeg);
+    expect(() => new BrowserRecords().push(new Uint8Array(8).fill(255), () => {})).toThrow();
+  } finally { vi.unstubAllGlobals(); }
 });
 
 it('reconstructs a changed article paragraph across NDJSON chunks without reloading the document', async () => {

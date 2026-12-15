@@ -7,7 +7,25 @@ import { BrowserSearch, webDestination, type SearchHit } from './BrowserSearch';
 import { useTouch } from '../ui/adaptive';
 
 /** Frames per second asked of the host's screencast; enough to follow a Ghost at a fraction of the cost. */
-const STREAM_FPS = 15;
+const STREAM_FPS = 30;
+
+// Finish the current decode even when frames arrive faster than the device can paint.
+export function latestFramePainter<T extends object>(paint: (frame: T) => Promise<void>) {
+  let waiting: T | undefined;
+  let running = false;
+  return async (frame: T) => {
+    waiting = frame;
+    if (running) return;
+    running = true;
+    try {
+      while (waiting) {
+        const current = waiting;
+        waiting = undefined;
+        await paint(current);
+      }
+    } finally { running = false; }
+  };
+}
 
 // Only combine adjacent events that have not yet left the queue.
 export function mergeWheel(prev: BrowserInput, next: BrowserInput) {
@@ -154,7 +172,6 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
   const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const failuresRef = useRef(0);
   const connectRef = useRef<() => void>(() => {});
-  const imageRef = useRef<HTMLImageElement | null>(null);
   const frameTokenRef = useRef(0);
   const inputQueueRef = useRef<Promise<void> | null>(null);
   const waitingRef = useRef<{ input: BrowserInput; generation: number } | null>(null);
@@ -175,14 +192,16 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
   const compositionGuardRef = useRef(false);
   statusRef.current = status;
 
-  const drawFrame = useCallback((data: string, width: number, height: number) => {
+  const drawFrame = useMemo(() => latestFramePainter<Extract<BrowserLiveEvent, { type: 'frame' }> & { token: number }>(async ({ data, width, height, token }) => {
     const pending = pendingViewportRef.current;
     if (pending && (pending.width !== width || pending.height !== height)) return;
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    const image = imageRef.current ??= new Image();
-    const token = ++frameTokenRef.current;
-    image.onload = () => {
+    if (!canvas || token !== frameTokenRef.current) return;
+    const image = new Image();
+    const url = typeof data === 'string' ? null : URL.createObjectURL(data);
+    try {
+      image.src = url ?? `data:image/jpeg;base64,${data}`;
+      await image.decode();
       if (token !== frameTokenRef.current || canvasRef.current !== canvas) return;
       const pending = pendingViewportRef.current;
       if (pending && (pending.width !== width || pending.height !== height)) return;
@@ -206,9 +225,14 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
         statusRef.current = 'live';
         setStatus('live');
       }
-    };
-    image.src = `data:image/jpeg;base64,${data}`;
-  }, []);
+    } catch {
+      if (token === frameTokenRef.current && canvasRef.current === canvas) {
+        dimsRef.current = null;
+        setDims(null);
+        setInputError('화면을 표시할 수 없습니다. 새 화면을 기다려 주세요.');
+      }
+    } finally { if (url) URL.revokeObjectURL(url); }
+  }), []);
 
   const scheduleReconnect = useCallback(() => {
     if (statusRef.current === 'ended') return;
@@ -239,11 +263,12 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
     abortRef.current = controller;
     setStatus('connecting');
     setArticle(null);
+    let activeUrl: string | undefined;
     const connectedAt = performance.now();
     void client.browserLive(conversationId, STREAM_FPS, event => {
       if (controller.signal.aborted) return;
       if (performance.now() - connectedAt >= BACKOFF_MAX_MS) failuresRef.current = 0;
-      if (event.type === 'frame') drawFrame(event.data, event.width, event.height);
+      if (event.type === 'frame') void drawFrame({ ...event, token: frameTokenRef.current });
       else if (event.type === 'mirror' && automatic && !compact) {
         frameTokenRef.current++;
         inputGenerationRef.current++;
@@ -254,6 +279,13 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
         statusRef.current = 'live';
         setStatus('live');
       } else if (event.type === 'page') {
+        if (activeUrl && activeUrl !== event.url) {
+          frameTokenRef.current++;
+          inputGenerationRef.current++;
+          dimsRef.current = null;
+          setDims(null);
+        }
+        activeUrl = event.url;
         setArticle(current => current?.url === event.url ? current : null);
         setPage({ url: event.url, title: event.title });
       } else if (event.type === 'end') {

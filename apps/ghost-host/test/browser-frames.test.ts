@@ -14,7 +14,8 @@ function jpegHeader(width: number, height: number) {
   return bytes.toString("base64");
 }
 
-function protocol(options: { handshake?: Promise<void> } = {}) {
+function protocol(options: { handshake?: Promise<void>; motion?: boolean; physicalWidth?: number } = {}) {
+  let sendFrame: (sessionId: string, data: string) => void = () => { throw new Error("Cast not started"); };
   const requests: Received[] = [], queued: Received[] = [];
   const waiting: { method: string; resolve: (command: Received) => void }[] = [];
   const entered = Promise.withResolvers<void>(), closed = Promise.withResolvers<void>();
@@ -45,6 +46,14 @@ function protocol(options: { handshake?: Promise<void> } = {}) {
           case "Page.getFrameTree": received.reply({ frameTree: { frame: { id: "main" } } }); break;
           case "Page.createIsolatedWorld": received.reply({ executionContextId: 42 }); break;
           case "Runtime.evaluate": break;
+          case "Page.startScreencast":
+            if (!options.motion) { ws.send(JSON.stringify({ id: command.id, error: { code: -32601 } })); break; }
+            sendFrame = (sessionId, data) => ws.send(JSON.stringify({
+              method: "Page.screencastFrame", sessionId, params: { data, sessionId: 7, metadata: { deviceWidth: options.physicalWidth ?? 356, deviceHeight: 700 } },
+            }));
+            received.reply({});
+            break;
+          case "Page.screencastFrameAck": received.reply({}); break;
           case "Page.captureScreenshot": break; // Tests control completion to exercise real in-flight boundaries.
           default: throw new Error(`Unexpected renderer command: ${command.method}`);
         }
@@ -54,6 +63,7 @@ function protocol(options: { handshake?: Promise<void> } = {}) {
   return {
     url: `ws://127.0.0.1:${server.port}/devtools/browser/frames-test`, requests, entered: entered.promise, closed: closed.promise,
     get connections() { return connections; },
+    frame(sessionId: string, data: string) { sendFrame(sessionId, data); },
     setVisual(value: typeof visual) { visual = value; },
     next(method = "Page.captureScreenshot") {
       const index = queued.findIndex(command => command.method === method);
@@ -147,7 +157,56 @@ test("omitted size uses the CSS visual viewport, not cssContentSize", async () =
   } finally { renderer.close(); cdp.close(); }
 });
 
-test("same-identity damage coalesces without starving publication and clamps capture starts to 15 FPS", async () => {
+test("motion accepts only the current private attachment and validated viewport; idle restores a sharp still", async () => {
+  const cdp = protocol({ motion: true }), frames: Frame[] = [];
+  const renderer = new ChromeViewportFrames({ getCdpUrl: async () => cdp.url, isCurrent: () => true,
+    onFrame: frame => frames.push(frame), onError() { throw new Error("Unexpected failure"); } });
+  try {
+    const fast = { ...request, maxFps: 30 };
+    renderer.request(fast);
+    renderer.request(fast);
+    const cast = await cdp.next("Page.startScreencast");
+    expect(cast.params.quality).toBe(50);
+    cdp.frame("unrelated", jpegHeader(356, 700));
+    cdp.frame(cast.sessionId!, jpegHeader(356, 720));
+    cdp.frame(cast.sessionId!, jpegHeader(356, 700));
+    await cdp.next("Page.screencastFrameAck");
+    await cdp.next("Page.screencastFrameAck");
+    expect(frames).toHaveLength(1);
+    const settle = await cdp.next();
+    expect(settle.params.quality).toBe(88);
+    renderer.invalidate();
+    cdp.frame(cast.sessionId!, jpegHeader(356, 700));
+    settle.reply({ data: jpegHeader(356, 700) });
+    renderer.request(request);
+    await cdp.next();
+    expect(frames).toHaveLength(1);
+  } finally { renderer.close(); cdp.close(); }
+});
+
+test("a phone viewport immediately falls back to a clipped shot when macOS supplies 500px frames", async () => {
+  const cdp = protocol({ motion: true, physicalWidth: 500 }), frames: Frame[] = [];
+  const renderer = new ChromeViewportFrames({ getCdpUrl: async () => cdp.url, isCurrent: () => true,
+    onFrame: frame => frames.push(frame), onError() { throw new Error("Unexpected failure"); } });
+  try {
+    const fast = { ...request, maxFps: 30 };
+    renderer.request(fast);
+    renderer.request(fast);
+    const cast = await cdp.next("Page.startScreencast");
+    cdp.frame(cast.sessionId!, jpegHeader(500, 700));
+    const shot = await cdp.next();
+    expect(frames).toHaveLength(0);
+    expect(shot.params.clip).toMatchObject({ width: 356, height: 700 });
+    expect(shot.params.quality).toBe(50);
+    shot.reply({ data: jpegHeader(356, 700) });
+    renderer.request(fast);
+    await cdp.next();
+    expect(frames).toHaveLength(1);
+    expect(cdp.requests.filter(c => c.method === "Page.startScreencast")).toHaveLength(1);
+  } finally { renderer.close(); cdp.close(); }
+});
+
+test("same-identity damage coalesces without starving publication and clamps capture starts to 30 FPS and restores sharpness after motion", async () => {
   // Real WebSocket/monotonic-clock integration: await the actual trailing capture, not a guessed sleep.
   const cdp = protocol(), frames: Frame[] = [], first = Promise.withResolvers<void>(), second = Promise.withResolvers<void>();
   const renderer = new ChromeViewportFrames({ getCdpUrl: async () => cdp.url, isCurrent: () => true, onFrame(frame) { frames.push(frame); (frames.length === 1 ? first : second).resolve(); }, onError() { first.reject(new Error("capture failed")); second.reject(new Error("capture failed")); } });
@@ -159,11 +218,15 @@ test("same-identity damage coalesces without starving publication and clamps cap
     shot.reply({ data: jpegHeader(356, 700) });
     await first.promise;
     const trailing = await cdp.next();
-    expect(trailing.at - shot.at).toBeGreaterThanOrEqual(64);
+    expect(trailing.at - shot.at).toBeGreaterThanOrEqual(30);
+    expect(trailing.params.quality).toBe(50);
     trailing.reply({ data: jpegHeader(356, 700) });
     await second.promise;
     expect(frames).toHaveLength(2);
     expect(cdp.requests.filter(command => command.method === "Page.captureScreenshot")).toHaveLength(2);
+    const settled = await cdp.next();
+    expect(settled.params.quality).toBe(88);
+    settled.reply({ data: jpegHeader(356, 700) });
     expect(cdp.connections).toBe(1);
   } finally { renderer.close(); cdp.close(); }
 });

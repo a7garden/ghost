@@ -1,4 +1,4 @@
-import { articleDelta, type BrowserArticle, BrowserLoginFill, validate } from "@ghost/contract";
+import { BROWSER_STREAM, browserRecord, articleDelta, type BrowserArticle, BrowserLoginFill, validate } from "@ghost/contract";
 import type { Core } from "../core/core.ts";
 import { matchesToolPatterns } from "@ghost/contract";
 import { assertFetchableUrl } from "../integrations/netguard.ts";
@@ -116,7 +116,8 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
     if (!session) throw notFound("browser session not found");
     if (match[2] === "live" && request.method === "GET") {
       const raw = url.searchParams.get("fps") ?? "8";
-      if (!/^(?:[1-9]|1[0-5])$/.test(raw)) throw invalid("fps must be 1–15");
+      if (!/^(?:[1-9]|[12][0-9]|30)$/.test(raw)) throw invalid("fps must be 1–30");
+      const binary = request.headers.get("accept") === BROWSER_STREAM;
       let stop: (() => void) | undefined; let closed = false;
       let controller: ReadableStreamDefaultController<Uint8Array>;
       let pendingFrame: BrowserLiveEvent | undefined, pendingPage: BrowserLiveEvent | undefined;
@@ -125,7 +126,11 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
       const write = (event: BrowserLiveEvent) => {
         // Compute deltas after backpressure coalescing, never against a dropped frame.
         const wire = event.type === "mirror" ? articleDelta(baseline, event) : event;
-        controller.enqueue(encoder.encode(JSON.stringify(wire) + "\n"));
+        if (binary) {
+          controller.enqueue(wire.type === "frame"
+            ? browserRecord(Buffer.from(wire.data, "base64"), wire.width, wire.height)
+            : browserRecord(encoder.encode(JSON.stringify(wire))));
+        } else controller.enqueue(encoder.encode(JSON.stringify(wire) + "\n"));
         if (event.type === "mirror") baseline = event;
         else if (event.type !== "page" || event.url !== baseline?.url) baseline = undefined;
       };
@@ -162,7 +167,7 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
         });
         if (closed) stop?.();
       } catch (error) { close(); throw error; }
-      return new Response(stream, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } });
+      return new Response(stream, { headers: { "content-type": binary ? BROWSER_STREAM : "application/x-ndjson", "cache-control": "no-store, no-transform", "vary": "Accept" } });
     }
     if (match[2] === "input" && request.method === "POST") {
       const epoch = browser.ownerEpoch(session);

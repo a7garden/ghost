@@ -1,7 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { mergeWheel, keyInputOf, modifierBitsOf, viewportPoint } from './BrowserLiveView';
+import { latestFramePainter, mergeWheel, keyInputOf, modifierBitsOf, viewportPoint } from './BrowserLiveView';
 
 import { webDestination } from './BrowserSearch';
+
+it('finishes the in-flight decode and skips intermediate frames, including on an idle tail', async () => {
+  const seen: number[] = [];
+  let release!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  const enqueue = latestFramePainter<{ id: number }>(async frame => {
+    seen.push(frame.id);
+    if (frame.id === 1) await blocked;
+  });
+  const first = enqueue({ id: 1 });
+  for (let id = 2; id <= 90; id++) void enqueue({ id });
+  expect(seen).toEqual([1]);
+  release();
+  await first;
+  expect(seen).toEqual([1, 90]);
+  await enqueue({ id: 91 });
+  expect(seen).toEqual([1, 90, 91]);
+});
 
 it('distinguishes an address from a search without submitting local or explicit schemes to search', () => {
   expect(webDestination('  example.com/path  ')).toBe('https://example.com/path');

@@ -1156,7 +1156,7 @@ export class AgentBrowser implements BrowserPort {
       if (!status.ok || typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) throw new CommandError("unavailable", "Browser stream is unavailable");
       const { promise, resolve, reject } = Promise.withResolvers<WebSocket>();
       // No Origin header: agent-browser deliberately refuses browser-page clients.
-      const socket = new WebSocket(`ws://127.0.0.1:${port}/?maxFps=15`); bridge.socket = socket;
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/?maxFps=30`); bridge.socket = socket;
       const timeout = setTimeout(() => { socket.close(); reject(new CommandError("unavailable", "Browser stream timed out")); }, 5000);
       socket.onerror = () => { clearTimeout(timeout); reject(new CommandError("unavailable", "Browser stream failed")); };
       socket.onmessage = (message) => {

@@ -10,7 +10,7 @@ type Tab = { key: string; page?: Status; draft?: string; hits?: SearchHit[]; err
 const fresh = (): Tab => ({ key: crypto.randomUUID() });
 const invoke = (key: string, action: string, args?: Record<string, unknown>) => desktopInvoke<Status | null>('browser_tab', { key, action, ...args });
 
-/** WebKit owns page rendering, input and history. React draws only the browser chrome. */
+/** The main Mac panel uses a native CEF child. React draws only the browser chrome. */
 export function NativeBrowser({ visible, panel, conversationId, onAttach }: { visible: boolean; panel:string; conversationId:string; onAttach(id:string):void }) {
   const {client}=useHost();
   const opening=useRef(false);
@@ -19,6 +19,8 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach }: { vi
   const [index, setIndex] = useState(0);
   const tab = tabs[index] ?? tabs[0];
   const { key, page } = tab;
+  const [preparing, setPreparing] = useState<string | null>(null);
+  const presenting = preparing === key || (!!page && !tab.hits);
   const strip = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -44,12 +46,20 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach }: { vi
         opening.current=true;
         setBusy(true);
         try {
-          await invoke(key,'prepare');
+          if (!page) {
+            await invoke(key, 'prepare');
+            // Mount the blank native view now so the first paint need not wait
+            // for navigation to finish. Only Host can navigate the prepared tab.
+            setPreparing(key);
+          }
           await client.browserOpen(conversationId,url,panel,key);
           onAttach(conversationId);
-        } finally {opening.current=false;setBusy(false);}
+          const status = await invoke(key, 'status');
+          if (status) patch(key, { page: status, hits: undefined, draft: undefined, error: undefined });
+        } finally {opening.current=false;setBusy(false);setPreparing(null);}
+        return;
       }
-      const result = await invoke(key, action==='open'?'status':action);
+      const result = await invoke(key, action);
       if (result) patch(key, { page: result, hits: undefined, draft: undefined, error: undefined });
     } catch (reason) { patch(key, { error: String(reason) }); }
   }
@@ -117,8 +127,10 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach }: { vi
   useLayoutEffect(() => {
     if (!visible) return;
     strip.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    if (tab.hits) return;
-    if (!page) { field.current?.focus(); return; }
+    if (!presenting) {
+      if (!tab.hits) field.current?.focus();
+      return;
+    }
     const element = canvas.current;
     if (!element) return;
     let alive = true;
@@ -138,7 +150,7 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach }: { vi
       if (!alive) return;
       position();
       let delay = 850;
-      if (last !== 'hidden') {
+      if (last !== 'hidden' && page) {
         try {
           const status = await invoke(key, 'status');
           if (alive && active.current === key && status) {
@@ -164,7 +176,7 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach }: { vi
       document.removeEventListener('visibilitychange', position);
       void invoke(key, 'hide').catch(() => {});
     };
-  }, [key, visible, Boolean(page), Boolean(tab.hits)]);
+  }, [key, visible, presenting, Boolean(page), Boolean(tab.hits)]);
   const error = tab.error || page?.error;
   return <div className="native-browser" hidden={!visible}>
     <div className="native-tabs">
@@ -195,7 +207,7 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach }: { vi
         <button type="submit" disabled={busy} aria-label="이동"><ArrowRight size={16}/></button></label>
     </form>
     {error && <p role="alert">{error}</p>}
-    {tab.hits ? <BrowserSearch hits={tab.hits} busy={busy} open={url => void command('open', url)}
-      close={() => patch(key, { hits: undefined, draft: undefined })}/> : page && <div className="native-viewport" ref={canvas}/>}
+    {presenting ? <div className="native-viewport" ref={canvas}/> : tab.hits && <BrowserSearch hits={tab.hits} busy={busy} open={url => void command('open', url)}
+      close={() => patch(key, { hits: undefined, draft: undefined })}/>}
   </div>;
 }

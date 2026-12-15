@@ -76,6 +76,11 @@ export class ChromeViewportFrames {
   private closed = false;
   private running = false;
   private mirrorTimer?: NodeJS.Timeout;
+  private settleTimer?: NodeJS.Timeout;
+  private lastDamage = Number.NEGATIVE_INFINITY;
+  private moving = false;
+  private cast?: { sessionId: string; capture: Capture; lastFrame: number };
+  private castFailed = false;
   private mirrorSkipped = false;
   private mirrored = false;
   private desired?: Capture;
@@ -92,11 +97,28 @@ export class ChromeViewportFrames {
   request(request: ChromeViewportFrameRequest): void {
     if (this.closed) return;
     const previous = this.desired;
-    if (previous && (previous.mirrorUrl !== request.mirrorUrl || previous.targetId !== request.targetId || previous.viewport?.width !== request.viewport?.width || previous.viewport?.height !== request.viewport?.height)) this.invalidate();
+    if (previous && ((previous.maxFps > 15) !== (request.maxFps > 15) || previous.mirrorUrl !== request.mirrorUrl || previous.targetId !== request.targetId || previous.viewport?.width !== request.viewport?.width || previous.viewport?.height !== request.viewport?.height)) this.invalidate();
+    const now = performance.now();
+    if (request.maxFps > 15 && !this.mirrored && now - this.lastDamage < 100) this.moving = true;
+    this.lastDamage = now;
+    if (this.moving) {
+      clearTimeout(this.settleTimer);
+      this.settleTimer = setTimeout(() => {
+        this.moving = false;
+        this.stopMotion();
+        // The physical window can catch up after a resize. Probe once per gesture.
+        this.castFailed = false;
+        if (this.desired && this.current(this.desired) && !this.mirrored) {
+          // Repaint once at reading quality, even when the last damage was a motion frame.
+          this.pending = this.desired;
+          this.schedule();
+        }
+      }, 220).unref();
+    }
     const capture: Capture = {
       targetId: request.targetId, mirrorUrl: request.mirrorUrl,
       ...(request.viewport ? { viewport: { ...request.viewport } } : {}),
-      maxFps: Number.isFinite(request.maxFps) ? Math.min(15, Math.max(1, request.maxFps)) : 1,
+      maxFps: Number.isFinite(request.maxFps) ? Math.min(30, Math.max(1, request.maxFps)) : 1,
       epoch: this.epoch,
     };
     this.desired = this.pending = capture;
@@ -107,6 +129,11 @@ export class ChromeViewportFrames {
 
   invalidate(): void {
     this.epoch++;
+    this.stopMotion();
+    this.castFailed = false;
+    clearTimeout(this.settleTimer);
+    this.moving = false;
+    this.lastDamage = Number.NEGATIVE_INFINITY;
     clearTimeout(this.mirrorTimer);
     this.mirrorSkipped = this.mirrored = false;
     this.desired = this.pending = undefined;
@@ -140,7 +167,18 @@ export class ChromeViewportFrames {
     void this.capture(capture).finally(() => { this.running = false; this.schedule(); });
   }
 
+  private stopMotion() {
+    const cast = this.cast;
+    this.cast = undefined;
+    if (!cast || !this.cdp) return;
+    // Retire the private attachment, not the daemon's independent screencast.
+    // A late frame can never be mistaken for a new viewport or another document.
+    if (this.attachment?.sessionId === cast.sessionId) this.attachment = undefined;
+    void this.cdp.request("Target.detachFromTarget", { sessionId: cast.sessionId }).catch(() => {});
+  }
+
   private dropConnection(): void {
+    this.cast = undefined;
     const cdp = this.cdp;
     this.cdp = undefined;
     this.attachment = undefined;
@@ -170,7 +208,30 @@ export class ChromeViewportFrames {
       if (desired) this.fail(desired);
     });
     this.stopEvents = cdp.onEvent(event => {
-      if (event.method === "Target.detachedFromTarget" && event.params.sessionId === this.attachment?.sessionId) this.attachment = undefined;
+      if (event.method === "Target.detachedFromTarget" && event.params.sessionId === this.attachment?.sessionId) {
+        this.attachment = undefined;
+        this.cast = undefined;
+      }
+      const cast = this.cast;
+      if (!cast || event.method !== "Page.screencastFrame" || event.sessionId !== cast.sessionId) return;
+      const { data, sessionId, metadata } = event.params;
+      if (typeof sessionId !== "number") return;
+      void cdp.request("Page.screencastFrameAck", { sessionId }, cast.sessionId).catch(() => {});
+      const size = cast.capture.viewport;
+      if (!size || !this.current(cast.capture) || !this.moving || this.attachment?.sessionId !== cast.sessionId) return;
+      if (!metadata || typeof metadata !== "object" || !("deviceWidth" in metadata) || !("deviceHeight" in metadata) ||
+          metadata.deviceWidth !== size.width || metadata.deviceHeight !== size.height) {
+        // macOS may keep a 500px physical window for a 359px emulated phone.
+        // Never send its extra pixels or wait for an impossible matching frame.
+        this.castFailed = true;
+        this.stopMotion();
+        this.pending = this.desired;
+        this.schedule();
+        return;
+      }
+      try { validateJpeg(data, size.width, size.height); } catch { return; }
+      cast.lastFrame = performance.now();
+      this.options.onFrame({ type: "frame", data, ...size });
     });
     return cdp;
   }
@@ -211,6 +272,24 @@ export class ChromeViewportFrames {
         this.mirrored = false;
         this.mirrorSkipped = true;
       }
+      if (this.moving && capture.maxFps > 15 && capture.viewport && !this.castFailed) {
+        if (!this.cast) {
+          const cast = this.cast = { sessionId, capture, lastFrame: performance.now() };
+          try {
+            await cdp.request("Page.startScreencast", { format: "jpeg", quality: 50, everyNthFrame: 1 }, sessionId);
+          } catch {
+            if (this.cast !== cast) return;
+            this.cast = undefined;
+            this.castFailed = true;
+          }
+        }
+        if (!this.current(capture) || this.attachment?.sessionId !== sessionId) return;
+        if (this.cast && performance.now() - this.cast.lastFrame < 180) return;
+        // A scroll boundary can be still even while input continues. Probe with
+        // a verified screenshot but let the private cast resume on more damage.
+        if (this.cast) this.cast.lastFrame = performance.now();
+      }
+      const motionAtStart = this.cast?.lastFrame;
       const metrics = await cdp.request("Page.getLayoutMetrics", {}, sessionId);
       if (!this.current(capture)) return;
       const visual = metrics.cssVisualViewport;
@@ -218,11 +297,11 @@ export class ChromeViewportFrames {
       const size = capture.viewport ?? dimensions(visual.clientWidth, visual.clientHeight);
       this.lastStart = performance.now();
       const result = await cdp.request("Page.captureScreenshot", {
-        format: "jpeg", quality: 65, fromSurface: true,
+        format: "jpeg", quality: capture.maxFps <= 15 ? 65 : this.moving ? 50 : 88, fromSurface: true,
         clip: { x: visual.pageX, y: visual.pageY, ...size, scale: 1 },
         captureBeyondViewport: false,
       }, sessionId);
-      if (!this.current(capture)) return;
+      if (!this.current(capture) || this.attachment?.sessionId !== sessionId || motionAtStart !== this.cast?.lastFrame) return;
       validateJpeg(result.data, size.width, size.height);
       this.options.onFrame({ type: "frame", data: result.data, ...size });
     } catch {

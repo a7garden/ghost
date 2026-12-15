@@ -48,7 +48,7 @@ import type {
   WorkDetail,
   VoiceSettings,
 } from '@ghost/contract';
-import { restoreArticle, type ArticlePatch, type BrowserArticle, TERMINAL_BEARER_PREFIX, TERMINAL_PROTOCOL, type TerminalCreate, type TerminalView } from '@ghost/contract';
+import { BROWSER_STREAM, BrowserRecords, restoreArticle, type ArticlePatch, type BrowserArticle, TERMINAL_BEARER_PREFIX, TERMINAL_PROTOCOL, type TerminalCreate, type TerminalView } from '@ghost/contract';
 import type { FolderListing, WorkbenchChanges, WorkbenchFileDiff, WorkbenchState } from '@ghost/contract';
 
 declare global {
@@ -104,7 +104,7 @@ export type BrowserSession = {
 /** One line of a session's live stream: a JPEG frame, the page the Ghost is on, or the session's end. */
 export type BrowserLiveEvent =
   | BrowserArticle
-  | { type: 'frame'; data: string; width: number; height: number }
+  | { type: 'frame'; data: string | Blob; width: number; height: number }
   | { type: 'page'; url: string; title: string }
   | { type: 'end'; reason: string };
 
@@ -767,7 +767,7 @@ export class HostClient {
   async browserLive(conversationId: string, fps: number, onEvent: (event: BrowserLiveEvent) => void, signal: AbortSignal, mirror = false): Promise<void> {
     let response: Response;
     try {
-      response = await this.request(`/api/browser/sessions/${encodeURIComponent(conversationId)}/live?fps=${fps}${mirror ? '&mirror=1' : ''}`, { cache: 'no-store', headers: this.headers({ Accept: 'application/x-ndjson' }), signal });
+      response = await this.request(`/api/browser/sessions/${encodeURIComponent(conversationId)}/live?fps=${fps}${mirror ? '&mirror=1' : ''}`, { cache: 'no-store', headers: this.headers({ Accept: BROWSER_STREAM }), signal });
     } catch (caught) {
       throw caught instanceof HostError ? caught : new HostError('network', '브라우저 화면에 연결할 수 없습니다.');
     }
@@ -780,26 +780,33 @@ export class HostClient {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let baseline: BrowserArticle | undefined;
+    const dispatch = (event: BrowserLiveEvent | ArticlePatch) => {
+      if (event.type === 'mirror' || event.type === 'mirror-patch') {
+        baseline = restoreArticle(baseline, event);
+        onEvent(baseline);
+      } else {
+        if (event.type !== 'page' || event.url !== baseline?.url) baseline = undefined;
+        onEvent(event);
+      }
+    };
+    const records = response.headers.get('content-type')?.split(';')[0] === BROWSER_STREAM ? new BrowserRecords() : null;
     let buffer = '';
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) return;
-      buffer += decoder.decode(value, { stream: true });
-      const parsed = ndjsonLines(buffer, '');
-      buffer = parsed.rest;
-      for (const line of parsed.lines) {
-        let event: BrowserLiveEvent | ArticlePatch;
-        try { event = JSON.parse(line); }
-        catch { if (mirror) throw new Error('Invalid article stream'); else continue; }
-        if (event.type === 'mirror' || event.type === 'mirror-patch') {
-          baseline = restoreArticle(baseline, event);
-          onEvent(baseline);
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        if (records) {
+          records.push(value, (bytes, width, height) => {
+            if (width) dispatch({ type: 'frame', data: new Blob([bytes], { type: 'image/jpeg' }), width, height });
+            else dispatch(JSON.parse(decoder.decode(bytes)));
+          });
         } else {
-          if (event.type !== 'page' || event.url !== baseline?.url) baseline = undefined;
-          onEvent(event);
+          const parsed = ndjsonLines(buffer, decoder.decode(value, { stream: true }));
+          buffer = parsed.rest;
+          for (const line of parsed.lines) dispatch(JSON.parse(line));
         }
       }
-    }
+    } finally { await reader.cancel().catch(() => {}); }
   }
 
   /** One owner input into a conversation's browser; the host validates the grammar again. */
