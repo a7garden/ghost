@@ -21,7 +21,7 @@ type Props = {
   windowTabId?: string;
   onActivate(action: () => void): void;
   onConversationChange(id: string | null): void;
-  renderPane(pane: Pane, focused: boolean, visible: boolean, bindConversation: (id: string) => void, paneMenu: ReactNode): ReactNode;
+  renderPane(pane: Pane, focused: boolean, visible: boolean, bindConversation: (id: string | null) => void, paneMenu: ReactNode): ReactNode;
   focusedConversationRef: RefObject<string | null>;
 };
 
@@ -35,6 +35,31 @@ const PANE_MIN = { width: 264, height: 200 };
 const DIVIDER = 1;
 const COMPACT_WIDTH = 600;
 const splitShortcut = (below: boolean) => isMac ? `⌘⌥${below ? '⇧' : ''}\\` : `Ctrl+Alt+${below ? 'Shift+' : ''}\\`;
+const paneDirections: Partial<Record<string, Direction>> = {
+  KeyH: 'left', KeyJ: 'down', KeyK: 'up', KeyL: 'right',
+  ArrowLeft: 'left', ArrowDown: 'down', ArrowUp: 'up', ArrowRight: 'right',
+};
+
+export function adjacentPane(boxes: Map<string, Box>, id: string, direction: Direction) {
+  const origin = boxes.get(id);
+  if (!origin) return;
+  const horizontal = direction === 'left' || direction === 'right';
+  const cross = horizontal ? 'y' : 'x';
+  const span = horizontal ? 'height' : 'width';
+  let best: string | undefined;
+  let distance = Infinity;
+  for (const [key, box] of boxes) {
+    const gap = direction === 'left' ? origin.x - box.x - box.width :
+      direction === 'right' ? box.x - origin.x - origin.width :
+      direction === 'up' ? origin.y - box.y - box.height : box.y - origin.y - origin.height;
+    const overlap = Math.min(origin[cross] + origin[span], box[cross] + box[span]) - Math.max(origin[cross], box[cross]);
+    if (gap < 0 || overlap <= 0) continue;
+    const score = gap + Math.abs(origin[cross] + origin[span] / 2 - box[cross] - box[span] / 2);
+    if (score < distance) { best = key; distance = score; }
+  }
+  return best;
+}
+
 const directions = [
   { value: 'left', label: '왼쪽', icon: ArrowLeft },
   { value: 'right', label: '오른쪽', icon: ArrowRight },
@@ -223,7 +248,9 @@ function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDr
   }, [focused, focusedConversationRef]);
 
   function focusPane(id: string) {
-    canvas.current?.querySelector<HTMLElement>(`[data-workspace-pane="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    const pane = canvas.current?.querySelector<HTMLElement>(`[data-workspace-pane="${CSS.escape(id)}"]`);
+    const input = pane?.querySelector<HTMLTextAreaElement>('.ghost-composer__textarea:enabled');
+    (input?.getClientRects().length ? input : pane)?.focus({ preventScroll: true });
   }
 
   function change(update: (value: Workspace) => Workspace, moveFocus = false) {
@@ -255,19 +282,54 @@ function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDr
     }), true);
   }
 
-  const onShortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (!focused || !layout || event.defaultPrevented || event.repeat || event.isComposing ||
-      !event.altKey || (isMac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) || event.code !== 'Backslash') return;
-    if (event.target instanceof Element && event.target.closest('[role="dialog"], [role="menu"]')) return;
-    if (!canSplit(layout.root, focused.id)) return;
+  const onShortcut = useEffectEvent((event: KeyboardEvent, prefixed: boolean) => {
+    if (!focused || !layout || event.defaultPrevented || event.isComposing || event.keyCode === 229) return false;
+    const target = event.target;
+    if (target instanceof Element && (target.closest('[role="dialog"], [role="menu"], .xterm') ||
+      (target !== document.body && !canvas.current?.contains(target)))) return false;
+    const ctrl = event.ctrlKey && !event.altKey && !event.metaKey;
+    if (ctrl && !event.shiftKey && event.code === 'KeyB') {
+      event.preventDefault();
+      return true;
+    }
+    const chord = prefixed && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
+    const legacy = event.code === 'Backslash' && event.altKey && (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
+    if (legacy || (chord && (event.code === 'KeyV' || event.code === 'Minus'))) {
+      event.preventDefault();
+      if (!event.repeat && canSplit(layout.root, focused.id))
+        addSplit(focused.id, event.shiftKey || event.code === 'Minus' ? 'down' : 'right');
+      return false;
+    }
+    const code = chord ? event.code : ctrl && event.shiftKey && event.code.startsWith('Arrow') ? event.code : '';
+    const direction = paneDirections[code];
+    if (!direction || leaves.length < 2) return false;
     event.preventDefault();
-    addSplit(focused.id, event.shiftKey ? 'down' : 'right');
+    const index = leaves.indexOf(focused);
+    const step = direction === 'left' || direction === 'up' ? -1 : 1;
+    const next = !geometry || (chord && code.startsWith('Arrow'))
+      ? leaves[(index + step + leaves.length) % leaves.length]?.id
+      : adjacentPane(geometry.boxes, focused.id, direction);
+    if (next) selectPane(next, true);
+    return false;
   });
   useEffect(() => {
     if (!active) return;
-    const handler = (event: KeyboardEvent) => onShortcut(event);
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+    let until = 0;
+    const reset = () => { until = 0; };
+    // Claim pane shortcuts before a slash list handles arrows at the input.
+    const handler = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || ['Control', 'Meta', 'Alt', 'Shift'].includes(event.key)) return;
+      until = onShortcut(event, performance.now() < until) ? performance.now() + 1500 : 0;
+      if (event.defaultPrevented) event.stopPropagation();
+    };
+    window.addEventListener('keydown', handler, true);
+    window.addEventListener('blur', reset);
+    window.addEventListener('pointerdown', reset);
+    return () => {
+      window.removeEventListener('keydown', handler, true);
+      window.removeEventListener('blur', reset);
+      window.removeEventListener('pointerdown', reset);
+    };
   }, [active]);
 
 
@@ -355,7 +417,7 @@ function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDr
  
 function PaneView({ pane, name, heading, visible, focused, box, commands, renderPane, bindConversation, onSelect }: {
   pane: Pane; name: string; heading?: string; visible: boolean; focused: boolean; box?: Box; commands: ReactNode;
-  renderPane: Props['renderPane']; bindConversation(id: string): void; onSelect(): void;
+  renderPane: Props['renderPane']; bindConversation(id: string | null): void; onSelect(): void;
 }) {
   const touch = useTouch();
   const [opened, setOpened] = useState(visible);

@@ -431,8 +431,9 @@ function Shell() {
                     scopeId={selectedScope} onProjectSignals={setProjectSignals} detail sessionId={id} inProject projectFolderHost={folderHost} projectPaneMenu={paneMenu}
                     navigate={(target, options) => {
                       const [destination, search] = target.split('?');
-                      const session = new URLSearchParams(search).get('session');
-                      if (session && destination === `/coding/${encodeURIComponent(selectedScope)}`) onOpen(session);
+                      const query = new URLSearchParams(search);
+                      const session = query.get('session');
+                      if (destination === `/coding/${encodeURIComponent(selectedScope)}` && (session || query.get('launch') === '1')) onOpen(session);
                       else navigate(target, options);
                     }}/>
                 : undefined}

@@ -56,7 +56,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
   conversationId: string | null; newChatRequested: boolean; route: string;
   onConversationChange(id: string | null): void;
   agent?: ReactNode;
-  projectConversation?(sessionId: string | null, onOpen: (id: string) => void, folderHost: HTMLDivElement | null | undefined, paneMenu: ReactNode): ReactNode;
+  projectConversation?(sessionId: string | null, onOpen: (id: string | null) => void, folderHost: HTMLDivElement | null | undefined, paneMenu: ReactNode): ReactNode;
   codingByDefault?: boolean;
   detached?: boolean;
   windowTabId?: string;
@@ -247,7 +247,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
           renderPane={(pane, focused, visible, bindConversation, paneMenu) => {
             const codingId = pane.conversationId?.startsWith('coding:') ? pane.conversationId.slice('coding:'.length) : null;
             if (projectConversation && (codingId || (pane.conversationId === null && !requestDraft))) {
-              return projectConversation(codingId, id => bindConversation(`coding:${id}`), detached ? undefined : focused && visible ? launchFolderHost : null, paneMenu);
+              return projectConversation(codingId, id => bindConversation(id === null ? null : `coding:${id}`), detached ? undefined : focused && visible ? launchFolderHost : null, paneMenu);
             }
             const current = conversations.find(row => row.id === pane.conversationId);
             const owner = state.ghosts.find(item => item.id === current?.ghostId);

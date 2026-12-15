@@ -21,7 +21,7 @@ export function ComposerSuggest({ id, label, items, active, onActive }: {
     const node = ref.current;
     const anchor = node?.offsetParent;
     if (!node || !(anchor instanceof HTMLElement)) return;
-    const frame = anchor.closest('.ghost-conversation');
+    const frame = anchor.closest('.ghost-conversation, [data-workspace-pane]');
     const viewport = window.visualViewport;
     const place = () => {
       const bounds = anchor.getBoundingClientRect();
