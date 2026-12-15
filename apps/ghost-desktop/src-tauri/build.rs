@@ -1,4 +1,28 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=GHOST_CEF_TEST_SDK");
+    println!("cargo:rustc-check-cfg=cfg(cef_test)");
+    if let Some(sdk) = std::env::var_os("GHOST_CEF_TEST_SDK") {
+        assert_eq!(std::env::var("PROFILE").unwrap(), "debug");
+        println!("cargo:rerun-if-changed=cef/probe.mm");
+        println!("cargo:rustc-cfg=cef_test");
+        let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("probe.o");
+        assert!(std::process::Command::new("clang++")
+            .args([
+                "-std=c++20",
+                "-DCEF_API_VERSION=15600",
+                "-c",
+                "cef/probe.mm",
+                "-I"
+            ])
+            .arg(sdk)
+            .arg("-o")
+            .arg(&out)
+            .status()
+            .unwrap()
+            .success());
+        println!("cargo:rustc-link-arg-bin=ghost-desktop={}", out.display());
+        println!("cargo:rustc-link-arg-bin=ghost-desktop=-lc++");
+    }
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "drag_window",

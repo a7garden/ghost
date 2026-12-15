@@ -969,6 +969,13 @@ fn main() {
             }
         })
         .setup(|app| {
+            #[cfg(cef_test)]
+            unsafe {
+                unsafe extern "C" {
+                    fn ghost_cef_start() -> bool;
+                }
+                assert!(ghost_cef_start());
+            }
             let origin: OriginCell = Arc::new(Mutex::new(None));
 
             #[cfg(target_os = "macos")]

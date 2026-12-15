@@ -165,6 +165,26 @@ fn operate(
     url: Option<&str>,
     rect: Option<[f64; 4]>,
 ) -> Result<Value, String> {
+    #[cfg(cef_test)]
+    if owner == "main" {
+        unsafe extern "C" {
+            fn ghost_cef_mount(view: *const WKWebView, x: f64, y: f64, w: f64, h: f64) -> bool;
+            fn ghost_cef_hide();
+        }
+        if action == "show" {
+            let [x, y, w, h] = rect.ok_or("Missing viewport")?;
+            if !unsafe { ghost_cef_mount(parent, x, y, w, h) } {
+                return Err("CEF failed".into());
+            }
+        } else if matches!(action, "hide" | "dispose" | "close") {
+            unsafe {
+                ghost_cef_hide();
+            }
+        }
+        return Ok(
+            json!({"title":"Chromium test","url":"about:blank","loading":false,"back":false,"forward":false,"error":null}),
+        );
+    }
     let mtm = MainThreadMarker::new().ok_or("WebKit requires the main thread")?;
     DECKS.with_borrow_mut(|decks| apply(decks, owner, parent, key, action, url, rect, mtm))
 }
