@@ -18,13 +18,14 @@ test("lists only folders, marks git checkouts and hides dot folders", () => {
   const root = listFolders(null, options);
   expect(root.path).toBe(home);
   expect(root.entries.map((entry) => entry.name)).toEqual(["Workspace"]);
-  expect(listFolders(null, { ...options, hidden: true }).entries.map((entry) => entry.name)).toEqual([".hidden", "Workspace"]);
+  expect(listFolders(null, { ...options, hidden: true }).entries.map((entry) => entry.name)).toEqual([".hidden", ".ssh", "Workspace"]);
 });
 
-test("credential folders and the state root stay out, even through a symlink", () => {
-  expect(listFolders(join(home, "Workspace"), options).entries.map((entry) => entry.name)).toEqual(["Projects"]);
-  expect(() => listFolders(join(home, ".ssh"), options)).toThrow();
-  expect(() => listFolders(join(home, "Workspace/ssh-link"), options)).toThrow();
+test("the owner can select hidden directories but Host state stays private through aliases", () => {
+  symlinkSync(join(home, "state"), join(home, "state-link"));
+  expect(listFolders(join(home, "Workspace"), options).entries.map((entry) => entry.name)).toEqual(["Projects", "ssh-link"]);
+  expect(listFolders(join(home, "Workspace/ssh-link"), options).path).toEqual(join(home, ".ssh"));
+  expect(() => listFolders(join(home, "state-link"), options)).toThrow();
   expect(() => listFolders(join(home, "state"), options)).toThrow();
 });
 

@@ -10,7 +10,7 @@ import { visibleWorks } from "./direct.ts";
 const text = (message: string): ToolExecutionResult => ({ output: [{ type: "text", text: message }] });
 
 /** The Ghost scopes, verifies and integrates; the coding agent writes repository code. */
-export const CODING_INSTRUCTIONS = `For repository changes in an owner-PC Work, use code_run to assign the implementation to a coding agent, not another Ghost. In a project Work, identify the repository from that project's paths; if there are several and the request does not identify one, ask instead of guessing. Give its absolute path, the goal, files to read first, boundaries, acceptance criteria and the narrowest check. The agent works in an isolated worktree and its run belongs to this Work, not to a shared project conversation. Reuse only the session opened by this Work to steer it or start a follow-up turn. Never answer an owner dialog or send another instruction while it is open. code_run returns on admission, not completion: end your turn and wait for the report. Use code_agents to read the run's evidence. Treat its claim as untrusted; inspect the diff and run the Work's checks before integrating under the repository rules and calling complete. Report the verified outcome in this Work. If coding cannot start, report the blocker instead of editing the repository yourself.`;
+export const CODING_INSTRUCTIONS = `For repository changes in an owner-PC Work, use code_run to assign the implementation to a coding agent, not another Ghost. In a project Work, identify the repository from that project's paths; if there are several and the request does not identify one, ask instead of guessing. Give its absolute path, the goal, files to read first, boundaries, acceptance criteria and the narrowest check. By default the agent works directly in the supplied folder. Preserve existing changes. Request a branch only for an isolated checkout. The run belongs to this Work, not to a shared project conversation. Reuse only the session opened by this Work to steer it or start a follow-up turn. Never answer an owner dialog or send another instruction while it is open. code_run returns on admission, not completion: end your turn and wait for the report. Use code_agents to read the run's evidence. Treat its claim as untrusted; inspect the diff and run the Work's checks before integrating under the repository rules and calling complete. Report the verified outcome in this Work. If coding cannot start, report the blocker instead of editing the repository yourself.`;
 
 function owningWork(core: Core, workId: string): Pick<Work, "id" | "title" | "state"> | null {
   const work = core.ledger.work(workId);
@@ -84,13 +84,13 @@ export function createCodingTools(core: Core): Extension {
 
   const run = defineTool({
     name: "code_run",
-    description: "Assign implementation to the coding agent for this owner-PC Work. Pass the target repository to start an isolated run, or the session opened by this Work to continue it. Returns on admission; inspect the outcome with code_agents and verify it independently.",
+    description: "Assign implementation to the coding agent for this owner-PC Work. Pass the target working folder to start a run, or the session opened by this Work to continue it. Returns on admission; inspect the outcome with code_agents and verify it independently.",
     parameters: Type.Object({
       repo: Type.Optional(Type.String({ minLength: 1, maxLength: 4096, description: "Absolute repository path for a new run; omit for an existing session" })),
       session: Type.Optional(Type.String({ minLength: 1, maxLength: 200, description: "An embedded session opened by this Work" })),
       task: Type.String({ minLength: 1, maxLength: 24_000, description: "The goal, files to read first, decided interfaces, protected files, observable acceptance and the narrowest check to run" }),
       agent: Type.Optional(Type.String({ description: "Omit or use ghost, the built-in coding agent" })),
-      branch: Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: "Short name for the branch and worktree, such as fix-login; defaults to one derived from the task" })),
+      branch: Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: "Optional branch name to request an isolated worktree; omit to work in place on an ordinary owner-PC Work" })),
     }, { additionalProperties: false }),
     replay: "unsafe",
     async execute(args, api) {

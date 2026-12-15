@@ -75,7 +75,7 @@ test("an owner session with no folder works in its own empty sandbox; a Ghost st
   const f = fixture();
   try {
     const a = await f.sessions.create({}, owner), b = await f.sessions.create({}, owner);
-    expect(a).toMatchObject({ title: "샌드박스", repo: null, branch: null, ghostId: null });
+    expect(a).toMatchObject({ title: "빈 폴더", repo: null, branch: null, ghostId: null });
     expect(a.cwd.startsWith(join(realpathSync(f.dir), "sandboxes"))).toBe(true);
     expect(readdirSync(a.cwd)).toEqual([]);
     expect(b.cwd).not.toBe(a.cwd);
@@ -215,10 +215,12 @@ test("owner routes authenticate, stream a snapshot and items, and answer a pause
   } finally { streamAbort.abort(); await server.stop(); await f.close(); }
 });
 
-test("an owner-selected folder is the working directory, not a file or shell boundary", async () => {
+for (const mode of ["folder", "empty", "ghost"] as const) test(`${mode} session cwd is not a file or shell boundary`, async () => {
   const f = fixture();
   try {
-    const session = await f.sessions.create({ cwd: f.repo }, owner);
+    const session = await f.sessions.create(mode === "empty" ? {} : { cwd: f.repo },
+      mode === "ghost" ? { kind: "ghost", ghostId: "g", workId: "w", callId: "c" } : owner);
+    if (mode === "ghost") expect(session.base).toMatch(/^[0-9a-f]{40}$/);
     const outside = join(f.dir, "outside.txt");
     const result: CodingSettled[] = [];
     f.sessions.onSettled(report => result.push(report));

@@ -266,6 +266,13 @@ test("two Ghosts’ coding runs in one project are separate and report to the Wo
   expect(f.engine.submissions.get(wakeId(two))?.conversationId).toBe(second.conversation);
 });
 
+test("owner PC coding uses the supplied folder unless a separate branch is requested", async () => {
+  const f = setup();
+  const { conversation } = await f.createWork();
+  await f.call(conversation, "code_run", { repo: "/tmp", task: "Update adjacent files" }, "direct");
+  expect(f.sessions.creates[0]?.input).toEqual({ cwd: "/tmp", prompt: "Update adjacent files" });
+});
+
 test("embedded code_run recovers a lost create ACK without opening a second session or dispatching another prompt", async () => {
   const root = tempDir();
   cleanups.push(() => rmSync(root, { recursive: true, force: true }));

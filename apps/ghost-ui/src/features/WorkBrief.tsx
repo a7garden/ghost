@@ -38,7 +38,7 @@ export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScope
 }) {
   const { client } = useHost();
   const [brief, setBrief] = useState('');
-  const [execution, setExecution] = useState<ExecutionTarget['kind']>('workspace');
+  const [choice, setExecution] = useState<ExecutionTarget['kind']>();
   const [cwd, setCwd] = useState('');
   const [slot, setSlot] = useState(''), [retrySlot, setRetrySlot] = useState('');
   const [attachments, setAttachments] = useState<DocRef[]>([]);
@@ -52,6 +52,7 @@ export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScope
   const projects = useProjectMentions(brief, setBrief, briefRef, [], busy || Boolean(initialScopeId));
   const selected = ghosts.find(ghost => ghost.id === defaultGhostId && ghost.isDefault);
   const hostAllowed = selected?.hostExecution === true;
+  const execution = choice ?? (hostAllowed ? 'host' : 'workspace');
   const linkProject = () => {
     const field = briefRef.current;
     if (!field) return;
@@ -76,13 +77,13 @@ export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScope
     }
     const deadlineAt = fromLocalInput(deadline);
     if (deadline && deadlineAt === null) { setError('기한을 확인해 주세요.'); return; }
-    let target: ExecutionTarget = { kind: execution === 'container' ? 'container' : 'workspace' };
+    let target: ExecutionTarget | undefined = execution === 'host' ? undefined : { kind: execution };
     if (execution === 'host') {
       const path = cwd.trim();
       if (!hostAllowed) { setError('이 Ghost는 PC 직접 실행이 허용되지 않았습니다.'); return; }
-      if (!path.startsWith('/')) { setError('작업 폴더는 /로 시작하는 전체 경로여야 합니다.'); return; }
+      if (path && !path.startsWith('/')) { setError('작업 폴더는 /로 시작하는 전체 경로여야 합니다.'); return; }
       if (path.length > 4096) { setError('작업 폴더 경로는 4,096자 이하여야 합니다.'); return; }
-      target = { kind: 'host', cwd: path };
+      if (path) target = { kind: 'host', cwd: path };
     }
     inFlight.current = true;
     setBusy(true); setError('');
@@ -159,7 +160,7 @@ export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScope
             {selected && !hostAllowed && <p className="work-dispatch__hint">이 Ghost의 PC 직접 실행은 Ghost 설정의 운영에서 허용할 수 있습니다.</p>}
             {execution === 'host' && <label className="work-dispatch__folder"><span>작업 폴더</span>
               <Input name="cwd" value={cwd} onChange={event => setCwd(event.target.value)} aria-describedby={hostWarningId}
-                required maxLength={4096} placeholder="/Users/garden/Workspace"/>
+                maxLength={4096} placeholder="프로젝트 첫 작업 폴더 또는 홈"/>
             </label>}
           </div>
         </details>

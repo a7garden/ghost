@@ -71,17 +71,24 @@ function git(cwd: string, args: string[]): string {
   return child.stdout.toString().trim();
 }
 
-export function prepareWorkspace(root: string, directory: string, sessionDir: string, id: string, isolate: boolean, requestedBranch?: string): Pick<CodingSession, "cwd" | "repo" | "branch" | "base"> {
+export function prepareWorkspace(root: string, directory: string, sessionDir: string, id: string, isolate: boolean, requestedBranch?: string, trackChanges = false): Pick<CodingSession, "cwd" | "repo" | "branch" | "base"> {
   if (!isAbsolute(directory)) throw invalid("작업 폴더는 절대 경로여야 합니다.");
   let cwd: string;
   try {
     cwd = realpathSync(directory);
     if (!statSync(cwd).isDirectory()) throw new Error();
   } catch { throw invalid("작업 폴더가 없습니다."); }
-  if ([...secretPaths(homedir(), root), join(homedir(), ".pi")].some(secret => insidePath(cwd, secret) || insidePath(secret, cwd))) {
+  if (insidePath(cwd, root) || (isolate && [...secretPaths(homedir(), root), join(homedir(), ".pi")].some(secret => insidePath(cwd, secret) || insidePath(secret, cwd)))) {
     throw invalid("Ghost 상태나 자격 증명이 있는 폴더는 작업 폴더로 쓸 수 없습니다. 다른 폴더를 고르거나 샌드박스를 쓰세요.");
   }
-  if (!isolate) return { cwd, repo: null, branch: null, base: null };
+  if (!isolate) {
+    let base: string | null = null;
+    if (trackChanges) {
+      try { base = git(cwd, ["rev-parse", "--verify", "HEAD"]); }
+      catch { /* A plain folder or an unborn branch has no commit to compare. */ }
+    }
+    return { cwd, repo: null, branch: null, base };
+  }
   let repo: string;
   try { repo = repositoryOf(cwd); } catch (error) { throw invalid(String(error)); }
   if (insidePath(root, repo) || insidePath(repo, root)) throw invalid("Ghost 상태 폴더와 겹치는 저장소는 쓸 수 없습니다.");

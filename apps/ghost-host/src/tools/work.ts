@@ -422,7 +422,7 @@ export function createWorkTools(core: Core, sandbox: SandboxEnvFactory, host: Ho
 
   const bash = defineTool({
     name: "bash",
-    description: "Run one bash command in this Work's selected environment: the confined Mac workspace (default), an isolated container, or explicitly authorized owner PC. Returns exit code and bounded output; a sandbox refusal names the boundary that refused. On owner-PC Works, plain read-only lines (ls, cat, grep, find, git status, du, df and the like, joined by && or ; or ending in | head, tail or wc -l, with no globs, redirects or substitutions) run at once without approval; any other command waits for the owner's approval.",
+    description: "Run one bash command in this Work's selected environment: the confined Mac workspace (default), an isolated container, or explicitly authorized owner PC. Returns exit code and bounded output; a sandbox refusal names the boundary that refused. On owner-PC Works, plain read-only lines (ls, cat, grep, find, git status, du, df and the like, joined by && or ; or ending in | head, tail or wc -l, with no globs, redirects or substitutions) run at once without approval; other commands follow the current effect policy.",
     parameters: Type.Object({
       command: Type.String({ minLength: 1, maxLength: 2048 }),
       timeout: Type.Optional(Type.Number({ exclusiveMinimum: 0, description: "Timeout in seconds" })),

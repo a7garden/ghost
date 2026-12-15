@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { Acceptance, DEFAULT_WORK_BUDGET_MINUTES, MAX_WORK_BUDGET_MINUTES, TERMINAL_WORK_STATES, validate, type ExecutionTarget, type GhostTool, type MessageOrigin, type Verdict, type Work, type WorkHold, type WorkResult } from "@ghost/contract";
 import type { WorkQuestion } from "../ledger/ledger.ts";
 import type { Core } from "./core.ts";
@@ -87,8 +88,8 @@ export class Works {
     if (origin.kind === "wake" && input.scopeId !== undefined && input.scopeId !== context!.scopeId) throw invalid("a wake cannot create Work outside its current scope");
     const scopeId = boundScope(owner, input.scopeId === undefined ? owner.scopeId ?? context?.scopeId : input.scopeId);
     const folder = scopeId === null ? undefined : this.ledger.scope(scopeId).paths[0];
-    const execution = input.execution ?? (folder && ghost.hostExecution && origin.kind === "direct" && !input.activityId
-      ? { kind: "host" as const, cwd: folder }
+    const execution = input.execution ?? (ghost.hostExecution && origin.kind === "direct" && !input.activityId
+      ? { kind: "host" as const, cwd: folder ?? homedir() }
       : { kind: "workspace" as const });
     this.checkExecution(input.ghostId, execution);
     if (owner.scopeId != null && input.attachments?.some(ref => ref.kind === "page" && ref.scopeId !== scopeId)) throw invalid("the attachment belongs to another project");

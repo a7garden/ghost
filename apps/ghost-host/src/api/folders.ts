@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { FolderListing } from "@ghost/contract";
 import { CommandError, invalid } from "../core/errors.ts";
-import { insidePath, secretPaths } from "../sandbox/seatbelt.ts";
+import { insidePath } from "../sandbox/seatbelt.ts";
 
 const ENTRY_LIMIT = 500;
 
@@ -19,15 +19,11 @@ const isDirectory = (path: string): boolean => {
   try { return statSync(path).isDirectory(); } catch { return false; }
 };
 
-/**
- * The sub-folders of one directory, names only. Files are never listed and credential folders
- * (the Host state root, ~/.ssh and the like) are left out, so choosing a folder cannot become
- * a way to read what the sandbox keeps closed.
- */
+/** The authenticated folder picker lists directory names, never files or private Host state. */
 export function listFolders(requested: string | null, options: FolderOptions): FolderListing {
   const home = realpathSync(options.home ?? homedir());
-  const secrets = secretPaths(home, options.stateRoot).filter(existsSync).map((path) => realpathSync(path));
-  const hidden = (path: string): boolean => secrets.some((secret) => insidePath(path, secret));
+  const state = existsSync(options.stateRoot) ? realpathSync(options.stateRoot) : resolve(options.stateRoot);
+  const hidden = (path: string): boolean => insidePath(path, state);
   let path: string;
   if (requested === null || requested === "") path = home;
   else {

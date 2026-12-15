@@ -26,7 +26,7 @@ type FollowUp = Prompt & { turn: number };
 type Listener = (event: CodingEvent) => void;
 type Settlement = Omit<CodingSettled, "session">;
 type GhostRequester = Extract<CodingRequester, { kind: "ghost" }>;
-const SANDBOX_TITLE = "샌드박스";
+const SANDBOX_TITLE = "빈 폴더";
 
 /** The first line of an instruction as a short name, or null when there is no text to name it by. */
 function promptTitle(text: string): string | null {
@@ -37,7 +37,7 @@ function promptTitle(text: string): string | null {
 
 /** The names a session gets at create when the owner gives no title: the sandbox placeholder, or the folder it works in. */
 function defaultTitles(session: Pick<CodingSession, "cwd" | "repo">): string[] {
-  return [SANDBOX_TITLE, (basename(session.repo ?? session.cwd) || session.cwd).slice(0, 200)];
+  return [SANDBOX_TITLE, "샌드박스", (basename(session.repo ?? session.cwd) || session.cwd).slice(0, 200)];
 }
 
 interface CodingSessionOptions extends CodingModelSource {
@@ -138,7 +138,7 @@ export class CodingSessions implements CodingSessionsPort {
   async create(input: CodingSessionCreate, requester: CodingRequester): Promise<CodingSession> {
     if (this.stopping) throw conflict("coding sessions are shutting down");
     if (input.repo && input.cwd || (!input.repo && input.branch)) throw invalid("provide at most one of repo or cwd; branch requires a repository");
-    if (requester.kind === "ghost" && !input.repo) throw invalid("Ghost coding requires an isolated repository worktree");
+    if (requester.kind === "ghost" && !input.repo && !input.cwd) throw invalid("Ghost coding requires a working directory");
     const id = requester.kind === "ghost" ? ghostCodingSessionId(requester) : `coding-${newId()}`;
     const prior = this.get(id);
     if (prior) return this.creating.get(id) ?? prior;
@@ -162,7 +162,7 @@ export class CodingSessions implements CodingSessionsPort {
     // No folder: the owner works in an empty sandbox directory of its own, like a chat with no project.
     const sandbox = input.repo || input.cwd ? null : join(this.options.sandboxRoot ?? join(homedir(), "Ghost"), `sandbox-${id.replace(/-/g, "").slice(-12)}`);
     if (sandbox) mkdirSync(sandbox, { recursive: true, mode: 0o700 });
-    const workspace = prepareWorkspace(this.root, sandbox ?? input.repo ?? input.cwd!, directory, id, !!input.repo, input.branch);
+    const workspace = prepareWorkspace(this.root, sandbox ?? input.repo ?? input.cwd!, directory, id, !!input.repo, input.branch, requester.kind === "ghost");
     const at = Date.now();
     const session: CodingSession = {
       ...workspace, id, title: (input.title?.trim() || (sandbox ? SANDBOX_TITLE : basename(workspace.repo ?? workspace.cwd) || workspace.cwd)).slice(0, 200),
@@ -170,7 +170,7 @@ export class CodingSessions implements CodingSessionsPort {
       ghostId: requester.kind === "ghost" ? requester.ghostId : null,
       state: "idle", turn: 0, pendingDialog: null, usage: { input: 0, output: 0, cost: 0 }, createdAt: at, updatedAt: at,
     };
-    const record: CodingSessionRecord = { session, requester, directFolder: requester.kind === "owner" && !!input.cwd && !input.repo, active: null, pending: [], reports: [], interrupted: [] };
+    const record: CodingSessionRecord = { session, requester, active: null, pending: [], reports: [], interrupted: [] };
     this.options.ledger.putCodingSession(record);
     // The session keeps the model it started on; the owner's last choice only seeds the next agent.
     this.piConfig.saveOverrides(id, { model: session.model, thinking });
@@ -609,7 +609,8 @@ export class CodingSessions implements CodingSessionsPort {
   private async makeAgent(handle: SessionHandle, selected: CodingModelSelection, config: PiSettings, external: PiResources | undefined, uiNames: string[]): Promise<AgentSession> {
     const { files, dialogs } = handle;
     const id = handle.record.session.id;
-    const direct = handle.record.directFolder === true;
+    // The stored cwd is the starting location, including for older folderless sessions.
+    const direct = handle.record.session.repo === null;
     const allowlist = config.toolAllowlist;
     const offered = uiNames.filter(name => !allowlist || allowlist.includes(name));
     const ui = this.options.ui;

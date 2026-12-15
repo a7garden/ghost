@@ -48,7 +48,7 @@ export function toolExtension(files: CodingFiles, dialogs: Dialogs, skillPath?: 
           }
         }
         const rel = relative(files.cwd, path);
-        if (write && (rel === ".git" || rel.startsWith(".git/"))) throw invalid("file tools cannot rewrite git metadata");
+        if (!directHostRoot && write && (rel === ".git" || rel.startsWith(".git/"))) throw invalid("file tools cannot rewrite git metadata");
         if (event.toolName === "write") {
           let previous: string | null = null;
           const info = lstatSync(path, { throwIfNoEntry: false });

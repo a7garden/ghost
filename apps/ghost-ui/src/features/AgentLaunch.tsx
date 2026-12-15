@@ -42,9 +42,9 @@ export function AgentLaunch({ folders, initialFolder, busyFolders, earlier, onLa
 
   const workContext = <div className="agent-launch__target">
     {projectFolderHost === undefined ? <FolderChip {...folderOptions} onManageFolders={onManageFolders}/> : <>
-      <span className="agent-launch__folder-caption" title={folder ?? '폴더 없이 빈 샌드박스에서 작업'}>
+      <span className="agent-launch__folder-caption" title={folder ?? '빈 폴더에서 시작하며 다른 경로도 사용할 수 있습니다'}>
         {folder ? <Folder size={14} aria-hidden="true"/> : <Box size={14} aria-hidden="true"/>}
-        <span dir="auto">{folder ? directoryName(folder) : '샌드박스'}</span>
+        <span dir="auto">{folder ? directoryName(folder) : '빈 폴더'}</span>
       </span>
       {projectFolderHost && createPortal(<ProjectLaunchFolders {...folderOptions}/>, projectFolderHost)}
     </>}
@@ -83,7 +83,7 @@ function FolderChoices({ folder, folders, onChange, compact }: Pick<FolderOption
         <Folder size={14} aria-hidden="true"/>{text(path)}{path === folder && <Check size={14} aria-hidden="true"/>}
       </button>)}
       {folder && !folders.includes(folder) && <button type="button" aria-pressed aria-label={folder} title={folder}><Folder size={14} aria-hidden="true"/>{text(folder)}<Check size={14} aria-hidden="true"/></button>}
-      <button type="button" aria-pressed={folder === null} onClick={() => onChange(null)}><Box size={14} aria-hidden="true"/><span>샌드박스</span>{folder === null && <Check size={14} aria-hidden="true"/>}</button>
+      <button type="button" aria-pressed={folder === null} onClick={() => onChange(null)}><Box size={14} aria-hidden="true"/><span>빈 폴더</span>{folder === null && <Check size={14} aria-hidden="true"/>}</button>
     </div>
   </>;
 }
@@ -107,12 +107,12 @@ function FolderChip({ onManageFolders, ...options }: FolderOptions & { onManageF
   const { folder, onChange } = options;
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
-  const label = folder ?? '샌드박스';
+  const label = folder ?? '빈 폴더';
   const choose = (next: string | null) => { onChange(next); setOpen(false); };
   return <>
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className="agent-launch__folder" aria-label={`작업 폴더: ${label}`} title={folder ?? '폴더 없이 빈 샌드박스에서 작업'}>
+        <button type="button" className="agent-launch__folder" aria-label={`작업 폴더: ${label}`} title={folder ?? '빈 폴더에서 시작하며 다른 경로도 사용할 수 있습니다'}>
           {folder ? <Folder size={16} aria-hidden="true"/> : <Box size={16} aria-hidden="true"/>}
           <span className="agent-launch__folder-copy">
             <span className="agent-launch__folder-name" dir="auto">{folder ? directoryName(folder) : label}</span>

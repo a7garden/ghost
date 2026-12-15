@@ -238,7 +238,9 @@ export class CodingRuns {
         this.starting.add(id);
         try {
           const acknowledgement = "repo" in input
-            ? await sessions.create({ repo: input.repo, ...(input.branch === undefined ? {} : { branch: input.branch }), prompt: input.task }, requester).then(() => ({ disposition: "started" as const }))
+            ? await sessions.create(input.branch === undefined && !current.activityId && current.execution?.kind === "host" && !current.execution.worktree
+              ? { cwd: input.repo, prompt: input.task }
+              : { repo: input.repo, ...(input.branch === undefined ? {} : { branch: input.branch }), prompt: input.task }, requester).then(() => ({ disposition: "started" as const }))
             : await sessions.prompt(sessionId, { text: input.task, mode: steer ? "steer" : "prompt" });
           const latest = this.ledger.findCodingRun(id)!;
           const session = sessions.get(sessionId);
