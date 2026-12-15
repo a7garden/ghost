@@ -102,6 +102,26 @@ describe('HostClient on the Cloudflare Access origin', () => {
   });
 });
 
+it('reconstructs a changed article paragraph across NDJSON chunks without reloading the document', async () => {
+  const url = 'https://example.com/';
+  const lines = [
+    { type: 'mirror', url, blocks: [{ tag: 'h1', text: 'Title' }, { tag: 'p', text: '기존' }] },
+    { type: 'mirror-patch', url, start: 1, remove: 1, blocks: [{ tag: 'p', text: '수정' }] },
+  ].map(item => JSON.stringify(item) + '\n').join('');
+  const bytes = new TextEncoder().encode(lines);
+  const stream = new ReadableStream({ start(controller) {
+    controller.enqueue(bytes.slice(0, -10)); controller.enqueue(bytes.slice(-10)); controller.close();
+  } });
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(stream)));
+  const views: string[][] = [];
+  try {
+    await new HostClient(undefined).browserLive('article', 15, event => {
+      if (event.type === 'mirror') views.push(event.blocks.map(block => block.text));
+    }, new AbortController().signal, true);
+    expect(views).toEqual([['Title', '기존'], ['Title', '수정']]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
 describe('ndjsonLines', () => {
   it('returns the complete lines of one chunk and keeps nothing when lines end cleanly', () => {
     expect(ndjsonLines('', '{"type":"page","url":"https://a.example","title":"예시"}\n{"type":"end"}\n')).toEqual({

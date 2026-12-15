@@ -1,4 +1,4 @@
-import type { Decision, ExecutionTarget, Scope, VaultItem, Work } from "@ghost/contract";
+import type { BrowserArticle, Decision, ExecutionTarget, Scope, VaultItem, Work } from "@ghost/contract";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 export type { McpPort, McpTool, McpCallResult } from "./mcp.ts";
 
@@ -207,6 +207,7 @@ export interface BrowserCommandResult {
 }
 
 export type BrowserLiveEvent =
+  | BrowserArticle
   | { type: "frame"; data: string; width: number; height: number }
   | { type: "page"; url: string; title: string }
   | { type: "end"; reason: string };
@@ -261,7 +262,7 @@ export interface BrowserPort {
   /** The page the session last reported, without running a command; null when unknown or it carries a protected value. */
   pageUrl?(session: BrowserSessionRef): string | null;
   /** Shared local screencast, owner-only. Returns an unsubscribe function. */
-  live(session: BrowserSessionRef, options: { maxFps: number }, sink: (event: BrowserLiveEvent) => void): Promise<() => void>;
+  live(session: BrowserSessionRef, options: { maxFps: number; mirror?: boolean }, sink: (event: BrowserLiveEvent) => void): Promise<() => void>;
   /** Bind a trusted owner request to the browser state that admitted it. */
   ownerEpoch(session: BrowserSessionRef): BrowserOwnerEpoch;
   input(session: BrowserSessionRef, input: BrowserLiveInput, admitted?: BrowserOwnerEpoch): Promise<void>;

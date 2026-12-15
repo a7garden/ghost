@@ -280,6 +280,36 @@ chromeTest("real Chrome: NDJSON, owner click/Korean text, successful and failed 
   finally { abort.abort(); await browser.shutdown(); vault.close(); h.core.stop(); h.ledger.close(); }
 }, 90_000);
 
+chromeTest("real Chrome: article stream sends a paragraph patch then restores pixels for a form", async () => {
+  const browser = new AgentBrowser({ executable: executable!, chrome }, tempDir());
+  const h = harness(), abort = new AbortController();
+  const session = { ghostId: "live-article", conversationId: "live-article" };
+  try {
+    expect((await browser.run(session, ["open", "https://example.com/"])).ok).toBe(true);
+    const fixture = `document.body.innerHTML = '<article><h1>Example</h1><p>First</p><p>${"Paragraph ".repeat(40)}</p></article>'; "ok"`;
+    expect((await browser.run(session, ["eval", fixture])).ok).toBe(true);
+    const url = new URL("http://host/api/browser/sessions/live-article/live?mirror=1");
+    const response = await serveBrowser(new Request(url, { signal: abort.signal }), url, h.core, browser);
+    expect(response.status).toBe(200);
+    const reader = response.body!.getReader();
+    async function next() {
+      for (;;) {
+        const result = await reader.read();
+        if (result.done) throw new Error("Article stream ended");
+        const event = JSON.parse(new TextDecoder().decode(result.value));
+        if (event.type !== "page") return event;
+      }
+    }
+    expect((await next()).type).toBe("mirror");
+    expect((await browser.run(session, ["eval", 'document.querySelector("p").textContent="Second"'])).ok).toBe(true);
+    expect(await next()).toMatchObject({ type: "mirror-patch", start: 1, remove: 1, blocks: [{ tag: "p", text: "Second" }] });
+    expect((await browser.run(session, ["eval", 'document.body.append(document.createElement("input")); "ok"'])).ok).toBe(true);
+    expect((await next()).type).toBe("frame");
+  } finally {
+    abort.abort(); await browser.shutdown(); h.core.stop(); await h.core.idle(); h.ledger.close();
+  }
+}, 45_000);
+
 chromeTest("real Chrome: one live viewer receives correctly sized JPEGs after growing and shrinking the owner viewport", async () => {
   const browser = new AgentBrowser({ executable: executable!, chrome }, tempDir());
   const session = { ghostId: "live-resize", conversationId: "live-resize" };

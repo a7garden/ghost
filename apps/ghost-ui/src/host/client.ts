@@ -48,7 +48,7 @@ import type {
   WorkDetail,
   VoiceSettings,
 } from '@ghost/contract';
-import { TERMINAL_BEARER_PREFIX, TERMINAL_PROTOCOL, type TerminalCreate, type TerminalView } from '@ghost/contract';
+import { restoreArticle, type ArticlePatch, type BrowserArticle, TERMINAL_BEARER_PREFIX, TERMINAL_PROTOCOL, type TerminalCreate, type TerminalView } from '@ghost/contract';
 import type { FolderListing, WorkbenchChanges, WorkbenchFileDiff, WorkbenchState } from '@ghost/contract';
 
 declare global {
@@ -103,6 +103,7 @@ export type BrowserSession = {
 
 /** One line of a session's live stream: a JPEG frame, the page the Ghost is on, or the session's end. */
 export type BrowserLiveEvent =
+  | BrowserArticle
   | { type: 'frame'; data: string; width: number; height: number }
   | { type: 'page'; url: string; title: string }
   | { type: 'end'; reason: string };
@@ -763,10 +764,10 @@ export class HostClient {
    * client ends. TextDecoderStream is missing in the iPhone shell's WKWebView, so the bytes
    * decode incrementally. 404 means the session is gone; abort `signal` to stop watching.
    */
-  async browserLive(conversationId: string, fps: number, onEvent: (event: BrowserLiveEvent) => void, signal: AbortSignal): Promise<void> {
+  async browserLive(conversationId: string, fps: number, onEvent: (event: BrowserLiveEvent) => void, signal: AbortSignal, mirror = false): Promise<void> {
     let response: Response;
     try {
-      response = await this.request(`/api/browser/sessions/${encodeURIComponent(conversationId)}/live?fps=${fps}`, { cache: 'no-store', headers: this.headers({ Accept: 'application/x-ndjson' }), signal });
+      response = await this.request(`/api/browser/sessions/${encodeURIComponent(conversationId)}/live?fps=${fps}${mirror ? '&mirror=1' : ''}`, { cache: 'no-store', headers: this.headers({ Accept: 'application/x-ndjson' }), signal });
     } catch (caught) {
       throw caught instanceof HostError ? caught : new HostError('network', '브라우저 화면에 연결할 수 없습니다.');
     }
@@ -778,6 +779,7 @@ export class HostClient {
     }
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
+    let baseline: BrowserArticle | undefined;
     let buffer = '';
     for (;;) {
       const { value, done } = await reader.read();
@@ -786,8 +788,16 @@ export class HostClient {
       const parsed = ndjsonLines(buffer, '');
       buffer = parsed.rest;
       for (const line of parsed.lines) {
-        try { onEvent(JSON.parse(line) as BrowserLiveEvent); }
-        catch { /* a torn line never breaks the stream */ }
+        let event: BrowserLiveEvent | ArticlePatch;
+        try { event = JSON.parse(line); }
+        catch { if (mirror) throw new Error('Invalid article stream'); else continue; }
+        if (event.type === 'mirror' || event.type === 'mirror-patch') {
+          baseline = restoreArticle(baseline, event);
+          onEvent(baseline);
+        } else {
+          if (event.type !== 'page' || event.url !== baseline?.url) baseline = undefined;
+          onEvent(event);
+        }
       }
     }
   }

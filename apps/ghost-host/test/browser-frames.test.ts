@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { parseArticle } from "../src/integrations/browser-mirror.ts";
 import { ChromeViewportFrames } from "../src/integrations/browser-frames.ts";
 import type { BrowserLiveEvent } from "../src/integrations/ports.ts";
 
@@ -41,6 +42,9 @@ function protocol(options: { handshake?: Promise<void> } = {}) {
           case "Target.attachToTarget": received.reply({ sessionId: `session-${command.params.targetId}` }); break;
           case "Target.detachFromTarget": received.reply({}); break;
           case "Page.getLayoutMetrics": received.reply({ cssVisualViewport: visual, cssContentSize: { x: 0, y: 0, width: 4000, height: 9000 } }); break;
+          case "Page.getFrameTree": received.reply({ frameTree: { frame: { id: "main" } } }); break;
+          case "Page.createIsolatedWorld": received.reply({ executionContextId: 42 }); break;
+          case "Runtime.evaluate": break;
           case "Page.captureScreenshot": break; // Tests control completion to exercise real in-flight boundaries.
           default: throw new Error(`Unexpected renderer command: ${command.method}`);
         }
@@ -63,6 +67,58 @@ function protocol(options: { handshake?: Promise<void> } = {}) {
 }
 
 const request = { targetId: "owner-tab", viewport: { width: 356, height: 700 }, maxFps: 15 };
+
+test("article protocol strips attributes and rejects stale URLs, executable elements and oversized blocks", () => {
+  const url = "https://example.org/a";
+  const parse = (tag: string, text: string, location = url) => parseArticle({ url: location, blocks: [{ tag, text, onclick: "bad" }] }, url);
+  expect(parse("p", "<script>")).toEqual({ type: "mirror", url, blocks: [{ tag: "p", text: "<script>" }] });
+  expect(parse("p", "old", url + "b")).toBeNull();
+  expect(parse("script", "bad")).toBeNull();
+  expect(parse("p", "x".repeat(16001))).toBeNull();
+});
+
+test("isolated article replaces JPEG; interactive content restores screenshots without probing on every frame", async () => {
+  const cdp = protocol(), url = "https://example.org/", article = Promise.withResolvers<void>();
+  const frames: Frame[] = [];
+  const renderer = new ChromeViewportFrames({
+    getCdpUrl: async () => cdp.url, isCurrent: () => true, onFrame: frame => frames.push(frame),
+    onMirror: () => { article.resolve(); return true; }, onError: () => article.reject(new Error("capture failed")),
+  });
+  try {
+    const auto = { ...request, mirrorUrl: url };
+    renderer.request(auto);
+    const read = await cdp.next("Runtime.evaluate");
+    expect(read.sessionId).toBe("session-owner-tab");
+    expect(read.params.contextId).toBe(42);
+    read.reply({ result: { value: { url, blocks: [{ tag: "p", text: "Local" }] } } });
+    await article.promise;
+    expect(cdp.requests.some(c => c.method === "Page.captureScreenshot")).toBe(false);
+    renderer.request(auto);
+    (await cdp.next("Runtime.evaluate")).reply({ result: { value: null } });
+    (await cdp.next()).reply({ data: jpegHeader(356, 700) });
+    renderer.request(auto);
+    await cdp.next();
+    expect(frames).toHaveLength(1);
+    expect(cdp.requests.filter(c => c.method === "Runtime.evaluate")).toHaveLength(2);
+  } finally { renderer.close(); cdp.close(); }
+});
+
+test("late article responses cannot replace a newly requested original view", async () => {
+  const cdp = protocol(), url = "https://example.org/";
+  let mirrors = 0;
+  const renderer = new ChromeViewportFrames({
+    getCdpUrl: async () => cdp.url, isCurrent: () => true, onFrame: () => {},
+    onMirror: () => { mirrors++; return true; }, onError: () => {},
+  });
+  try {
+    renderer.request({ ...request, mirrorUrl: url });
+    const read = await cdp.next("Runtime.evaluate");
+    renderer.request(request);
+    read.reply({ result: { value: { url, blocks: [{ tag: "p", text: "stale" }] } } });
+    await cdp.next();
+    expect(mirrors).toBe(0);
+  } finally { renderer.close(); cdp.close(); }
+});
 
 test("Chrome captures the full requested CSS viewport at native scroll offsets, never document/physical size", async () => {
   const cdp = protocol(), frame = Promise.withResolvers<Frame>();

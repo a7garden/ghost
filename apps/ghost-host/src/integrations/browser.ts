@@ -50,7 +50,7 @@ const SELECT_ALL_SCRIPT = `(() => { try {
 interface LiveBridge {
   socket?: WebSocket;
   connecting?: Promise<WebSocket>;
-  subscribers: Map<(event: BrowserLiveEvent) => void, number>;
+  subscribers: Map<(event: BrowserLiveEvent) => void, { maxFps: number; mirror?: boolean }>;
   maxFps: number;
   renderer?: ChromeViewportFrames;
   damage?: string;
@@ -1017,11 +1017,11 @@ export class AgentBrowser implements BrowserPort {
     }, 450).unref();
   }
   private dropLiveViewer(bridge: LiveBridge, subscriber: (event: BrowserLiveEvent) => void) {
-    const fps = bridge.subscribers.get(subscriber);
+    const fps = bridge.subscribers.get(subscriber)?.maxFps;
     if (!bridge.subscribers.delete(subscriber)) return;
     if (fps === bridge.maxFps) {
       bridge.maxFps = 0;
-      for (const value of bridge.subscribers.values()) bridge.maxFps = Math.max(bridge.maxFps,value);
+      for (const value of bridge.subscribers.values()) bridge.maxFps = Math.max(bridge.maxFps,value.maxFps);
     }
     if (!bridge.maxFps && bridge.renderer) { bridge.renderer.invalidate(); bridge.frame = undefined; }
   }
@@ -1031,6 +1031,13 @@ export class AgentBrowser implements BrowserPort {
       try { sink({type:"end",reason}); } catch { /* A closed owner stream cannot abort the remaining viewers. */ }
     }
     bridge.subscribers.clear(); bridge.maxFps = 0;
+  }
+  private mirrorUrl(session: Session, bridge: LiveBridge) {
+    const url = bridge.page?.url;
+    if (bridge.subscribers.size !== 1 || !bridge.subscribers.values().next().value?.mirror || session.control.mode !== "agent" ||
+        session.headed || session.embedded || session.screenshotsBlocked || session.secrets.length || session.lockedTabs.size ||
+        !url || !/^https?:\/\//.test(url)) return;
+    return url;
   }
   private requestChromeFrame(session: Session) {
     const bridge = session.bridge;
@@ -1044,6 +1051,13 @@ export class AgentBrowser implements BrowserPort {
           const endpoint = await this.invoke(session,["get","cdp-url"],{timeoutMs:5000});
           if (!current() || !endpoint.ok || !endpoint.data || typeof endpoint.data !== "object" || !("cdpUrl" in endpoint.data) || typeof endpoint.data.cdpUrl !== "string") throw new CommandError("unavailable","Private browser frames are unavailable");
           return endpoint.data.cdpUrl;
+        },
+        onMirror: article => {
+          const viewer = bridge.subscribers.keys().next().value;
+          if (!viewer || !current() || this.mirrorUrl(session, bridge) !== article.url) return false;
+          bridge.frame = undefined;
+          viewer(article);
+          return true;
         },
         onFrame: frame => {
           if (!current()) return;
@@ -1060,7 +1074,7 @@ export class AgentBrowser implements BrowserPort {
       });
       bridge.renderer = created;
     }
-    bridge.renderer.request({targetId:bridge.targetId,viewport:session.ownerViewport,maxFps:bridge.maxFps});
+    bridge.renderer.request({targetId:bridge.targetId,viewport:session.ownerViewport,maxFps:bridge.maxFps,mirrorUrl:this.mirrorUrl(session,bridge)});
   }
   private disconnect(session: Session, reason?: string) {
     const bridge = session.bridge;
@@ -1194,17 +1208,29 @@ export class AgentBrowser implements BrowserPort {
     clearTimeout(bridge.retry);
     bridge.retry = setTimeout(() => { void this.connect(session).catch(() => this.retryStream(session)); }, 750).unref();
   }
-  async live(ref: BrowserSessionRef, options: { maxFps: number }, sink: (event: BrowserLiveEvent) => void) {
+  async live(ref: BrowserSessionRef, options: { maxFps: number; mirror?: boolean }, sink: (event: BrowserLiveEvent) => void) {
     const session = this.existing(ref);
     if (session.promoting) throw new CommandError("conflict","브라우저를 전환하고 있어요. 새 화면을 기다려 주세요");
     const bridge: LiveBridge = session.bridge ??= { subscribers: new Map(), maxFps: 0, width: 0, height: 0 };
     if (bridge.subscribers.size >= 4) throw new CommandError("conflict", "At most four live clients may watch a browser session");
+    let lastMirror = "";
     let lastFrame = Number.NEGATIVE_INFINITY, receivedFrame = false;
     let pendingFrame: Extract<BrowserLiveEvent,{type:"frame"}> | undefined, timer: ReturnType<typeof setTimeout> | undefined;
     let pageUrl = bridge.page?.url, targetId = bridge.targetId;
-    const stop = () => { clearTimeout(timer); timer = undefined; pendingFrame = undefined; this.dropLiveViewer(bridge,subscriber); };
+    const stop = () => {
+      clearTimeout(timer); timer = undefined; pendingFrame = undefined;
+      this.dropLiveViewer(bridge, subscriber);
+      // A mode switch can subscribe before the old stream's abort arrives.
+      if (bridge.subscribers.size === 1 && session.bridge === bridge) this.requestChromeFrame(session);
+    };
     const subscriber = (event: BrowserLiveEvent) => {
-      if (event.type === "frame") {
+      if (event.type === "mirror") {
+        clearTimeout(timer); timer = undefined; pendingFrame = undefined;
+        const digest = createHash("sha256").update(JSON.stringify(event)).digest("hex");
+        if (lastMirror === digest) return;
+        lastMirror = digest;
+      } else if (event.type === "frame") {
+        lastMirror = "";
         const now = performance.now(), delay = 1000 / options.maxFps - (now - lastFrame);
         if (delay > 0) {
           pendingFrame = event;
@@ -1220,14 +1246,15 @@ export class AgentBrowser implements BrowserPort {
       } else if (event.type === "end" || event.type === "page" && (event.url !== pageUrl || bridge.targetId !== targetId)) {
         clearTimeout(timer); timer = undefined; pendingFrame = undefined;
       }
+      if (event.type === "page" && (event.url !== pageUrl || bridge.targetId !== targetId)) lastMirror = "";
       if (event.type === "page") { pageUrl = event.url; targetId = bridge.targetId; }
       sink(event);
     };
-    bridge.subscribers.set(subscriber,options.maxFps);
+    bridge.subscribers.set(subscriber, options);
     bridge.maxFps = Math.max(bridge.maxFps,options.maxFps);
     try { await this.connect(session); } catch (error) { stop(); throw error; }
     if (bridge.page) subscriber(bridge.page);
-    if (bridge.frame && !receivedFrame) subscriber(bridge.frame);
+    if (bridge.frame && !receivedFrame && !this.mirrorUrl(session, bridge)) subscriber(bridge.frame);
     this.requestChromeFrame(session);
     return stop;
   }

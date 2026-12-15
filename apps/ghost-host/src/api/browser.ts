@@ -1,10 +1,10 @@
-import { BrowserLoginFill, validate } from "@ghost/contract";
+import { articleDelta, type BrowserArticle, BrowserLoginFill, validate } from "@ghost/contract";
 import type { Core } from "../core/core.ts";
 import { matchesToolPatterns } from "@ghost/contract";
 import { assertFetchableUrl } from "../integrations/netguard.ts";
 import { CommandError, invalid, notFound } from "../core/errors.ts";
 import type { LoginShelf } from "../integrations/login-shelf.ts";
-import type { BrowserLiveInput, BrowserPort, ReachPort } from "../integrations/ports.ts";
+import type { BrowserLiveEvent, BrowserLiveInput, BrowserPort, ReachPort } from "../integrations/ports.ts";
 
 const MAX_BODY = 16 * 1024;
 /** Exact owner-input grammar; no arbitrary CDP commands or evaluation. */
@@ -119,8 +119,16 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
       if (!/^(?:[1-9]|1[0-5])$/.test(raw)) throw invalid("fps must be 1–15");
       let stop: (() => void) | undefined; let closed = false;
       let controller: ReadableStreamDefaultController<Uint8Array>;
-      let pendingFrame: Uint8Array | undefined, pendingPage: Uint8Array | undefined;
+      let pendingFrame: BrowserLiveEvent | undefined, pendingPage: BrowserLiveEvent | undefined;
       const encoder = new TextEncoder();
+      let baseline: BrowserArticle | undefined;
+      const write = (event: BrowserLiveEvent) => {
+        // Compute deltas after backpressure coalescing, never against a dropped frame.
+        const wire = event.type === "mirror" ? articleDelta(baseline, event) : event;
+        controller.enqueue(encoder.encode(JSON.stringify(wire) + "\n"));
+        if (event.type === "mirror") baseline = event;
+        else if (event.type !== "page" || event.url !== baseline?.url) baseline = undefined;
+      };
       const close = () => {
         if (closed) return;
         closed = true; stop?.(); pendingFrame = pendingPage = undefined;
@@ -131,8 +139,8 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
         pull() {
           if (closed) return;
           if (isAuthorized && !isAuthorized()) { close(); return; }
-          if (pendingPage) { controller.enqueue(pendingPage); pendingPage = undefined; }
-          else if (pendingFrame) { controller.enqueue(pendingFrame); pendingFrame = undefined; }
+          if (pendingPage) { write(pendingPage); pendingPage = undefined; }
+          else if (pendingFrame) { write(pendingFrame); pendingFrame = undefined; }
         },
         cancel() {
           closed = true; stop?.(); pendingFrame = pendingPage = undefined;
@@ -142,15 +150,15 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
       request.signal.addEventListener("abort", close, { once: true });
       if (request.signal.aborted) close();
       try {
-        if (!closed) stop = await browser.live(session, { maxFps: Number(raw) }, (event) => {
+        if (!closed) stop = await browser.live(session, { maxFps: Number(raw), mirror: url.searchParams.get("mirror") === "1" }, (event) => {
           if (closed) return;
           if (isAuthorized && !isAuthorized()) { close(); return; }
           if (event.type === "end" && (event.reason === "engine_changed" || event.reason === "renderer_changed")) { close(); return; }
-          const line = encoder.encode(JSON.stringify(event) + "\n");
-          if (event.type === "end") { controller.enqueue(line); close(); return; }
-          if ((controller.desiredSize ?? 0) > 0) controller.enqueue(line);
-          else if (event.type === "frame") pendingFrame = line;
-          else pendingPage = line;
+          if (event.type === "end") { write(event); close(); return; }
+          if (event.type === "page" && pendingFrame?.type === "mirror" && pendingFrame.url !== event.url) pendingFrame = undefined;
+          if ((controller.desiredSize ?? 0) > 0) write(event);
+          else if (event.type === "frame" || event.type === "mirror") pendingFrame = event;
+          else pendingPage = event;
         });
         if (closed) stop?.();
       } catch (error) { close(); throw error; }

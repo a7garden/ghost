@@ -1,3 +1,4 @@
+import { readArticle } from "./browser-mirror.ts";
 import { BrowserCdp } from "./browser-cdp.ts";
 import type { BrowserLiveEvent } from "./ports.ts";
 
@@ -5,12 +6,14 @@ export interface ChromeViewportFrameRequest {
   targetId: string;
   viewport?: { width: number; height: number };
   maxFps: number;
+  mirrorUrl?: string;
 }
 
 export interface ChromeViewportFramesOptions {
   getCdpUrl: () => Promise<string>;
   isCurrent: () => boolean;
   onFrame: (frame: Extract<BrowserLiveEvent, { type: "frame" }>) => void;
+  onMirror?: (event: Extract<BrowserLiveEvent, { type: "mirror" }>) => boolean;
   onError: () => void;
 }
 
@@ -67,11 +70,14 @@ function validateJpeg(data: unknown, width: number, height: number): asserts dat
   throw new Error("Invalid private frame dimensions");
 }
 
-/** Damage-driven owner-only capture. No DOM evaluation, daemon pixels, disk, or model-visible transport. */
+/** Damage-driven owner-only capture. Optional isolated article extraction; never forward daemon pixels or model-visible data. */
 export class ChromeViewportFrames {
   private epoch = 0;
   private closed = false;
   private running = false;
+  private mirrorTimer?: NodeJS.Timeout;
+  private mirrorSkipped = false;
+  private mirrored = false;
   private desired?: Capture;
   private pending?: Capture;
   private timer?: NodeJS.Timeout;
@@ -86,9 +92,9 @@ export class ChromeViewportFrames {
   request(request: ChromeViewportFrameRequest): void {
     if (this.closed) return;
     const previous = this.desired;
-    if (previous && (previous.targetId !== request.targetId || previous.viewport?.width !== request.viewport?.width || previous.viewport?.height !== request.viewport?.height)) this.invalidate();
+    if (previous && (previous.mirrorUrl !== request.mirrorUrl || previous.targetId !== request.targetId || previous.viewport?.width !== request.viewport?.width || previous.viewport?.height !== request.viewport?.height)) this.invalidate();
     const capture: Capture = {
-      targetId: request.targetId,
+      targetId: request.targetId, mirrorUrl: request.mirrorUrl,
       ...(request.viewport ? { viewport: { ...request.viewport } } : {}),
       maxFps: Number.isFinite(request.maxFps) ? Math.min(15, Math.max(1, request.maxFps)) : 1,
       epoch: this.epoch,
@@ -101,6 +107,8 @@ export class ChromeViewportFrames {
 
   invalidate(): void {
     this.epoch++;
+    clearTimeout(this.mirrorTimer);
+    this.mirrorSkipped = this.mirrored = false;
     this.desired = this.pending = undefined;
     clearTimeout(this.timer); this.timer = undefined;
   }
@@ -119,7 +127,7 @@ export class ChromeViewportFrames {
   private schedule(): void {
     if (this.closed || this.running || this.timer || !this.pending) return;
     if (!this.current(this.pending)) { this.invalidate(); return; }
-    const delay = 1000 / this.pending.maxFps - (performance.now() - this.lastStart);
+    const delay = 1000 / (this.mirrored ? 2 : this.pending.maxFps) - (performance.now() - this.lastStart);
     if (delay > 0) {
       this.timer = setTimeout(() => { this.timer = undefined; this.schedule(); }, delay);
       this.timer.unref();
@@ -188,6 +196,21 @@ export class ChromeViewportFrames {
       if (!cdp || !this.current(capture)) return;
       const sessionId = await this.attach(cdp, capture);
       if (!sessionId || !this.current(capture)) return;
+      if (capture.mirrorUrl && this.options.onMirror && !this.mirrorSkipped) {
+        const article = await readArticle(cdp, sessionId, capture.mirrorUrl).catch(() => null);
+        if (!this.current(capture)) return;
+        clearTimeout(this.mirrorTimer);
+        if (article && this.options.onMirror(article)) {
+          this.mirrored = true;
+          // Off-screen edits do not always produce viewport damage.
+          this.mirrorTimer = setTimeout(() => {
+            if (this.current(capture) && this.desired) this.request(this.desired);
+          }, 2000).unref();
+          return;
+        }
+        this.mirrored = false;
+        this.mirrorSkipped = true;
+      }
       const metrics = await cdp.request("Page.getLayoutMetrics", {}, sessionId);
       if (!this.current(capture)) return;
       const visual = metrics.cssVisualViewport;

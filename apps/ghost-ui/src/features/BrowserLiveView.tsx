@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type CompositionEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { ArrowLeft, ArrowRight, CornerDownLeft, LoaderCircle, Monitor, RotateCw, Search, Send } from 'lucide-react';
 import { Button, InlineError, Input } from '../ui';
-import { HostError, type BrowserInput } from '../host/client';
+import { HostError, type BrowserInput, type BrowserLiveEvent } from '../host/client';
 import { useHost } from '../host/context';
 import { BrowserSearch, webDestination, type SearchHit } from './BrowserSearch';
 import { useTouch } from '../ui/adaptive';
@@ -128,6 +128,8 @@ export function BrowserWorkspace({ conversationId, live }: { conversationId: str
 export function BrowserLiveView({ conversationId, compact = false, onUrl }: { conversationId: string; compact?: boolean; onUrl?(url: string): void }) {
   const { client } = useHost();
   const touch = useTouch();
+  const [automatic, setAutomatic] = useState(!compact);
+  const [article, setArticle] = useState<Extract<BrowserLiveEvent, { type: 'mirror' }> | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const screenRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -192,6 +194,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
       }
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
       canvas.getContext('2d')?.drawImage(image, 0, 0);
+      setArticle(null);
       const dims = dimsRef.current;
       if (!dims || dims.width !== width || dims.height !== height) {
         const next = { width, height };
@@ -214,6 +217,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
     pendingViewportRef.current = null;
     dimsRef.current = null;
     setDims(null);
+    setArticle(null);
     setStatus('reconnecting');
     const attempt = ++failuresRef.current;
     if (reconnectRef.current !== null) clearTimeout(reconnectRef.current);
@@ -234,20 +238,33 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
     const controller = new AbortController();
     abortRef.current = controller;
     setStatus('connecting');
+    setArticle(null);
     const connectedAt = performance.now();
     void client.browserLive(conversationId, STREAM_FPS, event => {
       if (controller.signal.aborted) return;
       if (performance.now() - connectedAt >= BACKOFF_MAX_MS) failuresRef.current = 0;
       if (event.type === 'frame') drawFrame(event.data, event.width, event.height);
-      else if (event.type === 'page') setPage({ url: event.url, title: event.title });
-      else if (event.type === 'end') {
+      else if (event.type === 'mirror' && automatic && !compact) {
+        frameTokenRef.current++;
+        inputGenerationRef.current++;
+        pendingViewportRef.current = null;
+        dimsRef.current = null;
+        setDims(null);
+        setArticle(event);
+        statusRef.current = 'live';
+        setStatus('live');
+      } else if (event.type === 'page') {
+        setArticle(current => current?.url === event.url ? current : null);
+        setPage({ url: event.url, title: event.title });
+      } else if (event.type === 'end') {
         controller.abort();
         statusRef.current = 'ended';
         frameTokenRef.current++;
+        setArticle(null);
         setStatus('ended');
         setEndReason(event.reason);
       }
-    }, controller.signal).then(() => {
+    }, controller.signal, automatic && !compact).then(() => {
       // The server closed the stream without an end line: watch again.
       if (!controller.signal.aborted) scheduleReconnect();
     }).catch((caught: unknown) => {
@@ -256,7 +273,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
       if (caught instanceof HostError && caught.code === 'not_found') { statusRef.current = 'ended'; setStatus('ended'); setEndReason(null); return; }
       scheduleReconnect();
     });
-  }, [client, conversationId, drawFrame, scheduleReconnect]);
+  }, [client, conversationId, drawFrame, scheduleReconnect, automatic, compact]);
   connectRef.current = connect;
 
   useEffect(() => {
@@ -285,7 +302,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
       if (moveGateRef.current.timer !== null) clearTimeout(moveGateRef.current.timer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [conversationId]);
+  }, [conversationId, automatic, compact]);
 
   const send = useCallback((input: BrowserInput): Promise<void> => {
     // Do not queue owner gestures against a viewport whose matching JPEG has not decoded yet.
@@ -332,7 +349,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
 
   useEffect(() => {
     const screen = screenRef.current;
-    if (!screen || status !== 'live') return;
+    if (!screen || status !== 'live' || article) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let sentWidth = 0, sentHeight = 0;
     const resize = () => {
@@ -357,7 +374,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
     observer.observe(screen);
     resize();
     return () => { observer.disconnect(); clearTimeout(timer); };
-  }, [send, status, page?.url]);
+  }, [send, status, page?.url, article]);
 
   const pointAt = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
@@ -539,7 +556,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
   };
 
   const ready = status === 'live' && dims !== null;
-  const displayStatus = status === 'live' && !ready ? 'connecting' : status;
+  const displayStatus = status === 'live' && !ready && !article ? 'connecting' : status;
   const busy = displayStatus === 'connecting' || displayStatus === 'reconnecting';
   const label = pageOrigin || page?.title || (status === 'ended' ? '세션 종료' : '연결 중…');
   const statusText = { connecting: '연결 중', live: '연결됨', reconnecting: '재연결 중…', ended: '세션 종료' }[displayStatus];
@@ -548,14 +565,25 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
     <header className="browser-live__bar">
       <span className="browser-live__state" data-state={displayStatus} title={statusText} aria-label={statusText} role="img"/>
       <span className="browser-live__url" title={page?.url ?? undefined}>{label}</span>
+      {!compact && (article || !automatic) && <button type="button" className="browser-live__mac" onClick={() => setAutomatic(!automatic)}>
+        {automatic ? '원본 보기' : '자동 보기'}
+      </button>}
+      {!article && <>
       <button type="button" className="browser-live__icon" aria-label="뒤로" title="뒤로" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'back' })}><ArrowLeft size={15}/></button>
       <button type="button" className="browser-live__icon" aria-label="앞으로" title="앞으로" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'forward' })}><ArrowRight size={15}/></button>
       <button type="button" className="browser-live__icon" aria-label="새로고침" title="새로고침" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'reload' })}><RotateCw size={15}/></button>
+      </>}
       <button type="button" className="browser-live__mac" disabled={status === 'ended'} onClick={openWindow}>
         <Monitor size={13} aria-hidden="true"/>Mac 창으로 열기
       </button>
     </header>
-    <div ref={screenRef} className="browser-live__screen" aria-busy={busy || undefined} onKeyDown={onKeyDown} onKeyUp={onKeyUp}>
+    {article && <article key={article.url} className="browser-article" aria-label="읽기 전용 본문" tabIndex={0}>
+      {article.blocks.map(({ tag, text }, index) => {
+        const Tag = tag === 'li' ? 'p' : tag;
+        return <Tag key={index}>{tag === 'li' ? '• ' : ''}{text}</Tag>;
+      })}
+    </article>}
+    <div ref={screenRef} hidden={!!article} className="browser-live__screen" aria-busy={busy || undefined} onKeyDown={onKeyDown} onKeyUp={onKeyUp}>
       <canvas ref={canvasRef} role="img" aria-label={`${label} — 클릭해 조작할 수 있습니다`}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
         onContextMenu={event => event.preventDefault()}/>
@@ -567,7 +595,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
         autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
         onInput={onFieldInput} onCompositionEnd={onCompositionEnd} onPaste={onFieldPaste}/>}
     </div>
-    {touch && <form className="browser-live__type" onSubmit={submitTouchText}>
+    {touch && !article && <form className="browser-live__type" onSubmit={submitTouchText}>
       {/* Keep this local draft focused across keyboard resizing and renderer reconnection; sending still needs ready pixels. */}
       <Input ref={touchFieldRef} aria-label="브라우저에 입력할 내용" placeholder="선택한 곳에 입력됩니다" maxLength={2000} disabled={status === 'ended'}
         autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}/>
