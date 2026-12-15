@@ -10,17 +10,15 @@ Ghost의 Mac 앱은 Tauri 2 셸이다. UI와 API는 OS 서비스로 실행되는
 
 앱은 호스트를 시작하거나 종료하지 않는다. 연결할 수 없으면 `ghost service install` 실행을 안내하고 재연결을 기다린다. 호스트가 재시작되어 포트나 PID가 바뀌면 모든 창을 새로 연결한다.
 
-## 내 탭과 Ghost 화면
+## 내장 Chromium
 
-Mac 셸 0.2.7부터 브라우저의 **내 탭**은 [독립 WKWebView](src-tauri/src/browser.rs)가 페이지를 직접 렌더링한다. Ghost 주 창과 분리한 프로젝트 창에서만 `browser_tab` 명령을 허용한다. 외부 페이지에는 Tauri IPC나 Host 토큰을 주입하지 않는다. 게스트는 HTTPS DNS 주소를 사용하며 IP 리터럴·localhost·.local·자격이 포함된 주소를 거부한다. 이 검사는 DNS·네트워크 격리나 자동화 권한이 아니다. 탭은 창별 임시 웹 데이터 저장소를 공유하며 패널을 닫아도 유지되고 창을 다시 로드하면 사라진다.
+Mac 셸 0.2.8의 주 창은 [CEF 자식 뷰](src-tauri/cef/panel.mm)에 외부 페이지를 표시한다. 주소 또는 Google 검색어를 입력한다. ⌘T·⌘W·⌘L·⌘R로 새 탭·닫기·주소 선택·새로고침, ⌘[·⌘]로 이전·다음 페이지, ⌘=·⌘-·⌘0으로 크기를 조절한다. 패널을 접어도 탭은 유지된다. 앱을 종료하거나 Host가 바뀌면 내장 탭과 로그인 세션을 복원하지 않는다.
 
-주소 또는 Google 검색어를 입력한다. 브라우저에 포커스가 있을 때 ⌘T·⌘W·⌘L·⌘R로 새 탭·닫기·주소 선택·새로고침, ⌘[·⌘]로 이전·다음 페이지, ⌘=·⌘-·⌘0으로 크기를 조절한다. **Ghost 화면**은 별도의 Host Chromium 세션이다. 웹과 iPhone은 이 세션을 계속 사용한다.
+앱이 시작할 때 로컬 Host가 허용한 패널 하나를 첫 탐색 대화의 세션에만 연결한다. 같은 대화의 Ghost와 인증한 웹·iPhone은 Mac에서 선택한 탭을 사용한다. 다른 대화, 이미 실행 중인 별도 세션, 분리한 프로젝트 창과 패널이 없는 빌드는 Host의 실시간 화면을 사용한다. [연결 코드](src-tauri/src/chromium.rs)는 전용 파이프만 제공한다. 웹 페이지에 Host 인증이나 Tauri 권한을 주지 않는다.
 
-### Chromium 패널 통합 시험 (Apple Silicon, 개발 전용)
+### Chromium 패널 통합 시험
 
-저장소 루트에서 `bash apps/ghost-desktop/tests/cef-panel.sh`를 실행한다. 고정한 CEF arm64 SDK의 SHA-256을 확인하고 임시 Host·Mac 앱을 빌드한다. 앱의 실제 패널에 고정된 로컬 문서 하나를 렌더링하고 `agent-browser`가 편집한 값을 같은 대상에서 읽는다. Host의 `ChromeLoginObserver` 연결과 `ChromeViewportFrames`의 JPEG 수신을 확인한다. `dist/cef-check/shell.png`는 격리 앱의 확인용 화면이다. 개발용 임시 서명은 배포 서명이나 공증 검증을 대체하지 않는다.
-
-이 시험은 여러 CDP 클라이언트가 **같은 권한으로** 한 탭을 보는 경우에 한정한다. 서로 다른 CDP 세션도 같은 대상을 열거할 수 있으므로 이 연결을 대화별 권한 경계로 사용하면 안 된다. 실제 대화에 연결하기 전 대화 간 격리, 소유권 전환과 취소, 네트워크 정책, 앱 종료·재연결, 서명된 Helper와 원격 기기 입력을 검증해야 한다. 운영 빌드에는 이 시험 경로를 넣지 않는다.
+[릴리스 스크립트](../../scripts/release.ts)는 [stage-chromium.sh](scripts/stage-chromium.sh)로 Apple Silicon SDK의 SHA-256을 검사하고 프레임워크·라이선스·샌드박스 Helper를 묶는다. 서명한 로컬 앱과 UI 빌드를 준비한 뒤 저장소 루트에서 `GHOST_TEST_AGENT_BROWSER=/absolute/path/to/bundled/agent-browser bash apps/ghost-desktop/tests/cef-panel.sh`를 실행한다. 임시 Host와 설정으로 실제 HTTPS 이동, 탭 선택·닫기, 패널 복귀, Host의 페이지 변경과 실시간 프레임을 검사한다. 일반 PATH의 다른 agent-browser 버전은 배포 검증에 사용하지 않는다.
 
 ## 채팅 오버레이
 

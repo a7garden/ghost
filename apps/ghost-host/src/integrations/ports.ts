@@ -217,7 +217,7 @@ export type BrowserLiveInput =
   | { type: "viewport"; width: number; height: number }
   | { type: "navigate"; action: "back" | "forward" | "reload" };
 export interface BrowserOwnerEpoch { readonly control: object; readonly epoch: number }
-export interface BrowserSessionInfo extends BrowserSessionRef { engine: "chrome"; headed: boolean }
+export interface BrowserSessionInfo extends BrowserSessionRef { engine: "chrome"; headed: boolean; embedded?: boolean }
 export interface BrowserLogin { origin: string; username: string; password: string }
 
 export interface BrowserHandoffEnd {
@@ -226,6 +226,9 @@ export interface BrowserHandoffEnd {
 }
 
 export interface BrowserRunOptions {
+  /** A local Mac can request attachment only on an owner-initiated first open. */
+  embedded?: string;
+  embeddedTab?: string;
   /** Selected only on the first open of a conversation session. */
   engine?: "chrome";
   stdin?: string;
@@ -243,6 +246,7 @@ export interface BrowserRunOptions {
  * private, link-local or tailnet destinations, including page-issued requests). Implemented in src/integrations/browser.ts.
  */
 export interface BrowserPort {
+  registerPanel?(): Promise<{path:string;id:string;proxy:string}>;
   /** One command in the conversation's session. Secret material may only travel through `stdin`. */
   run(session: BrowserSessionRef, argv: string[], options?: BrowserRunOptions): Promise<BrowserCommandResult>;
   /** Host-only atomic issuer-field capture; protects the value from subsequent model output. */

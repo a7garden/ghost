@@ -123,6 +123,13 @@ pub fn install_shortcuts(app: tauri::AppHandle) {
                     .then(|| name.clone())
             })
         });
+        #[cfg(embedded_chromium)]
+        unsafe extern "C" {
+            fn ghost_cef_focus(view: *const NSView, move_focus: bool) -> bool;
+        }
+        #[cfg(embedded_chromium)]
+        let label =
+            label.or_else(|| unsafe { ghost_cef_focus(view, false) }.then(|| "main".to_owned()));
         let Some(shell) = label.and_then(|name| app.get_webview_window(&name)) else {
             return ptr.as_ptr();
         };
@@ -137,6 +144,10 @@ pub fn install_shortcuts(app: tauri::AppHandle) {
             return ptr.as_ptr();
         }
         if matches!(key.as_str(), "l" | "t" | "w") {
+            #[cfg(embedded_chromium)]
+            unsafe {
+                ghost_cef_focus(view, true);
+            }
             if let Some(parent) = DECKS.with_borrow(|all| {
                 all.get(shell.label())
                     .and_then(|deck| deck.tabs.values().next())
@@ -165,25 +176,9 @@ fn operate(
     url: Option<&str>,
     rect: Option<[f64; 4]>,
 ) -> Result<Value, String> {
-    #[cfg(cef_test)]
+    #[cfg(embedded_chromium)]
     if owner == "main" {
-        unsafe extern "C" {
-            fn ghost_cef_mount(view: *const WKWebView, x: f64, y: f64, w: f64, h: f64) -> bool;
-            fn ghost_cef_hide();
-        }
-        if action == "show" {
-            let [x, y, w, h] = rect.ok_or("Missing viewport")?;
-            if !unsafe { ghost_cef_mount(parent, x, y, w, h) } {
-                return Err("CEF failed".into());
-            }
-        } else if matches!(action, "hide" | "dispose" | "close") {
-            unsafe {
-                ghost_cef_hide();
-            }
-        }
-        return Ok(
-            json!({"title":"Chromium test","url":"about:blank","loading":false,"back":false,"forward":false,"error":null}),
-        );
+        return crate::chromium::operate(parent, key, action, rect);
     }
     let mtm = MainThreadMarker::new().ok_or("WebKit requires the main thread")?;
     DECKS.with_borrow_mut(|decks| apply(decks, owner, parent, key, action, url, rect, mtm))

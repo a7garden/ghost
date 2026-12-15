@@ -1,17 +1,16 @@
 fn main() {
-    println!("cargo:rerun-if-env-changed=GHOST_CEF_TEST_SDK");
-    println!("cargo:rustc-check-cfg=cfg(cef_test)");
-    if let Some(sdk) = std::env::var_os("GHOST_CEF_TEST_SDK") {
-        assert_eq!(std::env::var("PROFILE").unwrap(), "debug");
-        println!("cargo:rerun-if-changed=cef/probe.mm");
-        println!("cargo:rustc-cfg=cef_test");
+    println!("cargo:rerun-if-env-changed=GHOST_CEF_SDK");
+    println!("cargo:rustc-check-cfg=cfg(embedded_chromium)");
+    if let Some(sdk) = std::env::var_os("GHOST_CEF_SDK") {
+        println!("cargo:rerun-if-changed=cef/panel.mm");
+        println!("cargo:rustc-cfg=embedded_chromium");
         let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("probe.o");
         assert!(std::process::Command::new("clang++")
             .args([
                 "-std=c++20",
                 "-DCEF_API_VERSION=15600",
                 "-c",
-                "cef/probe.mm",
+                "cef/panel.mm",
                 "-I"
             ])
             .arg(sdk)

@@ -533,6 +533,13 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
     if (pathname === "/api/vault" || pathname.startsWith("/api/vault/")) return serveVault(request, url, core, vault);
     if (pathname.startsWith("/api/browser/") && (fetchSite === "cross-site" || (viaEdge && fetchSite === "same-site")))
       return error("forbidden", "다른 사이트에서는 브라우저를 조작할 수 없습니다.", 403);
+    if (pathname === "/api/browser/panel" && request.method === "POST") {
+      if (!injectToken || viaEdge || viaIdentity || bearerAccess?.principal.kind !== "owner" || fetchSite || request.headers.has("origin"))
+        return error("forbidden","Local Mac shell only",403);
+      if (!browser?.registerPanel) return error("unavailable","이 Host에서는 내장 브라우저를 사용할 수 없습니다.",503);
+      try { return Response.json(await browser.registerPanel(), {headers:{"cache-control":"no-store"}}); }
+      catch (caught) { return failure(caught); }
+    }
     const codingBrowser = /^\/api\/browser\/coding\/([A-Za-z0-9-]+)$/.exec(pathname);
     if (codingBrowser && request.method === "POST") {
       const { workbench } = deps;
@@ -544,7 +551,7 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
         return json({ conversationId });
       } catch (caught) { return failure(caught); }
     }
-    if (pathname.startsWith("/api/browser/")) return serveBrowser(request, url, core, browser, () => viaEdge || viaIdentity || authenticate(request) !== null, deps.logins ?? null);
+    if (pathname.startsWith("/api/browser/")) return serveBrowser(request, url, core, browser, () => viaEdge || viaIdentity || authenticate(request) !== null, deps.logins ?? null, injectToken && !viaEdge && !viaIdentity && bearerAccess?.principal.kind === "owner");
     if (pathname === "/api/shade") return serveShade(request, url, deps.shade ?? null);
     if (pathname.startsWith("/api/connect/")) return serveConnect(request, url, core, access, deps.localAccounts ?? null, publicOrigin);
     if (pathname.startsWith("/api/mail/")) return serveMail(request, url, deps.mail ?? null);

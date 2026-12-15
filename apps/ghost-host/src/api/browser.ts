@@ -49,15 +49,15 @@ async function body(request: Request): Promise<unknown> {
   try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw invalid("invalid browser JSON body"); }
 }
 /** Authentication is enforced by server.ts, including for paired owner-equivalent devices. */
-export async function serveBrowser(request: Request, url: URL, core: Core, browser: BrowserPort | null, isAuthorized?: () => boolean, logins: LoginShelf | null = null): Promise<Response> {
+export async function serveBrowser(request: Request, url: URL, core: Core, browser: BrowserPort | null, isAuthorized?: () => boolean, logins: LoginShelf | null = null, localOwner = false): Promise<Response> {
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { "cache-control": "no-store" } });
   try {
     if (!browser) throw new CommandError("unavailable", "the browser is not configured");
-    const open = /^\/api\/browser\/sessions\/([^/]{1,128})\/open$/.exec(url.pathname);
+    const open = /^\/api\/browser\/sessions\/([^/]{1,128})\/(open|select)$/.exec(url.pathname);
     if (open && request.method === "POST") {
       const conversationId = decodeURIComponent(open[1]!);
       const input = await body(request);
-      if (!input || typeof input !== "object" || !("url" in input) || typeof input.url !== "string") throw invalid("URL required");
+      if (!input || typeof input !== "object") throw invalid("URL required");
       const ghostId = core.ledger.defaultGhost()?.id;
       if (!ghostId) throw notFound("Ghost not found");
       const authorize = () => {
@@ -71,8 +71,19 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
           throw new CommandError("conflict", "직접 조작을 마친 뒤 이동하세요.");
       };
       authorize();
+      const embedded = "embedded" in input ? input.embedded : undefined;
+      if (embedded !== undefined && (!localOwner || typeof embedded !== "string" || !/^[a-f0-9-]{36}$/.test(embedded)))
+        throw new CommandError("forbidden", "Mac 앱에서만 브라우저를 연결할 수 있습니다.");
+      const tab = "tab" in input ? input.tab : undefined;
+      if ((embedded !== undefined || open[2] === "select") && (typeof embedded !== "string" || typeof tab !== "string" || !/^[a-f0-9-]{36}$/.test(tab))) throw invalid("Invalid panel tab");
+      const options = {authorize, ...(typeof embedded === "string" && typeof tab === "string" ? {embedded,embeddedTab:tab} : {})};
+      if (open[2] === "select") {
+        await browser.run({ ghostId, conversationId }, ["tab", "list"], options);
+        return json({ok:true});
+      }
+      if (!("url" in input) || typeof input.url !== "string") throw invalid("URL required");
       const target = await assertFetchableUrl(input.url, "url");
-      const result = await browser.run({ ghostId, conversationId }, ["open", target.href], { authorize });
+      const result = await browser.run({ ghostId, conversationId }, ["open", target.href], options);
       if (!result.ok) throw new CommandError("unavailable", "페이지를 열 수 없습니다.");
       return json({ ok: true });
     }

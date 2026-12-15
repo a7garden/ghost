@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight, Globe, Plus, RotateCw, Search, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { desktopInvoke } from '../host/desktop';
+import { useHost } from '../host/context';
 import './NativeBrowser.css';
 
 type Status = { url: string | null; title: string | null; loading: boolean; back: boolean; forward: boolean; error: string | null };
@@ -16,7 +17,10 @@ export function webDestination(input: string) {
 }
 
 /** WebKit owns page rendering, input and history. React draws only the browser chrome. */
-export function NativeBrowser({ visible }: { visible: boolean }) {
+export function NativeBrowser({ visible, panel, conversationId, onAttach }: { visible: boolean; panel:string; conversationId:string; onAttach(id:string):void }) {
+  const {client}=useHost();
+  const opening=useRef(false);
+  const [busy,setBusy]=useState(false);
   const [tabs, setTabs] = useState<Tab[]>(() => [fresh()]);
   const [index, setIndex] = useState(0);
   const tab = tabs[index] ?? tabs[0];
@@ -31,20 +35,51 @@ export function NativeBrowser({ visible }: { visible: boolean }) {
   }
   async function command(action: string, url?: string) {
     try {
-      const result = await invoke(key, action, { url });
+      if (action==='open'&&url) {
+        if(opening.current)return;
+        opening.current=true;
+        setBusy(true);
+        try {
+          await invoke(key,'prepare');
+          await client.browserOpen(conversationId,url,panel,key);
+          onAttach(conversationId);
+        } finally {opening.current=false;setBusy(false);}
+      }
+      const result = await invoke(key, action==='open'?'status':action);
       if (result) patch(key, { page: result, draft: undefined, error: undefined });
     } catch (reason) { patch(key, { error: String(reason) }); }
   }
+  async function select(i:number) {
+    if (opening.current || i===index) return;
+    if (!tabs[i].page) { setIndex(i);return; }
+    opening.current=true;
+    setBusy(true);
+    try {
+      await client.browserSelect(conversationId,panel,tabs[i].key);
+      setIndex(i);
+    } catch(reason) { patch(key,{error:String(reason)}); }
+    finally {opening.current=false;setBusy(false);}
+  }
   function add() {
-    if (tabs.length >= 12) return;
+    if (tabs.length >= 12 || opening.current) return;
     setTabs([...tabs, fresh()]);
     setIndex(tabs.length);
   }
-  function close(i: number) {
-    void invoke(tabs[i].key, 'close').catch(() => {});
+  async function close(i: number) {
+    if(opening.current)return;
     const rest = tabs.filter((_, j) => j !== i);
-    setTabs(rest.length ? rest : [fresh()]);
-    setIndex(Math.max(0, Math.min(rest.length - 1, index - Number(i < index))));
+    const next=Math.max(0, Math.min(rest.length - 1, index - Number(i < index)));
+    opening.current=true;
+    setBusy(true);
+    try {
+      if(i===index&&rest[next]?.page)await client.browserSelect(conversationId,panel,rest[next].key);
+      // A rejected first navigation may already have allocated a blank view.
+      if(tabs[i].page) await invoke(tabs[i].key,'close');
+      else await invoke(tabs[i].key,'close').catch(()=>{});
+      setTabs(rest.length ? rest : [fresh()]);
+      setIndex(next);
+    } catch(reason){patch(key,{error:String(reason)});}
+    finally {opening.current=false;setBusy(false);}
   }
   const shortcut = useEffectEvent((key: string) => {
     if (!visible) return;
@@ -132,14 +167,14 @@ export function NativeBrowser({ visible }: { visible: boolean }) {
         {tabs.map((item, i) => {
           const title = item.page?.title || item.page?.url || '새 탭';
           return <div key={item.key} className="native-tab" data-selected={i === index || undefined}>
-            <button role="tab" aria-selected={i === index} title={title} onClick={() => setIndex(i)}><Globe size={13}/><span>{title}</span></button>
+            <button role="tab" aria-selected={i === index} title={title} disabled={busy} onClick={() => void select(i)}><Globe size={13}/><span>{title}</span></button>
             <button aria-label={`${title} 닫기`} onClick={() => close(i)}><X size={13}/></button>
           </div>;
         })}
       </div>
       <button aria-label="새 탭 열기" title="새 탭 · ⌘T" disabled={tabs.length >= 12} onClick={add}><Plus size={17}/></button>
     </div>
-    <form className="native-address" onSubmit={event => {
+    <form className="native-address" aria-busy={busy} onSubmit={event => {
       event.preventDefault();
       const url = webDestination(field.current?.value ?? '');
       if (url) void command('open', url);
@@ -151,7 +186,7 @@ export function NativeBrowser({ visible }: { visible: boolean }) {
       </>}
       <label><Search size={16}/><input key={key} ref={field} aria-label="웹 주소" autoComplete="off" spellCheck={false} placeholder="Google 검색 또는 주소 입력" value={tab.draft ?? page?.url ?? ''}
         onFocus={event => event.currentTarget.select()} onChange={event => patch(key, { draft: event.target.value })}/>
-        <button type="submit" aria-label="이동"><ArrowRight size={16}/></button></label>
+        <button type="submit" disabled={busy} aria-label="이동"><ArrowRight size={16}/></button></label>
     </form>
     {error && <p role="alert">{error}</p>}
     {page && <div className="native-viewport" ref={canvas}/>}

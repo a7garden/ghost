@@ -222,12 +222,23 @@ run("tar", ["--format", "ustar", "--no-mac-metadata", "--no-xattrs", "-czf", hos
 // ── Shell ──────────────────────────────────────────────────────────────────
 step(`shell ${shellVersion}`);
 const desktop = join(repoRoot, "apps/ghost-desktop");
-run(tauri, ["build", "--bundles", "app"], { cwd: desktop, env: { ...signerEnv, APPLE_SIGNING_IDENTITY: identity } });
+const cef = join(out, "cef");
+run("bash", [join(desktop,"scripts/stage-chromium.sh"), cef, identity]);
+const macFiles = { "Frameworks": join(cef,"Frameworks") };
+run(tauri, ["build", "--bundles", "app", "--config", JSON.stringify({ bundle: { macOS: { files: macFiles } } })], {
+  cwd: desktop, env: { ...signerEnv, GHOST_CEF_SDK: join(cef,"sdk"), APPLE_SIGNING_IDENTITY: identity },
+});
 const bundle = join(desktop, "src-tauri/target/release/bundle/macos");
 const shellArchive = join(out, "Ghost.app.tar.gz");
 cpSync(join(bundle, "Ghost.app.tar.gz"), shellArchive);
 cpSync(join(bundle, "Ghost.app.tar.gz.sig"), join(out, "Ghost.app.tar.gz.sig"));
 run("codesign", ["--verify", "--deep", "--strict", join(bundle, "Ghost.app")]);
+const frameworks = join(bundle,"Ghost.app/Contents/Frameworks");
+const helper = join(frameworks, "Ghost Helper.app");
+if (!existsSync(join(frameworks,"Chromium Embedded Framework.framework/Chromium Embedded Framework")) ||
+    !run("codesign", ["-d","--entitlements",":-",helper],{capture:true}).includes("com.apple.security.cs.allow-jit"))
+  throw new Error("Missing Chromium framework or sandboxed JIT helper");
+rmSync(cef,{recursive:true,force:true});
 
 // ── iPhone app ─────────────────────────────────────────────────────────────
 // Development-signed so it installs over the air on the team's registered devices.

@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #[cfg(target_os = "macos")]
 mod browser;
+#[cfg(embedded_chromium)]
+mod chromium;
 mod companion;
 mod project_windows;
 
@@ -761,6 +763,16 @@ fn follow_host(ui: HostUi, root: PathBuf, exiting: Arc<AtomicBool>) {
     while !exiting.load(Ordering::Acquire) {
         match wait_for_endpoint(&client, &root, &exiting, EXTERNAL_RETRY_TIMEOUT) {
             Ok(endpoint) => {
+                #[cfg(embedded_chromium)]
+                if chromium::lost()
+                    && current
+                        .as_ref()
+                        .is_some_and(|prior: &Endpoint| prior.pid != endpoint.pid)
+                    && std::env::var_os("GHOST_CONSOLE_CONFIG").is_none()
+                {
+                    // A new Host has a new egress proxy and no authority over old tabs.
+                    relaunch(ui.window.app_handle());
+                }
                 if disconnected || current.as_ref() != Some(&endpoint) {
                     match ui.connect(&endpoint, current.is_none()) {
                         Ok(()) => {
@@ -957,6 +969,8 @@ fn main() {
         companion::companion_menu,
         companion::companion_drag
     ];
+    #[cfg(embedded_chromium)]
+    let panel = chromium::prepare();
     tauri::Builder::default()
         .plugin(ShortcutBuilder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -965,16 +979,19 @@ fn main() {
             #[cfg(target_os = "macos")]
             if payload.event() == tauri::webview::PageLoadEvent::Started {
                 let label = webview.label().to_owned();
-                let _ = webview.run_on_main_thread(move || browser::discard(&label));
+                let _ = webview.run_on_main_thread(move || {
+                    #[cfg(embedded_chromium)]
+                    if label == "main" {
+                        chromium::hide();
+                    }
+                    browser::discard(&label);
+                });
             }
         })
-        .setup(|app| {
-            #[cfg(cef_test)]
-            unsafe {
-                unsafe extern "C" {
-                    fn ghost_cef_start() -> bool;
-                }
-                assert!(ghost_cef_start());
+        .setup(move |app| {
+            #[cfg(embedded_chromium)]
+            if let Some(panel) = panel {
+                chromium::start(panel);
             }
             let origin: OriginCell = Arc::new(Mutex::new(None));
 

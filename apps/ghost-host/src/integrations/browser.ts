@@ -7,6 +7,7 @@ import type { Config } from "../config.ts";
 import { CommandError } from "../core/errors.ts";
 import { NoEffect, KnownOutcome } from "../core/effects.ts";
 import type { BrowserCommandResult, BrowserLiveInput, BrowserLiveEvent, BrowserLogin, BrowserOwnerEpoch, BrowserPort, BrowserRunOptions, BrowserSessionRef, VaultField } from "./ports.ts";
+import { EmbeddedLease } from "./embedded.ts";
 import { createEgressProxy, type EgressProxy } from "./egress-proxy.ts";
 import { assertFetchableUrl } from "./netguard.ts";
 import { confineDirChain, readFileNoFollow } from "../sandbox/workspace-env.ts";
@@ -61,6 +62,8 @@ interface LiveBridge {
 const expand = (path: string) => path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
 const nameFor = (id: string) => `ghost-${createHash("sha256").update(id).digest("hex").slice(0, 24)}`;
 interface Session {
+  embedded?: EmbeddedLease;
+  panelTabs?: Map<string,string>;
   ref: BrowserSessionRef;
   control: BrowserControl;
   engine?: BrowserRunOptions["engine"];
@@ -119,6 +122,30 @@ export class AgentBrowser implements BrowserPort {
   private readonly socketDir: string;
   private readonly key: string;
   private readonly sessionMap = new Map<string, Session>();
+  private readonly panels = new Map<string, EmbeddedLease>();
+  async registerPanel(){
+    if(this.stopping||this.panels.size>=3)throw new CommandError("conflict","Mac 브라우저를 연결할 수 없습니다.");
+    this.ensureSocketDir();
+    const proxy=await (this.proxy??=createEgressProxy());
+    const panel=await EmbeddedLease.listen(this.socketDir,()=>{
+      this.panels.delete(panel.id);
+      if(this.stopping)return;
+      for(const session of this.sessionMap.values()){
+        if(session.embedded!==panel)continue;
+        this.protectNativeGap(session);
+        void this.chain(session.ref,async()=>{
+          if(this.sessionMap.get(session.ref.conversationId)!==session)return;
+          this.disconnect(session,"session_ended");
+          session.control.close();
+          this.sessionMap.delete(session.ref.conversationId);
+          await this.invokeCli(session,["close"]).catch(()=>{});
+        });
+      }
+    });
+    if(this.stopping||this.panels.size>=3){panel.close();throw new CommandError("conflict","Mac 브라우저가 종료되었습니다.");}
+    this.panels.set(panel.id,panel);
+    return {path:panel.path,id:panel.id,proxy:proxy.url};
+  }
   private proxy: Promise<EgressProxy> | null = null;
   /** Admission is serialized; independent conversations may run concurrently. */
   private queue: Promise<unknown> = Promise.resolve();
@@ -316,7 +343,7 @@ export class AgentBrowser implements BrowserPort {
       // --restore and the network init still apply to this bootstrap just as to the real navigation.
       session.loginBootstrapping = true;
       try {
-        if (!(await this.invokeCli(session, ["open", "about:blank"], { authorize: options?.authorize })).ok) throw new CommandError("unavailable", "Could not initialize trusted browser input capture");
+        if (!(await this.invokeCli(session, session.embedded ? ["tab","list"] : ["open", "about:blank"], { authorize: options?.authorize })).ok) throw new CommandError("unavailable", "Could not initialize trusted browser input capture");
         await this.ensureLogin(session);
       } finally { session.loginBootstrapping = false; }
     }
@@ -325,6 +352,8 @@ export class AgentBrowser implements BrowserPort {
     return this.invokeCli(session, argv, options);
   }
   private async invokeCli(session: Session, argv: string[], options?: { stdin?: string; timeoutMs?: number; batch?: boolean; authorize?: () => void }): Promise<BrowserCommandResult> {
+    if(session.embedded&&argv[0]==="get"&&argv[1]==="cdp-url")
+      return {ok:true,data:{cdpUrl:session.embedded.endpoint(session)},error:null};
     const proxy = await (this.proxy ??= createEgressProxy());
     const name = nameFor(session.ref.conversationId);
     const download = join(this.root, "browser", "downloads", name);
@@ -333,7 +362,8 @@ export class AgentBrowser implements BrowserPort {
     catch { await this.stopDownloads(session); throw new CommandError("unavailable", "Browser download limit exceeded; session closed"); }
     const screenshot = argv[0] === "screenshot" ? join(download, `${randomUUID()}.${argv.includes("jpeg") ? "jpg" : "png"}`) : null;
     const command = screenshot ? ["screenshot", screenshot, ...argv.slice(1)] : argv;
-    const connection = ["--restore", session.privateRestoreKey ?? `ghost-${session.ref.ghostId}`,
+    const connection = session.embedded ? (argv[0] === "close" ? [] :
+      ["--cdp",session.embedded.endpoint(session),"--init-script",this.initPath]) : ["--restore", session.privateRestoreKey ?? `ghost-${session.ref.ghostId}`,
       "--executable-path", this.chrome,
       "--init-script", this.initPath,
       "--args", `--proxy-server=${proxy.url},--proxy-bypass-list=<-loopback>,--force-webrtc-ip-handling-policy=disable_non_proxied_udp`,
@@ -484,7 +514,7 @@ export class AgentBrowser implements BrowserPort {
     return Promise.allSettled([...this.sessionMap.values()].filter((session) => !session.active && this.isHeld(session)).map((session) => this.touch(session))).then(() => {});
   }
   private isHeld(session: Session) {
-    try { return session.control.mode === "pending" || this.held(session.ref); } catch { return false; }
+    try { return !!session.embedded || session.control.mode === "pending" || this.held(session.ref); } catch { return false; }
   }
   /** A read that resets both idle timers; it never admits a session that was closed meanwhile. */
   private touch(session: Session) {
@@ -531,10 +561,42 @@ export class AgentBrowser implements BrowserPort {
       return value;
     })));
   }
+  private async selectPanelTab(session:Session,key:string,authorize:()=>void){
+    const map=session.panelTabs??=new Map<string,string>();
+    const current=map.get(key);
+    for(let attempt=0;attempt<6;attempt++){
+      const result=await this.invoke(session,["tab","list"],{authorize});
+      const tabs=(result.data as {tabs?:Array<{targetId:string;url:string;active:boolean}>}|null)?.tabs;
+      if(!result.ok||!Array.isArray(tabs))break;
+      const target=tabs.find(t=>current?t.targetId===current:t.url==="about:blank#"+key);
+      if(target?.targetId){
+        for(const [k,v] of map)if(!tabs.some(t=>t.targetId===v))map.delete(k);
+        map.set(key,target.targetId);
+        if(!target.active){
+          const switched=await this.invoke(session,["tab",target.targetId],{authorize});
+          if(!switched.ok||this.activeTab((await this.invoke(session,["tab","list"],{authorize})).data)?.id!==target.targetId)break;
+          session.notice="The owner selected a different browser tab. Take a fresh snapshot before acting.";
+        }
+        return;
+      }
+      await Bun.sleep(100);
+    }
+    throw new CommandError("conflict","Mac에서 선택한 탭을 확인할 수 없습니다.");
+  }
   run(ref: BrowserSessionRef, argv: string[], options?: BrowserRunOptions) {
     return this.enqueueAgent(ref, async (session) => {
       if ((["click", "fill", "type", "press", "select", "check", "uncheck", "upload", "download"].includes(argv[0]!) || options?.sensitive) && !options?.authorize) throw new NoEffect("Browser mutation requires live Host authorization");
       options?.authorize?.();
+      if(options?.embedded){
+        const panel=this.panels.get(options.embedded);
+        if(!panel||!options.embeddedTab||!options.authorize||(!session.embedded&&argv[0]!=="open")||session.engine&&session.embedded!==panel)
+          throw new CommandError("conflict","이미 열린 브라우저를 사용하세요.");
+        panel.claim(session);
+        session.embedded=panel;
+        session.headed=true;
+        session.captureArmed=true;
+      }
+      if(session.embedded && argv[0]==="tab" && argv[1]!=="list")throw new NoEffect("The owner selects and closes shared tabs in the Mac panel");
       // This decision is already authoritative and needs no live Chrome state.
       // In particular, do not consult a closing/failed observer before denying
       // pixels that remain private across navigation and browser replacement.
@@ -548,6 +610,10 @@ export class AgentBrowser implements BrowserPort {
         if (argv[0] !== "open" || session.engine && session.engine !== options.engine) throw new NoEffect("Close the browser session before choosing a different engine");
       }
       session.engine ??= options?.engine ?? "chrome";
+      if(options?.embedded&&options.embeddedTab&&options.authorize){
+        await this.selectPanelTab(session,options.embeddedTab,options.authorize);
+        if(argv[0]==="tab")return {ok:true,data:null,error:null};
+      }
       if (options?.sensitive) {
         session.captureArmed = false;
         session.login?.clear();
@@ -697,7 +763,7 @@ export class AgentBrowser implements BrowserPort {
       }, options?.authorize);
     });
   }
-  sessions() { return [...this.sessionMap.values()].map((s) => ({ ...s.ref, engine: s.engine ?? "chrome" as const, headed: s.headed })); }
+  sessions() { return [...this.sessionMap.values()].map((s) => ({ ...s.ref, engine: s.engine ?? "chrome" as const, headed: s.headed, ...(s.embedded ? { embedded:true } : {}) })); }
   pageUrl(ref: BrowserSessionRef) {
     const session = this.sessionMap.get(ref.conversationId);
     const url = session?.ref.ghostId === ref.ghostId ? session.bridge?.page?.url ?? session.handoffUrl ?? null : null;
@@ -800,6 +866,7 @@ export class AgentBrowser implements BrowserPort {
     const previous = session.loginObserver;
     const mode = session.loginNeedsRecovery ?? (previous?.ended ? session.headed ? "native" : "headless" : undefined);
     if (!mode) return;
+    if(session.embedded) throw new CommandError("unavailable","브라우저 입력 보호가 중단되었습니다. Mac 앱을 다시 열어 주세요.");
     const recovery = (async () => {
       // Wait for earlier owner work to settle; its original caller still gets
       // its failure. Do not replay it or let that prior failure poison this action.
@@ -1021,7 +1088,7 @@ export class AgentBrowser implements BrowserPort {
     }
   }
   private async resumeClosedWindow(session: Session) {
-    if (!session.headed || this.sessionMap.get(session.ref.conversationId) !== session) return;
+    if (session.embedded || !session.headed || this.sessionMap.get(session.ref.conversationId) !== session) return;
     // A stream/window callback is not a fresh action. Preserve gap policy and
     // retired restore state until explicit recovery can isolate the runtime.
     const blocked = () => this.stopping || this.sessionMap.get(session.ref.conversationId) !== session ||
@@ -1197,6 +1264,7 @@ export class AgentBrowser implements BrowserPort {
       if (session.promoting || epoch !== session.control.epoch || generation !== (session.ownerGeneration ?? 0)) throw new CommandError("conflict","브라우저가 바뀌었어요. 새 화면에서 다시 선택해 주세요");
       if (input.type !== "viewport") await this.recoverLogin(session);
       if (this.sessionMap.get(ref.conversationId) !== session || epoch !== session.control.epoch || generation !== (session.ownerGeneration ?? 0)) throw new CommandError("conflict","Browser input session changed; use the fresh page");
+      if(input.type==="viewport" && session.embedded){this.requestChromeFrame(session);return;}
       if (input.type === "viewport") {
         session.bridge?.renderer?.invalidate();
         session.ownerBusy = this.invoke(session,["set","viewport",String(input.width),String(input.height)]).then(result => {
@@ -1358,6 +1426,7 @@ export class AgentBrowser implements BrowserPort {
       if (session.loginNeedsRecovery || session.loginObserver?.ended) throw new CommandError("unavailable","Private browser observation ended during handoff completion");
       // A live-view handoff never left headless mode: the Ghost continues on the page the owner left. A session
       // lost to a host restart is new and empty either way, so there is nothing to reopen.
+      if (session.embedded) return { fallback:false };
       if (!session.headed && session.handoffUrl === null) return { fallback: false };
       if (session.headed) {
         try {
@@ -1393,6 +1462,7 @@ export class AgentBrowser implements BrowserPort {
       try { await this.capture(session); } catch { session.login?.clear(); }
       if (!(await this.invoke(session, ["close"], { authorize })).ok) throw new CommandError("unavailable", "Could not close browser session");
       this.disconnect(session, "closed");
+      session.embedded?.close();
       this.clearFiles(session);
       session.control.close();
       this.sessionMap.delete(ref.conversationId);
@@ -1412,6 +1482,7 @@ export class AgentBrowser implements BrowserPort {
           this.sessionMap.delete(id);
         } catch (error) { failure = error; }
       }
+      for(const panel of this.panels.values())panel.close();
       if (this.proxy) { await (await this.proxy).close(); this.proxy = null; }
       if (failure) throw failure;
       // Every session of this root is closed; its ephemeral socket directory goes with them.

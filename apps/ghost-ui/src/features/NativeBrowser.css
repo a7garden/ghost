@@ -17,9 +17,7 @@
 .native-browser:not(:has(.native-viewport)) label { padding-block: 8px; padding-left: 16px; }
 .native-browser [role=alert] { font-size: 13px; color: var(--ghost-danger-ink); }
 .native-viewport { flex: 1; min-height: 0; }
-.browser-dock__modes { display: flex; gap: 2px; padding: 2px; background: var(--ghost-inset); border-radius: 8px; }
-.browser-dock__modes button { padding: 4px 9px; font-size: 12px; border-radius: 6px; color: var(--ghost-ink2); }
-.browser-dock__modes button[aria-pressed=true] { background: var(--ghost-surface); color: var(--ghost-ink); box-shadow: 0 1px 3px #0001; }
+
 
 /* The streamed browser uses the same address affordance as a native tab.
    Leave the live viewport its full measure, especially over a phone keyboard. */

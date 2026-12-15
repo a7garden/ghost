@@ -330,11 +330,16 @@ test("owner can open a public page before automation, but cannot open local serv
     f.ledger.tx(() => f.ledger.putGhost({ ...f.ledger.ghost(f.ghost.id), isDefault: true }));
     const url = new URL(`http://host/api/browser/sessions/${f.direct.id}/open`);
     const open = (target: string) => serveBrowser(new Request(url, { method: "POST", body: JSON.stringify({ url: target }) }), url, f.core, f.browser);
+    const attach = (local: boolean) => serveBrowser(new Request(url,{method:"POST",body:JSON.stringify({url:"https://example.com",embedded:crypto.randomUUID(),tab:crypto.randomUUID()})}),url,f.core,f.browser,()=>true,null,local);
+    expect((await attach(false)).status).toBe(403);
     expect((await open("http://127.0.0.1:62062")).status).toBe(403);
     expect((await open("https://example.com")).status).toBe(200);
     expect(f.browser.sessions().some(s => s.conversationId === f.direct.id)).toBe(true);
+    expect((await attach(true)).status).toBe(409);
+    expect(f.browser.sessions().some(s=>s.embedded)).toBe(false);
     f.ledger.tx(() => f.ledger.putGhost({ ...f.ledger.ghost(f.ghost.id), tools: [] }));
     expect((await open("https://example.com")).status).toBe(403);
+    expect((await attach(true)).status).toBe(403);
   } finally { await f.browser.shutdown(); f.core.stop(); await f.core.idle(); f.ledger.close(); }
 });
 

@@ -96,6 +96,7 @@ export type BrowserSession = {
   ghostId: string;
   engine: 'chrome';
   headed: boolean;
+  embedded?: boolean;
   /** The pending handoff question waiting on the owner for this conversation, when one is open. */
   handoffDecisionId: string | null;
 };
@@ -800,8 +801,12 @@ export class HostClient {
     return this.json(`/api/browser/coding/${encodeURIComponent(id)}`, { method: 'POST' });
   }
 
-  async browserOpen(conversationId: string, url: string): Promise<void> {
-    await this.json(`/api/browser/sessions/${encodeURIComponent(conversationId)}/open`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+  async browserOpen(conversationId: string, url: string, embedded?: string, tab?: string): Promise<void> {
+    await this.json(`/api/browser/sessions/${encodeURIComponent(conversationId)}/open`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, embedded, tab }) });
+  }
+
+  async browserSelect(conversationId: string, embedded: string, tab: string): Promise<void> {
+    await this.json(`/api/browser/sessions/${encodeURIComponent(conversationId)}/select`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({embedded,tab}) });
   }
 
   async browserWindow(conversationId: string): Promise<void> {
