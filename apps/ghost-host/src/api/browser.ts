@@ -1,6 +1,7 @@
 import { BROWSER_STREAM, browserRecord, articleDelta, type BrowserArticle, BrowserLoginFill, validate } from "@ghost/contract";
 import type { Core } from "../core/core.ts";
 import { matchesToolPatterns } from "@ghost/contract";
+import { screenOffer } from "../integrations/browser-video.ts";
 import { assertFetchableUrl } from "../integrations/netguard.ts";
 import { CommandError, invalid, notFound } from "../core/errors.ts";
 import type { LoginShelf } from "../integrations/login-shelf.ts";
@@ -109,11 +110,54 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
     }
     const sessions = browser.sessions();
     if (url.pathname === "/api/browser/sessions" && request.method === "GET") return json({ sessions: sessions.map((s) => ({ ...s, handoffDecisionId: core.ledger.pendingDecisions().find((d) => d.conversationId === s.conversationId && d.kind === "question" && d.proposal?.browserHandoff)?.id ?? null })) });
-    const match = /^\/api\/browser\/sessions\/([^/]{1,128})\/(live|input|window|login|fill|login\/shade)$/.exec(url.pathname);
+    const match = /^\/api\/browser\/sessions\/([^/]{1,128})\/(live|video|input|window|login|fill|login\/shade)$/.exec(url.pathname);
     if (!match) throw notFound("browser route not found");
     let id: string; try { id = decodeURIComponent(match[1]!); } catch { throw invalid("invalid conversation id"); }
     const session = sessions.find((s) => s.conversationId === id);
     if (!session) throw notFound("browser session not found");
+    if (match[2] === "video" && request.method === "POST") {
+      const input = await body(request);
+      if (!browser.video || !input || typeof input !== "object" || !("offer" in input) || !screenOffer(input.offer)) throw invalid("Invalid video offer");
+      if (isAuthorized && !isAuthorized()) throw new CommandError("forbidden", "Browser access expired");
+      const abort = new AbortController();
+      let stop: (() => void) | undefined, timer: NodeJS.Timeout | undefined;
+      let stream: ReadableStreamDefaultController<Uint8Array>;
+      const encoder = new TextEncoder();
+      const close = () => {
+        if (abort.signal.aborted) return;
+        abort.abort(); stop?.(); clearInterval(timer);
+        request.signal.removeEventListener("abort", close);
+        try { stream.close(); } catch { /* viewer cancelled */ }
+      };
+      const response = new ReadableStream<Uint8Array>({ start(c) { stream = c; }, cancel: close });
+      const send = (event: object) => {
+        if (!abort.signal.aborted) stream.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+      };
+      request.signal.addEventListener("abort", close, { once: true });
+      if (request.signal.aborted) close();
+      try {
+        const video = await browser.video(input.offer, abort.signal, close);
+        if (abort.signal.aborted || isAuthorized && !isAuthorized()) throw new CommandError("forbidden", "Browser access expired");
+        send({ type: "answer", sdp: video.answer });
+        let size = "";
+        stop = await browser.live(session, { maxFps: 30 }, event => {
+          if (abort.signal.aborted || isAuthorized && !isAuthorized() || event.type === "end") return close();
+          if (event.type === "page") send(event);
+          if (event.type !== "frame") return;
+          const next = event.width + ":" + event.height;
+          if (size && size !== next) return close(); // renegotiate only after a verified new viewport
+          if (!size) send({ type: "size", width: event.width, height: event.height });
+          size = next;
+          video.frame(event.data);
+        });
+        if (abort.signal.aborted) stop();
+        else timer = setInterval(() => {
+          if (isAuthorized && !isAuthorized() || (stream.desiredSize ?? 0) < -8) close();
+          else send({ type: "heartbeat" });
+        }, 2000).unref();
+      } catch (error) { close(); throw error; }
+      return new Response(response, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store, no-transform" } });
+    }
     if (match[2] === "live" && request.method === "GET") {
       const raw = url.searchParams.get("fps") ?? "8";
       if (!/^(?:[1-9]|[12][0-9]|30)$/.test(raw)) throw invalid("fps must be 1–30");

@@ -7,6 +7,8 @@ import type { Config } from "../config.ts";
 import { CommandError } from "../core/errors.ts";
 import { NoEffect, KnownOutcome } from "../core/effects.ts";
 import type { BrowserCommandResult, BrowserLiveInput, BrowserLiveEvent, BrowserLogin, BrowserOwnerEpoch, BrowserPort, BrowserRunOptions, BrowserSessionRef, VaultField } from "./ports.ts";
+import { startBrowserVideo } from "./browser-video.ts";
+import { PanelProfile } from "./browser-profile.ts";
 import { EmbeddedLease } from "./embedded.ts";
 import { createEgressProxy, type EgressProxy } from "./egress-proxy.ts";
 import { assertFetchableUrl } from "./netguard.ts";
@@ -63,6 +65,7 @@ const expand = (path: string) => path.startsWith("~/") ? join(homedir(), path.sl
 const nameFor = (id: string) => `ghost-${createHash("sha256").update(id).digest("hex").slice(0, 24)}`;
 interface Session {
   embedded?: EmbeddedLease;
+  profile?: PanelProfile;
   panelTabs?: Map<string,string>;
   ref: BrowserSessionRef;
   control: BrowserControl;
@@ -612,6 +615,17 @@ export class AgentBrowser implements BrowserPort {
       session.engine ??= options?.engine ?? "chrome";
       if(options?.embedded&&options.embeddedTab&&options.authorize){
         await this.selectPanelTab(session,options.embeddedTab,options.authorize);
+        if (session.embedded && !session.profile && argv[0] === "open") {
+          const profile = new PanelProfile(join(this.root, "browser"), this.key, ref);
+          session.profile = profile;
+          try {
+            await profile.connect(session.embedded.endpoint(session), session.panelTabs!.get(options.embeddedTab)!, options.authorize);
+          } catch {
+            profile.close();
+            session.notice = "Mac 브라우저의 저장된 로그인 상태를 복원하지 못해 임시 프로필을 사용합니다.";
+          }
+          options.authorize();
+        }
         if(argv[0]==="tab")return {ok:true,data:null,error:null};
       }
       if (options?.sensitive) {
@@ -660,6 +674,7 @@ export class AgentBrowser implements BrowserPort {
       let result: BrowserCommandResult;
       try {
         result = await this.invoke(session, command, options);
+        if (result.ok && session.profile && command[0] === "open") void session.profile.checkpoint();
         if (result.ok && staged && destination) {
           try {
             // Re-walk after Chrome's I/O: a container may have swapped directories while it ran.
@@ -1088,6 +1103,7 @@ export class AgentBrowser implements BrowserPort {
       }
     }
     if (reason && reason !== "engine_changed") {
+      session.profile?.close();
       clearTimeout(session.captureTimer); clearInterval(session.headedPoll);
       session.loginEpoch = (session.loginEpoch ?? 0) + 1; session.loginStarting = undefined;
       session.loginNeedsRecovery = undefined;
@@ -1207,6 +1223,12 @@ export class AgentBrowser implements BrowserPort {
     if (!bridge || !bridge.subscribers.size && !session.headed || this.stopping || this.sessionMap.get(session.ref.conversationId) !== session) return;
     clearTimeout(bridge.retry);
     bridge.retry = setTimeout(() => { void this.connect(session).catch(() => this.retryStream(session)); }, 750).unref();
+  }
+  video(offer: string, signal: AbortSignal, ended: () => void) {
+    // The guest Chromium is intentionally not the media encoder. This fixed
+    // system installation opens only an empty, disposable, pipe-owned target.
+    const encoder = responsibleLauncher(join(this.root, "browser"), "video-launch", CHROME);
+    return startBrowserVideo(encoder, offer, signal, ended);
   }
   async live(ref: BrowserSessionRef, options: { maxFps: number; mirror?: boolean }, sink: (event: BrowserLiveEvent) => void) {
     const session = this.existing(ref);
@@ -1488,6 +1510,7 @@ export class AgentBrowser implements BrowserPort {
       authorize?.();
       try { await this.capture(session); } catch { session.login?.clear(); }
       if (!(await this.invoke(session, ["close"], { authorize })).ok) throw new CommandError("unavailable", "Could not close browser session");
+      await session.profile?.checkpoint();
       this.disconnect(session, "closed");
       session.embedded?.close();
       this.clearFiles(session);
@@ -1498,9 +1521,12 @@ export class AgentBrowser implements BrowserPort {
   shutdown() {
     if (this.shutdownPromise) return this.shutdownPromise;
     this.stopping = true;
-    for (const session of this.sessionMap.values()) this.disconnect(session, "shutdown");
+    const profiles = [...this.sessionMap.values()].map(async session => {
+      if (session.profile) await session.profile.checkpoint();
+      this.disconnect(session, "shutdown");
+    });
     if (this.keepalive) { clearInterval(this.keepalive); this.keepalive = null; }
-    this.shutdownPromise = Promise.allSettled([...this.sessionQueues.values()]).then(() => this.enqueue(async () => {
+    this.shutdownPromise = Promise.allSettled([...this.sessionQueues.values(), ...profiles]).then(() => this.enqueue(async () => {
       let failure: unknown;
       for (const [id, session] of this.sessionMap) {
         try {

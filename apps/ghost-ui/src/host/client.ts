@@ -48,6 +48,7 @@ import type {
   WorkDetail,
   VoiceSettings,
 } from '@ghost/contract';
+import { receiveBrowserVideo } from './browser-video';
 import { BROWSER_STREAM, BrowserRecords, restoreArticle, type ArticlePatch, type BrowserArticle, TERMINAL_BEARER_PREFIX, TERMINAL_PROTOCOL, type TerminalCreate, type TerminalView } from '@ghost/contract';
 import type { FolderListing, WorkbenchChanges, WorkbenchFileDiff, WorkbenchState } from '@ghost/contract';
 
@@ -104,7 +105,7 @@ export type BrowserSession = {
 /** One line of a session's live stream: a JPEG frame, the page the Ghost is on, or the session's end. */
 export type BrowserLiveEvent =
   | BrowserArticle
-  | { type: 'frame'; data: string | Blob; width: number; height: number }
+  | { type: 'frame'; data: string | Blob | HTMLVideoElement; width: number; height: number }
   | { type: 'page'; url: string; title: string }
   | { type: 'end'; reason: string };
 
@@ -764,6 +765,13 @@ export class HostClient {
    * client ends. TextDecoderStream is missing in the iPhone shell's WKWebView, so the bytes
    * decode incrementally. 404 means the session is gone; abort `signal` to stop watching.
    */
+  browserVideo(conversationId: string, event: (event: BrowserLiveEvent) => void, signal: AbortSignal) {
+    return receiveBrowserVideo((offer, abort) => this.request(`/api/browser/sessions/${encodeURIComponent(conversationId)}/video`, {
+      method: 'POST', signal: abort, cache: 'no-store', headers: this.headers({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ offer }),
+    }), event, signal);
+  }
+
   async browserLive(conversationId: string, fps: number, onEvent: (event: BrowserLiveEvent) => void, signal: AbortSignal, mirror = false): Promise<void> {
     let response: Response;
     try {

@@ -261,6 +261,7 @@ export interface BrowserPort {
   sessions(): BrowserSessionInfo[];
   /** The page the session last reported, without running a command; null when unknown or it carries a protected value. */
   pageUrl?(session: BrowserSessionRef): string | null;
+  video?(offer: string, signal: AbortSignal, ended: () => void): Promise<{ answer: string; frame(data: string): void; close(): void }>;
   /** Shared local screencast, owner-only. Returns an unsubscribe function. */
   live(session: BrowserSessionRef, options: { maxFps: number; mirror?: boolean }, sink: (event: BrowserLiveEvent) => void): Promise<() => void>;
   /** Bind a trusted owner request to the browser state that admitted it. */

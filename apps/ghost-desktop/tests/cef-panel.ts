@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
 
 const [, , run, pid, executable] = process.argv;
 assert.ok(run?.startsWith(join(process.cwd(), 'dist/cef-check/run.')));
@@ -75,12 +77,35 @@ async function live(path: string, domain: string) {
 }
 try {
   await action('브라우저');
+  // Seed a single synthetic cookie for a reserved domain. The real CEF context
+  // must restore and re-encrypt it; no real login or third-party cookie is used.
+  const state = await (await fetch(`http://127.0.0.1:${host.port}/api/state`, {
+    headers: { Authorization: `Bearer ${host.token}` },
+  })).json();
+  const direct = state.conversations.find((c: any) => c.kind === 'direct');
+  const scope = createHash('sha256').update(JSON.stringify([direct.ghostId, direct.id])).digest('hex');
+  const directory = join(run, 'root/browser');
+  const key = hkdfSync('sha256', Buffer.from(readFileSync(join(directory, 'key'), 'utf8'), 'hex'), scope, 'ghost.panel.cookies.v1', 32);
+  const profile = join(directory, `panel-${scope}.enc`);
+  const iv = randomBytes(12);
+  const encrypt = createCipheriv('aes-256-gcm', key, iv);
+  const data = Buffer.concat([encrypt.update(JSON.stringify([{ domain: 'ghost-test.invalid', name: 'fixture', value: 'probe', secure: true, httpOnly: true, path: '/', expires: Date.now()/1000 + 300 }])), encrypt.final()]);
+  writeFileSync(profile, Buffer.concat([iv, encrypt.getAuthTag(), data]), { mode: 0o600 });
   await open('example.org', 'Example Domain');
   const { sessions } = await (await api('')).json();
   assert.equal(sessions.length, 1);
   assert.equal(sessions[0].embedded, true);
   const path = '/' + sessions[0].conversationId;
   await live(path, 'example.org');
+  assert.equal(direct.id, sessions[0].conversationId);
+  const saved = readFileSync(profile);
+  assert.notDeepEqual(saved.subarray(0, 12), iv);
+  assert.equal(statSync(profile).mode & 0o777, 0o600);
+  const decrypt = createDecipheriv('aes-256-gcm', key, saved.subarray(0, 12));
+  decrypt.setAuthTag(saved.subarray(12, 28));
+  const restored = JSON.parse(Buffer.concat([decrypt.update(saved.subarray(28)), decrypt.final()]).toString());
+  assert.ok(restored.some((c: any) => c.name === 'fixture' && c.value === 'probe' && c.domain === 'ghost-test.invalid' && c.httpOnly));
+  console.log('Signed CEF restored and checkpointed its encrypted persistent cookie');
   assert.equal((await api(path + '/open', { url: 'http://127.0.0.1:62062/' })).status, 403);
   await action('새 탭 열기');
   await open('www.wikipedia.org', 'Wikipedia');

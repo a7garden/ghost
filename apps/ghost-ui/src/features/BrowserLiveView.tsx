@@ -146,6 +146,8 @@ export function BrowserWorkspace({ conversationId, live }: { conversationId: str
 export function BrowserLiveView({ conversationId, compact = false, onUrl }: { conversationId: string; compact?: boolean; onUrl?(url: string): void }) {
   const { client } = useHost();
   const touch = useTouch();
+  const [video, setVideo] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
   const [automatic, setAutomatic] = useState(!compact);
   const [article, setArticle] = useState<Extract<BrowserLiveEvent, { type: 'mirror' }> | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -197,15 +199,17 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
     if (pending && (pending.width !== width || pending.height !== height)) return;
     const canvas = canvasRef.current;
     if (!canvas || token !== frameTokenRef.current) return;
-    const image = new Image();
-    const url = typeof data === 'string' ? null : URL.createObjectURL(data);
+    const image = data instanceof HTMLVideoElement ? data : new Image();
+    const url = data instanceof Blob ? URL.createObjectURL(data) : null;
     try {
-      image.src = url ?? `data:image/jpeg;base64,${data}`;
-      await image.decode();
+      if (image instanceof HTMLImageElement) {
+        image.src = url ?? `data:image/jpeg;base64,${data}`;
+        await image.decode();
+      }
       if (token !== frameTokenRef.current || canvasRef.current !== canvas) return;
       const pending = pendingViewportRef.current;
       if (pending && (pending.width !== width || pending.height !== height)) return;
-      if (image.naturalWidth !== width || image.naturalHeight !== height) {
+      if (image instanceof HTMLImageElement && (image.naturalWidth !== width || image.naturalHeight !== height)) {
         dimsRef.current = null;
         setDims(null);
         setInputError('브라우저 화면 크기가 맞지 않아요. Mac 창으로 열어 주세요.');
@@ -265,7 +269,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
     setArticle(null);
     let activeUrl: string | undefined;
     const connectedAt = performance.now();
-    void client.browserLive(conversationId, STREAM_FPS, event => {
+    const receive = (event: BrowserLiveEvent) => {
       if (controller.signal.aborted) return;
       if (performance.now() - connectedAt >= BACKOFF_MAX_MS) failuresRef.current = 0;
       if (event.type === 'frame') void drawFrame({ ...event, token: frameTokenRef.current });
@@ -296,7 +300,15 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
         setStatus('ended');
         setEndReason(event.reason);
       }
-    }, controller.signal, automatic && !compact).then(() => {
+    };
+    if (video) {
+      const fallback = () => {
+        if (!controller.signal.aborted) { setVideo(false); setVideoFailed(true); }
+      };
+      void client.browserVideo(conversationId, receive, controller.signal).then(fallback, fallback);
+      return;
+    }
+    void client.browserLive(conversationId, STREAM_FPS, receive, controller.signal, automatic && !compact).then(() => {
       // The server closed the stream without an end line: watch again.
       if (!controller.signal.aborted) scheduleReconnect();
     }).catch((caught: unknown) => {
@@ -305,7 +317,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
       if (caught instanceof HostError && caught.code === 'not_found') { statusRef.current = 'ended'; setStatus('ended'); setEndReason(null); return; }
       scheduleReconnect();
     });
-  }, [client, conversationId, drawFrame, scheduleReconnect, automatic, compact]);
+  }, [client, conversationId, drawFrame, scheduleReconnect, automatic, compact, video]);
   connectRef.current = connect;
 
   useEffect(() => {
@@ -334,7 +346,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
       if (moveGateRef.current.timer !== null) clearTimeout(moveGateRef.current.timer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [conversationId, automatic, compact]);
+  }, [conversationId, automatic, compact, video]);
 
   const send = useCallback((input: BrowserInput): Promise<void> => {
     // Do not queue owner gestures against a viewport whose matching JPEG has not decoded yet.
@@ -597,7 +609,12 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
     <header className="browser-live__bar">
       <span className="browser-live__state" data-state={displayStatus} title={statusText} aria-label={statusText} role="img"/>
       <span className="browser-live__url" title={page?.url ?? undefined}>{label}</span>
-      {!compact && (article || !automatic) && <button type="button" className="browser-live__mac" onClick={() => setAutomatic(!automatic)}>
+      {!compact && !article && typeof RTCPeerConnection !== 'undefined' && <button type="button" className="browser-live__mac"
+        disabled={!ready && !video} aria-pressed={video} title={video ? '기본 화면으로 전환' : 'WebRTC 영상으로 연결'}
+        onClick={() => { setVideoFailed(false); setVideo(!video); }}>
+        {video ? '영상 끄기' : '영상'}
+      </button>}
+      {!video && !compact && (article || !automatic) && <button type="button" className="browser-live__mac" onClick={() => setAutomatic(!automatic)}>
         {automatic ? '원본 보기' : '자동 보기'}
       </button>}
       {!article && <>
@@ -635,6 +652,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
         onClick={() => void send({ type: 'key', event: 'down', key: 'Enter', code: 'Enter' }).then(() => send({ type: 'key', event: 'up', key: 'Enter', code: 'Enter' }))}><CornerDownLeft size={15}/></button>
       <Button type="submit" size="icon" aria-label="글자 보내기" title="글자 보내기" className="rounded-pill" disabled={!ready}><Send/></Button>
     </form>}
+    {videoFailed && <span role="status">영상 연결이 끊겨 기본 화면으로 돌아왔습니다.</span>}
     {inputError && <InlineError>{inputError}</InlineError>}
   </div>;
 }
