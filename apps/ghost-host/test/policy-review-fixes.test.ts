@@ -547,7 +547,8 @@ async function scopedHostWork(options: { stagingAlias?: boolean; withoutGrant?: 
     if (!options.withoutGrant) h.ledger.putSetting("policy:scope-path-ghost:scope-1", h.ghost.id);
   });
   const thread = h.core.createDirectConversation(h.ghost.id, "Project", "scope-1");
-  const work = h.core.works.createRoot({ ghostId: h.ghost.id, title: "Edit", brief: "Edit project files", originConversationId: thread.id, scopeId: "scope-1", execution: { kind: "host", cwd: scopeDir } });
+  const work = h.core.works.createRoot({ ghostId: h.ghost.id, title: "Edit", brief: "Edit project files", originConversationId: thread.id, scopeId: "scope-1" });
+  expect(work.execution).toEqual({ kind: "host", cwd: scopeDir });
   await h.core.idle();
   const conversationId = h.ledger.work(work.id).conversationId!;
   h.ledger.setPiConversationId(conversationId, "scoped-host-pi");

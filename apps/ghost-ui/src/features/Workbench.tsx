@@ -200,7 +200,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
     return () => controller.abort();
   }, [client, revision]);
 
-  // A project's folders as a new agent sees them: the repositories its paths sit in come first.
+  // A project's folders as a new agent sees them: the first selected path stays first.
   useEffect(() => {
     if (!selected) return;
     const controller = new AbortController();
@@ -306,7 +306,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
 
   const [restart, setRestart] = useState<{ scope: string | null; folder: string | null }>();
   function newAgent(beside = false, previous?: Session) {
-    setRestart(previous ? { scope: selected, folder: previous.repo || /\/sandbox-[a-f0-9]{12}$/.test(previous.cwd) ? null : previous.cwd } : undefined);
+    setRestart(previous ? { scope: selected, folder: previous.repo || /\/sandbox-[a-f0-9]{12}$/.test(previous.cwd) ? projectFolder ?? null : previous.cwd } : undefined);
     if (inProject) { navigate(workbenchPath(selected, 'launch=1')); return; }
     setLayout(current => beside ? split(current, LAUNCH) : show(current, LAUNCH));
     if (compact) navigate(workbenchPath(selected, 'launch=1'));

@@ -138,8 +138,7 @@ export class Workbench {
   }
 
   /**
-   * Where a new agent of the project may work: the repository holding each project path first (a project often points at
-   * a repository's docs folder, while code work belongs at its top), then the path itself when it is not that top.
+   * Keep the selected folder first. A containing repository is an alternative, not the default.
    */
   async folders(scopeId: string): Promise<string[]> {
     let scope: Scope;
@@ -148,7 +147,7 @@ export class Workbench {
     for (const path of scope.paths) {
       const top = await readGit(path, ["rev-parse", "--show-toplevel"], 8192).catch(() => null);
       const repository = top && top.code === 0 && !top.truncated ? top.value.replace(/\n$/, "") : "";
-      for (const folder of repository ? [repository, path] : [path]) if (!folders.includes(folder)) folders.push(folder);
+      for (const folder of repository ? [path, repository] : [path]) if (!folders.includes(folder)) folders.push(folder);
     }
     return folders;
   }

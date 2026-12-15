@@ -215,6 +215,25 @@ test("owner routes authenticate, stream a snapshot and items, and answer a pause
   } finally { streamAbort.abort(); await server.stop(); await f.close(); }
 });
 
+test("an owner-selected folder is the working directory, not a file or shell boundary", async () => {
+  const f = fixture();
+  try {
+    const session = await f.sessions.create({ cwd: f.repo }, owner);
+    const outside = join(f.dir, "outside.txt");
+    const result: CodingSettled[] = [];
+    f.sessions.onSettled(report => result.push(report));
+    f.faux.setResponses([
+      fauxAssistantMessage(fauxToolCall("write", { path: outside, content: "file" }), { stopReason: "toolUse" }),
+      fauxAssistantMessage(fauxToolCall("bash", { command: `printf shell >> '${outside}'` }), { stopReason: "toolUse" }),
+      fauxAssistantMessage("Finished."),
+    ]);
+    await f.sessions.prompt(session.id, { text: "Use the adjacent file" });
+    await until(() => result.some(report => report.outcome === "done"));
+    expect(readFileSync(outside, "utf8")).toBe("fileshell");
+    expect(f.sessions.file(session.id, outside)).toBeNull();
+  } finally { await f.close(); }
+});
+
 test.skipIf(process.platform !== "darwin")("file escapes fail and a Seatbelt refusal needs explicit approval for that call only", async () => {
   const f = fixture();
   try {
