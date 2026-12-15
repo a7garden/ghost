@@ -1,3 +1,4 @@
+import { browserTransport } from './browserTransport';
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type CompositionEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { ArrowLeft, ArrowRight, CornerDownLeft, LoaderCircle, Monitor, RotateCw, Search, Send } from 'lucide-react';
 import { Button, InlineError, Input } from '../ui';
@@ -146,8 +147,6 @@ export function BrowserWorkspace({ conversationId, live }: { conversationId: str
 export function BrowserLiveView({ conversationId, compact = false, onUrl }: { conversationId: string; compact?: boolean; onUrl?(url: string): void }) {
   const { client } = useHost();
   const touch = useTouch();
-  const [video, setVideo] = useState(false);
-  const [videoFailed, setVideoFailed] = useState(false);
   const [automatic, setAutomatic] = useState(!compact);
   const [article, setArticle] = useState<Extract<BrowserLiveEvent, { type: 'mirror' }> | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -301,14 +300,12 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
         setEndReason(event.reason);
       }
     };
-    if (video) {
-      const fallback = () => {
-        if (!controller.signal.aborted) { setVideo(false); setVideoFailed(true); }
-      };
-      void client.browserVideo(conversationId, receive, controller.signal).then(fallback, fallback);
-      return;
-    }
-    void client.browserLive(conversationId, STREAM_FPS, receive, controller.signal, automatic && !compact).then(() => {
+    void browserTransport(
+      (sink, signal) => client.browserLive(conversationId, STREAM_FPS, sink, signal, automatic && !compact),
+      !compact && typeof RTCPeerConnection !== 'undefined'
+        ? (sink, signal) => client.browserVideo(conversationId, sink, signal) : null,
+      receive, controller.signal,
+    ).then(() => {
       // The server closed the stream without an end line: watch again.
       if (!controller.signal.aborted) scheduleReconnect();
     }).catch((caught: unknown) => {
@@ -317,7 +314,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
       if (caught instanceof HostError && caught.code === 'not_found') { statusRef.current = 'ended'; setStatus('ended'); setEndReason(null); return; }
       scheduleReconnect();
     });
-  }, [client, conversationId, drawFrame, scheduleReconnect, automatic, compact, video]);
+  }, [client, conversationId, drawFrame, scheduleReconnect, automatic, compact]);
   connectRef.current = connect;
 
   useEffect(() => {
@@ -346,7 +343,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
       if (moveGateRef.current.timer !== null) clearTimeout(moveGateRef.current.timer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [conversationId, automatic, compact, video]);
+  }, [conversationId, automatic, compact]);
 
   const send = useCallback((input: BrowserInput): Promise<void> => {
     // Do not queue owner gestures against a viewport whose matching JPEG has not decoded yet.
@@ -609,12 +606,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
     <header className="browser-live__bar">
       <span className="browser-live__state" data-state={displayStatus} title={statusText} aria-label={statusText} role="img"/>
       <span className="browser-live__url" title={page?.url ?? undefined}>{label}</span>
-      {!compact && !article && typeof RTCPeerConnection !== 'undefined' && <button type="button" className="browser-live__mac"
-        disabled={!ready && !video} aria-pressed={video} title={video ? '기본 화면으로 전환' : 'WebRTC 영상으로 연결'}
-        onClick={() => { setVideoFailed(false); setVideo(!video); }}>
-        {video ? '영상 끄기' : '영상'}
-      </button>}
-      {!video && !compact && (article || !automatic) && <button type="button" className="browser-live__mac" onClick={() => setAutomatic(!automatic)}>
+      {!compact && (article || !automatic) && <button type="button" className="browser-live__mac" onClick={() => setAutomatic(!automatic)}>
         {automatic ? '원본 보기' : '자동 보기'}
       </button>}
       {!article && <>
@@ -622,8 +614,8 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
       <button type="button" className="browser-live__icon" aria-label="앞으로" title="앞으로" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'forward' })}><ArrowRight size={15}/></button>
       <button type="button" className="browser-live__icon" aria-label="새로고침" title="새로고침" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'reload' })}><RotateCw size={15}/></button>
       </>}
-      <button type="button" className="browser-live__mac" disabled={status === 'ended'} onClick={openWindow}>
-        <Monitor size={13} aria-hidden="true"/>Mac 창으로 열기
+      <button type="button" className="browser-live__icon" aria-label="Mac 창으로 열기" title="Mac 창으로 열기" disabled={status === 'ended'} onClick={openWindow}>
+        <Monitor size={15} aria-hidden="true"/>
       </button>
     </header>
     {article && <article key={article.url} className="browser-article" aria-label="읽기 전용 본문" tabIndex={0}>
@@ -652,7 +644,6 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
         onClick={() => void send({ type: 'key', event: 'down', key: 'Enter', code: 'Enter' }).then(() => send({ type: 'key', event: 'up', key: 'Enter', code: 'Enter' }))}><CornerDownLeft size={15}/></button>
       <Button type="submit" size="icon" aria-label="글자 보내기" title="글자 보내기" className="rounded-pill" disabled={!ready}><Send/></Button>
     </form>}
-    {videoFailed && <span role="status">영상 연결이 끊겨 기본 화면으로 돌아왔습니다.</span>}
     {inputError && <InlineError>{inputError}</InlineError>}
   </div>;
 }
