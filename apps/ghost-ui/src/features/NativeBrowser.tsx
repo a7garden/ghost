@@ -2,19 +2,13 @@ import { ArrowLeft, ArrowRight, Globe, Plus, RotateCw, Search, X } from 'lucide-
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { desktopInvoke } from '../host/desktop';
 import { useHost } from '../host/context';
+import { BrowserSearch, webDestination, type SearchHit } from './BrowserSearch';
 import './NativeBrowser.css';
 
 type Status = { url: string | null; title: string | null; loading: boolean; back: boolean; forward: boolean; error: string | null };
-type Tab = { key: string; page?: Status; draft?: string; error?: string };
+type Tab = { key: string; page?: Status; draft?: string; hits?: SearchHit[]; error?: string };
 const fresh = (): Tab => ({ key: crypto.randomUUID() });
 const invoke = (key: string, action: string, args?: Record<string, unknown>) => desktopInvoke<Status | null>('browser_tab', { key, action, ...args });
-
-export function webDestination(input: string) {
-  const value = input.trim();
-  if (!value) return '';
-  if (/^[a-z][\w+.-]*:/i.test(value)) return value;
-  return /\s/.test(value) || (!/[./]/.test(value) && value !== 'localhost') ? 'https://www.google.com/search?q=' + encodeURIComponent(value) : 'https://' + value;
-}
 
 /** WebKit owns page rendering, input and history. React draws only the browser chrome. */
 export function NativeBrowser({ visible, panel, conversationId, onAttach }: { visible: boolean; panel:string; conversationId:string; onAttach(id:string):void }) {
@@ -33,6 +27,16 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach }: { vi
   function patch(id: string, next: Partial<Tab>) {
     setTabs(items => items.map(item => item.key === id ? { ...item, ...next } : item));
   }
+  async function search(query: string) {
+    if (opening.current) return;
+    opening.current = true;
+    setBusy(true);
+    try {
+      const hits = await client.browserSearch(conversationId, query);
+      patch(key, { hits, error: undefined });
+    } catch (reason) { patch(key, { error: String(reason) }); }
+    finally { opening.current = false; setBusy(false); }
+  }
   async function command(action: string, url?: string) {
     try {
       if (action==='open'&&url) {
@@ -46,7 +50,7 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach }: { vi
         } finally {opening.current=false;setBusy(false);}
       }
       const result = await invoke(key, action==='open'?'status':action);
-      if (result) patch(key, { page: result, draft: undefined, error: undefined });
+      if (result) patch(key, { page: result, hits: undefined, draft: undefined, error: undefined });
     } catch (reason) { patch(key, { error: String(reason) }); }
   }
   async function select(i:number) {
@@ -113,6 +117,7 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach }: { vi
   useLayoutEffect(() => {
     if (!visible) return;
     strip.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (tab.hits) return;
     if (!page) { field.current?.focus(); return; }
     const element = canvas.current;
     if (!element) return;
@@ -159,7 +164,7 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach }: { vi
       document.removeEventListener('visibilitychange', position);
       void invoke(key, 'hide').catch(() => {});
     };
-  }, [key, visible, Boolean(page)]);
+  }, [key, visible, Boolean(page), Boolean(tab.hits)]);
   const error = tab.error || page?.error;
   return <div className="native-browser" hidden={!visible}>
     <div className="native-tabs">
@@ -177,18 +182,20 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach }: { vi
     <form className="native-address" aria-busy={busy} onSubmit={event => {
       event.preventDefault();
       const url = webDestination(field.current?.value ?? '');
-      if (url) void command('open', url);
+      if (url === null) void search(field.current!.value.trim());
+      else if (url) void command('open', url);
     }}>
       {page && <>
         <button type="button" aria-label="뒤로" disabled={!page.back} onClick={() => void command('back')}><ArrowLeft size={17}/></button>
         <button type="button" aria-label="앞으로" disabled={!page.forward} onClick={() => void command('forward')}><ArrowRight size={17}/></button>
         <button type="button" aria-label={page.loading ? '로드 중지' : '새로고침'} onClick={() => void command(page.loading ? 'stop' : 'reload')}>{page.loading ? <X size={16}/> : <RotateCw size={16}/>}</button>
       </>}
-      <label><Search size={16}/><input key={key} ref={field} aria-label="웹 주소" autoComplete="off" spellCheck={false} placeholder="Google 검색 또는 주소 입력" value={tab.draft ?? page?.url ?? ''}
+      <label><Search size={16}/><input key={key} ref={field} aria-label="웹 주소" autoComplete="off" spellCheck={false} placeholder="웹 검색 또는 주소 입력" value={tab.draft ?? page?.url ?? ''}
         onFocus={event => event.currentTarget.select()} onChange={event => patch(key, { draft: event.target.value })}/>
         <button type="submit" disabled={busy} aria-label="이동"><ArrowRight size={16}/></button></label>
     </form>
     {error && <p role="alert">{error}</p>}
-    {page && <div className="native-viewport" ref={canvas}/>}
+    {tab.hits ? <BrowserSearch hits={tab.hits} busy={busy} open={url => void command('open', url)}
+      close={() => patch(key, { hits: undefined, draft: undefined })}/> : page && <div className="native-viewport" ref={canvas}/>}
   </div>;
 }

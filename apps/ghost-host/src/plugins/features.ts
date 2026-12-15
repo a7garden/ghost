@@ -18,7 +18,7 @@ import { createHostTools } from "../tools/host.ts";
 import { activityTools } from "../tools/activities.ts";
 
 export const WEB_TOOLS: readonly GhostTool[] = ["web_search", "web_read", "reach"];
-const WEB_INSTRUCTIONS = `You have live, read-only internet access: web_search finds pages, web_read reads any public URL, and reach covers platforms (X/Twitter search and profiles, YouTube search and subtitles, GitHub, Reddit, V2EX). Look things up yourself instead of asking the owner for sources, and never say you cannot access the web. The Work sandbox shell has no network; use these tools for anything online.`;
+const WEB_INSTRUCTIONS = `You have live, read-only internet access: web_search finds pages, web_read reads any public URL, and reach covers platforms (X/Twitter search and profiles, YouTube search and subtitles, GitHub, Reddit, V2EX). For general searches use web_search first, not browser navigation to Google. Read public results with web_read; reserve the browser for interactive pages or explicit browser requests. Never retry a CAPTCHA automatically. Look things up yourself instead of asking the owner for sources, and never say you cannot access the web. The Work sandbox shell has no network; use these tools for anything online.`;
 const DOCUMENT_INSTRUCTIONS = `document_scopes lists the owner's project Scopes you may read (design docs, QA reports, remaining-work notes); document_list and document_read open them. Read the relevant Scope before saying you cannot see a project.`;
 
 export interface FeatureServices {

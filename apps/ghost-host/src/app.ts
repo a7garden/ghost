@@ -62,6 +62,7 @@ export interface App {
   vault: Vault;
   /** Host-side Chrome; the owner's handoff live view reaches it through the API. */
   browser: BrowserPort | null;
+  reach: ReturnType<typeof createReach>;
   memory: MemoryStore;
   memoryDreams: MemoryDreams;
   mail: MailService;
@@ -244,6 +245,7 @@ export async function openApp(config: Config, { persistentTerminals = false, sin
       host,
       vault,
       browser,
+      reach: services.reach,
       logins,
       shade,
       localAccounts,
@@ -307,7 +309,7 @@ export async function serve(config: Config) {
     app.core.catalog.start(catalogChanged);
     app.core.codexCatalog.start(catalogChanged);
     const token = ownerToken(config.root);
-    server = startServer({ core: app.core, config, ownerToken: token, documents: app.documents, skills: app.skills, terminals: app.terminals, workbench: app.workbench, vault: app.vault, browser: app.browser, logins: app.logins, shade: app.shade, localAccounts: app.localAccounts, memory: app.memory, memoryDreams: app.memoryDreams, mail: app.mail, updater });
+    server = startServer({ core: app.core, config, ownerToken: token, documents: app.documents, skills: app.skills, terminals: app.terminals, workbench: app.workbench, vault: app.vault, browser: app.browser, reach: app.reach, logins: app.logins, shade: app.shade, localAccounts: app.localAccounts, memory: app.memory, memoryDreams: app.memoryDreams, mail: app.mail, updater });
     push = startPush(app.core, config);
     const hostFile = join(config.root, "host.json");
     writeFileSync(hostFile, `${JSON.stringify({ port: server.port, token, pid: process.pid } satisfies HostFile)}\n`, { mode: 0o600 });

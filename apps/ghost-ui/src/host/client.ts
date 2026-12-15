@@ -801,6 +801,12 @@ export class HostClient {
     return this.json(`/api/browser/coding/${encodeURIComponent(id)}`, { method: 'POST' });
   }
 
+  browserSearch(conversationId: string, query: string) {
+    return this.json<{ url: string; title: string; snippet: string }[]>(`/api/browser/sessions/${encodeURIComponent(conversationId)}/search`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query }),
+    });
+  }
+
   async browserOpen(conversationId: string, url: string, embedded?: string, tab?: string): Promise<void> {
     await this.json(`/api/browser/sessions/${encodeURIComponent(conversationId)}/open`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, embedded, tab }) });
   }

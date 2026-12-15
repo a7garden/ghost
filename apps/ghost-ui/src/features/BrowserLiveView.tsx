@@ -3,10 +3,23 @@ import { ArrowLeft, ArrowRight, CornerDownLeft, LoaderCircle, Monitor, RotateCw,
 import { Button, InlineError, Input } from '../ui';
 import { HostError, type BrowserInput } from '../host/client';
 import { useHost } from '../host/context';
+import { BrowserSearch, webDestination, type SearchHit } from './BrowserSearch';
 import { useTouch } from '../ui/adaptive';
 
 /** Frames per second asked of the host's screencast; enough to follow a Ghost at a fraction of the cost. */
-const STREAM_FPS = 8;
+const STREAM_FPS = 15;
+
+// Only combine adjacent events that have not yet left the queue.
+export function mergeWheel(prev: BrowserInput, next: BrowserInput) {
+  if (prev.type !== 'mouse' || next.type !== 'mouse' || prev.event !== 'wheel' || next.event !== 'wheel'
+    || prev.x !== next.x || prev.y !== next.y || prev.modifiers !== next.modifiers) return false;
+  const dx = (prev.deltaX ?? 0) + (next.deltaX ?? 0);
+  const dy = (prev.deltaY ?? 0) + (next.deltaY ?? 0);
+  if (Math.abs(dx) > 10000 || Math.abs(dy) > 10000) return false;
+  prev.deltaX = dx;
+  prev.deltaY = dy;
+  return true;
+}
 /** Pointer moves go out at most 20 times a second; the latest position wins. */
 const MOVE_MIN_MS = 50;
 const BACKOFF_BASE_MS = 500;
@@ -79,34 +92,36 @@ export function BrowserWorkspace({ conversationId, live }: { conversationId: str
     }).catch(() => {});
     return () => { active = false; };
   }, [client, conversationId, live]);
-  async function open(event: FormEvent) {
-    event.preventDefault();
-    const query = value.trim();
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  async function open(query: string) {
     if (busy || !query) return;
     setBusy(true);
     setError('');
     try {
-      const target = /^[a-z][a-z\d+.-]*:/i.test(query) ? query
-        : /\s/.test(query) || !/[./]/.test(query) && query !== 'localhost'
-          ? 'https://www.google.com/search?q=' + encodeURIComponent(query) : 'https://' + query;
+      const target = webDestination(query);
+      if (target === null) {
+        setHits(await client.browserSearch(conversationId, query));
+        return;
+      }
       await client.browserOpen(conversationId, target);
       setStarted(true);
+      setHits(null);
       setAddress(null);
     } catch (reason) { setError(reason instanceof Error ? reason.message : '페이지를 열 수 없습니다.'); }
     finally { setBusy(false); }
   }
   return <div className="browser-workspace">
-    <form onSubmit={open} className="browser-address" aria-busy={busy || undefined}>
+    <form onSubmit={event => { event.preventDefault(); void open(value.trim()); }} className="browser-address" aria-busy={busy || undefined}>
       <label>
         <Search size={16} aria-hidden="true"/>
-        <input aria-label="웹 주소" autoComplete="off" inputMode="url" enterKeyHint="go" autoCapitalize="none" spellCheck={false} placeholder="Google 검색 또는 주소 입력" value={value} onFocus={event => event.currentTarget.select()} onChange={event => setAddress(event.target.value)}/>
+        <input aria-label="웹 주소" autoComplete="off" inputMode="url" enterKeyHint="go" autoCapitalize="none" spellCheck={false} placeholder="웹 검색 또는 주소 입력" value={value} onFocus={event => event.currentTarget.select()} onChange={event => setAddress(event.target.value)}/>
       </label>
       <button type="submit" disabled={busy || !value.trim()} aria-label={busy ? '여는 중…' : '이동'} title="이동">
         {busy ? <LoaderCircle size={18} aria-hidden="true"/> : <ArrowRight size={18} aria-hidden="true"/>}
       </button>
     </form>
     {error && <p role="alert">{error}</p>}
-    {(live || started) && <BrowserLiveView conversationId={conversationId} onUrl={setPageUrl}/>}
+    {hits ? <BrowserSearch hits={hits} busy={busy} open={open} close={() => { setHits(null); setAddress(null); }}/> : (live || started) && <BrowserLiveView conversationId={conversationId} onUrl={setPageUrl}/>}
   </div>;
 }
 
@@ -140,6 +155,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
   const imageRef = useRef<HTMLImageElement | null>(null);
   const frameTokenRef = useRef(0);
   const inputQueueRef = useRef<Promise<void> | null>(null);
+  const waitingRef = useRef<{ input: BrowserInput; generation: number } | null>(null);
   const inputGenerationRef = useRef(0);
   const moveGateRef = useRef<{ at: number; timer: ReturnType<typeof setTimeout> | null }>({ at: 0, timer: null });
   const pointerRef = useRef({
@@ -278,7 +294,14 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
       return Promise.resolve();
     }
     const generation = inputGenerationRef.current;
+    const waiting = waitingRef.current;
+    if (waiting?.generation === generation && inputQueueRef.current && mergeWheel(waiting.input, input)) {
+      return inputQueueRef.current;
+    }
+    const queued = { input, generation };
+    waitingRef.current = queued;
     const pending = (inputQueueRef.current ?? Promise.resolve()).then(async () => {
+      if (waitingRef.current === queued) waitingRef.current = null;
       if (generation !== inputGenerationRef.current || statusRef.current === 'ended') {
         if (input.type === 'viewport' && pendingViewportRef.current === input) pendingViewportRef.current = null;
         return;

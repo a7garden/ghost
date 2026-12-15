@@ -296,6 +296,10 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 .browser-workspace > form input { background: var(--ghost-inset); flex: 1; min-width: 0; padding: 9px 12px; border-radius: var(--radius-control); font-size: 16px; }
 .browser-workspace > form button { padding: 8px; }
 .browser-workspace > form button:disabled { opacity: .5; }
+.browser-results { flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
+:is(.native-browser, .browser-workspace) .browser-results > button { display: grid; width: 100%; text-align: left; justify-content: stretch; gap: 4px; padding: 12px; }
+.browser-results > button:hover { background: var(--ghost-hover2); }
+.browser-results small, .browser-results span { opacity: .75; }
 .browser-workspace > .browser-live { flex: 1; min-height: 0; }
 .browser-workspace [role=alert] { color: var(--ghost-danger-ink); }
 .browser-pane__body[data-handoff] { display: block; overflow-y: auto; overscroll-behavior: contain; }

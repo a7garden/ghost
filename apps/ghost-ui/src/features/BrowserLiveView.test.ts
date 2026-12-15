@@ -1,14 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { keyInputOf, modifierBitsOf, viewportPoint } from './BrowserLiveView';
+import { mergeWheel, keyInputOf, modifierBitsOf, viewportPoint } from './BrowserLiveView';
 
-import { webDestination } from './NativeBrowser';
+import { webDestination } from './BrowserSearch';
 
 it('distinguishes an address from a search without submitting local or explicit schemes to search', () => {
   expect(webDestination('  example.com/path  ')).toBe('https://example.com/path');
-  expect(webDestination('blue & green')).toBe('https://www.google.com/search?q=blue%20%26%20green');
+  expect(webDestination('blue & green')).toBeNull();
   expect(webDestination('localhost')).toBe('https://localhost');
   expect(webDestination('file:///private/example')).toBe('file:///private/example');
   expect(webDestination('')).toBe('');
+});
+
+it('combines trackpad deltas without crossing targets, modifiers or host bounds', () => {
+  const wheel = { type: 'mouse', event: 'wheel', x: 10, y: 25, deltaY: 2 } as const;
+  const queued = { ...wheel };
+  for (let i = 0; i < 99; i++) expect(mergeWheel(queued, wheel)).toBe(true);
+  expect(mergeWheel(queued, { ...wheel, x: 11 })).toBe(false);
+  expect(mergeWheel(queued, { ...wheel, modifiers: 2 })).toBe(false);
+  expect(mergeWheel(queued, { ...wheel, deltaY: 9900 })).toBe(false);
+  expect(queued.deltaY).toBe(200);
 });
 
 describe('viewportPoint', () => {

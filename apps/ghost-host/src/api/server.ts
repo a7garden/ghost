@@ -35,7 +35,7 @@ import {
   parse,
 } from "@ghost/contract";
 import type { Config } from "../config.ts";
-import type { BrowserPort, DocumentsPort, SkillsPort } from "../integrations/ports.ts";
+import type { BrowserPort, ReachPort, DocumentsPort, SkillsPort } from "../integrations/ports.ts";
 import { listFolders } from "./folders.ts";
 import { PairingLimiter } from "./pairing-limit.ts";
 import { OAuthLogins } from "./oauth.ts";
@@ -134,7 +134,7 @@ type EventPayload =
   | { type: "device"; device: Device }
   | { type: "device.removed"; id: string };
 
-export function startServer(deps: { core: Core; config: Config; ownerToken: string; documents: DocumentsPort | null; skills: SkillsPort | null; terminals?: TerminalService | null; workbench?: Workbench | null; vault?: Vault | null; browser?: BrowserPort | null; logins?: LoginShelf | null; shade?: Shade | null; localAccounts?: LocalAccounts | null; mail?: MailService | null; updater?: Updater | null; memory?: MemoryStore | null; memoryDreams?: { request(ghostId: string): void } | null; quotas?: ProviderQuotas | null }) {
+export function startServer(deps: { core: Core; config: Config; ownerToken: string; documents: DocumentsPort | null; skills: SkillsPort | null; terminals?: TerminalService | null; workbench?: Workbench | null; vault?: Vault | null; browser?: BrowserPort | null; reach?: ReachPort | null; logins?: LoginShelf | null; shade?: Shade | null; localAccounts?: LocalAccounts | null; mail?: MailService | null; updater?: Updater | null; memory?: MemoryStore | null; memoryDreams?: { request(ghostId: string): void } | null; quotas?: ProviderQuotas | null }) {
   const { core, config, ownerToken, documents, skills, vault = null, browser = null, logins = null, shade = null, localAccounts = null, updater = null, memory = null, memoryDreams = null } = deps;
   const quotas = deps.quotas ?? new ProviderQuotas({ providers: () => core.ledger.providers(), secrets: core.secrets });
   const ownerHash = Buffer.from(hashSecret(ownerToken));
@@ -551,7 +551,7 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
         return json({ conversationId });
       } catch (caught) { return failure(caught); }
     }
-    if (pathname.startsWith("/api/browser/")) return serveBrowser(request, url, core, browser, () => viaEdge || viaIdentity || authenticate(request) !== null, deps.logins ?? null, injectToken && !viaEdge && !viaIdentity && bearerAccess?.principal.kind === "owner");
+    if (pathname.startsWith("/api/browser/")) return serveBrowser(request, url, core, browser, () => viaEdge || viaIdentity || authenticate(request) !== null, deps.logins ?? null, injectToken && !viaEdge && !viaIdentity && bearerAccess?.principal.kind === "owner", deps.reach);
     if (pathname === "/api/shade") return serveShade(request, url, deps.shade ?? null);
     if (pathname.startsWith("/api/connect/")) return serveConnect(request, url, core, access, deps.localAccounts ?? null, publicOrigin);
     if (pathname.startsWith("/api/mail/")) return serveMail(request, url, deps.mail ?? null);

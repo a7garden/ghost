@@ -343,6 +343,33 @@ test("owner can open a public page before automation, but cannot open local serv
   } finally { await f.browser.shutdown(); f.core.stop(); await f.core.idle(); f.ledger.close(); }
 });
 
+test("owner search uses reach without opening Chrome and checks grants after the read", async () => {
+  const f = fixture();
+  try {
+    const grant = (enabled: boolean) => f.ledger.tx(() => f.ledger.putGhost({
+      ...f.ghost, isDefault: true, tools: enabled ? [...BROWSER_TOOLS, "web_search"] : [...BROWSER_TOOLS],
+    }));
+    const url = new URL(`http://host/api/browser/sessions/${f.direct.id}/search`);
+    let calls = 0;
+    const search = (revoke = false) => serveBrowser(new Request(url, { method: "POST", body: JSON.stringify({ query: "한글 & 검색" }) }),
+      url, f.core, f.browser, () => true, null, false, {
+        search: async (query: string) => {
+          calls++;
+          expect(query).toBe("한글 & 검색");
+          if (revoke) grant(false);
+          return { ok: true, items: [{ url: "javascript:alert(1)" }, { url: "https://example.org", title: "Example" }] };
+        },
+      } as unknown as import("../src/integrations/ports.ts").ReachPort);
+    grant(false);
+    expect((await search()).status).toBe(403);
+    expect(calls).toBe(0);
+    grant(true);
+    expect(await (await search()).json()).toEqual([{ url: "https://example.org/", title: "Example", snippet: "" }]);
+    expect((await search(true)).status).toBe(403);
+    expect(f.browser.sessions()).toHaveLength(0);
+  } finally { await f.browser.shutdown(); f.core.stop(); await f.core.idle(); f.ledger.close(); }
+});
+
 const agentBrowserExecutable = process.env.GHOST_TEST_AGENT_BROWSER;
 const chromeExecutable = process.env.GHOST_TEST_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 (agentBrowserExecutable && process.platform === "darwin" && existsSync(chromeExecutable) ? test : test.skip)(

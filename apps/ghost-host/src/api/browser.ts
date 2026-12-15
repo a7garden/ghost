@@ -4,7 +4,7 @@ import { matchesToolPatterns } from "@ghost/contract";
 import { assertFetchableUrl } from "../integrations/netguard.ts";
 import { CommandError, invalid, notFound } from "../core/errors.ts";
 import type { LoginShelf } from "../integrations/login-shelf.ts";
-import type { BrowserLiveInput, BrowserPort } from "../integrations/ports.ts";
+import type { BrowserLiveInput, BrowserPort, ReachPort } from "../integrations/ports.ts";
 
 const MAX_BODY = 16 * 1024;
 /** Exact owner-input grammar; no arbitrary CDP commands or evaluation. */
@@ -49,11 +49,11 @@ async function body(request: Request): Promise<unknown> {
   try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw invalid("invalid browser JSON body"); }
 }
 /** Authentication is enforced by server.ts, including for paired owner-equivalent devices. */
-export async function serveBrowser(request: Request, url: URL, core: Core, browser: BrowserPort | null, isAuthorized?: () => boolean, logins: LoginShelf | null = null, localOwner = false): Promise<Response> {
+export async function serveBrowser(request: Request, url: URL, core: Core, browser: BrowserPort | null, isAuthorized?: () => boolean, logins: LoginShelf | null = null, localOwner = false, reach?: ReachPort | null): Promise<Response> {
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { "cache-control": "no-store" } });
   try {
     if (!browser) throw new CommandError("unavailable", "the browser is not configured");
-    const open = /^\/api\/browser\/sessions\/([^/]{1,128})\/(open|select)$/.exec(url.pathname);
+    const open = /^\/api\/browser\/sessions\/([^/]{1,128})\/(open|select|search)$/.exec(url.pathname);
     if (open && request.method === "POST") {
       const conversationId = decodeURIComponent(open[1]!);
       const input = await body(request);
@@ -71,6 +71,26 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
           throw new CommandError("conflict", "직접 조작을 마친 뒤 이동하세요.");
       };
       authorize();
+      if (open[2] === "search") {
+        if (!reach) throw new CommandError("unavailable", "Host에 웹 검색이 설정되지 않았습니다.");
+        const query = "query" in input && typeof input.query === "string" ? input.query.trim() : "";
+        if (!query || query.length > 500 || /[\x00-\x1f]/.test(query) || query.startsWith("-")) throw invalid("검색어를 확인해 주세요.");
+        const check = () => {
+          authorize();
+          if (!matchesToolPatterns(core.ledger.ghost(ghostId).tools, "web_search"))
+            throw new CommandError("forbidden", "웹 검색 권한이 없습니다.");
+        };
+        check();
+        const result = await reach.search(query, 8);
+        check();
+        if (!result.ok) throw new CommandError("unavailable", "웹 검색에 실패했습니다.");
+        return json(result.items.flatMap(({ url, title, text }) => {
+          if (!url || url.length > 4096 || !URL.canParse(url)) return [];
+          const link = new URL(url);
+          if (!/^https?:$/.test(link.protocol) || link.username || link.password) return [];
+          return [{ url: link.href, title: title?.slice(0, 180) || link.hostname, snippet: text?.slice(0, 240) ?? "" }];
+        }).slice(0, 8));
+      }
       const embedded = "embedded" in input ? input.embedded : undefined;
       if (embedded !== undefined && (!localOwner || typeof embedded !== "string" || !/^[a-f0-9-]{36}$/.test(embedded)))
         throw new CommandError("forbidden", "Mac 앱에서만 브라우저를 연결할 수 있습니다.");
