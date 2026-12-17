@@ -5,6 +5,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { createBashTool, createEditTool, createLsTool, createReadTool, createWriteTool, defineTool, type ExtensionFactory, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import type { CodingDialogOption } from "@ghost/contract";
+import { failureKind, recovery } from "../core/tool-failure.ts";
 import { invalid } from "../core/errors.ts";
 import { insidePath, buildSeatbeltPolicy, explainSeatbeltRefusal, SEATBELT_EXEC, seatbeltProfile, type SeatbeltBoundary, type SeatbeltPolicy } from "../sandbox/seatbelt.ts";
 import { killTree } from "../sandbox/workspace-env.ts";
@@ -13,7 +14,7 @@ import type { Dialogs } from "./dialogs.ts";
 import { type CodingFiles, readRegular, safePath, writePatch, writeRegular } from "./workspace.ts";
 
 const FILE_TOOLS = new Set(["read", "grep", "find", "ls", "edit", "write"]);
-export const PI_TOOLS = [...FILE_TOOLS, "bash", "ask_owner_choices", "codemode"];
+export const PI_TOOLS = [...FILE_TOOLS, "bash", "coding_job", "ask_owner_choices", "codemode"];
 const MAX_TIMEOUT = 15 * 60;
 
 const choices = Type.Object({
@@ -33,6 +34,7 @@ export function toolExtension(files: CodingFiles, dialogs: Dialogs, skillPath?: 
       if (!FILE_TOOLS.has(event.toolName)) return;
       try {
         const raw = "path" in event.input && typeof event.input.path === "string" ? event.input.path : ".";
+        if (!raw.trim() || raw.includes("\0")) throw invalid("A non-empty path without NUL is required");
         const write = event.toolName === "edit" || event.toolName === "write";
         // Don't pass the model's spelling to Pi: it also expands ~/ @ and file:// paths.
         const skill = event.toolName === "read" ? skillPath?.(raw) : null;
@@ -47,11 +49,13 @@ export function toolExtension(files: CodingFiles, dialogs: Dialogs, skillPath?: 
             throw invalid("Ghost Host state is private");
           }
         }
+        const info = lstatSync(path, { throwIfNoEntry: false });
+        if (!info && event.toolName !== "write") throw invalid("Path not found. Check the working directory and list its files first.");
+        if (info?.isDirectory() && (write || event.toolName === "read")) throw invalid("A file path is required. Use ls for directories.");
         const rel = relative(files.cwd, path);
         if (!directHostRoot && write && (rel === ".git" || rel.startsWith(".git/"))) throw invalid("file tools cannot rewrite git metadata");
         if (event.toolName === "write") {
           let previous: string | null = null;
-          const info = lstatSync(path, { throwIfNoEntry: false });
           if (info) previous = readRegular(path, 8 * 1024 * 1024).toString("utf8");
           beforeWrites.set(event.toolCallId, { path: rel, text: previous });
         }
@@ -60,9 +64,13 @@ export function toolExtension(files: CodingFiles, dialogs: Dialogs, skillPath?: 
     });
     pi.on("tool_result", event => {
       const before = beforeWrites.get(event.toolCallId);
-      if (!before || event.toolName !== "write") return;
       beforeWrites.delete(event.toolCallId);
-      if (event.isError || typeof event.input.content !== "string") return;
+      if (event.isError) {
+        const kind = failureKind(event.content.find(part => part.type === "text")?.text ?? "");
+        if (kind !== "other") return { content: [...event.content, { type: "text" as const, text: "[Ghost:" + kind + "] " + recovery[kind] }] };
+        return;
+      }
+      if (!before || event.toolName !== "write" || typeof event.input.content !== "string") return;
       const patch = writePatch(before.path, before.text, event.input.content);
       if (patch !== undefined) return { details: { patch } };
     });
@@ -215,54 +223,64 @@ async function shell(root: string, argv: string[], cwd: string, options: ShellOp
   finally { clearTimeout(timer); options.signal?.removeEventListener("abort", stop); }
 }
 
-export function codingBash(root: string, cwd: string, dialogs: Dialogs, git: { common: string; admin: string; branch: string | null } | null, hostPorts: ReadonlySet<number>, direct = false): ToolDefinition {
+type CodingGit = { common: string; admin: string; branch: string | null } | null;
+
+export function codingBash(root: string, cwd: string, dialogs: Dialogs, git: CodingGit, hostPorts: ReadonlySet<number>, direct = false): ToolDefinition {
   return { ...createBashTool(cwd, { exposeSessionEnvironment: false, operations: {
-    async exec(command, _cwd, options) {
-      if (direct) {
-        if (realpathSync(cwd) !== cwd) throw invalid("coding directory was replaced");
-        const argv = ["/bin/bash", "--noprofile", "--norc", "-c", command];
-        if (process.platform === "darwin") {
-          const profile = [
-            "(version 1)", "(allow default)",
-            '(deny file-read* file-write* (subpath (param "STATE")))',
-            ...Array.from(hostPorts, port => `(deny network-outbound (remote ip "*:${port}"))`),
-          ].join("\n");
-          argv.unshift(SEATBELT_EXEC, "-D", `STATE=${realpathSync(root)}`, "-p", profile);
-        }
-        return { exitCode: await shell(root, argv, cwd, options, options.onData) };
-      }
-      if (process.platform !== "darwin") throw new Error("coding bash requires macOS Seatbelt");
-      if (realpathSync(cwd) !== cwd) throw invalid("coding directory was replaced");
-      const cache = [".bun", ".cache", ".npm", "Library/Caches"].map(path => join(homedir(), path));
-      const boundary: SeatbeltBoundary = { writeRoots: [cwd, realpathSync(tmpdir()), ...cache], readRoots: git ? [git.common] : [], proxyPort: null };
-      // The session may write its own git state: the objects it creates, the one branch it owns
-      // and its worktree's private admin directory (index, HEAD, ORIG_HEAD). Nothing else in the
-      // common directory is writable, and a worktree on another branch earns no git write at all.
-      if (git && git.branch) boundary.git = { objects: join(git.common, "objects"), refs: [join(git.common, "refs/heads", git.branch)], admin: git.admin };
-      const policy = buildSeatbeltPolicy(homedir(), root, boundary);
-      policy.tempRoots = []; // Only the explicit system temp and package cache roots are writable.
-      const argv = ["/bin/bash", "--noprofile", "--norc", "-c", command];
-      const confined = seatbeltCommand(policy, argv, hostPorts);
-      let tail = "";
-      const exitCode = await shell(root, confined, cwd, options, data => {
-        options.onData(data);
-        tail = (tail + data.toString()).slice(-8000);
-      });
-      if (exitCode === 0 || !/operation not permitted|permission denied|sandbox(?:-exec)?[: ]/i.test(tail)) return { exitCode };
-      const refusal = explainSeatbeltRefusal(tail, { cwd, policy });
-      if (!refusal || /^(?:sandbox-exec:|sandbox_apply:)/m.test(tail)) return { exitCode };
-      if (command.length > 3600) {
-        options.onData(Buffer.from("\n[This command is too long to display in an approval dialog. Split it into smaller commands.]\n"));
-        return { exitCode };
-      }
-      const answer = await dialogs.ask({ kind: "approval", title: "작업 폴더 밖 명령을 허용할까요?",
-        message: `앞선 실행은 일부 작업을 이미 수행했을 수 있습니다. 허용하면 이 호출만 격리 없이 다시 실행합니다.\n\n${command}`,
-        tool: { name: "bash", summary: command.slice(0, 2000) },
-      }, { signal: options.signal });
-      if (answer.value !== "yes") return { exitCode };
-      options.signal?.throwIfAborted();
-      options.onData(Buffer.from("\n[The owner approved re-running this call outside Seatbelt.]\n"));
-      return { exitCode: await shell(root, argv, cwd, options, options.onData) };
-    },
+    exec: (command, _cwd, options) => runCommand(root, cwd, dialogs, git, hostPorts, direct, command, options),
   } }), executionMode: "sequential" };
+}
+
+export function backgroundRunner(root: string, cwd: string, git: CodingGit, ports: ReadonlySet<number>, direct: boolean) {
+  return async (command: string, timeout: number, signal: AbortSignal, onData: (chunk: Buffer) => void) =>
+    (await runCommand(root, cwd, null, git, ports, direct, command, { timeout, signal, onData })).exitCode;
+}
+
+// Both paths use exactly the same profile. Only foreground commands can request an approved second attempt.
+async function runCommand(root: string, cwd: string, dialogs: Dialogs | null, git: CodingGit, hostPorts: ReadonlySet<number>,
+  direct: boolean, command: string, options: ShellOptions & { onData: (chunk: Buffer) => void }) {
+  if (!command.trim() || command.includes("\0")) throw invalid("A non-empty command without NUL is required");
+  if (realpathSync(cwd) !== cwd) throw invalid("coding directory was replaced");
+  const argv = ["/bin/bash", "--noprofile", "--norc", "-c", command];
+  if (direct) {
+    if (process.platform === "darwin") {
+      const profile = [
+        "(version 1)", "(allow default)",
+        '(deny file-read* file-write* (subpath (param "STATE")))',
+        ...Array.from(hostPorts, port => `(deny network-outbound (remote ip "*:${port}"))`),
+      ].join("\n");
+      argv.unshift(SEATBELT_EXEC, "-D", `STATE=${realpathSync(root)}`, "-p", profile);
+    }
+    return { exitCode: await shell(root, argv, cwd, options, options.onData) };
+  }
+  if (process.platform !== "darwin") throw new Error("coding bash requires macOS Seatbelt");
+  const cache = [".bun", ".cache", ".npm", "Library/Caches"].map(path => join(homedir(), path));
+  const boundary: SeatbeltBoundary = { writeRoots: [cwd, realpathSync(tmpdir()), ...cache], readRoots: git ? [git.common] : [], proxyPort: null };
+  // The session may write its own git state: the objects it creates, the one branch it owns
+  // and its worktree's private admin directory (index, HEAD, ORIG_HEAD). Nothing else in the
+  // common directory is writable, and a worktree on another branch earns no git write at all.
+  if (git && git.branch) boundary.git = { objects: join(git.common, "objects"), refs: [join(git.common, "refs/heads", git.branch)], admin: git.admin };
+  const policy = buildSeatbeltPolicy(homedir(), root, boundary);
+  policy.tempRoots = []; // Only the explicit system temp and package cache roots are writable.
+  const confined = seatbeltCommand(policy, argv, hostPorts);
+  let tail = "";
+  const exitCode = await shell(root, confined, cwd, options, data => {
+    options.onData(data);
+    tail = (tail + data.toString()).slice(-8000);
+  });
+  if (!dialogs || exitCode === 0 || !/operation not permitted|permission denied|sandbox(?:-exec)?[: ]/i.test(tail)) return { exitCode };
+  const refusal = explainSeatbeltRefusal(tail, { cwd, policy });
+  if (!refusal || /^(?:sandbox-exec:|sandbox_apply:)/m.test(tail)) return { exitCode };
+  if (command.length > 3600) {
+    options.onData(Buffer.from("\n[This command is too long to display in an approval dialog. Split it into smaller commands.]\n"));
+    return { exitCode };
+  }
+  const answer = await dialogs.ask({ kind: "approval", title: "작업 폴더 밖 명령을 허용할까요?",
+    message: `앞선 실행은 일부 작업을 이미 수행했을 수 있습니다. 허용하면 이 호출만 격리 없이 다시 실행합니다.\n\n${command}`,
+    tool: { name: "bash", summary: command.slice(0, 2000) },
+  }, { signal: options.signal });
+  if (answer.value !== "yes") return { exitCode };
+  options.signal?.throwIfAborted();
+  options.onData(Buffer.from("\n[The owner approved re-running this call outside Seatbelt.]\n"));
+  return { exitCode: await shell(root, argv, cwd, options, options.onData) };
 }

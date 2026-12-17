@@ -13,7 +13,8 @@ import { installedSkillPath, PiExtensions, type PiResources } from "./extensions
 import { Dialogs } from "./dialogs.ts";
 import { CodingModels, type CodingModelSelection, type CodingModelSource } from "./models.ts";
 import { ghostCodingSessionId, type CodingRequester, type CodingSessionsPort, type CodingSettled } from "./ports.ts";
-import { codingBash, codingFileTools, toolExtension, PI_TOOLS } from "./tools.ts";
+import { CodingJobs } from "./jobs.ts";
+import { backgroundRunner, codingBash, codingFileTools, toolExtension, PI_TOOLS } from "./tools.ts";
 import { Transcript } from "./transcript.ts";
 import { codingUiTools, type CodingUi } from "./ui-tools.ts";
 import { changesFor, CodingFiles, prepareWorkspace, readRegular, safePath, worktreeGit } from "./workspace.ts";
@@ -45,12 +46,14 @@ interface CodingSessionOptions extends CodingModelSource {
   ledger: Ledger;
   log(message: string, detail?: unknown): void;
   authorizeGhost(requester: GhostRequester, id: string): void;
+  allowGhostJob?(requester: GhostRequester, id: string, turn: number): boolean;
   ui?: CodingUi;
   /** Where an owner session with no folder works; one empty directory per session. Default `~/Ghost`. */
   sandboxRoot?: string;
 }
 
 interface SessionHandle {
+  jobs: CodingJobs;
   record: CodingSessionRecord;
   directory: string;
   files: CodingFiles;
@@ -471,6 +474,7 @@ export class CodingSessions implements CodingSessionsPort {
     handle.transcript?.discardImages();
     handle.agent?.clearQueue();
     const stopping = handle.agent?.abort();
+    await handle.jobs.stopAll();
     handle.dialogs?.cancel();
     await stopping;
     await handle.run;
@@ -489,7 +493,7 @@ export class CodingSessions implements CodingSessionsPort {
     this.transcript(handle).queueImages(input.attachments);
     this.save(handle, { turn: Math.max(input.turn, handle.record.session.turn), state: "working", pendingDialog: null });
     const run = agent.prompt(input.text, { images: input.images, source: "rpc", expandPromptTemplates: handle.record.requester.kind === "owner" });
-    handle.run = run.then(() => agent.waitForIdle()).then(
+    handle.run = run.then(() => agent.waitForIdle()).finally(() => handle.jobs.stopAll()).then(
       () => this.finish(handle, input.turn),
       error => this.finish(handle, input.turn, error),
     ).catch(error => this.options.log("coding session settlement failed", error));
@@ -540,7 +544,7 @@ export class CodingSessions implements CodingSessionsPort {
 
   private makeHandle(record: CodingSessionRecord): SessionHandle {
     const directory = join(this.directory, record.session.id);
-    return { record, directory, files: new CodingFiles(record.session.cwd, join(directory, "artifacts")), listeners: new Set(),
+    return { record, directory, jobs: new CodingJobs(), files: new CodingFiles(record.session.cwd, join(directory, "artifacts")), listeners: new Set(),
       serial: Promise.resolve(), followUps: [], piSteeringImages: [], piFollowUpImages: [], aborting: false };
   }
 
@@ -637,15 +641,23 @@ export class CodingSessions implements CodingSessionsPort {
     if (external) this.piExtensions.observe(external, resources);
     const error = resources.getExtensions().errors.find(error => error.path.startsWith("<inline:"));
     if (error) throw new Error(`coding extension initialization failed: ${error.error}`);
-    const tools = allowlist ?? ["+codemode", ...offered.map(name => `+${name}`)];
+    const tools = allowlist ?? ["+codemode", "+coding_job", ...offered.map(name => `+${name}`)];
     const git = worktreeGit(handle.record.session);
+    const job = handle.jobs.tool(backgroundRunner(this.root, files.cwd, git, this.hostPorts, direct), () => {
+      if (this.stopping || handle.aborting || handle.record.active === null) return null;
+      const live = this.piConfig.effective(id).toolAllowlist;
+      if (live && (!live.includes("bash") || !live.includes("coding_job"))) return null;
+      const { requester, active } = handle.record;
+      if (requester.kind === "ghost" && !this.options.allowGhostJob?.(requester, id, active)) return null;
+      return active;
+    });
     const { session } = await createAgentSession({ cwd: files.cwd, agentDir: anchor,
       model: selected.model, modelRuntime: selected.runtime, thinkingLevel: selected.thinking,
       resourceLoader: resources, settingsManager: settings,
       sessionManager: handle.manager!,
       // PowerShell has no Ghost execution boundary; never expose Pi's unwrapped implementation.
       tools, excludeTools: ["powershell"],
-      customTools: [...(direct ? [] : codingFileTools(files, this.root, skillPath)), codingBash(this.root, files.cwd, dialogs!, git, this.hostPorts, direct), ...uiTools],
+      customTools: [job, ...(direct ? [] : codingFileTools(files, this.root, skillPath)), codingBash(this.root, files.cwd, dialogs!, git, this.hostPorts, direct), ...uiTools],
     });
     try {
       await dialogs!.bind(session, error => {

@@ -5,6 +5,7 @@ import {
   type Extension,
 } from "@earendil-works/pi-durable";
 import type { Core } from "../core/core.ts";
+import { invalid } from "../core/errors.ts";
 import { NoEffect } from "../core/effects.ts";
 import { digestOf } from "../core/ids.ts";
 import { provenHostCommandFacts } from "../integrations/host.ts";
@@ -161,6 +162,12 @@ export function createHostTools(core: Core, host: HostPort): Extension {
     async execute(args, api) {
       try {
         const scope = requireAllowed(core, api, "host_command_propose");
+        if (!args.program.trim() || /[\0\r\n]/.test(args.program) || (!args.program.startsWith("/") && /\s/.test(args.program))) {
+          throw invalid("Invalid argument: program must be a single executable. Put each argument in args; do not send a shell command.");
+        }
+        if (!args.cwd.trim() || /[\0\r\n]/.test(args.cwd) || args.cwd.split("/").includes("..")) {
+          throw invalid("Invalid argument: use the working directory path without traversal.");
+        }
         const result = await host.inspect(args, () => policyRead(core, scope.conversation.id, { tool: "host_command_propose", target: { kind: "mac", id: null }, access: "read", reversible: true, external: false, amount: null }, api));
         if (result !== null) {
           return {

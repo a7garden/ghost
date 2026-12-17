@@ -94,6 +94,65 @@ test("an owner session with no folder works in its own empty sandbox; a Ghost st
   } finally { await f.close(); }
 });
 
+test("enabling only coding_job cannot grant shell access", async () => {
+  const f = fixture();
+  try {
+    const session = await f.sessions.create({}, owner);
+    await f.sessions.setPiSession(session.id, { toolAllowlist: ["coding_job"] });
+    const outcomes: CodingSettled[] = [];
+    f.sessions.onSettled(outcome => outcomes.push(outcome));
+    f.faux.setResponses([
+      fauxAssistantMessage(fauxToolCall("coding_job", { action: "start", command: "touch unwanted" }), { stopReason: "toolUse" }),
+      context => {
+        const result = context.messages.at(-1);
+        expect(result?.role === "toolResult" && result.isError).toBe(true);
+        return fauxAssistantMessage("Denied.");
+      },
+    ]);
+    await f.sessions.prompt(session.id, { text: "Try a job" });
+    await until(() => outcomes[0]);
+    expect(outcomes[0]?.finalText).toBe("Denied.");
+    expect(readdirSync(session.cwd)).not.toContain("unwanted");
+  } finally { await f.close(); }
+});
+
+test("embedded Pi can poll a background job and the turn cancels an unfinished job", async () => {
+  const f = fixture();
+  try {
+    const session = await f.sessions.create({}, owner);
+    const outcomes: CodingSettled[] = [];
+    f.sessions.onSettled(outcome => outcomes.push(outcome));
+    let id = "";
+    f.faux.setResponses([
+      fauxAssistantMessage(fauxToolCall("coding_job", { action: "start", command: "sleep 30" }), { stopReason: "toolUse" }),
+      context => {
+        const result = context.messages.at(-1);
+        if (result?.role !== "toolResult" || result.content[0]?.type !== "text") throw new Error("missing job");
+        id = JSON.parse(result.content[0].text).id;
+        return fauxAssistantMessage(fauxToolCall("coding_job", { action: "status", id }), { stopReason: "toolUse" });
+      },
+      context => {
+        expect(JSON.stringify(context.messages.at(-1))).toContain("running");
+        return fauxAssistantMessage("Stop now.");
+      },
+    ]);
+    await f.sessions.prompt(session.id, { text: "Start and check" });
+    await until(() => outcomes[0]);
+    expect(outcomes[0]?.outcome).toBe("done");
+    expect(id).toBeTruthy();
+    f.faux.setResponses([
+      fauxAssistantMessage(fauxToolCall("coding_job", { action: "status", id }), { stopReason: "toolUse" }),
+      context => {
+        expect(JSON.stringify(context.messages.at(-1))).toContain("cancelled");
+        return fauxAssistantMessage("Checked.");
+      },
+    ]);
+    await f.sessions.prompt(session.id, { text: "Check cancellation" });
+    await until(() => outcomes[1]);
+    expect(outcomes[1]?.finalText).toBe("Checked.");
+  } finally { await f.close(); }
+});
+
 test("faux provider streams thinking/text, sees the image, and persists edit and write patches and transcript IDs", async () => {
   const f = fixture();
   try {
@@ -110,7 +169,7 @@ test("faux provider streams thinking/text, sees the image, and persists edit and
         expect(system).toContain("ALLOWED_AGENTS_CONTEXT");
         expect(system).not.toContain("ALLOWED_CLAUDE_CONTEXT");
         expect(system).not.toContain("FORBIDDEN_");
-        expect(getCurrentTools(context.messages).map(tool => tool.name).sort()).toEqual(["ask_owner_choices", "bash", "codemode", "edit", "read", "write"]);
+        expect(getCurrentTools(context.messages).map(tool => tool.name).sort()).toEqual(["ask_owner_choices", "bash", "codemode", "coding_job", "edit", "read", "write"]);
         const user = context.messages.find(msg => msg.role === "user");
         expect(user?.role === "user" && Array.isArray(user.content) && user.content.some(block => block.type === "image" && block.mimeType === "image/png")).toBe(true);
         return fauxAssistantMessage([fauxThinking("considering"), fauxText("I will edit."), fauxToolCall("edit", { path: "index.txt", edits: [{ oldText: "before", newText: "after" }] })], { stopReason: "toolUse" });

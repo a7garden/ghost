@@ -79,6 +79,7 @@ describe("repeat guard (R8)", () => {
       const first = await call(publish, args, apiOf("pi-work", "call-1"));
       expect(first.isError).toBe(true);
       expect(contentOf(first)).not.toContain("[Host]");
+      expect(contentOf(first)).toContain("[Ghost:missing]");
 
       const second = await call(publish, args, apiOf("pi-work", "call-2"));
       expect(contentOf(second)).not.toContain("[Host]");

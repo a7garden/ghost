@@ -219,6 +219,7 @@ export async function openApp(config: Config, { persistentTerminals = false, sin
     const codingSessions = (openedCodingSessions = config.coding === false ? null : new CodingSessions({
       root: config.root, ledger, settings: () => { core.codexCatalog.sync(); return ledger.settings(); }, secrets: core.secrets, catalog: core.catalog, log,
       authorizeGhost: (requester, id) => core.coding.authorizeEmbeddedCreate(requester, id),
+      allowGhostJob: (requester, id, turn) => core.coding.uiAuthority(id, requester, turn) !== null,
       ui: { registry: codingUi, authority: new CodingUiAuthority(core, id => workbench?.projectForSession(id) ?? null) },
     }));
     core.setCodingSessions(codingSessions);

@@ -30,6 +30,8 @@ UI를 수정하면서 보려면 이 Host를 둔 채 [Vite를 연결](apps/ghost-
 
 ## 검사
 
+도구별 성공률·반복 실패와 현재 설정은 `ghost tool-health --days 7`로 확인한다. [진단 범위와 해석](docs/local-operations.md#도구-진단) · [코딩 세션의 백그라운드 명령](docs/coding-session.md#백그라운드-명령)
+
 | 저장소 루트에서 | 범위 |
 | --- | --- |
 | `bun run typecheck` | 계약과 Host |

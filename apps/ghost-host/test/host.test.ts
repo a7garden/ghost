@@ -196,6 +196,14 @@ describe("guarded Mac host", () => {
       h.ledger.setPiConversationId(ghost.directConversationId, "read-argv");
       const tool = createHostTools(h.core, f.host).tools!.find((tool) => tool.name === "host_command_propose")!;
       const invoke = tool.execute as unknown as (input: HostCommand, api: ToolExecutionApi) => Promise<unknown>;
+      const count = calls.length;
+      const invalidCall = await invoke({ ...command(f.root), program: "ls -la" }, {
+        conversationId: "read-argv", callId: "bad-program", taskId: hostTaskId(),
+      } as unknown as ToolExecutionApi);
+      expect(invalidCall).toMatchObject({ isError: true });
+      expect(JSON.stringify(invalidCall)).toContain("single executable");
+      expect(h.ledger.effectByCall(ghost.directConversationId, "bad-program")).toBeNull();
+      expect(calls).toHaveLength(count);
       for (const [index, [program, args]] of cases.entries()) {
         const before = calls.length;
         const result = await invoke({ ...command(f.root), program, args }, {

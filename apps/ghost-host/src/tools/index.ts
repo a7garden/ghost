@@ -3,6 +3,7 @@ import { DESKTOP_TOOLS, FINANCE_TOOLS, HOST_TOOLS, matchesToolPatterns } from "@
 import type { Extension, ToolExecutionApi, ToolExecutionResult, ToolPark } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import type { Core } from "../core/core.ts";
+import { failureKind, recovery } from "../core/tool-failure.ts";
 import { CLOCK_INSTRUCTIONS } from "../core/clock.ts";
 import { describeWork } from "../core/works.ts";
 import { firstLine, workAllowsTool } from "./shared.ts";
@@ -131,20 +132,24 @@ function repeatGuard(core: Core, extension: Extension): Extension {
         const conversation = core.ledger.conversationByPiId(String(api.conversationId));
         const message = ((result.output ?? [])).map((part) => (part.type === "text" ? part.text : "")).join("\n").trim();
         if (!conversation || !result.isError || message === "") return result;
+        const kind = failureKind(message);
         const count = core.repeats.record(conversation.id, tool.name, message);
         if (count === REPEAT_EXPLAIN) {
           return {
             ...result,
-            output: [{ type: "text", text: `${message}\n\n[Host] ${tool.name} refused exactly this way ${count} times: the constraint is real, and the same call will fail the same way again. ${repeatHint(message)}` }],
+            output: [{ type: "text", text: `${message}\n\n[Host] ${tool.name} refused exactly this way ${count} times: the constraint is real, and the same call will fail the same way again. ${kind === "uncertain" || kind === "timeout" ? recovery[kind] : repeatHint(message)}` }],
           };
         }
         if (count >= REPEAT_BLOCK) {
           if (conversation.workId) core.works.blockForRepeat(conversation.workId, `${tool.name} kept returning the same refusal (${firstLine(message)})`);
           return {
-            output: [{ type: "text", text: `${message}\n\n[Host] ${tool.name} refused exactly this way ${count} times, so this Work is stopped and its origin has been told. Do not retry the call; end your turn.` }],
+            output: [{ type: "text", text: `${message}\n\n[Host] ${tool.name} refused exactly this way ${count} times. ${conversation.workId ? "This Work is stopped and its origin has been told. " : ""}Do not retry the call; end your turn.` }],
             isError: true,
             ...(conversation.workId ? { control: { terminate: true } } : {}),
           };
+        }
+        if (count === 1 && kind !== "other") {
+          return { ...result, output: [...(result.output ?? []), { type: "text", text: "[Ghost:" + kind + "] " + recovery[kind] }] };
         }
         return result;
       },

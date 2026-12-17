@@ -64,7 +64,7 @@ flowchart LR
 package.json               Bun workspace root
 packages/ghost-contract/   entity, command and event schemas (TypeBox) + TS types
 apps/ghost-host/           the ghost process
-  src/main.ts              CLI: serve | import | backup | doctor | version | service install
+  src/main.ts              CLI: serve | import | backup | doctor | tool-health | version | service install
   src/config.ts            typed config: state root, ports, sandbox and integrations
   src/ledger/              bun:sqlite schema, migrations, repositories, events
   src/core/                commands → rules → ledger writes → engine effects

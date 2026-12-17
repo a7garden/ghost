@@ -2,6 +2,7 @@
 import { resolve } from "node:path";
 import { registerBunOAuthFlows } from "@earendil-works/pi-ai/bun-oauth";
 import { openApp, serve } from "./app.ts";
+import { toolHealth, toolChecks } from "./tool-health.ts";
 import { backup } from "./backup.ts";
 import { loadConfig } from "./config.ts";
 import { runImport } from "./import/index.ts";
@@ -17,6 +18,7 @@ const USAGE = `ghost — one process for every Ghost
                                    copy a pre-Bun state root into an empty state root
   ghost backup <dir>               consistent ledger.db + pi.db copies, coding session records and backup.json, safe while serving
   ghost doctor                     check the state root and configuration
+  ghost tool-health [--days 7]     read-only local tool diagnostics and failure rates (1-90 days)
   ghost version                    print release identity JSON
   ghost service install [--no-load] install the Host launchd service
 
@@ -76,12 +78,19 @@ async function main(argv: string[]) {
       return;
     }
 
+    case "tool-health": {
+      const report = toolHealth(config, args.includes("--days") ? Number(option(args, "--days")) : 7);
+      console.log(JSON.stringify(report, null, 2));
+      if (report.coverage.host === "unreadable") process.exitCode = 1;
+      return;
+    }
+
     case "doctor": {
       const app = await openApp(config);
       try {
         const status = app.engine.status();
         const ghosts = app.ledger.ghosts();
-        console.log(JSON.stringify({ root: config.root, port: config.port, sandbox: config.sandbox.kind, memory: "built-in", ghosts: ghosts.length, engine: status }, null, 2));
+        console.log(JSON.stringify({ root: config.root, port: config.port, sandbox: config.sandbox.kind, memory: "built-in", ghosts: ghosts.length, engine: status, toolChecks: toolChecks(config) }, null, 2));
         if (!status.ready) process.exitCode = 1;
       } finally {
         await app.close();

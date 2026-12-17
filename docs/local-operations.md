@@ -75,6 +75,14 @@ Tailnet의 `ghost.a7garden.com` 전용 분할 DNS는 Mac Studio의 `ghost-web` �
 3. `com.a7.ghost-tailnet-web.log`의 가입 URL을 Safari에서 승인한다. `ghost-web` 노드의 IPv4 주소로 DNS UDP/TCP 53과 HTTPS 443을 확인한 뒤, Tailscale 관리 콘솔 DNS에서 `ghost.a7garden.com`에만 **restricted nameserver**로 그 IPv4 주소를 추가한다. 기기의 **Use Tailscale DNS**가 켜져 있어야 한다.
 4. Tailnet 기기에서 `https://ghost.a7garden.com/`이 `ts.net:8443`으로 이동하고 세션 없이 Ghost가 열리는지 확인한다. 공개 DNS 결과로 접속했을 때는 Cloudflare Access 로그인으로 이동해야 한다. 되돌리려면 restricted nameserver부터 제거하고 `com.a7.ghost-tailnet-web` 및 `com.a7.ghost-tailnet-web-renew`를 내린다.
 
+## 도구 진단
+
+`ghost tool-health --days 7`은 Host를 시작하지 않고 로컬 기록을 읽어 JSON으로 요약한다. 설치된 버전은 `~/.local/share/ghost/current/ghost tool-health --days 7`, 개발용은 `GHOST_ROOT="$dev_root" bun apps/ghost-host/src/main.ts tool-health`로 실행한다. 기본 7일, 1–90일. 기존 `doctor`와 달리 모델이나 플러그인을 시작하지 않는다. `doctor`는 여전히 격리 루트에서만 쓴다.
+
+- `checks`: 기본 Ghost의 설정상 도구 허용 목록과 PC 실행 설정, 셸·grep·격리 실행 파일, 읽을 수 없는 프로젝트 루트 개수. 설정은 해당 대화나 일의 실제 실행 권한을 보장하지 않는다.
+- `tools`: Host와 코딩 세션을 구분한다. 성공률은 기록된 도구 응답 중 오류가 아닌 비율이며, 명령 승인이나 백그라운드 작업 완료율이 아니다. `repeated`는 같은 대화·도구에서 앞선 호출과 같은 유형으로 연이어 실패한 횟수다. 성공하면 끊긴다. 오류 문구로 추정한 분류와 복구 안내는 실행 권한이나 재실행 근거가 아니다.
+- `coverage`: Pi 최근 30,000개 항목, 기간 내 수정된 코딩 세션 최근 32개(각 마지막 4 MiB)를 검사한다. 상한 적용 여부와 건너뛴 기록을 함께 확인한다. `host: unreadable`은 집계 불가이며 종료 코드 1이다. 별도 통계 DB는 없고 원문·명령 인자·경로·대화 ID는 출력하지 않는다. 외부 도구 이름은 `extension`으로 묶는다.
+
 ## 확인
 
 ```sh
