@@ -4,6 +4,11 @@
 
 ## 설치와 검증 기록
 
+### 일반 대화의 도구 기록을 답변 위에 모음, 3.2.68 — 2026-12-17
+
+- [v3.2.68](https://github.com/a7garden/ghost/releases/tag/v3.2.68) (`5d77dfa`, 구현 `6ab8f665`). UI 테스트·빌드, 격리 Host의 390px·1280px 대화에서 접기와 상세 출력 확인, [릴리스 CI](https://github.com/a7garden/ghost/actions/runs/50056967888) 통과.
+- `backups/pre-3.2.68-5d77dfa-1797513080192` 생성. 3.2.67에서 업데이트 후 `installed`, health 3.2.68, ready 확인. Ghost 32·대화 820·일 203 유지. 설치된 Mac 앱의 대화에서 도구 사용 횟수 요약과 이어지는 답변을 확인했다.
+
 ### Pi 문서를 Host 번들에 넣어 프롬프트 문서 경로가 해석되게, 3.2.67 — 2026-12-17
 
 - [v3.2.67](https://github.com/a7garden/ghost/releases/tag/v3.2.67)(`a26fc10`, 구현 `48247de0`+`a26fc109`). Pi 컴파일 런타임은 `README.md`·`docs/`·`examples/`를 `dirname(process.execPath)`, 즉 `Ghost Host.app/Contents/MacOS`에서 찾는데 릴리스는 그곳에 아무것도 두지 않아 시스템 프롬프트의 `<docs>` 경로와 codemode 도구의 `docs/codemode.md` 안내가 모두 ENOENT였다. codesign이 `Contents/MacOS/`의 모든 파일을 따로 서명할 코드로 취급하므로 그곳엔 둘 수 없어, `Contents/Resources/pi/`에 넣고 생성 엔트리가 Pi 모듈을 import하기 전에 `PI_PACKAGE_DIR`을 가리킨다. `package.json`은 넣지 않아 Pi `VERSION`은 그대로다.
