@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { Command, Effect } from '@ghost/contract';
+import { createToolSet } from '../src/tools/index.ts';
+import { CODING_CONDUCT, DESIGN_CONDUCT, JUDGMENT } from '../src/core/conduct.ts';
 import { Access } from '../src/core/access.ts';
 import { execute } from '../src/core/commands.ts';
 import { Core } from '../src/core/core.ts';
@@ -86,6 +88,55 @@ test('a project task alone does not trigger an unscoped check or appear in its l
     expect(prompt).toContain(`work_id=${own.id}`);
     expect(prompt).not.toContain(other.title);
     expect(prompt).not.toContain(other.id);
+    expect(prompt).not.toMatch(/goal_propose|work_create|Team plans/);
+    expect(prompt).toContain('plan_next');
+  } finally { core.stop(); await core.idle(); ledger.close(); }
+});
+
+test('single Ghost keeps only unfinished roots in this chat and loads procedures by actual execution', async () => {
+  const { core, ledger } = activate(harness());
+  try {
+    await core.start();
+    const ghost = { ...ledger.defaultGhost()!, tools: ['work_list'] };
+    const chat = ledger.conversation(ghost.directConversationId);
+    const tools = createToolSet({ core, sandbox: noSandbox as never, memory: null, documents: null, skills: null });
+    const options = { ghostId: ghost.id, originConversationId: chat.id, brief: 'private input' };
+    const root = core.works.createRoot({ ...options, title: 'Unfinished research' });
+    await core.idle();
+    const work = ledger.work(root.id);
+    const execution = ledger.conversation(work.conversationId!);
+    const context = (c = chat, grants = ghost.tools) => tools.contextFor!(c, { ...ghost, tools: grants }, null);
+    expect(await context()).toContain(work.title);
+    const child = core.works.delegate(work.id, { ghostId: ghost.id, title: 'Internal step', brief: 'Independent evidence' });
+    await core.idle();
+    expect(await context()).not.toContain(child.title);
+    core.works.complete(child.id, { summary: 'Evidence', artifacts: [] });
+    await core.idle();
+    const review = ledger.conversations({ kind: 'review' }).find(c => c.workId === child.id)!;
+    expect(await context(review)).not.toContain(work.title);
+    core.works.applyVerdict(child.id, { outcome: 'pass', source: 'review', reasons: 'Checked', at: Date.now() }, review.id);
+    await core.idle();
+    expect(await context()).not.toContain(work.brief);
+    expect(await context(chat, [])).not.toContain(work.title);
+    expect(await context({ ...chat, id: 'another' })).not.toContain(work.title);
+    expect(await context({ ...chat, scopeId: 'another' })).not.toContain(work.title);
+    expect(await context(execution)).not.toContain(work.title);
+    expect(tools.instructionsFor(chat, ghost, null)).toContain(JUDGMENT);
+    const base = tools.instructionsFor(execution, ghost, work);
+    expect(base).toContain(JUDGMENT);
+    expect(base).not.toMatch(/installed Ghost|teammate|assignee/);
+    expect(base).not.toContain(DESIGN_CONDUCT);
+    expect(base).not.toContain(CODING_CONDUCT);
+    const procedure = (names: string[], target = work) =>
+      tools.toolInstructionsFor!(execution, ghost, new Set(names), target) ?? '';
+    expect(procedure(['write'])).not.toContain(CODING_CONDUCT);
+    const checkout = { ...work, execution: { kind: 'workspace' as const, cwd: '/repo' } };
+    expect(procedure(['read'], checkout)).not.toContain(CODING_CONDUCT);
+    expect(procedure(['edit'], checkout)).toContain(CODING_CONDUCT);
+    expect(procedure(['delegate'])).toContain('delegate');
+    core.works.complete(work.id, { summary: 'Result', artifacts: [] });
+    await core.idle();
+    expect(await context()).not.toContain(work.title);
   } finally { core.stop(); await core.idle(); ledger.close(); }
 });
 

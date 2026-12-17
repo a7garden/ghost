@@ -69,13 +69,13 @@ export function createGoalTools(core: Core): Extension {
   const goalPropose = defineTool({
     name: "goal_propose",
     description:
-      "Propose a long-term team goal to the owner: a direction, not a quota or deadline. Only for a lasting intent the owner has expressed. " +
+      "Propose a long-term goal to the owner: a direction, not a quota or deadline. Only for a lasting intent the owner has expressed. " +
       "The owner alone adopts it (등록) or declines it; the answer arrives as a message. One proposal waits at a time.",
     parameters: Type.Object({
       scope_id: Type.Optional(Type.Union([Type.String({ minLength: 1 }), Type.Null()])),
       title: Type.String({ minLength: 1, maxLength: GOAL_TITLE_MAX, description: "The direction, in the owner's language" }),
       why: Type.String({ minLength: 1, maxLength: GOAL_TEXT_MAX, description: "Why it matters, and the owner's words or requests it comes from" }),
-      boundaries: Type.Optional(Type.String({ maxLength: GOAL_TEXT_MAX, description: "Means the team must not use for it" })),
+      boundaries: Type.Optional(Type.String({ maxLength: GOAL_TEXT_MAX, description: "Means excluded from this goal" })),
       signal: Type.Optional(Type.String({ maxLength: GOAL_SIGNAL_MAX, description: "What would suggest it is working; a reference, not a target" })),
     }),
     replay: "unsafe",

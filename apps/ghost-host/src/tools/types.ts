@@ -15,5 +15,5 @@ export interface ToolSet {
   /** Kind instructions rendered after the persona: what this conversation is for and how its tools behave. */
   instructionsFor(conversation: Conversation, ghost: Ghost, work: Work | null): string;
   /** Procedures for the tools actually offered in this request, separate from stable instructions. */
-  toolInstructionsFor?(conversation: Conversation, ghost: Ghost, offered: ReadonlySet<string>): string | undefined;
+  toolInstructionsFor?(conversation: Conversation, ghost: Ghost, offered: ReadonlySet<string>, work?: Work | null): string | undefined;
 }

@@ -46,12 +46,12 @@ function scope(id: string): Scope {
   return { id, name: `Scope ${id}`, paths: [], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: 1, updatedAt: 1 };
 }
 
-async function fixture(extra?: (core: Core) => Extension[], factory?: (core: Core) => ToolSet, withMemory = false) {
+async function fixture(extra?: (core: Core) => Extension[], factory?: (core: Core) => ToolSet, withMemory = false, singleGhost = false) {
   const root = mkdtempSync(join(tmpdir(), "ghost-fresh-context-"));
   const ledger = new Ledger(join(root, "ledger.db"));
   const memory = withMemory ? new MemoryStore(root) : undefined;
   const secrets = new MemorySecrets();
-  const core = new Core({ ledger, secrets, artifacts: new MemoryArtifacts(), sandbox: noSandbox, log() {} });
+  const core = new Core({ ledger, secrets, singleGhost, artifacts: new MemoryArtifacts(), sandbox: noSandbox, log() {} });
   ledger.tx(() => {
     ledger.putProvider({ id: "faux", kind: "openai_compatible", name: "Faux", baseUrl: null, models: [{ id: "faux-1", name: "Faux" }, { id: "faux-2", name: "Alternate Faux", reasoning: true }] });
     ledger.putSetting("defaultModel", { provider: "faux", model: "faux-1" });
@@ -337,8 +337,8 @@ test("assigned skills inject their triggers without bodies; explicitly attached 
   } finally { await f.close(); }
 });
 
-test("direct chat adds only the discovered tool's procedure and leaves the persona intact", async () => {
-  const f = await fixture(undefined, core => createToolSet({ core, sandbox, documents: null, memory: null, skills: null }));
+for (const singleGhost of [true, false]) test(`direct chat loads procedures for one turn and keeps owner instructions (single=${singleGhost})`, async () => {
+  const f = await fixture(undefined, core => createToolSet({ core, sandbox, documents: null, memory: null, skills: null }), false, singleGhost);
   const cid = f.ghost.directConversationId;
   const prompts: string[] = [];
   const remember = (context: Parameters<typeof getCurrentSystemPrompt>[0]) => { prompts.push(getCurrentSystemPrompt(context)); };
@@ -355,7 +355,13 @@ test("direct chat adds only the discovered tool's procedure and leaves the perso
     await f.engine.submit(cid, { text: "Answer without a chart", origin: "owner", requestId: "plain-after-presentation" });
     await last;
     expect(prompts).toHaveLength(3);
-    for (const prompt of prompts) expect(prompt).toContain("Be exact.");
+    for (const prompt of prompts) {
+      expect(prompt).toContain("Be exact.");
+      if (singleGhost) {
+        expect(prompt).toContain("owner's personal assistant");
+        expect(prompt).not.toMatch(/installed Ghost|assignee|teammate|initiative: true/);
+      }
+    }
     expect(prompts.map(prompt => prompt.includes("Designing an interface."))).toEqual([false, true, false]);
     expect(prompts.every(prompt => !prompt.includes("call plan_next once"))).toBe(true);
   } finally { await f.close(); }

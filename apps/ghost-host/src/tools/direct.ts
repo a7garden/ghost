@@ -66,14 +66,14 @@ export function createDirectTools(core: Core): Extension {
     description: core.singleGhost ? "Start a durable Work for the owner's request. Its outcome returns to this conversation." : "Create a Work for an owner task, or on your own initiative (initiative: true), and report it to this conversation. The Work runs in its own conversation.",
     parameters: Type.Object({
       title: Type.String({ minLength: 1, maxLength: 256, description: "Short name of the Work" }),
-      brief: Type.String({ minLength: 1, maxLength: 32768, description: "What to do, with everything the assignee needs" }),
+      brief: Type.String({ minLength: 1, maxLength: 32768, description: "Goal, relevant context and boundaries for this independent execution" }),
       criteria: Type.Optional(Type.String({ maxLength: 8192, description: "When the Work is done" })),
       ...(core.singleGhost ? {} : { ghost_id: Type.Optional(Type.String({ description: "Assignee Ghost; defaults to this Ghost" })) }),
       review: Type.Optional(Type.Boolean({ description: "Check the result in a separate read-only session before reporting it" })),
       budget_minutes: Type.Optional(Type.Integer({ minimum: 1, description: "Working minutes the Work may spend before it pauses and asks this conversation to extend once, split or stop it; defaults to 90" })),
       execution: Type.Optional(ExecutionTarget),
-      initiative: Type.Optional(Type.Boolean({ description: "true when you start this Work on your own judgment, not an owner request: a Ghost then reviews the result instead of the owner" })),
-      milestone_id: Type.Optional(Type.String({ minLength: 1, maxLength: 128, description: "The active team-goal milestone this Work serves, from the goals in your wake; its goal's boundaries then bind the Work" })),
+      initiative: Type.Optional(Type.Boolean({ description: "Only for self-initiated observation, research or drafting toward an active goal, never for owner requests or changes to the owner’s systems. Requires independent review." })),
+      milestone_id: Type.Optional(Type.String({ minLength: 1, maxLength: 128, description: "The active milestone this Work serves; its goal's boundaries then bind the Work" })),
     }),
     replay: "unsafe",
     async execute(args, api) {
@@ -129,7 +129,7 @@ export function createDirectTools(core: Core): Extension {
   });
   const workList = defineTool({
     name: "work_list",
-    description: "List Work in the current context, including coding status. In a project, only that project's Work is visible; the unscoped main can see the whole team’s Work.",
+    description: "List visible Work and coding status. A project conversation sees only its project.",
     parameters: Type.Object({}),
     replay: "safe",
     async execute(_args, api) {

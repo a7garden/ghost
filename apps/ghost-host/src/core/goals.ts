@@ -315,7 +315,7 @@ export class Goals {
     const stored = this.load();
     const goals = stored.goals.filter(goal => open(goal) && goal.scopeId === scopeId);
     if (goals.length === 0) return "";
-    const lines = ["Team goals (owner-approved long-term directions: let them guide what you choose; they are not quotas, carry no deadline and grant no authority):"];
+    const lines = ["Goals (owner-approved long-term directions: let them guide what you choose; they are not quotas, carry no deadline and grant no authority):"];
     for (const goal of goals) {
       lines.push(`- "${quote(goal.title)}" (${goal.id})${goal.state === "paused" ? ", paused by the owner: do not act on it" : ""}`);
       // Boundaries bind every means, so they travel whole (already bounded by the contract); descriptive text is trimmed instead.

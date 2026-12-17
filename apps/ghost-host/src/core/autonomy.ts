@@ -421,7 +421,7 @@ export class Autonomy {
     for (const work of settled.works) if (work.conversationId) sources.add(work.conversationId);
     if (settled.count > 0) {
       // Ids, state and failure reasons travel so the main can work_inspect the exact task.
-      lines.push(`${ghost.isDefault ? "Team" : "Your"} settled Work: ${settled.count}`);
+      lines.push(`${ghost.isDefault && !this.core.singleGhost ? "Team" : "Your"} settled Work: ${settled.count}`);
       for (const work of settled.works) {
         const reason = work.reason ? `, ${work.reason.split("\n", 1)[0]!.slice(0, 200)}` : "";
         lines.push(`- "${work.title}" (${work.id}), ${names.get(work.ghostId) ?? "?"}, ${work.state}${reason}`);
@@ -437,7 +437,7 @@ export class Autonomy {
     if (settled.count === 0 && moved.length === 0 && pending.length === 0) lines.push("- nothing new reached the Host");
     const goals = this.core.goals.context(scopeId);
     if (goals) lines.push("", goals);
-    else lines.push("", `No owner goals exist. Start no Work of your own (work_create with initiative is refused). You may propose one goal with its reason (goal_propose) and let the owner decide; otherwise reply ${QUIET_REPLY}. Work the owner handed over keeps going.`);
+    else if (!this.core.singleGhost) lines.push("", `No owner goals exist. Start no Work of your own (work_create with initiative is refused). You may propose one goal with its reason (goal_propose) and let the owner decide; otherwise reply ${QUIET_REPLY}. Work the owner handed over keeps going.`);
     const mine = ledger.worksInState("queued", "running", "waiting", "verifying", "blocked").filter(work => this.liveForWake(work, ghost, scopeId));
     for (const work of mine.slice(0, 8)) if (work.conversationId) sources.add(work.conversationId);
     if (mine.length) lines.push("", "Your live Work:", ...mine.slice(0, 8).map((work) => `- work_id=${work.id} · ${JSON.stringify(work.title)} · ${work.state}`));
@@ -450,7 +450,7 @@ export class Autonomy {
       const scopes = new Map(ledger.scopes().map((space) => [space.id, space.name]));
       lines.push("", `Watching: ${plan.watch.map((id) => scopes.get(id) ?? id).join(", ")}`);
     }
-    if (ghost.isDefault) {
+    if (ghost.isDefault && !this.core.singleGhost) {
       const team = this.ghosts().filter((item) => item.id !== ghost.id && item.state === "active");
       const rows = team.map((item) => {
         const other = this.load(item.id);
@@ -460,7 +460,8 @@ export class Autonomy {
       });
       if (rows.length) lines.push("", "Team plans:", ...rows);
     }
-    lines.push("", "Decide on your own what is worth doing now, then call plan_next.");
+    if (!this.core.singleGhost) lines.push("", "Decide on your own what is worth doing now, then call plan_next.");
+    else if (scopeId === null && this.offersPlanning(ghost)) lines.push("", "Call plan_next once to set the next useful check.");
     return lines.join("\n");
   }
 }

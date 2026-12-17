@@ -571,6 +571,16 @@ export class Ledger {
     return (this.db.query("SELECT * FROM works WHERE root_id = ? ORDER BY created_at").all(rootId) as Row[]).map(toWork);
   }
 
+  /** Only the current conversation's unfinished commitments, never their briefs or outputs. */
+  activeRoots(conversationId: string, ghostId: string, scopeId: string | null) {
+    return this.db.query<{ id: string; title: string; state: Work["state"] }, [string, string, string | null]>(
+      `SELECT id, title, state FROM works
+       WHERE origin_conversation_id = ? AND ghost_id = ? AND scope_id IS ? AND parent_id IS NULL
+         AND state IN ('queued','running','waiting','verifying','blocked')
+       ORDER BY updated_at DESC, id LIMIT 8`,
+    ).all(conversationId, ghostId, scopeId);
+  }
+
   worksInState(...states: Work["state"][]): Work[] {
     const marks = states.map(() => "?").join(",");
     return (this.db.query(`SELECT * FROM works WHERE state IN (${marks}) ORDER BY created_at`).all(...states) as Row[]).map(toWork);
