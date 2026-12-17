@@ -4,6 +4,13 @@
 
 ## 설치와 검증 기록
 
+### Pi 문서를 Host 번들에 넣어 프롬프트 문서 경로가 해석되게, 3.2.67 — 2026-12-17
+
+- [v3.2.67](https://github.com/a7garden/ghost/releases/tag/v3.2.67)(`a26fc10`, 구현 `48247de0`+`a26fc109`). Pi 컴파일 런타임은 `README.md`·`docs/`·`examples/`를 `dirname(process.execPath)`, 즉 `Ghost Host.app/Contents/MacOS`에서 찾는데 릴리스는 그곳에 아무것도 두지 않아 시스템 프롬프트의 `<docs>` 경로와 codemode 도구의 `docs/codemode.md` 안내가 모두 ENOENT였다. codesign이 `Contents/MacOS/`의 모든 파일을 따로 서명할 코드로 취급하므로 그곳엔 둘 수 없어, `Contents/Resources/pi/`에 넣고 생성 엔트리가 Pi 모듈을 import하기 전에 `PI_PACKAGE_DIR`을 가리킨다. `package.json`은 넣지 않아 Pi `VERSION`은 그대로다.
+- release.ts가 생성하는 엔트리를 소스에서 그대로 재현해 `bun build --compile`한 뒤 번들 안에서 실행했다. `getDocsPath()`·`CODEMODE_DOCS_PATH`가 `Contents/Resources/pi`로 해석되고 파일이 존재했다(환경변수 없는 대조군은 `Contents/MacOS/docs`, 존재하지 않음). `Contents/Resources/pi`를 넣은 번들의 서명과 `--verify --strict`, ustar 왕복 후 검증을 통과했다. `Contents/MacOS/`에 넣은 배치는 같은 검증에서 거절됐다.
+- [릴리스 CI](https://github.com/a7garden/ghost/actions/runs/50007482506) 2회차 성공. 1회차([50005423304](https://github.com/a7garden/ghost/actions/runs/50005423304))는 엔트리의 `node:path` import 누락으로 `ghost version`이 실패해 Release 없던 `v3.2.67` 태그를 수정 커밋으로 다시 올렸고, 2회차 첫 시도는 `calls-local` 음성 미리 듣기 1건(루프백 음성 서버 probe 경합)만 실패해 재실행했다. Host 1622 통과·45 건너뜀, Mac 셸 36 통과, UI 타입 검사·테스트 통과. 내려받은 묶음의 SHA-256과 매니페스트 일치, `Ghost Host.app` Developer ID 서명·타임스탬프와 `--verify --strict`를 확인했다. 번들에 Pi 문서 177개(`release.json` 412건 중)가 들어 있고 `Contents/MacOS/docs`는 없다. iPhone IPA는 없다(iOS 변경 없음).
+- 운영 `3.2.66-f244739` → `3.2.67-a26fc10`: 릴리스 직후 대화가 진행 중이라 유휴 때 자동 설치를 기다린다. `GET /api/update`의 `lastResult.outcome=installed`, `current`, 62062 단일 리스너와 기존 Ghost·대화·맡긴 일 보존은 설치 뒤 확인한다. 효과는 새 대화의 `<docs>` 블록이 `Contents/Resources/pi`를 가리키고 `docs/codemode.md`를 읽는지로 확인한다.
+
 ### 대화 안의 Chromium과 제어권 인계, 3.2.53 — 2026-12-14
 
 - [v3.2.53](https://github.com/a7garden/ghost/releases/tag/v3.2.53) (`67006b7`). Obscura 대신 공증된 Chromium을 동봉했다. Ghost와 코딩 역할에 한국어·원문 보존, 작업별 변경 분리, 같은 탭에서 인계·복귀 후 새 화면 확인 지침을 적용했다.
