@@ -324,6 +324,36 @@ describe("isolated browser port", () => {
   });
 });
 
+test("owner preview uses an isolated daemon with no shared restore, and cannot hop ports or close after revocation", async () => {
+  const root = tempDir();
+  const f = fixture({ executable: fakeExecutable(root), previewPorts: [5173, 5174, 62062, 9999] });
+  try {
+    f.browser.protectHostPort(9999);
+    expect(f.browser.previewPorts()).toEqual([5173, 5174]);
+    f.ledger.tx(() => f.ledger.putGhost({ ...f.ledger.ghost(f.ghost.id), isDefault: true }));
+    const call = (target?: string, grant = true) => {
+      const url = new URL(`http://host/api/browser/sessions/${f.direct.id}/${target ? "open" : "preview"}`);
+      const req = new Request(url, target ? { method: "POST", body: JSON.stringify({ url: target }) } : { method: "DELETE" });
+      return serveBrowser(req, url, f.core, f.browser, () => grant);
+    };
+    expect((await call("http://localhost:5173/path?q=1")).status).toBe(200);
+    const opened = records(root).at(-1)!.argv;
+    expect(opened).not.toContain("--restore");
+    expect(opened.at(-1)).toBe("http://127.0.0.1:5173/path?q=1");
+    expect((await call("http://127.0.0.1:5174/")).status).toBe(409);
+    expect((await call("http://127.0.0.1:9999/")).status).toBe(403);
+    expect((await call(undefined, false)).status).toBe(403);
+    expect(f.browser.sessions()[0]?.previewPort).toBe(5173);
+    expect((await call()).status).toBe(200);
+    expect(f.browser.sessions()).toEqual([]);
+    expect((await call("https://example.com/")).status).toBe(200);
+    const next = records(root).at(-1)!.argv;
+    expect(next).toContain("--restore");
+    expect(next[next.indexOf("--session") + 1]).not.toBe(opened[opened.indexOf("--session") + 1]);
+    expect((await call("http://localhost:5173/")).status).toBe(409);
+  } finally { await f.browser.shutdown(); f.ledger.close(); }
+});
+
 test("owner can open a public page before automation, but cannot open local services or bypass a revoked grant", async () => {
   const f = fixture();
   try {
@@ -557,6 +587,25 @@ const chromeExecutable = process.env.GHOST_TEST_CHROME ?? "/Applications/Google 
 );
 
 describe("browser tools", () => {
+  test("tracked snapshots re-observe, compare only matching filters and guard the combined wait", async () => {
+    const f = fixture();
+    try {
+      const snapshot = async (args: object) => JSON.stringify((await f.call("browser_snapshot", args)).output);
+      const first = await snapshot({ track: true });
+      const token = /Snapshot ([\w-]+)/.exec(first)![1];
+      expect(first).toContain("More information");
+      const same = await snapshot({ since: token, wait_for_text: "More information" });
+      expect(same).toContain("Unchanged.");
+      expect(commands(f.root)).toContainEqual(["wait", "--text", "More information"]);
+      expect(commands(f.root).filter(c => c[0] === "snapshot")).toHaveLength(2);
+      const fresh = await snapshot({ interactive: true, since: /Snapshot ([\w-]+)/.exec(same)![1] });
+      expect(fresh).toContain("More information");
+      expect((await f.call("browser_snapshot", { wait_for_text: "--version" })).isError).toBe(true);
+      f.ledger.tx(() => f.ledger.putGhost({ ...f.ghost, tools: ["browser_snapshot"] }));
+      expect((await f.call("browser_snapshot", { wait_for_text: "denied" })).isError).toBe(true);
+      expect(commands(f.root).filter(c => c[0] === "wait")).toHaveLength(1);
+    } finally { await f.browser.shutdown(); f.ledger.close(); }
+  });
   test("coding reads share the Host session but withhold content if authority ends during I/O", async () => {
     const f = fixture();
     try {

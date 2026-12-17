@@ -59,8 +59,17 @@ export function chromeLoginScript(controller: string, binding: string) {
       if (e.key === "Enter" && key.field) emit({type:"submit",form:key.field.form});
     }, true);
     window.addEventListener("keyup", e => { if (e.isTrusted) key = null; }, true);
+    let lastMove = -Infinity;
+    const pointer = (e, moving) => {
+      if (!e.isTrusted || !modeKnown || privacyOnly || nativeAllowed || ownerApi) return;
+      if (moving && e.timeStamp - lastMove < 32) return;
+      if (moving) lastMove = e.timeStamp;
+      try { send(JSON.stringify({type:"agent-pointer", moving, x:e.clientX, y:e.clientY, width:innerWidth, height:innerHeight})); } catch {}
+    };
+    window.addEventListener("pointermove", e => pointer(e, true), {capture:true, passive:true});
     window.addEventListener("pointerdown", e => {
       if (!e.isTrusted) return;
+      pointer(e, false);
       emit({type:"activity"});
       boundary();
       if (!privacyOnly && e.target instanceof HTMLInputElement && e.target.selectionStart === null && e.target.value.length) unknown(e.target);

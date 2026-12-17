@@ -1,6 +1,7 @@
 export * from "./entities.ts";
 export * from "./browser-mirror.ts";
 export * from "./browser-stream.ts";
+export * from "./browser-activity.ts";
 export * from "./commands.ts";
 export * from "./events.ts";
 export * from "./views.ts";

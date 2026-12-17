@@ -1,0 +1,22 @@
+.browser-dock__switch { display: flex; align-items: center; flex: 1; gap: 14px; min-width: 0; }
+.browser-dock__switch button { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; min-height: 40px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ghost-ink3); font: inherit; padding: 0 2px; }
+.browser-dock__switch button[aria-pressed=true] { color: var(--ghost-ink); font-weight: 600; border-bottom-color: currentColor; }
+.agent-view { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 10px; }
+.agent-view .browser-live { flex: 1; }
+.agent-view .browser-live__bar { flex-wrap: nowrap; }
+.agent-view .browser-live__url { order: 0; flex-basis: auto; }
+.agent-view .browser-live__screen canvas { touch-action: auto; }
+.agent-view__status { display: flex; align-items: center; gap: 6px; font-size: var(--text-ui); }
+.agent-view__status span { margin-left: auto; font-size: 12px; color: var(--ghost-ink3); }
+.agent-view__empty { margin: auto; max-width: 26ch; text-align: center; color: var(--ghost-ink2); font-size: var(--text-ui); line-height: 1.65; text-wrap: balance; }
+.agent-view__frame { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.agent-view__frame img, .agent-cursor { position: absolute; inset: 0; height: 100%; width: 100%; object-fit: contain; }
+.agent-cursor { pointer-events: none; color: #282334; filter: drop-shadow(0 1px 2px #0006); }
+.agent-cursor__drag { animation: ghost-drag .34s ease-in-out forwards; }
+@keyframes ghost-drag { to { transform: translate(0, 0); } }
+.agent-cursor__pulse { stroke: #d94279; animation: ghost-click .65s ease-out both; }
+@keyframes ghost-click { from { transform: scale(.4); } to { transform: scale(1.9); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .agent-cursor__pulse, .agent-cursor__drag { animation: none; transform: none !important; } }
+.preview-links { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--ghost-ink3); }
+.preview-links button { font: inherit; color: var(--ghost-ink); background: none; border: none; text-decoration: underline; text-underline-offset: 3px; padding: 7px 2px; }
+.preview-links button:disabled { opacity: .5; }

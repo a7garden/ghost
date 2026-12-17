@@ -243,6 +243,9 @@ function Shell() {
   // The phone has no sidebar: returning from another tab should reopen the same chat, not a fresh draft.
   const [lastChatId, setLastChatId] = useState<string>();
   const displayedChatId = openGhost?.isDefault ? directConversation?.id : undefined;
+  const workActivity = section === 'work' && path.split('/')[2]
+    ? state?.works.find(work => work.id === decodeURIComponent(path.split('/')[2]))?.conversationId ?? null
+    : undefined;
   useEffect(() => { if (displayedChatId) setLastChatId(displayedChatId); }, [displayedChatId]);
   const tabChatId = displayedChatId ?? lastChatId;
   const tabChatPath = tabChatId && tabChatId !== defaultGhost?.directConversationId
@@ -386,7 +389,8 @@ function Shell() {
             onBack={historyNav.back} onForward={historyNav.forward} navigate={navigate}/>}
           island={state && <ActivityIsland state={state} navigate={navigate} countDecisions={!projectScopeId}/>}
           duty={state && <DutySwitch state={state}/>}
-          browserConversation={displayedChatId ?? defaultGhost?.directConversationId} callTray={callTray} sidebar={compact ? null : sidebar} fill={ownsGeometry} commands={commandItems}
+          browserConversation={displayedChatId ?? defaultGhost?.directConversationId} workActivity={workActivity}
+          callTray={callTray} sidebar={compact ? null : sidebar} fill={ownsGeometry} commands={commandItems}
           searchCommands={searchCompletedWork} paletteOpen={paletteOpen} onPaletteOpenChange={setPaletteOpen}>
           {windowError && <Banner variant="warning" className="shrink-0">{windowError}</Banner>}
           {/* Connection banners stay in view while the sheet scrolls (`.connection-banner`). */}

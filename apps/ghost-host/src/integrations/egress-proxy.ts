@@ -1,5 +1,5 @@
 import { lookup } from "node:dns/promises";
-import { createServer, request, type OutgoingHttpHeaders } from "node:http";
+import { Agent, createServer, request, type OutgoingHttpHeaders } from "node:http";
 import { connect, isIP, type Socket } from "node:net";
 import { BLOCKED_HOSTNAMES, BLOCKED_SUFFIXES, blockedAddress } from "./netguard.ts";
 
@@ -8,6 +8,8 @@ export interface EgressProxy {
   close(): Promise<void>;
 }
 export interface EgressProxyOptions {
+  /** Exclusive destination for an isolated, explicitly configured dev session. */
+  previewPort?: number;
   resolve?: (host: string) => Promise<{ address: string; family: number }[]>;
   /** Test seam; production always uses the shared private-address guard. */
   blocked?: (address: string) => boolean;
@@ -18,6 +20,8 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
   const resolver = options.resolve ?? ((host) => lookup(host, { all: true }));
   const blocked = options.blocked ?? blockedAddress;
   const sockets = new Set<Socket>();
+  // Reuse connections for a dev module graph. Public requests stay one-shot.
+  const pool = options.previewPort ? new Agent({ keepAlive: true, maxSockets: 12, maxFreeSockets: 6, timeout: 10_000 }) : null;
   let closing = false;
   const track = (socket: Socket) => {
     sockets.add(socket);
@@ -28,6 +32,10 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
   };
   async function target(url: URL) {
     if (closing || url.username || url.password) throw new Error("refused");
+    if (options.previewPort !== undefined) {
+      if (url.hostname !== "127.0.0.1" || Number(url.port) !== options.previewPort) throw new Error("refused");
+      return { host: "127.0.0.1", family: 4, port: options.previewPort };
+    }
     const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
     if (!host || BLOCKED_HOSTNAMES[host] || BLOCKED_SUFFIXES.some((suffix) => host.endsWith(suffix))) throw new Error("refused");
     const deadline = Promise.withResolvers<never>();
@@ -50,21 +58,22 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
       for (const name of (req.headers.connection ?? "").split(",")) delete headers[name.trim().toLowerCase()];
       delete headers["proxy-authorization"];
       delete headers["proxy-connection"];
-      headers.connection = "close";
-      const upstream = request({ ...checked, method: req.method, path: url.pathname + url.search, headers, agent: false }, (response) => {
+      headers.connection = pool ? "keep-alive" : "close";
+      const upstream = request({ ...checked, method: req.method, path: url.pathname + url.search, headers, agent: pool ?? false }, (response) => {
         res.writeHead(response.statusCode ?? 502, response.headers);
         response.pipe(res);
       });
       const deadline = setTimeout(() => upstream.destroy(), 10_000);
       upstream.on("socket", (socket) => {
-        track(socket);
-        socket.once("connect", () => clearTimeout(deadline));
+        if (!sockets.has(socket)) track(socket);
+        if (!socket.connecting) clearTimeout(deadline);
+        else socket.once("connect", () => clearTimeout(deadline));
       });
       upstream.on("close", () => clearTimeout(deadline));
       upstream.setTimeout(30_000, () => upstream.destroy());
       upstream.on("error", () => { if (!res.headersSent) res.writeHead(502); res.end(); });
       req.on("aborted", () => upstream.destroy());
-      res.on("close", () => upstream.destroy());
+      res.on("close", () => { if (!res.writableFinished) upstream.destroy(); });
       req.pipe(upstream);
     } catch {
       res.writeHead(403, { "Connection": "close" });
@@ -105,6 +114,7 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
     url: `http://127.0.0.1:${address.port}`,
     async close() {
       closing = true;
+      pool?.destroy();
       for (const socket of sockets) socket.destroy();
       const closed = Promise.withResolvers<void>();
       server.close((error) => error ? closed.reject(error) : closed.resolve());

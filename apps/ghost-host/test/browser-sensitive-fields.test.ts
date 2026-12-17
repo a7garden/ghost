@@ -44,6 +44,23 @@ test("card, OTP and new-password autocomplete tokens are redaction-only, regardl
   }
 });
 
+test("cursor metadata is restricted to trusted top-frame agent mode and contains no form data", () => {
+  const { input, listeners, emitted, context } = isolatedField("text", "");
+  Object.assign(context, { innerWidth: 500, innerHeight: 400 });
+  input.value = "private-owner-value";
+  const move = (isTrusted = true) => listeners.get("pointermove")!({ isTrusted, target: input, timeStamp: 120, clientX: 15, clientY: 20 });
+  move();
+  runInNewContext("controller.native(true,false)", context);
+  move();
+  runInNewContext("controller.native(false,true)", context);
+  move();
+  runInNewContext("controller.native(false,false)", context);
+  move(false);
+  expect(emitted.filter(e => e.type === "agent-pointer")).toHaveLength(0);
+  move();
+  expect(emitted.at(-1)).toEqual({ type: "agent-pointer", moving: true, width: 500, height: 400, x: 15, y: 20 });
+});
+
 test("trusted native sensitive edits carry event bytes, never a DOM credential-value fallback", () => {
   const {input,listeners,emitted,context} = isolatedField("password","SECTION-code ONE-TIME-CODE");
   runInNewContext("controller.native(true,false)",context);

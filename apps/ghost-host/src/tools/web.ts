@@ -165,24 +165,38 @@ export function createWebTools(core: Core, reach: ReachPort): Extension {
 
   const webRead = defineTool({
     name: "web_read",
-    description: `Read one http(s) page and return its text, prefixed with its source id [S-…]. Cite facts from it with that id, and put an exact quote right before the id ("…" [S-…]) when wording matters; source_check verifies a quote. Local, private and loopback addresses are refused. ${UNTRUSTED}`,
+    description: `Read a public http(s) page (optionally also up to three independent URLs in parallel) and return its text, prefixed with its source id [S-…]. Cite facts from it with that id, and put an exact quote right before the id ("…" [S-…]) when wording matters; source_check verifies a quote. Local, private and loopback addresses are refused. ${UNTRUSTED}`,
     parameters: Type.Object({
       url: Type.String({ minLength: 1, maxLength: 2048, description: "The http(s) URL to read" }),
+      also: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 2048 }), { maxItems: 3 })),
     }),
     replay: "safe",
     async execute(args, api) {
       try {
         const scope = requireAllowed(core, api, "web_read");
-        const url = await assertFetchableUrl(args.url, "url");
-        // Repo/issue/PR/discussion links go through the CLI's github channel; other github hosts
-        // (search pages, api.github.com, raw.githubusercontent.com) are refused there, so the
-        // CLI's generic web reader takes them. Everything else keeps the plain page reader.
-        const result = githubHost(url) && !githubTargeted(url) ? await reach.run("web", "read", [url.href]) : await reach.read(url.href);
-        // Every page read is kept as a citable snapshot; the full text is stored even where the reply is clipped.
-        const sources = result.ok && core.sources
-          ? result.items.map((item) => item.text ? core.sources!.record({ url: item.url ?? url.href, title: item.title, text: item.text, ghostId: scope.ghost.id, conversationId: scope.conversation.id }).id : null)
-          : [];
-        return render(result, sources);
+        if (args.also !== undefined && (!Array.isArray(args.also) || args.also.length > 3)) throw invalid("At most three additional URLs");
+        const urls = await Promise.all([args.url, ...(args.also ?? [])].map(value => assertFetchableUrl(value, "url")));
+        const unique = [...new Set(urls.map(url => url.href))];
+        const read = async (href: string) => {
+          requireAllowed(core, api, "web_read");
+          const url = new URL(href);
+          // Preserve the dedicated GitHub channel for repository/issue/PR URLs.
+          const result = githubHost(url) && !githubTargeted(url) ? await reach.run("web", "read", [href]) : await reach.read(href);
+          requireAllowed(core, api, "web_read");
+          const sources = result.ok && core.sources
+            ? result.items.map(item => item.text ? core.sources!.record({ url: item.url ?? href, title: item.title, text: item.text, ghostId: scope.ghost.id, conversationId: scope.conversation.id }).id : null)
+            : [];
+          return render(result, sources);
+        };
+        if (unique.length === 1) return await read(unique[0]!);
+        const pages = await Promise.allSettled(unique.map(read));
+        requireAllowed(core, api, "web_read");
+        const budget = Math.floor(MAX_RESULT_CHARS / pages.length) - 64;
+        const blocks = pages.map((page, index) => {
+          const part = page.status === "fulfilled" ? page.value.output?.[0] : undefined;
+          return `Page ${index + 1}:\n${part?.type === "text" ? clip(part.text, budget) : "Read failed."}`;
+        });
+        return { ...text(blocks.join("\n\n")), isError: pages.every(page => page.status === "rejected") };
       } catch (error) {
         return errorResult(error);
       }

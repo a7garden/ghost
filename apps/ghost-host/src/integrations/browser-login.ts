@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { CommandError } from "../core/errors.ts";
 import { BrowserCdp, type CdpEvent, type CdpDisconnect } from "./browser-cdp.ts";
+import { pageObservation } from "./browser-observation.ts";
 import { chromeLoginScript } from "./login-capture-chrome-script.ts";
 import type { LoginCapture, LoginField, LoginPage, LoginEdit } from "./login-capture.ts";
 
@@ -36,11 +37,13 @@ export interface LoginObserver {
   snapshot(targetId?: string, point?: { x: number; y: number }): Promise<LoginPage | null>;
   updateMode?(): Promise<void>;
   selectAll?(targetId?: string): Promise<boolean>;
+  observePage?(kind: "url" | "title" | "wait", text?: string): Promise<string | boolean | null>;
   close(): void;
   ownerKey?(key: string): Promise<void>;
 }
 interface ChromeOptions {
   isCurrent(): boolean;
+  pointer?(targetId: string, point: { x: number; y: number; width: number; height: number; moving?: boolean }): void;
   nativeAllowed(): boolean;
   ownerApiActive(): boolean;
   activity(): void;
@@ -144,6 +147,16 @@ export class ChromeLoginObserver implements LoginObserver {
     let message: Record<string, unknown>;
     try { message = JSON.parse(event.params.payload); } catch { return; }
     if (!message || typeof message !== "object") return;
+    // Separate from owner input and login authority. Only a trusted, top-frame
+    // pointer event during an in-flight agent click can paint a cursor.
+    if (message.type === "agent-pointer") {
+      if (page.parent || page.context !== contextId || this.options.ownerApiActive()) return;
+      const { x, y, width, height } = message;
+      if (typeof x === "number" && typeof y === "number" && typeof width === "number" && typeof height === "number" &&
+          x >= 0 && y >= 0 && x < width && y < height && width <= 2560 && height <= 1600)
+        this.options.pointer?.(page.targetId, { x, y, width, height, ...(message.moving === true ? { moving: true } : {}) });
+      return;
+    }
     if (message.ownerApi === true && message.type === "activity" && typeof message.key === "string") {
       for (const pending of this.keys) if (pending.key === message.key) { this.keys.delete(pending); clearTimeout(pending.timer); pending.resolve(); }
     }
@@ -318,6 +331,28 @@ export class ChromeLoginObserver implements LoginObserver {
     const meta = metadata(evaluation(result));
     this.privacyScope = meta?.privacyFocus;
     return meta ? this.page(page,meta) : null;
+  }
+  async observePage(kind: "url" | "title" | "wait", text?: string) {
+    // Chrome can retain its own hidden new-tab surface alongside the sole web page.
+    // Never guess which of multiple web tabs the daemon is using.
+    const roots = () => [...this.pages.values()].filter(page => !page.parent && page.url !== "chrome://new-tab-page/");
+    const pages = roots();
+    if (pages.length !== 1) return null;
+    const page = pages[0]!;
+    await page.ready;
+    const executionContextId = page.context;
+    if (executionContextId === undefined || !page.documentId) return null;
+    const result = evaluation(await this.cdp.request("Runtime.callFunctionOn", {
+      executionContextId, functionDeclaration: pageObservation,
+      arguments: [{ value: kind }, { value: text ?? "" }], awaitPromise: true, returnByValue: true,
+    }, page.sessionId));
+    const current = roots();
+    if (current.length !== 1 || current[0] !== page || executionContextId !== page.context || this.closed)
+      throw new CommandError("conflict", "Browser page changed; observe again");
+    if (result === null) return null;
+    if (kind === "wait" && typeof result === "boolean") return result;
+    if (kind !== "wait" && typeof result === "string" && result.length <= 48000) return result;
+    throw new CommandError("unavailable", "Invalid browser observation");
   }
   async selectAll(targetId?: string) {
     const page = await this.active(targetId); if (!page) return false;

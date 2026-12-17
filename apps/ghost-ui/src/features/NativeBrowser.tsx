@@ -12,7 +12,9 @@ const fresh = (): Tab => ({ key: crypto.randomUUID() });
 const invoke = (key: string, action: string, args?: Record<string, unknown>) => desktopInvoke<Status | null>('browser_tab', { key, action, ...args });
 
 /** The main Mac panel uses a native CEF child. React draws only the browser chrome. */
-export function NativeBrowser({ visible, panel, conversationId, onAttach }: { visible: boolean; panel:string; conversationId:string; onAttach(id:string):void }) {
+export function NativeBrowser({ visible, panel, conversationId, onAttach, previewPorts, onPreview }: {
+  visible: boolean; panel: string; conversationId: string; onAttach(id: string): void; previewPorts: number[]; onPreview(): void;
+}) {
   const {client}=useHost();
   const opening=useRef(false);
   const [busy,setBusy]=useState(false);
@@ -47,6 +49,11 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach }: { vi
         opening.current=true;
         setBusy(true);
         try {
+          if (/^http:\/\/(localhost|127\.0\.0\.1):/i.test(url)) {
+            await client.browserOpen(conversationId, url);
+            onPreview();
+            return;
+          }
           if (!page) {
             await invoke(key, 'prepare');
             // Mount the blank native view now so the first paint need not wait
@@ -199,6 +206,9 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach }: { vi
         <button type="submit" disabled={busy} aria-label="이동"><ArrowRight size={16}/></button></label>
     </form>
     {error && <p role="alert">{error}</p>}
+    {!presenting && !tab.hits && previewPorts.length > 0 && <div className="preview-links">개발 서버
+      {previewPorts.map(port => <button key={port} disabled={busy} onClick={() => void command('open', 'http://127.0.0.1:' + port)}>localhost:{port}</button>)}
+    </div>}
     {presenting ? <div className="native-viewport" ref={canvas}/> : tab.hits && <BrowserSearch hits={tab.hits} busy={busy} open={url => void command('open', url)}
       close={() => patch(key, { hits: undefined, draft: undefined })}/>}
   </div>;

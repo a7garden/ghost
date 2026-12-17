@@ -48,6 +48,7 @@ import type {
   WorkDetail,
   VoiceSettings,
 } from '@ghost/contract';
+import type { AgentActivity } from '@ghost/contract';
 import { receiveBrowserVideo } from './browser-video';
 import { BROWSER_STREAM, BrowserRecords, restoreArticle, type ArticlePatch, type BrowserArticle, TERMINAL_BEARER_PREFIX, TERMINAL_PROTOCOL, type TerminalCreate, type TerminalView } from '@ghost/contract';
 import type { FolderListing, WorkbenchChanges, WorkbenchFileDiff, WorkbenchState } from '@ghost/contract';
@@ -98,6 +99,7 @@ export type BrowserSession = {
   engine: 'chrome';
   headed: boolean;
   embedded?: boolean;
+  previewPort?: number;
   /** The pending handoff question waiting on the owner for this conversation, when one is open. */
   handoffDecisionId: string | null;
 };
@@ -756,7 +758,7 @@ export class HostClient {
   }
 
   /** The browser sessions the host keeps, one per conversation, with any pending handoff question. */
-  browserSessions(): Promise<{ sessions: BrowserSession[] }> {
+  browserSessions(): Promise<{ sessions: BrowserSession[]; previewPorts?: number[] }> {
     return this.json('/api/browser/sessions');
   }
 
@@ -770,6 +772,34 @@ export class HostClient {
       method: 'POST', signal: abort, cache: 'no-store', headers: this.headers({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ offer }),
     }), event, signal);
+  }
+
+  closePreview(conversationId: string) {
+    return this.json(`/api/browser/sessions/${encodeURIComponent(conversationId)}/preview`, { method: 'DELETE' });
+  }
+
+  async watchAgent(conversationId: string, receive: (event: AgentActivity) => void, signal: AbortSignal) {
+    const response = await this.request(`/api/browser/sessions/${encodeURIComponent(conversationId)}/activity`, {
+      headers: this.headers(), cache: 'no-store', signal,
+    });
+    if (response.status === 401 && shell) void shellCall({ type: 'revoked' }).catch(() => {});
+    if (response.status === 401 || response.status === 403) throw new HostError('forbidden', '기기 연결을 확인해 주세요.');
+    if (response.status === 404) throw new HostError('not_found', '이 대화에서는 활동 화면을 열 수 없습니다.');
+    if (response.status === 409) throw new HostError('conflict', '다른 기기에서 활동 화면을 닫고 다시 열어 주세요.');
+    if (!response.ok || !response.body) throw new HostError('network', '활동 화면을 열 수 없습니다.');
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    try {
+      while (!signal.aborted) {
+        const { done, value } = await reader.read();
+        if (done) return;
+        const parsed = ndjsonLines(buffer, decoder.decode(value, { stream: true }));
+        buffer = parsed.rest;
+        if (buffer.length > 8_010_000) throw new Error('Oversized activity record');
+        for (const line of parsed.lines) if (!signal.aborted) receive(JSON.parse(line));
+      }
+    } finally { await reader.cancel().catch(() => {}); }
   }
 
   async browserLive(conversationId: string, fps: number, onEvent: (event: BrowserLiveEvent) => void, signal: AbortSignal, mirror = false): Promise<void> {

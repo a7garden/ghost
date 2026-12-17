@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DESKTOP_TOOLS } from "@ghost/contract";
+import { watchAgent } from "../src/core/agent-activity.ts";
+import { DESKTOP_TOOLS, type AgentActivity } from "@ghost/contract";
 import type { Context } from "@earendil-works/chord/context";
 import type { ToolExecutionApi, ToolExecutionResult, ToolPark } from "@earendil-works/pi-durable";
 import { loadConfig } from "../src/config.ts";
@@ -111,6 +112,23 @@ function fixture() {
 }
 
 describe("PC control tools", () => {
+  test("viewers see a matched window and drag in image pixels, never the physical screen_id or protected image", async () => {
+    const f = fixture();
+    const events: AgentActivity[] = [];
+    const stop = watchAgent(f.core, f.ghost.directConversationId, event => events.push(event));
+    try {
+      const capture = () => f.call("desktop_screenshot", { app: "TextEdit" });
+      const id = /screen_id (\S+):/.exec(f.said(await capture()))![1]!;
+      await f.ownerCall("desktop_pointer", { action: "drag", screen_id: id, x: 20, y: 30, to_x: 55, to_y: 65 });
+      expect(events[0]).toMatchObject({ source: "desktop", action: "observe", image: { width: 400, height: 300 } });
+      expect(events[1]).toMatchObject({ action: "drag", frame: (events[0] as { frame: string }).frame,
+        point: { x: 20, y: 30, toX: 55, toY: 65, width: 400, height: 300 } });
+      expect(JSON.stringify(events)).not.toContain(id);
+      f.state.protectedScreen = true;
+      await capture();
+      expect(events.at(-1)).toEqual({ source: "desktop", action: "protected" });
+    } finally { stop(); f.ledger.close(); }
+  });
   test("coding reuses Host refs but neither opens a deferred effect nor dispatches stale input", async () => {
     const f = fixture();
     const hostConversationId = f.ghost.directConversationId;

@@ -153,6 +153,7 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
   });
   // API, app HTML and terminal WebSockets share this listener, including for port 0.
   if (core.codingSessions instanceof CodingSessions) core.codingSessions.protectHostPort(server.port!);
+  browser?.protectHostPort?.(server.port!);
 
   const loopbackHosts = new Set([`127.0.0.1:${server.port}`, `localhost:${server.port}`, `[::1]:${server.port}`]);
   const allowedHosts = new Set(loopbackHosts);

@@ -14,7 +14,7 @@ const SIDEBAR_KEY = 'ghost.sidebar';
 /**
  * Wide windows group navigation and tools in a floating rail.
  */
-export function AppFrame({ desktop, detached, macOSInset, location, island, duty, callTray, browserConversation, sidebar, fill, commands, searchCommands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, chatPath, hideDock, children }: {
+export function AppFrame({ desktop, detached, macOSInset, location, island, duty, callTray, browserConversation, workActivity, sidebar, fill, commands, searchCommands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, chatPath, hideDock, children }: {
   /** Keep native window dragging and traffic-light clearance in the navigation controls. */
   desktop: boolean;
   detached?: boolean;
@@ -27,6 +27,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
   duty?: ReactNode;
   callTray?: ReactNode;
   browserConversation?: string;
+  workActivity?: string | null;
   sidebar: ReactNode;
   /** The page owns its height and scrolling (conversations, settings). */
   fill: boolean;
@@ -85,12 +86,12 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
     aria-current={section === 'settings' ? 'page' : undefined} onClick={() => navigate('/settings')}><Settings aria-hidden="true"/></button>;
   const [handoff, setHandoff] = useState<{ toggle(): void } | null>(null);
   const [coding, setCoding] = useState<string | null>(null);
-  const [dock, setDock] = useState<{ coding?: string; conversation?: string } | null>(null);
+  const [dock, setDock] = useState<{ coding?: string; conversation?: string; workActivity?: string | null } | null>(null);
   const close = () => setDock(null);
   const open = (id?: string) => {
     setMenuOpen(false);
     if (handoff && !id) { handoff.toggle(); return; }
-    setDock({ coding: id ?? coding ?? undefined, conversation: browserConversation });
+    setDock({ coding: id ?? coding ?? undefined, conversation: browserConversation, workActivity });
   };
   const browserButton = <button type="button" className="shell-icon-button" aria-label="브라우저 화면" title="브라우저" aria-expanded={!!dock}
     onClick={() => dock ? close() : open()}><Globe aria-hidden="true"/></button>;

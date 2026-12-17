@@ -1,3 +1,4 @@
+import { AgentCursor, type Gesture } from './AgentCursor';
 import { browserTransport } from './browserTransport';
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type CompositionEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { ArrowLeft, ArrowRight, CornerDownLeft, LoaderCircle, Monitor, RotateCw, Search, Send } from 'lucide-react';
@@ -95,19 +96,24 @@ type Status = 'connecting' | 'live' | 'reconnecting' | 'ended';
  * as JPEG frames and replays pointers, keys, text and IME into the same session. Nothing here
  * reaches a model. The stream pauses while the document is hidden and reconnects with backoff.
  */
-export function BrowserWorkspace({ conversationId, live }: { conversationId: string; live?: boolean }) {
+export function BrowserWorkspace({ conversationId, live, onClosed }: { conversationId: string; live?: boolean; onClosed?(): void }) {
   const { client } = useHost();
   const [address, setAddress] = useState<string | null>(null);
   const [pageUrl, setPageUrl] = useState('');
   const value = address ?? pageUrl;
   const [started, setStarted] = useState(false);
+  const [ports, setPorts] = useState<number[]>([]);
+  const [preview, setPreview] = useState<number>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
-    if (live !== undefined) return;
     let active = true;
-    void client.browserSessions().then(({ sessions }) => {
-      if (active && sessions.some(s => s.conversationId === conversationId)) setStarted(true);
+    void client.browserSessions().then(({ sessions, previewPorts }) => {
+      if (!active) return;
+      const session = sessions.find(s => s.conversationId === conversationId);
+      setPorts(previewPorts ?? []);
+      setPreview(session?.previewPort);
+      if (session) setStarted(true);
     }).catch(() => {});
     return () => { active = false; };
   }, [client, conversationId, live]);
@@ -123,10 +129,20 @@ export function BrowserWorkspace({ conversationId, live }: { conversationId: str
         return;
       }
       await client.browserOpen(conversationId, target);
+      const url = URL.parse(target);
+      setPreview(url && ['localhost', '127.0.0.1'].includes(url.hostname) ? Number(url.port) : undefined);
       setStarted(true);
       setHits(null);
       setAddress(null);
     } catch (reason) { setError(reason instanceof Error ? reason.message : '페이지를 열 수 없습니다.'); }
+    finally { setBusy(false); }
+  }
+  async function closePreview() {
+    setBusy(true);
+    try {
+      await client.closePreview(conversationId);
+      setHits(null); setPreview(undefined); setStarted(false); setPageUrl(''); setAddress(null); setError(''); onClosed?.();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : '개발 서버 보기를 닫을 수 없습니다.'); }
     finally { setBusy(false); }
   }
   return <div className="browser-workspace">
@@ -140,14 +156,20 @@ export function BrowserWorkspace({ conversationId, live }: { conversationId: str
       </button>
     </form>
     {error && <p role="alert">{error}</p>}
-    {hits ? <BrowserSearch hits={hits} busy={busy} open={open} close={() => { setHits(null); setAddress(null); }}/> : (live || started) && <BrowserLiveView conversationId={conversationId} onUrl={setPageUrl}/>}
+    {preview ? <div className="preview-links">개발 서버 · {preview}<button disabled={busy} onClick={closePreview}>보기 종료</button></div>
+      : !started && !hits && ports.length > 0 && <div className="preview-links">개발 서버
+        {ports.map(port => <button key={port} disabled={busy} onClick={() => void open('http://127.0.0.1:' + port)}>localhost:{port}</button>)}
+      </div>}
+    {hits ? <BrowserSearch hits={hits} busy={busy} open={open} close={() => { setHits(null); setAddress(null); }}/> : (live || started) && <BrowserLiveView key={preview} conversationId={conversationId} onUrl={setPageUrl} preview={!!preview}/>}
   </div>;
 }
 
-export function BrowserLiveView({ conversationId, compact = false, onUrl }: { conversationId: string; compact?: boolean; onUrl?(url: string): void }) {
+export function BrowserLiveView({ conversationId, compact = false, onUrl, observe = false, gesture, preview = false }: {
+  conversationId: string; compact?: boolean; onUrl?(url: string): void; observe?: boolean; gesture?: Gesture; preview?: boolean;
+}) {
   const { client } = useHost();
   const touch = useTouch();
-  const [automatic, setAutomatic] = useState(!compact);
+  const [automatic, setAutomatic] = useState(!compact && !observe && !preview);
   const [article, setArticle] = useState<Extract<BrowserLiveEvent, { type: 'mirror' }> | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const screenRef = useRef<HTMLDivElement>(null);
@@ -346,6 +368,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
   }, [conversationId, automatic, compact]);
 
   const send = useCallback((input: BrowserInput): Promise<void> => {
+    if (observe) return Promise.resolve();
     // Do not queue owner gestures against a viewport whose matching JPEG has not decoded yet.
     if (input.type !== 'viewport' && !dimsRef.current) {
       setInputError('화면을 다시 연결하고 있어요. 새 화면에서 다시 입력해 주세요.');
@@ -386,11 +409,11 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
     });
     inputQueueRef.current = pending;
     return pending;
-  }, [client, conversationId, scheduleReconnect]);
+  }, [client, conversationId, scheduleReconnect, observe]);
 
   useEffect(() => {
     const screen = screenRef.current;
-    if (!screen || status !== 'live' || article) return;
+    if (observe || !screen || status !== 'live' || article) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let sentWidth = 0, sentHeight = 0;
     const resize = () => {
@@ -415,7 +438,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
     observer.observe(screen);
     resize();
     return () => { observer.disconnect(); clearTimeout(timer); };
-  }, [send, status, page?.url, article]);
+  }, [send, status, page?.url, article, observe]);
 
   const pointAt = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
@@ -517,7 +540,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
   // React registers wheel listeners as passive; preventing page scroll needs our own.
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || observe) return;
     const onWheel = (event: WheelEvent) => {
       const frame = dimsRef.current;
       if (!frame || statusRef.current === 'ended') return;
@@ -529,7 +552,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
-  }, [send]);
+  }, [send, observe]);
 
   // Keys from the text field bubble here: special keys forward, printables fall through to the field.
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -606,7 +629,8 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
     <header className="browser-live__bar">
       <span className="browser-live__state" data-state={displayStatus} title={statusText} aria-label={statusText} role="img"/>
       <span className="browser-live__url" title={page?.url ?? undefined}>{label}</span>
-      {!compact && (article || !automatic) && <button type="button" className="browser-live__mac" onClick={() => setAutomatic(!automatic)}>
+      {!observe && <>
+      {!compact && !preview && (article || !automatic) && <button type="button" className="browser-live__mac" onClick={() => setAutomatic(!automatic)}>
         {automatic ? '원본 보기' : '자동 보기'}
       </button>}
       {!article && <>
@@ -614,9 +638,10 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
       <button type="button" className="browser-live__icon" aria-label="앞으로" title="앞으로" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'forward' })}><ArrowRight size={15}/></button>
       <button type="button" className="browser-live__icon" aria-label="새로고침" title="새로고침" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'reload' })}><RotateCw size={15}/></button>
       </>}
-      <button type="button" className="browser-live__icon" aria-label="Mac 창으로 열기" title="Mac 창으로 열기" disabled={status === 'ended'} onClick={openWindow}>
+      {!preview && <button type="button" className="browser-live__icon" aria-label="Mac 창으로 열기" title="Mac 창으로 열기" disabled={status === 'ended'} onClick={openWindow}>
         <Monitor size={15} aria-hidden="true"/>
-      </button>
+      </button>}
+      </>}
     </header>
     {article && <article key={article.url} className="browser-article" aria-label="읽기 전용 본문" tabIndex={0}>
       {article.blocks.map(({ tag, text }, index) => {
@@ -625,18 +650,19 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl }: { co
       })}
     </article>}
     <div ref={screenRef} hidden={!!article} className="browser-live__screen" aria-busy={busy || undefined} onKeyDown={onKeyDown} onKeyUp={onKeyUp}>
-      <canvas ref={canvasRef} role="img" aria-label={`${label} — 클릭해 조작할 수 있습니다`}
-        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
+      <canvas ref={canvasRef} role="img" aria-label={observe ? label + ' — 보기 전용' : `${label} — 클릭해 조작할 수 있습니다`}
+        {...(!observe && { onPointerDown, onPointerMove, onPointerUp, onPointerCancel })}
         onContextMenu={event => event.preventDefault()}/>
+      {observe && dims && <AgentCursor gesture={gesture} {...dims}/>}
       {(!dims || status === 'ended') && <div className="browser-live__placeholder">
         {status === 'ended' ? endReason || '브라우저 세션이 종료되었습니다.' : busy ? '화면을 연결하는 중…' : ''}
       </div>}
       {/* The keyboard lands here: printable text, Korean composition and paste go out as text. */}
-      {!touch && <textarea ref={fieldRef} className="browser-live__field" aria-label="브라우저에 입력" rows={1} maxLength={2000} disabled={!ready}
+      {!observe && !touch && <textarea ref={fieldRef} className="browser-live__field" aria-label="브라우저에 입력" rows={1} maxLength={2000} disabled={!ready}
         autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
         onInput={onFieldInput} onCompositionEnd={onCompositionEnd} onPaste={onFieldPaste}/>}
     </div>
-    {touch && !article && <form className="browser-live__type" onSubmit={submitTouchText}>
+    {!observe && touch && !article && <form className="browser-live__type" onSubmit={submitTouchText}>
       {/* Keep this local draft focused across keyboard resizing and renderer reconnection; sending still needs ready pixels. */}
       <Input ref={touchFieldRef} aria-label="브라우저에 입력할 내용" placeholder="선택한 곳에 입력됩니다" maxLength={2000} disabled={status === 'ended'}
         autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}/>

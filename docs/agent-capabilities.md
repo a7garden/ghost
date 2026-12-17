@@ -35,8 +35,9 @@ All browser and vault tools are selectable and part of the default allow-list fo
 
 | Tool | Kind | Effect |
 |---|---|---|
-| `browser_open {url}` | direct, work | navigation (read); http(s) only, same host guard as `web_read` |
-| `browser_snapshot {interactive?, selector?}` | direct, work | accessibility tree with `@eN` refs, bounded |
+| `web_read {url, also?}` | direct, work | up to three additional public URLs in parallel; validate the entire batch before reading, deduplicate and report in request order under the shared output budget |
+| `browser_open {url}` | direct, work | http(s) navigation (read); public guard or an [isolated configured development preview](local-operations.md#development-preview) in an unused session |
+| `browser_snapshot {interactive?, selector?, track?, since?, wait_for_text?}` | direct, work | bounded accessibility tree with fresh `@eN` refs. `track` issues an ID; pass the latest ID as `since` with the same filters for a line patch or no-change notice. Missing/expired bases return the tree. `wait_for_text` also requires `browser_wait` and checks the page before snapshotting; a timeout does not justify repeating a write. |
 | `browser_screenshot {full_page?}` | direct, work | image content for image-capable models, otherwise a stored path |
 | `browser_read {ref?}` | direct, work | visible text, bounded |
 | `browser_click {ref}` · `browser_fill {ref, text}` · `browser_type {ref, text}` · `browser_press {key}` · `browser_select {ref, values}` · `browser_check {ref, checked}` | direct, work | journaled effect |

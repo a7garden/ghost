@@ -52,6 +52,20 @@ test("HTTP and CONNECT refuse blocked literals, private DNS and mixed DNS answer
   } finally { await proxy.close(); }
 });
 
+test("a preview admits only its exact HTTP and hot-reload destination and never uses DNS", async () => {
+  const local = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: req => new Response("proxied:" + new URL(req.url).pathname) });
+  const proxy = await createEgressProxy({ previewPort: local.port!, resolve: async () => { throw new Error("unexpected DNS"); } });
+  const host = "127.0.0.1:" + local.port;
+  try {
+    expect((await through(proxy.url, "http://" + host + "/main.ts")).body).toBe("proxied:/main.ts");
+    expect(await tunnel(proxy.url, host, "GET /hmr HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n")).toContain("proxied:/hmr");
+    for (const destination of ["127.0.0.1:80", "localhost:" + local.port, "example.com:" + local.port, "[::1]:" + local.port]) {
+      expect((await through(proxy.url, "http://" + destination + "/")).status).toBe(403);
+      expect(await tunnel(proxy.url, destination)).toContain("403");
+    }
+  } finally { await proxy.close(); await local.stop(true); }
+});
+
 test("allowed HTTP and CONNECT use the checked literal without a second DNS lookup", async () => {
   const server = createServer((req, res) => { res.end(`proxied:${req.url}:${req.headers.host}`); });
   const listening = Promise.withResolvers<void>();

@@ -25,6 +25,9 @@ it('distinguishes an address from a search without submitting local or explicit 
   expect(webDestination('  example.com/path  ')).toBe('https://example.com/path');
   expect(webDestination('blue & green')).toBeNull();
   expect(webDestination('localhost')).toBe('https://localhost');
+  expect(webDestination('localhost:5173/home?q=1')).toBe('http://localhost:5173/home?q=1');
+  expect(webDestination('127.0.0.1:3000')).toBe('http://127.0.0.1:3000');
+  expect(webDestination('localhost:5173.example.com')).not.toMatch(/^http:\/\//);
   expect(webDestination('file:///private/example')).toBe('file:///private/example');
   expect(webDestination('')).toBe('');
 });

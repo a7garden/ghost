@@ -1,6 +1,8 @@
 import { BROWSER_STREAM, browserRecord, articleDelta, type BrowserArticle, BrowserLoginFill, validate } from "@ghost/contract";
 import type { Core } from "../core/core.ts";
 import { matchesToolPatterns } from "@ghost/contract";
+import { agentActivity } from "./agent-activity.ts";
+import { previewUrl } from "../integrations/browser-preview.ts";
 import { screenOffer } from "../integrations/browser-video.ts";
 import { assertFetchableUrl } from "../integrations/netguard.ts";
 import { CommandError, invalid, notFound } from "../core/errors.ts";
@@ -53,6 +55,9 @@ async function body(request: Request): Promise<unknown> {
 export async function serveBrowser(request: Request, url: URL, core: Core, browser: BrowserPort | null, isAuthorized?: () => boolean, logins: LoginShelf | null = null, localOwner = false, reach?: ReachPort | null): Promise<Response> {
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { "cache-control": "no-store" } });
   try {
+    const watch = /^\/api\/browser\/sessions\/([a-zA-Z0-9_-]{1,128})\/activity$/.exec(url.pathname);
+    if (watch && request.method === "GET")
+      return agentActivity(request, core, watch[1]!, !!browser?.sessions().some(s => s.conversationId === watch[1]), isAuthorized);
     if (!browser) throw new CommandError("unavailable", "the browser is not configured");
     const open = /^\/api\/browser\/sessions\/([^/]{1,128})\/(open|select|search)$/.exec(url.pathname);
     if (open && request.method === "POST") {
@@ -103,18 +108,30 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
         return json({ok:true});
       }
       if (!("url" in input) || typeof input.url !== "string") throw invalid("URL required");
-      const target = await assertFetchableUrl(input.url, "url");
+      const preview = previewUrl(browser, input.url);
+      if (!preview && /^http:\/\/(localhost|127\.0\.0\.1):\d+(?:[/?#]|$)/i.test(input.url))
+        throw new CommandError("forbidden", "Mac의 Ghost 설정 파일에서 이 포트를 browser.previewPorts에 추가해 주세요.");
+      const target = preview ?? await assertFetchableUrl(input.url, "url");
       const result = await browser.run({ ghostId, conversationId }, ["open", target.href], options);
       if (!result.ok) throw new CommandError("unavailable", "페이지를 열 수 없습니다.");
       return json({ ok: true });
     }
     const sessions = browser.sessions();
-    if (url.pathname === "/api/browser/sessions" && request.method === "GET") return json({ sessions: sessions.map((s) => ({ ...s, handoffDecisionId: core.ledger.pendingDecisions().find((d) => d.conversationId === s.conversationId && d.kind === "question" && d.proposal?.browserHandoff)?.id ?? null })) });
-    const match = /^\/api\/browser\/sessions\/([^/]{1,128})\/(live|video|input|window|login|fill|login\/shade)$/.exec(url.pathname);
+    if (url.pathname === "/api/browser/sessions" && request.method === "GET") return json({ previewPorts: browser.previewPorts?.() ?? [], sessions: sessions.map((s) => ({ ...s, handoffDecisionId: core.ledger.pendingDecisions().find((d) => d.conversationId === s.conversationId && d.kind === "question" && d.proposal?.browserHandoff)?.id ?? null })) });
+    const match = /^\/api\/browser\/sessions\/([^/]{1,128})\/(live|video|input|window|login|fill|login\/shade|preview)$/.exec(url.pathname);
     if (!match) throw notFound("browser route not found");
     let id: string; try { id = decodeURIComponent(match[1]!); } catch { throw invalid("invalid conversation id"); }
     const session = sessions.find((s) => s.conversationId === id);
     if (!session) throw notFound("browser session not found");
+    if (match[2] === "preview" && request.method === "DELETE" && session.previewPort) {
+      await browser.close(session, () => {
+        if (isAuthorized && !isAuthorized()) throw new CommandError("forbidden", "기기 연결이 끊겼습니다.");
+        if (!browser.sessions().some(s => s.conversationId === id && s.previewPort === session.previewPort) ||
+            core.ledger.pendingDecisions().some(d => d.conversationId === id && (d.proposal?.browserHandoff || d.kind === "approve_effect")))
+          throw new CommandError("conflict", "현재 작업을 마친 뒤 개발 서버 보기를 닫아 주세요.");
+      });
+      return json({ ok: true });
+    }
     if (match[2] === "video" && request.method === "POST") {
       const input = await body(request);
       if (!browser.video || !input || typeof input !== "object" || !("offer" in input) || !screenOffer(input.offer)) throw invalid("Invalid video offer");

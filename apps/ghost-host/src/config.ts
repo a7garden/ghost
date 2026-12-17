@@ -38,7 +38,7 @@ export interface Config {
   /** Read-only web research through the installed `agent-reach` CLI; null turns it off. */
   reach: null | { executable: string };
   /** Host-owned browser sessions behind the public-internet egress proxy. */
-  browser: null | { executable: string; chrome?: string; idleTimeoutMinutes?: number; handoff?: boolean };
+  browser: null | { executable: string; chrome?: string; idleTimeoutMinutes?: number; handoff?: boolean; previewPorts?: number[] };
   /**
    * PC control: the signed Ghost Control bundle (the macOS privacy identity) and the two runtimes it runs.
    * A release finds its own copies beside its Host bundle; `"desktop": null` turns it off.
@@ -92,6 +92,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     const b = file.browser;
     if (typeof b !== "object" || typeof b.executable !== "string" || !b.executable.trim() ||
       (b.handoff !== undefined && typeof b.handoff !== "boolean") ||
+      (b.previewPorts !== undefined && (!Array.isArray(b.previewPorts) || b.previewPorts.length > 16 ||
+        b.previewPorts.some(p => !Number.isInteger(p) || p < 1024 || p > 65535 || p === 62062 || p === port))) ||
       (b.chrome !== undefined && (typeof b.chrome !== "string" || !b.chrome.trim())) ||
       (b.idleTimeoutMinutes !== undefined && (!Number.isFinite(b.idleTimeoutMinutes) || b.idleTimeoutMinutes <= 0 || b.idleTimeoutMinutes > 1440))) {
       throw new Error("config.json: invalid browser configuration");

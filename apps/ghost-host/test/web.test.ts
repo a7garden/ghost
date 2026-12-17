@@ -216,6 +216,31 @@ describe("agent-reach port", () => {
 });
 
 describe("web tools", () => {
+  test("web_read validates the entire batch, then reads once per canonical URL concurrently and returns in input order", async () => {
+    const s = setup();
+    const calls: string[] = [];
+    let active = 0, peak = 0;
+    s.reach.read = async url => {
+      calls.push(url);
+      peak = Math.max(peak, ++active);
+      await Bun.sleep(url.endsWith("a") ? 25 : 2);
+      active--;
+      return { ok: true, channel: "web", action: "read", error: null,
+        items: [{ title: url, url, text: "a".repeat(50_000), author: null, publishedAt: null }] };
+    };
+    const base = "https://example.com/";
+    const batch = (also: string[]) => call(s, s.direct, s.ghost, "web_read", { url: base + "a", also });
+    expect((await batch([base + "b", "http://127.0.0.1:5173"])).isError).toBe(true);
+    expect((await batch([base, base, base, base])).isError).toBe(true);
+    expect(calls).toEqual([]);
+    const out = contentOf(await batch([base + "b", base + "./a", base + "c"]));
+    expect(peak).toBe(3);
+    expect(calls).toEqual(["a", "b", "c"].map(path => base + path));
+    expect(out.indexOf(base + "a")).toBeLessThan(out.indexOf(base + "b"));
+    expect(out).toContain("Page 3:");
+    expect(out.length).toBeLessThanOrEqual(48_000);
+    s.ledger.close();
+  });
   test("web_search maps to the CLI and truncates item text and the whole result", async () => {
     const s = setup();
     const short = await call(s, s.direct, s.ghost, "web_search", { query: "pi durable", limit: 3 });

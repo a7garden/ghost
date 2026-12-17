@@ -218,7 +218,7 @@ export type BrowserLiveInput =
   | { type: "viewport"; width: number; height: number }
   | { type: "navigate"; action: "back" | "forward" | "reload" };
 export interface BrowserOwnerEpoch { readonly control: object; readonly epoch: number }
-export interface BrowserSessionInfo extends BrowserSessionRef { engine: "chrome"; headed: boolean; embedded?: boolean }
+export interface BrowserSessionInfo extends BrowserSessionRef { engine: "chrome"; headed: boolean; embedded?: boolean; previewPort?: number }
 export interface BrowserLogin { origin: string; username: string; password: string }
 
 export interface BrowserHandoffEnd {
@@ -227,6 +227,10 @@ export interface BrowserHandoffEnd {
 }
 
 export interface BrowserRunOptions {
+  /** A short condition preceding a snapshot, not a long-running browser_wait. */
+  waitForSnapshot?: boolean;
+  /** Tool-only notification. No keyboard, element or page data. */
+  onPointer?: (point: { x: number; y: number; width: number; height: number; moving?: boolean }) => void;
   /** A local Mac can request attachment only on an owner-initiated first open. */
   embedded?: string;
   embeddedTab?: string;
@@ -243,10 +247,12 @@ export interface BrowserRunOptions {
 }
 
 /**
- * Host-side browser through the installed agent-browser CLI, behind the host's egress proxy (no loopback,
- * private, link-local or tailnet destinations, including page-issued requests). Implemented in src/integrations/browser.ts.
+ * Host-side browser through the installed agent-browser CLI, behind the host's egress proxy (public destinations
+ * only). An opted-in development session uses a different proxy pinned to one loopback port instead. Implemented in src/integrations/browser.ts.
  */
 export interface BrowserPort {
+  previewPorts?(): number[];
+  protectHostPort?(port: number): void;
   registerPanel?(): Promise<{path:string;id:string;proxy:string}>;
   /** One command in the conversation's session. Secret material may only travel through `stdin`. */
   run(session: BrowserSessionRef, argv: string[], options?: BrowserRunOptions): Promise<BrowserCommandResult>;

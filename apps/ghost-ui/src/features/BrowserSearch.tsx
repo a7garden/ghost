@@ -3,6 +3,7 @@ export type SearchHit = { url: string; title: string; snippet: string };
 export function webDestination(input: string) {
   const value = input.trim();
   if (!value) return '';
+  if (/^(?:localhost|127\.0\.0\.1):\d+(?:[/?#]|$)/i.test(value)) return 'http://' + value;
   if (/^[a-z][\w+.-]*:/i.test(value)) return value;
   return /\s/.test(value) || (!/[./]/.test(value) && value !== 'localhost') ? null : 'https://' + value;
 }

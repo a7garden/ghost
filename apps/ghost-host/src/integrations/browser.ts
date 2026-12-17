@@ -7,6 +7,7 @@ import type { Config } from "../config.ts";
 import { CommandError } from "../core/errors.ts";
 import { NoEffect, KnownOutcome } from "../core/effects.ts";
 import type { BrowserCommandResult, BrowserLiveInput, BrowserLiveEvent, BrowserLogin, BrowserOwnerEpoch, BrowserPort, BrowserRunOptions, BrowserSessionRef, VaultField } from "./ports.ts";
+import { configuredPreviews, previewUrl } from "./browser-preview.ts";
 import { startBrowserVideo } from "./browser-video.ts";
 import { PanelProfile } from "./browser-profile.ts";
 import { EmbeddedLease } from "./embedded.ts";
@@ -64,6 +65,8 @@ interface LiveBridge {
 const expand = (path: string) => path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
 const nameFor = (id: string) => `ghost-${createHash("sha256").update(id).digest("hex").slice(0, 24)}`;
 interface Session {
+  preview?: { port: number; proxy: EgressProxy };
+  onPointer?: BrowserRunOptions["onPointer"];
   embedded?: EmbeddedLease;
   profile?: PanelProfile;
   panelTabs?: Map<string,string>;
@@ -117,6 +120,9 @@ export function createBrowser(config: Config, deps: { root: string; onLogin?: (r
 
 /** A private HOME/config/key and namespace prevent owner plugins and sessions from entering Ghost. */
 export class AgentBrowser implements BrowserPort {
+  private hostPort = 0;
+  protectHostPort(port: number) { this.hostPort = port; }
+  previewPorts() { return configuredPreviews(this.config.previewPorts, this.hostPort); }
   private readonly home: string;
   private readonly configPath: string;
   private readonly initPath: string;
@@ -354,11 +360,30 @@ export class AgentBrowser implements BrowserPort {
     if (argv[0] !== "close" && (session.loginObserver?.ended || session.loginNeedsRecovery)) throw new CommandError("unavailable","Trusted browser observation ended; take a new explicit action to reconnect");
     return this.invokeCli(session, argv, options);
   }
+  private async observeOrInvoke(session: Session, argv: string[], options?: BrowserRunOptions): Promise<BrowserCommandResult> {
+    const kind = argv[0] === "get" && argv.length === 2 && (argv[1] === "url" || argv[1] === "title") ? argv[1]
+      : options?.waitForSnapshot && argv[0] === "wait" && argv[1] === "--text" ? "wait" : null;
+    const observer = session.loginObserver;
+    if (!kind || !observer?.observePage || session.secretGate || session.ownerBusy || session.embedded ||
+        session.loginNeedsRecovery || observer.ended || options?.stdin !== undefined || options?.sensitive)
+      return this.invoke(session, argv, options);
+    options?.authorize?.();
+    const value = await observer.observePage(kind, argv[2]);
+    if (observer !== session.loginObserver || observer.ended || session.loginNeedsRecovery)
+      throw new CommandError("unavailable", "Private browser observation ended");
+    if (value === null) return this.invoke(session, argv, options);
+    try { this.checkBudget(session); }
+    catch { await this.stopDownloads(session); throw new CommandError("unavailable", "Browser download limit exceeded; session closed"); }
+    options?.authorize?.();
+    if (value === false) throw new CommandError("not_found", "Expected text not observed; inspect the page before deciding what to do next");
+    return { ok: true, data: kind === "wait" ? null : { [kind]: value }, error: null };
+  }
   private async invokeCli(session: Session, argv: string[], options?: { stdin?: string; timeoutMs?: number; batch?: boolean; authorize?: () => void }): Promise<BrowserCommandResult> {
     if(session.embedded&&argv[0]==="get"&&argv[1]==="cdp-url")
       return {ok:true,data:{cdpUrl:session.embedded.endpoint(session)},error:null};
-    const proxy = await (this.proxy ??= createEgressProxy());
+    const proxy = session.preview?.proxy ?? await (this.proxy ??= createEgressProxy());
     const name = nameFor(session.ref.conversationId);
+    const daemon = session.preview ? nameFor(`preview:${session.preview.port}:${session.ref.conversationId}`) : name;
     const download = join(this.root, "browser", "downloads", name);
     mkdirSync(download, { recursive: true, mode: 0o700 });
     if (argv[0] !== "close") try { this.checkBudget(session); }
@@ -366,12 +391,12 @@ export class AgentBrowser implements BrowserPort {
     const screenshot = argv[0] === "screenshot" ? join(download, `${randomUUID()}.${argv.includes("jpeg") ? "jpg" : "png"}`) : null;
     const command = screenshot ? ["screenshot", screenshot, ...argv.slice(1)] : argv;
     const connection = session.embedded ? (argv[0] === "close" ? [] :
-      ["--cdp",session.embedded.endpoint(session),"--init-script",this.initPath]) : ["--restore", session.privateRestoreKey ?? `ghost-${session.ref.ghostId}`,
+      ["--cdp",session.embedded.endpoint(session),"--init-script",this.initPath]) : [...(session.preview ? [] : ["--restore", session.privateRestoreKey ?? `ghost-${session.ref.ghostId}`]),
       "--executable-path", this.chrome,
       "--init-script", this.initPath,
       "--args", `--proxy-server=${proxy.url},--proxy-bypass-list=<-loopback>,--force-webrtc-ip-handling-policy=disable_non_proxied_udp`,
       ...(session.headed ? ["--headed"] : [])];
-    const args = [expand(this.config.executable), "--session", name, "--namespace", this.namespace,
+    const args = [expand(this.config.executable), "--session", daemon, "--namespace", this.namespace,
       "--config", this.configPath, ...connection,
       "--content-boundaries", "--max-output", "48000", "--idle-timeout", `${this.config.idleTimeoutMinutes ?? 10}m`,
       "--download-path", download, "--screenshot-dir", download, "--json", ...command];
@@ -547,6 +572,7 @@ export class AgentBrowser implements BrowserPort {
   }
   captureCredential(ref: BrowserSessionRef, input: { origin: string; ref?: string; selector?: string }): Promise<string> {
     return this.exclusive(ref, () => this.enqueueAgent(ref, async session => this.withModelCapture(session, async () => {
+      if (session.preview) throw new NoEffect("Development previews cannot capture credentials");
       if ((input.ref === undefined) === (input.selector === undefined)) throw new NoEffect("Choose exactly one credential input");
       let origin: URL;
       try { origin = new URL(input.origin); } catch { throw new NoEffect("Choose an exact HTTPS issuer origin"); }
@@ -590,6 +616,25 @@ export class AgentBrowser implements BrowserPort {
     return this.enqueueAgent(ref, async (session) => {
       if ((["click", "fill", "type", "press", "select", "check", "uncheck", "upload", "download"].includes(argv[0]!) || options?.sensitive) && !options?.authorize) throw new NoEffect("Browser mutation requires live Host authorization");
       options?.authorize?.();
+      if (argv[0] === "open") {
+        const preview = previewUrl(this, argv[1] ?? "");
+        if (preview && (!options?.authorize || options.embedded || session.embedded || (session.engine && !session.preview)))
+          throw new CommandError("conflict", "개발 서버는 별도 세션에서 엽니다. 새 대화에서 열어 주세요.");
+        if (session.preview && session.preview.port !== Number(preview?.port))
+          throw new CommandError("conflict", "현재 개발 서버를 닫은 뒤 다른 주소를 열어 주세요.");
+        if (preview && !session.preview) {
+          const port = Number(preview.port);
+          const proxy = await createEgressProxy({ previewPort: port });
+          try {
+            options!.authorize!();
+            if (this.stopping) throw new CommandError("unavailable", "Browser shutting down");
+            session.preview = { port, proxy };
+          } catch (error) { await proxy.close(); throw error; }
+        }
+        if (preview) argv = ["open", preview.href];
+      }
+      if (session.preview && (options?.embedded || options?.sensitive || argv[0] === "tab" && argv[1] !== "list"))
+        throw new NoEffect("Use this development session only for its registered server");
       if(options?.embedded){
         const panel=this.panels.get(options.embedded);
         if(!panel||!options.embeddedTab||!options.authorize||(!session.embedded&&argv[0]!=="open")||session.engine&&session.embedded!==panel)
@@ -673,7 +718,9 @@ export class AgentBrowser implements BrowserPort {
       }
       let result: BrowserCommandResult;
       try {
-        result = await this.invoke(session, command, options);
+        session.onPointer = options?.onPointer;
+        try { result = await this.observeOrInvoke(session, command, options); }
+        finally { session.onPointer = undefined; }
         if (result.ok && session.profile && command[0] === "open") void session.profile.checkpoint();
         if (result.ok && staged && destination) {
           try {
@@ -689,7 +736,7 @@ export class AgentBrowser implements BrowserPort {
       // Native owner input may arrive while the screenshot command is already in flight.
       if (argv[0] === "screenshot" && session.screenshotsBlocked) throw new CommandError("forbidden","Screenshots are disabled after a card or secret-value fill; close the browser session to reset");
       if (argv[0] === "close" && result.ok) { this.disconnect(session, "closed"); this.clearFiles(session); this.sessionMap.delete(ref.conversationId); }
-      else if (result.ok) this.requestChromeFrame(session);
+      else if (result.ok && !["get", "snapshot", "screenshot"].includes(argv[0]!)) this.requestChromeFrame(session);
       if ((!session.secrets.length && !session.unknownNumericDigits?.size) || options?.stdin !== undefined || argv[0] === "screenshot") return result;
       const redactText = (text: string, protocol?: readonly {start:number;end:number}[]) => {
         let mask: Uint8Array | undefined;
@@ -778,7 +825,7 @@ export class AgentBrowser implements BrowserPort {
       }, options?.authorize);
     });
   }
-  sessions() { return [...this.sessionMap.values()].map((s) => ({ ...s.ref, engine: s.engine ?? "chrome" as const, headed: s.headed, ...(s.embedded ? { embedded:true } : {}) })); }
+  sessions() { return [...this.sessionMap.values()].map((s) => ({ ...s.ref, engine: s.engine ?? "chrome" as const, headed: s.headed, ...(s.embedded ? { embedded:true } : {}), ...(s.preview ? { previewPort:s.preview.port } : {}) })); }
   pageUrl(ref: BrowserSessionRef) {
     const session = this.sessionMap.get(ref.conversationId);
     const url = session?.ref.ghostId === ref.ghostId ? session.bridge?.page?.url ?? session.handoffUrl ?? null : null;
@@ -974,6 +1021,7 @@ export class AgentBrowser implements BrowserPort {
     const epoch = session.loginEpoch ?? 0;
     const capture = session.login ??= new LoginCapture(async (login) => {
       if (epoch !== (session.loginEpoch ?? 0)) return;
+      if (session.preview) return;
       const id = await this.onLogin?.(session.ref, login);
       if (id) session.notice = `${session.notice ?? ""}\nThe owner's login was saved to vault item ${id}. Use browser_fill_secret for this login.`.trim();
     }, (value,scope,sensitive) => { if (epoch === (session.loginEpoch ?? 0)) this.protectOwnerValue(session,value,scope,sensitive); }, password => session.modelPasswords?.has(password) === true);
@@ -983,6 +1031,11 @@ export class AgentBrowser implements BrowserPort {
       nativeAllowed: () => epoch === (session.loginEpoch ?? 0) && session.headed && !session.modelCaptureDepth && !session.ownerCaptureDepth && !session.secretGate && !this.stopping,
       isCurrent: () => epoch === (session.loginEpoch ?? 0) && session.headed && !this.stopping,
       ownerApiActive: () => epoch === (session.loginEpoch ?? 0) && !!session.ownerCaptureDepth,
+      pointer: (targetId, point) => {
+        if (epoch !== (session.loginEpoch ?? 0) || this.stopping || !session.modelCaptureDepth || session.ownerBusy ||
+            session.ownerCaptureDepth || session.secretGate || session.bridge?.targetId !== targetId) return;
+        session.onPointer?.(point);
+      },
       activity: () => { if (epoch === (session.loginEpoch ?? 0)) { session.captureArmed = true; this.ownerActivity(session); } },
       secret: (page,kind) => { if (epoch === (session.loginEpoch ?? 0)) { if (kind === "sensitive") session.screenshotsBlocked = true; else session.lockedTabs.set(page.targetId,page.url); } },
       privacy: (page,scope,edit) => { if (epoch === (session.loginEpoch ?? 0)) this.protectUnknownInput(session,page,scope,edit); },
@@ -1103,6 +1156,7 @@ export class AgentBrowser implements BrowserPort {
       }
     }
     if (reason && reason !== "engine_changed") {
+      void session.preview?.proxy.close().catch(() => {});
       session.profile?.close();
       clearTimeout(session.captureTimer); clearInterval(session.headedPoll);
       session.loginEpoch = (session.loginEpoch ?? 0) + 1; session.loginStarting = undefined;
