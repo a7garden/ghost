@@ -624,7 +624,7 @@ export class Ledger {
   }
 
   /** Count before limiting: child churn must not hide roots or understate the team's backlog. */
-  settledRootsSince(since: number, observedSeq: number | null, ghostId: string | null): { count: number; works: Work[] } {
+  settledRootsSince(since: number, observedSeq: number | null, ghostId: string | null, origin?: { conversationId: string; scopeId: string | null }): { count: number; works: Work[] } {
     const changed = observedSeq === null
       ? "updated_at >= ?"
       // Build the changed-ID set once per query, not a JSON scan for every historical root.
@@ -636,7 +636,8 @@ export class Ledger {
     const parameters: SQLQueryBindings[] = [since];
     if (observedSeq !== null) parameters.push(observedSeq);
     if (ghostId !== null) parameters.push(ghostId, ghostId);
-    const where = `parent_id IS NULL AND state IN ('done','failed','cancelled') AND ${changed} ${scope}`;
+    if (origin) parameters.push(origin.conversationId, origin.scopeId);
+    const where = `parent_id IS NULL AND state IN ('done','failed','cancelled') AND ${changed} ${scope}${origin ? " AND origin_conversation_id = ? AND scope_id IS ?" : ""}`;
     const count = this.db.query(`SELECT COUNT(*) AS total FROM works WHERE ${where}`).get(...parameters) as Row;
     const works = (this.db.query(`SELECT * FROM works WHERE ${where} ORDER BY updated_at DESC, id LIMIT 12`).all(...parameters) as Row[]).map(toWork);
     return { count: Number(count.total), works };

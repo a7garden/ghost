@@ -16,7 +16,7 @@ const WAKE_TOOLS = new Set([
 /** Apply at admission, when advertising tools and when a persisted call actually runs. */
 export function singleToolAllowed(core: Core, conversation: Conversation, name: string): boolean {
   if (!core.singleGhost) return true;
-  if (!core.ledger.ghost(conversation.ghostId).isDefault || REMOVED_TOOLS.has(name) || name === 'decision_settle') return false;
+  if (!core.ledger.ghost(conversation.ghostId).isDefault || REMOVED_TOOLS.has(name) || name === 'decision_settle' || name === 'work_steer') return false;
   if (conversation.kind !== 'wake') return true;
   // Old decision wakes cannot settle or enlarge authority after cutover.
   return WAKE_TOOLS.has(name);

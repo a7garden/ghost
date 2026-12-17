@@ -213,6 +213,7 @@ export class Goals {
         return `The owner said ${GOAL_ADOPT}, but the goal could not be added: ${(error as Error).message}.`;
       }
       this.ledger.putDecision({ ...current, proposal: { ...current.proposal, goal: { ...proposal, goalId: goal.id } } });
+      if (this.core.singleGhost) this.ledger.afterCommit(() => this.core.autonomy.goalsChanged());
       return `Adopted as goal ${goal.id}. Plan its first milestone when a concrete next step is clear; no milestone is fine until then.`;
     });
   }
@@ -320,6 +321,7 @@ export class Goals {
       lines.push(`- "${quote(goal.title)}" (${goal.id})${goal.state === "paused" ? ", paused by the owner: do not act on it" : ""}`);
       // Boundaries bind every means, so they travel whole (already bounded by the contract); descriptive text is trimmed instead.
       if (goal.boundaries) lines.push(`  Never use: ${goal.boundaries.replace(/\s+/g, " ").trim()}`);
+      if (goal.why) lines.push(`  Why: ${quote(goal.why, 240)}`);
       if (goal.signal) lines.push(`  Reference signal (not a target): ${quote(goal.signal, 300)}`);
       const milestones = stored.milestones.filter((item) => item.goalId === goal.id);
       const past = milestones.filter(ended).sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0)).slice(-RECENT_ENDED);

@@ -83,6 +83,8 @@ type ReviewRequestProof = {
 
 /** One host conversation and everything the engine tracks about it. */
 interface ConversationState {
+  /** Only the active owner input, never a queued turn or a copied transcript in settings. */
+  recall?: { entry: EntryId; text: string };
   hostId: string;
   piId: ConversationId;
   pi: PiConversation;
@@ -206,7 +208,7 @@ class HostEngine implements Engine, MemoryEngine {
         } },
         { key: "ghost_memory", render: async ({ conversationId }) => {
           const setup = await this.sectionSetup(conversationId, false);
-          return setup && this.memoryFor(setup);
+          return setup && this.memoryFor(setup, this.byPiId.get(conversationId)?.recall?.text);
         } },
         { key: "ghost_context", render: async ({ conversationId }) => {
           const setup = await this.sectionSetup(conversationId, false);
@@ -326,6 +328,8 @@ class HostEngine implements Engine, MemoryEngine {
   private async activateInputContext(state: ConversationState): Promise<void> {
     const live = await this.harness.snapshot(LiveDoc, state.piId, ctx);
     const inputId = live?.run?.inputs.at(-1);
+    const prior = state.recall;
+    state.recall = undefined;
     if (inputId === undefined) return;
     const input = await this.harness.submission(inputId, ctx);
     const record = await input?.status(ctx);
@@ -337,6 +341,15 @@ class HostEngine implements Engine, MemoryEngine {
     const work = conversation.workId ? this.core.ledger.work(conversation.workId) : null;
     const scopeId = boundScope(conversation, meta.scopeId === undefined ? work?.scopeId : meta.scopeId);
     if (scopeId !== null) this.core.ledger.scope(scopeId);
+    if (this.core.singleGhost && this.memory && conversation.kind === "direct" && scopeId === null && meta.origin === "owner"
+      && record.type === "input" && record.entry !== undefined) {
+      if (prior?.entry === record.entry) state.recall = prior;
+      else {
+        const { items } = await state.pi.entries({ minEntryId: record.entry, maxEntryId: record.entry }, 1, undefined, ctx);
+        const message = items[0]?.kind === "pi.user" ? toMessage(items[0], state.hostId, meta) : null;
+        if (message) state.recall = { entry: record.entry, text: message.text.slice(0, 512) };
+      }
+    }
     const active = this.core.ledger.setting<{ requestId?: string; origin?: OriginRecord["origin"] } | null>(`context:${state.hostId}`, null);
     if (active?.requestId === record.requestId && active?.origin === meta.origin) return;
     this.core.ledger.tx(() => this.core.ledger.putSetting(`context:${state.hostId}`, { scopeId, docAttachments: meta.docAttachments ?? work?.attachments ?? [], requestId: record.requestId, origin: meta.origin }));
@@ -368,9 +381,11 @@ class HostEngine implements Engine, MemoryEngine {
     return [instructions && this.core.singleGhost ? "Owner instructions:\n" + instructions : instructions, kind].filter(Boolean).join("\n\n").trim() || undefined;
   }
 
-  private memoryFor({ conversation, ghost, work }: ConversationSetup): string | undefined {
-    const data = conversation.kind === "review" || conversation.kind === "subagent" ? ""
-      : this.memory?.injected(ghost.id, projectOf(this.core.ledger, conversation, work) === null) ?? "";
+  private memoryFor({ conversation, ghost, work }: ConversationSetup, query?: string): string | undefined {
+    if (!this.memory || conversation.kind === "review" || conversation.kind === "subagent") return;
+    const project = projectOf(this.core.ledger, conversation, work)
+      ?? this.core.ledger.setting<{ scopeId?: string | null }>(`context:${conversation.id}`, {}).scopeId;
+    const data = this.memory.injected(ghost.id, project == null, query);
     if (!data) return;
     markPolicyRead(this.core, conversation.id, { untrustedInput: true, privateData: true });
     return data;

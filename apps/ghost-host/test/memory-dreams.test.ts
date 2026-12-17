@@ -31,6 +31,19 @@ function memoryFixture() {
   return { root, memory, source, message, snapshot, output, start, close };
 }
 
+test("corrections, commitments and preferences need a real owner source", () => {
+  const f = memoryFixture();
+  try {
+    for (const group of ["corrections", "commitments", "preferences"]) {
+      const proposal = f.output.replace("/me/architecture.md", `/me/${group}/architecture.md`);
+      expect(readProposal(proposal, f.snapshot).changes).toHaveLength(1);
+      for (const patch of [{ role: "assistant" }, { origin: "schedule" }]) {
+        expect(() => readProposal(proposal, { ...f.snapshot, history: f.snapshot.history.map(row => ({ ...row, ...patch })) })).toThrow("direct owner evidence");
+      }
+    }
+  } finally { f.close(); }
+});
+
 test("a citation that does not match its source rejects the proposal with its identity and retains the cursor", () => {
   const f = memoryFixture();
   try {

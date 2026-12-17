@@ -573,6 +573,7 @@ function runSync(core: Core, access: Access, { command }: CommandRequest, contex
 
     case "goal.update":
       core.goals.update(command.goalId, { title: command.title, why: command.why, boundaries: command.boundaries, signal: command.signal, state: command.state });
+      if (core.singleGhost && command.state === "active") ledger.afterCommit(() => core.autonomy.goalsChanged());
       return {};
 
     case "milestone.update":

@@ -6,6 +6,7 @@ import type { ToolExecutionApi } from "@earendil-works/pi-durable";
 import type { CodingEvent, CodingItem, CodingPrompt, CodingSession, CodingSessionCreate, Work } from "@ghost/contract";
 import { ghostCodingSessionId, type CodingChanges, type CodingRequester, type CodingSessionsPort, type CodingSettled } from "../src/coding/ports.ts";
 import { CodingUiAuthority } from "../src/coding/ui-authority.ts";
+import { createDirectTools } from "../src/tools/direct.ts";
 import { NoEffect } from "../src/core/effects.ts";
 import type { Submission } from "../src/core/ports.ts";
 import { createCodingTools } from "../src/tools/coding.ts";
@@ -118,8 +119,8 @@ class Engine extends FakeEngine {
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
-function setup(path = ":memory:", sessions = new Sessions(), engine = new Engine()) {
-  const h = harness(path);
+function setup(path = ":memory:", sessions = new Sessions(), engine = new Engine(), singleGhost = false) {
+  const h = harness(path, undefined, null, singleGhost);
   h.core.setCodingSessions(sessions);
   h.core.attach(engine);
   let closed = false;
@@ -131,8 +132,8 @@ function setup(path = ":memory:", sessions = new Sessions(), engine = new Engine
     h.ledger.close();
   };
   cleanups.push(shutdown);
-  const tools = createCodingTools(h.core).tools!;
-  async function call(conversationId: string, name: "code_run" | "code_agents", args: object, callId: string = crypto.randomUUID()) {
+  const tools = [...createCodingTools(h.core).tools!, ...createDirectTools(h.core).tools!];
+  async function call(conversationId: string, name: "code_run" | "code_agents" | "work_update", args: object, callId: string = crypto.randomUUID()) {
     const piId = h.ledger.piConversationId(conversationId) ?? `pi-${conversationId}`;
     h.ledger.setPiConversationId(conversationId, piId);
     const result = await tools.find((tool) => tool.name === name)!.execute(args as never, {
@@ -449,6 +450,41 @@ for (const stop of ["cancel", "revoke", "budget"] as const) {
     expect(f.engine.reportAttempts).toEqual([]);
   });
 }
+
+test("in-scope follow-up preserves the coding attempt, filters the roster and cannot bypass the origin", async () => {
+  const f = setup(":memory:", new Sessions(), new Engine(), true);
+  const ghost = f.core.createGhost({ name: "Ghost", persona: "", hostExecution: true, tools: ["work_update", "code_run", "code_agents"] });
+  const cid = ghost.directConversationId;
+  f.ledger.tx(() => {
+    f.ledger.putScope({ id: "alpha", name: "Alpha", paths: ["/tmp"], state: "active", vaultPath: null, attachments: [], limits: {}, createdAt: 1, updatedAt: 1 });
+    f.ledger.putSetting(`context:${cid}`, { scopeId: null, origin: "owner", requestId: "current" });
+  });
+  const owner = await f.sessions.create({ cwd: "/tmp", prompt: "Other task" }, { kind: "owner" });
+  const work = f.core.works.createRoot({ ghostId: ghost.id, originConversationId: cid, title: "Fix", brief: "Fix it", execution: { kind: "host", cwd: "/tmp" } });
+  await f.core.idle();
+  const target = f.ledger.work(work.id).conversationId!;
+  const { session } = await start(f, target);
+  const guidance = { work_id: work.id, guidance: "Check the smallest input" };
+  const result = await f.call(cid, "work_update", guidance, "follow-up");
+  expect(result.text).toContain("Guidance sent");
+  await f.call(cid, "work_update", guidance, "follow-up");
+  expect(f.engine.to(target).filter(input => input.text.includes(guidance.guidance))).toHaveLength(1);
+  expect(f.ledger.work(work.id).revision).toBe(work.revision);
+  expect(f.core.coding.working(work.id)).toBe(true);
+  expect(f.sessions.creates).toHaveLength(2);
+  expect((await f.call(cid, "work_update", { ...guidance, brief: "Replace" })).isError).toBe(true);
+  expect((await f.call(cid, "code_agents", {})).text).toContain(session);
+  f.ledger.tx(() => f.ledger.putSetting(`context:${cid}`, { scopeId: "alpha", origin: "owner", requestId: "project" }));
+  expect((await f.call(cid, "work_update", guidance)).isError).toBe(true);
+  const list = await f.call(cid, "code_agents", {});
+  expect(list.isError).toBe(false);
+  expect(list.text).not.toContain(session);
+  expect(list.text).not.toContain(owner.id);
+  expect((await f.call(cid, "code_agents", { session })).isError).toBe(true);
+  expect((await f.call(cid, "code_agents", { session: owner.id })).isError).toBe(true);
+  f.ledger.tx(() => f.ledger.putSetting(`context:${cid}`, { scopeId: null, origin: "report", requestId: "report" }));
+  expect((await f.call(cid, "work_update", guidance)).isError).toBe(true);
+});
 
 test("session inspection is bounded, separates observations, and does not reveal an invisible Work", async () => {
   const f = setup();
