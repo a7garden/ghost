@@ -166,6 +166,18 @@ describe('work conversation stream', () => {
     expect(markup.indexOf('data-kind="activity"')).toBeLessThan(markup.indexOf('출처를 더해 줘'));
   });
 
+  it('keeps one collapsed tool history above direct replies without crossing turns', () => {
+    const messages = [
+      message('m1', 'assistant', '첫 설명'), tool('m2', 'read'),
+      message('m3', 'assistant', '다음 설명'), tool('m4', 'bash', '오류', true),
+      message('m5', 'user', '재시도'), message('m6', 'assistant', '확인했습니다.'), tool('m7', 'read'),
+    ];
+    const markup = renderToStaticMarkup(createElement(Transcript, { direct: true, messages, speaker }));
+    expect(markup.match(/data-kind="trail"/g)).toHaveLength(2);
+    expect(markup).toMatch(/도구 사용 2회.*실패 1.*첫 설명.*다음 설명.*재시도.*도구 사용 1회.*확인했습니다/s);
+    expect(markup).not.toContain('<details open');
+  });
+
   it('lets a streaming reply continue the run only when the Ghost spoke last', () => {
     expect(endsInGhostRun(rows)).toBe(true);
     expect(endsInGhostRun([...rows, message('m9', 'user', '고마워')])).toBe(false);
