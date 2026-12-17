@@ -15,10 +15,6 @@ function requireGoalScope(scope: Scope, scopeId: string | null | undefined) {
   if (!scopeId || scope.conversation.scopeId !== scopeId) throw forbidden("Goals must stay in this conversation's project");
 }
 
-export const GOALS_INSTRUCTIONS = `Team goals are the owner's long-term directions, shown in every self-directed wake. They guide what the team chooses; they are not quotas, have no deadline and grant no tool, environment or approval. Their boundaries bind every means.
-Under each active goal you keep a short milestone line. Plan a milestone (milestone_plan) only when a concrete next step is clear: plan the next one or two, never the whole road. Start one with milestone_update active (at most two at once), then hand its work out with work_create and milestone_id. Finish it with milestone_update done only after a linked Work is accepted, and state that evidence. When evidence says a path is wrong, drop it with the reason so nobody repeats it. Spending a wake only to re-plan is not progress.
-goal_list shows every goal and milestone with ids. Propose a new goal with goal_propose only when the owner has expressed a lasting intent, never from a passing remark; the owner alone adopts it.`;
-
 function renderMilestone(milestone: Milestone, core: Core): string {
   const works = milestone.workIds.map((id) => {
     const work = core.ledger.findWork(id);

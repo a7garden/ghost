@@ -31,10 +31,10 @@ import {
 } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { GHOST_TOOLS, matchesToolPatterns, type Conversation as HostConversation, type Ghost, type Live, type LiveEvent, type Message, type MessageOrigin, type ModelRef, type Settings, type Work } from "@ghost/contract";
-import type { DocRef, EffectTaint } from "@ghost/contract";
+import type { EffectTaint } from "@ghost/contract";
 import type { Core } from "../core/core.ts";
 import { CommandError } from "../core/errors.ts";
-import { boundScope, ownerEpochKey, projectOf, wakeIsCurrent } from "../core/conversation-scope.ts";
+import { boundScope, ownerEpochKey, projectOf, turnContext, wakeIsCurrent } from "../core/conversation-scope.ts";
 import type { ConversationSetup, Engine, Submission, SubmissionRecovery, TranscriptPage } from "../core/ports.ts";
 import type { SandboxEnvFactory } from "../integrations/ports.ts";
 import type { ToolSet } from "../tools/types.ts";
@@ -200,7 +200,7 @@ class HostEngine implements Engine, MemoryEngine {
     this.fallbackExtension = defineExtension({
       name: "ghost.model-fallback",
       // Sections render in this order on every request. A changed section is re-sent whole, so the large, stable
-      // instructions stay apart from the memory index and the turn's scope and attachments, which change often.
+      // instructions stay apart from the evidence selected for the active input.
       sections: [
         { key: "ghost_instructions", render: async ({ conversationId }) => {
           const setup = await this.sectionSetup(conversationId, true);
@@ -208,11 +208,11 @@ class HostEngine implements Engine, MemoryEngine {
         } },
         { key: "ghost_memory", render: async ({ conversationId }) => {
           const setup = await this.sectionSetup(conversationId, false);
-          return setup && this.memoryFor(setup, this.byPiId.get(conversationId)?.recall?.text);
+          return setup && this.contextFor(setup, "memory", this.byPiId.get(conversationId)?.recall?.text);
         } },
         { key: "ghost_context", render: async ({ conversationId }) => {
           const setup = await this.sectionSetup(conversationId, false);
-          return setup && this.contextFor(setup);
+          return setup && this.contextFor(setup, "references", this.byPiId.get(conversationId)?.recall?.text);
         } },
         { key: "ghost_tools", render: async ({ conversationId, agent }) => {
           if (!this.tools.toolInstructionsFor || !agent.tools.some(tool => tool.name !== "tool_search")) return;
@@ -341,7 +341,7 @@ class HostEngine implements Engine, MemoryEngine {
     const work = conversation.workId ? this.core.ledger.work(conversation.workId) : null;
     const scopeId = boundScope(conversation, meta.scopeId === undefined ? work?.scopeId : meta.scopeId);
     if (scopeId !== null) this.core.ledger.scope(scopeId);
-    if (this.core.singleGhost && this.memory && conversation.kind === "direct" && scopeId === null && meta.origin === "owner"
+    if (this.core.singleGhost && conversation.kind === "direct" && meta.origin === "owner"
       && record.type === "input" && record.entry !== undefined) {
       if (prior?.entry === record.entry) state.recall = prior;
       else {
@@ -377,24 +377,22 @@ class HostEngine implements Engine, MemoryEngine {
     const kind = this.tools.instructionsFor(conversation, ghost, work);
     if (work) markPolicyRead(this.core, conversation.id, this.core.ledger.setting<EffectTaint>(`work:source-taint:${work.id}`, { untrustedInput: false, privateData: false }));
     // The persisted field predates single-Ghost mode. It contains owner instructions, not a role to impersonate.
-    const instructions = conversation.kind === "subagent" || (this.core.singleGhost && conversation.kind === "review") ? "" : ghost.persona.trim();
+    const instructions = conversation.kind === "subagent" || conversation.kind === "review" ? "" : ghost.persona.trim();
     return [instructions && this.core.singleGhost ? "Owner instructions:\n" + instructions : instructions, kind].filter(Boolean).join("\n\n").trim() || undefined;
   }
 
-  private memoryFor({ conversation, ghost, work }: ConversationSetup, query?: string): string | undefined {
-    if (!this.memory || conversation.kind === "review" || conversation.kind === "subagent") return;
-    const project = projectOf(this.core.ledger, conversation, work)
-      ?? this.core.ledger.setting<{ scopeId?: string | null }>(`context:${conversation.id}`, {}).scopeId;
-    const data = this.memory.injected(ghost.id, project == null, query);
-    if (!data) return;
-    markPolicyRead(this.core, conversation.id, { untrustedInput: true, privateData: true });
-    return data;
-  }
-
-  private async contextFor({ conversation, ghost, work }: ConversationSetup): Promise<string | undefined> {
-    const project = projectOf(this.core.ledger, conversation, work);
-    const context = this.core.ledger.setting<{ scopeId: string | null; docAttachments: DocRef[] }>(`context:${conversation.id}`, { scopeId: project, docAttachments: [] });
-    return (await this.tools.contextFor?.(conversation, ghost, work, project ?? context.scopeId, context.docAttachments))?.trim() || undefined;
+  private async contextFor({ conversation, ghost, work }: ConversationSetup, section: "memory" | "references", query?: string): Promise<string | undefined> {
+    if (conversation.kind === "subagent") return;
+    const { scopeId, attachments } = turnContext(this.core.ledger, conversation, work);
+    // The same turn boundary selects both cache sections. Changing a note must
+    // not replay large attachments, or vice versa.
+    if (section === "memory") {
+      if (conversation.kind === "review") return;
+      const data = this.memory?.injected(ghost.id, scopeId === null, query);
+      if (data) markPolicyRead(this.core, conversation.id, { untrustedInput: true, privateData: true });
+      return data;
+    }
+    return (await this.tools.contextFor?.(conversation, ghost, work, scopeId, attachments, query))?.trim() || undefined;
   }
 
   /** `scopeId` names the receiving scope of the turn the compaction precedes; mid-run compactions keep the active one. */

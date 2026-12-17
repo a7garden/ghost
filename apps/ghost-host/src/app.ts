@@ -88,7 +88,7 @@ const log = (message: string, detail?: unknown) => console.error(`[ghost] ${mess
  * engine. Does not serve. Close/startup failure releases ownership after cleanup;
  * if a live engine cannot be proven stopped, ownership stays held until process exit.
  */
-export async function openApp(config: Config, { persistentTerminals = false, singleGhost = false } = {}): Promise<App> {
+export async function openApp(config: Config, { persistentTerminals = false } = {}): Promise<App> {
   // A pre-Bun root (Rust host's workspace.db) is never opened in place: it may still be
   // served by the old host, and this host cannot read it. `ghost import` copies it instead.
   if (existsSync(join(config.root, "workspace.db")) && !existsSync(join(config.root, "ledger.db"))) {
@@ -176,7 +176,7 @@ export async function openApp(config: Config, { persistentTerminals = false, sin
     openedSources = new SourceConnections({ root: config.root, currentConnection: (id) => ledger.findConnection(id) });
     const mail = (openedMail = new MailService({ connections: () => ledger.connections(), sources: openedSources }));
     const core = (openedCore = new Core({
-      ledger, artifacts, sandbox, secrets: new FileSecrets(config.root), log, singleGhost,
+      ledger, artifacts, sandbox, secrets: new FileSecrets(config.root), log,
       catalog: openedCatalog,
       codexCachePath: join(config.root, "codex-models.json"),
       activitySources: openedSources,
@@ -279,7 +279,7 @@ function ownerToken(root: string): string {
 
 /** `ghost serve`: open, bootstrap a first Ghost, start rules, serve the API. */
 export async function serve(config: Config) {
-  const app = await openApp(config, { persistentTerminals: true, singleGhost: true });
+  const app = await openApp(config, { persistentTerminals: true });
   let server: { port: number; stop(): Promise<void> } | null = null;
   let push: { stop(): void } | null = null;
   let hostWatch: HostWatch | null = null;

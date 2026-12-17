@@ -1,4 +1,4 @@
-import type { Conversation, Work } from "@ghost/contract";
+import type { Conversation, DocRef, Work } from "@ghost/contract";
 import type { Ledger } from "../ledger/ledger.ts";
 import { invalid } from "./errors.ts";
 
@@ -14,6 +14,13 @@ export function boundScope(conversation: Conversation, requested?: string | null
 export function projectOf(ledger: Ledger, conversation: Conversation, work?: Work | null): string | null {
   if (conversation.scopeId != null) return conversation.scopeId;
   return (work === undefined && conversation.workId ? ledger.findWork(conversation.workId) : work)?.scopeId ?? null;
+}
+
+/** Only the active submission supplies transient references. A fixed project
+ * always wins. No scope metadata implies the global context, not new grants. */
+export function turnContext(ledger: Ledger, conversation: Conversation, work?: Work | null) {
+  const input = ledger.setting<{ scopeId?: string | null; docAttachments?: DocRef[] }>(`context:${conversation.id}`, {});
+  return { scopeId: projectOf(ledger, conversation, work) ?? input.scopeId ?? null, attachments: input.docAttachments ?? [] };
 }
 
 /** Preserve the old Ghost-wide epoch for legacy/default origins. Project threads are independent. */

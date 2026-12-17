@@ -11,7 +11,7 @@ export interface ToolSet {
   prepare?(conversation: Conversation, ghost: Ghost, work: Work | null, extensions: Extension[]): Promise<Extension[]>;
   /** Install newly searched definitions in the current conversation without changing grants. */
   bindLoader?(load: (piId: number, tools: ToolRegistration[], limit: number) => Promise<ToolRegistration[]>): void;
-  contextFor?(conversation: Conversation, ghost: Ghost, work: Work | null, scopeId?: string | null, attachments?: DocRef[]): Promise<string>;
+  contextFor?(conversation: Conversation, ghost: Ghost, work: Work | null, scopeId?: string | null, attachments?: DocRef[], query?: string): Promise<string>;
   /** Kind instructions rendered after the persona: what this conversation is for and how its tools behave. */
   instructionsFor(conversation: Conversation, ghost: Ghost, work: Work | null): string;
   /** Procedures for the tools actually offered in this request, separate from stable instructions. */

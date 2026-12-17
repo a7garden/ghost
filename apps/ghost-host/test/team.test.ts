@@ -255,7 +255,7 @@ describe("a settled teammate Work reaches the main through the autonomous wake",
     f.core.autonomy.setEnabled(f.main.id, false);
     const second = await peerWork(f, f.bobDirect, f.bob);
     f.core.works.block(second.id, "needs the owner's reconciliation");
-    await f.core.team.blocked(f.ledger.work(second.id));
+    await f.core.team!.blocked(f.ledger.work(second.id));
     await f.core.autonomy.tick(Date.now());
     expect(scheduled(f.engine, f.mainDirect.id)).toHaveLength(1);
     expect(planOf(f, f.main)).toMatchObject({ enabled: false, nextAt: null });
@@ -320,7 +320,7 @@ describe("a settled teammate Work reaches the main through the autonomous wake",
       expect(wakes[1]!.text).toContain(late.id);
       expect(wakes[1]!.text).toContain("same-tick failure");
       expect(wakes[1]!.text).not.toContain(first.id);
-      await f.core.team.report(f.ledger.work(late.id));
+      await f.core.team!.report(f.ledger.work(late.id));
       await f.core.autonomy.tick(now + 2 * MINUTE);
       expect(hook.to(f.mainDirect.id)).toHaveLength(2);
     } finally {
@@ -378,7 +378,7 @@ describe("a settled teammate Work reaches the main through the autonomous wake",
     expect(wakes[0]!.text).toContain(`"${work.title}" (${work.id})`);
     expect(wakes[0]!.text).toContain("stale credentials");
     // Recovery re-deriving the settled report cannot stack another look: the evidence is observed.
-    await restarted.core.team.report(restarted.ledger.work(work.id));
+    await restarted.core.team!.report(restarted.ledger.work(work.id));
     await restarted.core.autonomy.tick(Date.now() + MINUTE);
     expect(restarted.engine.to(f.mainDirect.id)).toHaveLength(1);
   });

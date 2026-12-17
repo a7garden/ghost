@@ -9,7 +9,7 @@ import { digestOf } from "../src/core/ids.ts";
 import { createBrowserTools } from "../src/tools/browser.ts";
 import { classifyDesktopEffect } from "../src/tools/desktop.ts";
 import { DEFAULT_RULES } from "../src/core/policy.ts";
-import { createMainTools } from "../src/tools/main.ts";
+import { createMainTools } from "./legacy/main.ts";
 import { harness, hostTaskId, tempDir } from "./support.ts";
 import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

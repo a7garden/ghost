@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GHOST_TOOLS, type ActivityConfig, type ActivitySourceItem, type Connection, type Work } from "@ghost/contract";
 import { updateGhost } from "../src/core/commands.ts";
-import { Core } from "../src/core/core.ts";
+import { LegacyCore as Core } from "./legacy/team.ts";
 import type { Engine } from "../src/core/ports.ts";
 import { createEngine } from "../src/engine/index.ts";
 import { buildModels } from "../src/engine/models.ts";

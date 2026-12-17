@@ -804,7 +804,7 @@ export class Works {
       void this.core.lane(`work:${work.id}`, () => this.core.engine.abort(conversationId));
     }
     // Committed first; the connector re-derives this evidence on Works.recover.
-    void this.core.lane(`team:${next.id}`, () => this.core.team.blocked(next));
+    if (this.core.team) void this.core.lane(`team:${next.id}`, () => this.core.team!.blocked(next));
   }
 
   /** The owner settled the blocking effect; continue the run. */
@@ -1354,7 +1354,7 @@ export class Works {
         // Admission precedes markReported, so crash recovery resubmits the same request id;
         // a CommandError refusal is logged, inspectable, and final like the origin report.
         try {
-          await this.core.team.report(work);
+          await this.core.team?.report(work);
         } catch (error) {
           if (!(error instanceof CommandError)) throw error;
           this.core.log(`team report of ${work.id} not delivered`, error.message);
@@ -1370,7 +1370,7 @@ export class Works {
     for (const work of this.ledger.unreportedWorks()) this.kick(work.id);
     // Blocked Works keep their blocker visible to the current main after a restart.
     for (const work of this.ledger.worksInState("blocked")) {
-      void this.core.lane(`team:${work.id}`, () => this.core.team.blocked(work));
+      if (this.core.team) void this.core.lane(`team:${work.id}`, () => this.core.team!.blocked(work));
       const notice = this.ledger.setting<{ kind: string; text: string; requestId: string } | null>(`work-pause:${work.id}`, null);
       if (notice && notice.kind === work.hold) this.askOrigin(work, notice.text, notice.requestId);
     }

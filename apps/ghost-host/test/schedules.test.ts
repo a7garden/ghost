@@ -161,7 +161,8 @@ test("scheduled Activities and bounded self-checks progress while another source
     f.core.activities.requestNextCheck(run.workId!, checkAt, "Revisit the result");
     f.core.works.complete(run.workId!, { summary: "No changes", artifacts: [], noChange: true });
     await time.advance(0);
-    f.core.works.applyVerdict(run.workId!, { outcome: "pass", source: "review", reasons: "Meets the criteria", at: time.now });
+    const review = f.ledger.conversations({ kind: "review" }).find(c => c.workId === run.workId)!;
+    f.core.works.applyVerdict(run.workId!, { outcome: "pass", source: "review", reasons: "Meets the criteria", at: time.now }, review.id);
     await time.advance(0);
     expect(f.ledger.activity(activity.id).nextAt).toBeNull();
     expect(f.ledger.work(run.workId!).state).toBe("done");

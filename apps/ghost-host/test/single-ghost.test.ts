@@ -6,11 +6,12 @@ import { Access } from '../src/core/access.ts';
 import { execute } from '../src/core/commands.ts';
 import { Core } from '../src/core/core.ts';
 import { enterSingleGhost, singleToolAllowed } from '../src/core/single-ghost.ts';
-import { FakeEngine, MemorySecrets, harness, noSandbox } from './support.ts';
+import { Ledger } from '../src/ledger/ledger.ts';
+import { FakeEngine, MemoryArtifacts, MemorySecrets, harness, noSandbox } from './support.ts';
 
 function activate(previous: ReturnType<typeof harness>) {
   previous.core.stop();
-  const core = new Core({ ledger: previous.ledger, artifacts: previous.artifacts, sandbox: noSandbox, secrets: new MemorySecrets(), singleGhost: true, log: () => {} });
+  const core = new Core({ ledger: previous.ledger, artifacts: previous.artifacts, sandbox: noSandbox, secrets: new MemorySecrets(), log: () => {} });
   const engine = new FakeEngine();
   core.attach(engine);
   const command = (command: Command) => execute(core, new Access({ kind: 'owner' }), { requestId: crypto.randomUUID(), command }, { publicOrigin: 'http://localhost', documents: null });
@@ -119,6 +120,7 @@ test('single Ghost keeps only unfinished roots in this chat and loads procedures
     expect(await context()).not.toContain(work.brief);
     expect(await context(chat, [])).not.toContain(work.title);
     expect(await context({ ...chat, id: 'another' })).not.toContain(work.title);
+    ledger.tx(() => ledger.putScope({ id: 'another', name: 'Other', paths: [], vaultPath: null, state: 'active', attachments: [], limits: {}, createdAt: 1, updatedAt: 1 }));
     expect(await context({ ...chat, scopeId: 'another' })).not.toContain(work.title);
     expect(await context(execution)).not.toContain(work.title);
     expect(tools.instructionsFor(chat, ghost, null)).toContain(JUDGMENT);
@@ -137,6 +139,38 @@ test('single Ghost keeps only unfinished roots in this chat and loads procedures
     core.works.complete(work.id, { summary: 'Result', artifacts: [] });
     await core.idle();
     expect(await context()).not.toContain(work.title);
+  } finally { core.stop(); await core.idle(); ledger.close(); }
+});
+
+test('the default core has one identity and ranks only commitments from this turn’s scope', async () => {
+  const ledger = new Ledger(':memory:');
+  const core = new Core({ ledger, artifacts: new MemoryArtifacts(), sandbox: noSandbox, secrets: new MemorySecrets(), log() {} });
+  core.attach(new FakeEngine());
+  try {
+    await core.start();
+    const ghost = ledger.defaultGhost()!;
+    const chat = ledger.conversation(ghost.directConversationId);
+    expect(() => core.createGhost({ name: 'Extra', persona: '' })).toThrow('already exists');
+    const skills = Array.from({ length: 10 }, (_, i) => ({ name: 'skill-' + i, description: i === 9 ? 'shipping' : 'other' }));
+    const tools = createToolSet({ core, sandbox: noSandbox as never, memory: null, documents: null,
+      skills: { catalog: () => skills, list: () => [], body: () => '', readFile: () => '' } });
+    const create = (prompt: string, seconds: number) => core.schedules.create({
+      ghostId: ghost.id, conversationId: chat.id, spec: { kind: 'at', at: Date.now() + seconds * 1000 }, prompt,
+    });
+    for (let i = 1; i <= 9; i++) create('Other reminder ' + i, 3600 + i);
+    const reminder = create('shipping status\nPrivate details', 7200);
+    const get = (query: string, toolsGranted = ['schedule_list', 'skill_read']) => tools.contextFor!(chat,
+      { ...ghost, tools: toolsGranted, skills: skills.map(item => item.name) }, null, null, [], query);
+    expect(await get('other')).not.toContain(reminder.id);
+    const selected = await get('shipping');
+    expect(selected).toContain(reminder.id);
+    expect(selected).not.toContain('Private details');
+    expect(selected).toContain('skill-9');
+    expect(await get('shipping', [])).not.toContain(reminder.id);
+    expect(await get('shipping', [])).not.toContain('skill-9');
+    expect(core.autonomy.enabled(ghost.id)).toBe(false);
+    expect(tools.all().flatMap(ext => ext.tools ?? []).find(tool => tool.name === 'work_create')?.parameters)
+      .not.toHaveProperty('properties.initiative');
   } finally { core.stop(); await core.idle(); ledger.close(); }
 });
 
@@ -171,7 +205,14 @@ test('responsibilities rotate by scope, isolate settled evidence and skip paused
     expect(new Set([first?.scopeId, second?.scopeId])).toEqual(new Set(['alpha', 'beta']));
     for (const check of checks()) {
       const id = check.scopeId!;
-      expect(check.text).toContain('Why ' + id);
+      expect(check.text).not.toContain('Why ' + id);
+      const wake = core.newConversation(ghost.id, 'wake', null, 'Check');
+      ledger.tx(() => ledger.putConversation(wake));
+      const current = () => tools.contextFor!(wake, ghost, null, id);
+      expect(await current()).toContain('Why ' + id);
+      core.goals.update(core.goals.goals(id)[0]!.id, { why: 'Changed ' + id });
+      expect(await current()).toContain('Changed ' + id);
+      expect(await current()).not.toContain('Why ' + id);
       expect(check.text).toContain('Task ' + id);
       expect(check.text).not.toContain(id === 'alpha' ? 'beta' : 'alpha');
       expect(check.text).not.toMatch(/Global only|plan_next|goal_propose/);

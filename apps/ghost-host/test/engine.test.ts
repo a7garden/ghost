@@ -8,7 +8,7 @@ import { createModels } from "@earendil-works/pi-ai/models";
 import { defineExtension, defineTool, type LiveState } from "@earendil-works/pi-durable";
 import type { Live, Message, MessageRole } from "@ghost/contract";
 import { GHOST_TOOLS, parseInteractiveUi, readInteractiveUi } from "@ghost/contract";
-import { Core } from "../src/core/core.ts";
+import { LegacyCore as Core } from "./legacy/team.ts";
 import { Access } from "../src/core/access.ts";
 import { execute, settingsView } from "../src/core/commands.ts";
 import { createToolSet } from "../src/tools/index.ts";

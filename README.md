@@ -46,7 +46,7 @@ UI를 수정하면서 보려면 이 Host를 둔 채 [Vite를 연결](apps/ghost-
 (cd apps/ghost-host && bun test test/single-ghost.test.ts test/state-lock.test.ts test/command-crash.test.ts test/runtime-recovery.test.ts)
 ```
 
-실제 진입점 [serve](apps/ghost-host/src/app.ts)는 `singleGhost: true`다. `openApp()`과 `Core`의 기본값은 다르다. 여러 Ghost를 만드는 테스트는 그대로 통과할 수 있다. 실행 권한이나 복구를 바꾼 경우 [단일 모드 테스트](apps/ghost-host/test/single-ghost.test.ts)와 격리 `serve`를 구분해서 확인한다.
+[serve](apps/ghost-host/src/app.ts), `openApp()`, `Core`는 모두 하나의 Ghost만 실행한다. 전환 전 팀 동작은 [테스트 전용 구현](apps/ghost-host/test/legacy/team.ts)으로 재현한다. 실행 권한이나 복구를 바꾼 경우 [단일 모드 테스트](apps/ghost-host/test/single-ghost.test.ts)와 격리 `serve`를 구분해서 확인한다.
 
 ## 코드에서 따라가기
 

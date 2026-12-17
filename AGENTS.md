@@ -20,6 +20,6 @@ Ghost는 한 명이다. 프로젝트(Scope) 없이도 대화하거나 일(Work)�
 ## 검증과 완료
 
 - 루트 `bun run typecheck`는 계약과 Host, `bun run test`는 Host를 검사한다. `apps/ghost-ui/`는 [UI 검사 지침](apps/ghost-ui/AGENTS.md), 네이티브 셸은 [플랫폼별 검사](README.md#검사)를 따른다.
-- 실행 권한·복구 변경은 [단일 모드 테스트](apps/ghost-host/test/single-ghost.test.ts)와 격리 `serve`에서 각각 확인한다. `serve`는 `singleGhost: true`지만 `openApp()`과 `Core`의 기본값은 `false`다.
+- 실행 권한·복구 변경은 [단일 모드 테스트](apps/ghost-host/test/single-ghost.test.ts)와 격리 `serve`에서 각각 확인한다. 이전 팀 동작을 재현하는 `LegacyCore` 테스트로 단일 Ghost 검증을 대신하지 않는다.
 - 검증한 구현 변경은 소유자 상시 승인에 따라 같은 작업에서 [릴리스·업데이트·설치된 Mac 앱 확인](docs/local-operations.md#개발-변경의-자동-운영-반영)까지 마친다. 런타임에 영향 없는 문서만 바꾼 경우는 제외한다.
 - 정본은 `~/Workspace/Projects/ghost`의 `main`이다. [워크트리 정리](docs/local-operations.md#워크트리와-브랜치-정리) 때 Ghost가 보유한 작업 경로는 임시 개발 워크트리로 취급하지 않는다.

@@ -6,7 +6,7 @@ import type { ActivitySourceItem, Connection } from "@ghost/contract";
 import { ConnectionOAuth, type ConnectionOAuthFetch } from "../src/api/connection-oauth.ts";
 import { Access } from "../src/core/access.ts";
 import { execute, updateGhost } from "../src/core/commands.ts";
-import { Core } from "../src/core/core.ts";
+import { LegacyCore as Core } from "./legacy/team.ts";
 import { sha256 } from "../src/core/ids.ts";
 import type { ActivitySourcePoll, ActivitySourcePort } from "../src/integrations/activity-sources.ts";
 import { Ledger } from "../src/ledger/ledger.ts";

@@ -23,7 +23,7 @@ import type { Config } from "../src/config.ts";
 import { isLoopbackAddress, startServer } from "../src/api/server.ts";
 import { PairingLimiter } from "../src/api/pairing-limit.ts";
 import { shouldPush } from "../src/api/push.ts";
-import { Core } from "../src/core/core.ts";
+import { LegacyCore as Core } from "./legacy/team.ts";
 import type { ConversationSetup, Engine, Submission, TranscriptPage } from "../src/core/ports.ts";
 import { Ledger } from "../src/ledger/ledger.ts";
 import { FsArtifactStore } from "../src/stores/artifacts.ts";

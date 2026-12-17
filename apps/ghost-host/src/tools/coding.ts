@@ -3,6 +3,7 @@ import { Type } from "typebox";
 import type { CodingSession, Work } from "@ghost/contract";
 import { defineExtension, type Extension, type ToolExecutionResult } from "@earendil-works/pi-durable";
 import type { Core } from "../core/core.ts";
+import { turnContext } from "../core/conversation-scope.ts";
 import { NoEffect } from "../core/effects.ts";
 import { errorResult, requireAllowed, requireWork } from "./shared.ts";
 import { visibleWorks } from "./direct.ts";
@@ -36,8 +37,7 @@ export function createCodingTools(core: Core): Extension {
         };
         let scope = authorize();
         const embedded = core.codingSessions;
-        const project = () => scope.conversation.scopeId ?? scope.work?.scopeId ??
-          core.ledger.setting<{ scopeId?: string | null }>(`context:${scope.conversation.id}`, {}).scopeId ?? null;
+        const project = () => turnContext(core.ledger, scope.conversation, scope.work).scopeId;
         const visible = () => {
           const selected = project();
           return new Set(visibleWorks(core, scope)
@@ -85,8 +85,8 @@ export function createCodingTools(core: Core): Extension {
         }
         const canSee = visible();
         const sessions = embedded?.list().filter(session => !core.singleGhost || readable(session, canSee)) ?? [];
-        if (core.singleGhost) sessions.sort((a, b) => Number(!!b.pendingDialog) - Number(!!a.pendingDialog) || b.updatedAt - a.updatedAt);
-        report.sessions = sessions.slice(0, core.singleGhost ? 24 : sessions.length).map(session => summarize(session, canSee));
+        sessions.sort((a, b) => Number(!!b.pendingDialog) - Number(!!a.pendingDialog) || b.updatedAt - a.updatedAt);
+        report.sessions = sessions.slice(0, 24).map(session => summarize(session, canSee));
         if (sessions.length > report.sessions.length) Object.assign(report, { omitted: sessions.length - report.sessions.length });
         return text(JSON.stringify(report));
       } catch (error) {

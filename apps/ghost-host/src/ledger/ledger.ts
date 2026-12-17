@@ -572,13 +572,13 @@ export class Ledger {
   }
 
   /** Only the current conversation's unfinished commitments, never their briefs or outputs. */
-  activeRoots(conversationId: string, ghostId: string, scopeId: string | null) {
-    return this.db.query<{ id: string; title: string; state: Work["state"] }, [string, string, string | null]>(
+  activeRoots(conversationId: string, ghostId: string, scopeId: string | null, limit = 8) {
+    return this.db.query<{ id: string; title: string; state: Work["state"] }, [string, string, string | null, number]>(
       `SELECT id, title, state FROM works
        WHERE origin_conversation_id = ? AND ghost_id = ? AND scope_id IS ? AND parent_id IS NULL
          AND state IN ('queued','running','waiting','verifying','blocked')
-       ORDER BY updated_at DESC, id LIMIT 8`,
-    ).all(conversationId, ghostId, scopeId);
+       ORDER BY updated_at DESC, id LIMIT ?`,
+    ).all(conversationId, ghostId, scopeId, limit);
   }
 
   worksInState(...states: Work["state"][]): Work[] {

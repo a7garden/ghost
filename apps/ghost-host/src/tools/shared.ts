@@ -8,6 +8,7 @@ import { NoEffect } from "../core/effects.ts";
 import { idFor } from "../core/ids.ts";
 import { NotFound } from "../ledger/ledger.ts";
 import { markPolicyRead, policyRead } from "../core/policy-context.ts";
+import { turnContext } from "../core/conversation-scope.ts";
 import { singleToolAllowed } from "../core/single-ghost.ts";
 import type { CodingUiCall } from "./ui-call.ts";
 
@@ -180,6 +181,12 @@ function scopeFromConversation(core: Core, conversation: Conversation): Scope {
     if (parent.ghostId !== ghost.id || !["direct", "wake", "work"].includes(parent.kind)) throw forbidden("Subagent parent authority changed");
     work = parent.workId ? core.ledger.work(parent.workId) : null;
   }
+  // Overlay the active input's project for tool policy only. Never persist it
+  // on the original global conversation or use it to enlarge a fixed scope.
+  if (core.singleGhost && conversation.scopeId == null && (conversation.kind === "direct" || conversation.kind === "wake")) {
+    const { scopeId } = turnContext(core.ledger, conversation, work);
+    if (scopeId !== null) return { conversation: { ...conversation, scopeId }, ghost, work };
+  }
   return { conversation, ghost, work };
 }
 
@@ -197,6 +204,7 @@ export function requireReview(scope: Scope): Scope & { work: Work } {
 export function requireOrigin(core: Core, scope: Scope, workId: string): Work {
   const work = core.ledger.work(workId);
   const root = work.rootId === work.id ? work : core.ledger.work(work.rootId);
+  if (scope.conversation.scopeId != null && root.scopeId !== scope.conversation.scopeId) throw forbidden("this Work belongs to another project");
   let originId = scope.conversation.id;
   if (scope.conversation.kind === "wake") {
     const ownerId = core.ledger.setting<string | null>(`wake:owner:${scope.conversation.id}`, null);

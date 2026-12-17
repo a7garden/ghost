@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TaskId } from "@earendil-works/pi-durable";
 import type { ArtifactRef, LiveEvent, Sandbox } from "@ghost/contract";
+import { LegacyCore } from "./legacy/team.ts";
 import { Core } from "../src/core/core.ts";
 import { sha256 } from "../src/core/ids.ts";
 import type { ArtifactStore, ConversationSetup, Engine, Submission, SubmissionRecovery, TranscriptPage } from "../src/core/ports.ts";
@@ -119,7 +120,7 @@ export function sentMail(ledger: Ledger, workId: string) {
 /** A Core over a fresh ledger with a fake engine attached. */
 export function harness(path = ":memory:", artifacts: ArtifactStore = new MemoryArtifacts(), packagesRoot: string | null = null, singleGhost = false) {
   const ledger = new Ledger(path);
-  const core = new Core({ ledger, artifacts, sandbox: noSandbox, secrets: new MemorySecrets(), log: () => {}, packagesRoot, singleGhost });
+  const core = new (singleGhost ? Core : LegacyCore)({ ledger, artifacts, sandbox: noSandbox, secrets: new MemorySecrets(), log: () => {}, packagesRoot });
   const engine = new FakeEngine();
   core.attach(engine);
   return { ledger, core, engine, artifacts };

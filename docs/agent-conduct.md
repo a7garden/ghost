@@ -90,7 +90,7 @@ em dash 하나는 AI 글의 증거가 아니고(sloptells는 낡은 표지로 �
 | [Claude Code best practices](https://code.claude.com/docs/en/best-practices) | 편집이 끝난 뒤 변경을 덮는 가장 좁은 검사를 한 번. 이미 본 검사 결과를 다시 돌리지 않는다 |
 | [Anthropic prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) | 캐시 읽기는 기본 입력의 0.1배 이하이고, 앞부분이 바뀌면 그 뒤 전체가 다시 계산된다 |
 
-Host 구조: Pi Durable은 매 요청 시스템 구획(section)을 다시 그리고, 값이 바뀐 구획만 대화 끝에 새 시스템 메시지로 붙인다. 이전에는 페르소나, 대화 종류 지침, 메모리, 범위와 첨부가 `ghost_context` 한 구획이어서 메모리 색인이나 첨부가 바뀔 때마다 수천 토큰의 지침 전체가 다시 붙었다. 이제 `ghost_instructions`(페르소나와 지침), `ghost_memory`(메모리 색인), `ghost_context`(범위와 첨부) 세 구획으로 나눠 바뀐 부분만 다시 붙는다(`engine/index.ts`). 기존 대화는 처음 한 번 세 구획으로 다시 쓰인다.
+[Host](../apps/ghost-host/src/engine/index.ts)는 현재 입력의 프로젝트와 질문을 기준으로 맥락을 고른다. 대기 중인 입력은 사용하지 않는다. 질문과의 관련성은 기억·일·예약·활동·스킬 설명의 선택에만 쓰며, 권한이나 명시적 첨부, 목표의 금지 조건을 바꾸지 않는다. Pi Durable에는 지침(`ghost_instructions`), 기억(`ghost_memory`), 프로젝트와 참고 자료(`ghost_context`), 실제 도구의 절차(`ghost_tools`)를 별도 구획으로 전달해 바뀐 부분만 다시 보낸다.
 
 ## 앱 안에서 잰 결과 (2026-11-25)
 

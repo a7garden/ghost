@@ -1,3 +1,4 @@
+import { bigrams, naturalWords, relevance } from "../core/relevance.ts";
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync } from "node:fs";
@@ -469,36 +470,10 @@ function canonical(value: unknown): string {
   throw invalid("Memory receipt input must be JSON data");
 }
 
-function naturalWords(text: string): string[] {
-  return text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-}
-function bigrams(word: string): string[] {
-  const result: string[] = [];
-  for (const run of word.match(/[가-힣]+/g) ?? []) {
-    for (let i = 0; i + 1 < run.length; i++) result.push(run.slice(i, i + 2));
-  }
-  return result;
-}
 function wordTerms(word: string): string[] {
   return [`n${word}`, ...bigrams(word).map(pair => `h${pair.charCodeAt(0).toString(16)}${pair.charCodeAt(1).toString(16)}`)];
 }
 function indexedTerms(text: string): string { return naturalWords(text).flatMap(wordTerms).join(" "); }
-
-/** A long Korean word needs substantial overlap; one incidental bigram is not evidence. */
-function relevance(query: string[], text: string): number {
-  const words = new Set(naturalWords(text));
-  const pairs = new Set([...words].flatMap(bigrams));
-  let score = 0;
-  for (const word of query) {
-    if (words.has(word)) { score += 4; continue; }
-    const grams = [...new Set(bigrams(word))];
-    if (!grams.length) continue;
-    const matches = grams.filter(pair => pairs.has(pair)).length;
-    const minimum = grams.length === 1 ? 1 : Math.max(2, Math.ceil(grams.length * 0.6));
-    if (matches >= minimum) score += matches / grams.length;
-  }
-  return score;
-}
 
 function truncateBytes(text: string, bytes: number): string {
   if (Buffer.byteLength(text) <= bytes) return text;

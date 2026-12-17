@@ -133,7 +133,7 @@ function setup(path = ":memory:", sessions = new Sessions(), engine = new Engine
   };
   cleanups.push(shutdown);
   const tools = [...createCodingTools(h.core).tools!, ...createDirectTools(h.core).tools!];
-  async function call(conversationId: string, name: "code_run" | "code_agents" | "work_update", args: object, callId: string = crypto.randomUUID()) {
+  async function call(conversationId: string, name: "code_run" | "code_agents" | "work_update" | "work_inspect" | "work_list", args: object, callId: string = crypto.randomUUID()) {
     const piId = h.ledger.piConversationId(conversationId) ?? `pi-${conversationId}`;
     h.ledger.setPiConversationId(conversationId, piId);
     const result = await tools.find((tool) => tool.name === name)!.execute(args as never, {
@@ -453,7 +453,7 @@ for (const stop of ["cancel", "revoke", "budget"] as const) {
 
 test("in-scope follow-up preserves the coding attempt, filters the roster and cannot bypass the origin", async () => {
   const f = setup(":memory:", new Sessions(), new Engine(), true);
-  const ghost = f.core.createGhost({ name: "Ghost", persona: "", hostExecution: true, tools: ["work_update", "code_run", "code_agents"] });
+  const ghost = f.core.createGhost({ name: "Ghost", persona: "", hostExecution: true, tools: ["work_update", "work_inspect", "work_list", "code_run", "code_agents"] });
   const cid = ghost.directConversationId;
   f.ledger.tx(() => {
     f.ledger.putScope({ id: "alpha", name: "Alpha", paths: ["/tmp"], state: "active", vaultPath: null, attachments: [], limits: {}, createdAt: 1, updatedAt: 1 });
@@ -476,6 +476,8 @@ test("in-scope follow-up preserves the coding attempt, filters the roster and ca
   expect((await f.call(cid, "code_agents", {})).text).toContain(session);
   f.ledger.tx(() => f.ledger.putSetting(`context:${cid}`, { scopeId: "alpha", origin: "owner", requestId: "project" }));
   expect((await f.call(cid, "work_update", guidance)).isError).toBe(true);
+  expect((await f.call(cid, "work_inspect", { work_id: work.id })).isError).toBe(true);
+  expect((await f.call(cid, "work_list", {})).text).not.toContain(work.id);
   const list = await f.call(cid, "code_agents", {});
   expect(list.isError).toBe(false);
   expect(list.text).not.toContain(session);

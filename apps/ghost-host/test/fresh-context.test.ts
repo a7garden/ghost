@@ -11,6 +11,7 @@ import type { ToolExecutionApi } from "@earendil-works/pi-durable";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Message, Scope } from "@ghost/contract";
 import { Core } from "../src/core/core.ts";
+import { LegacyCore } from "./legacy/team.ts";
 import { digestOf, idFor } from "../src/core/ids.ts";
 import type { Engine } from "../src/core/ports.ts";
 import { attachmentLayer } from "../src/engine/attachments.ts";
@@ -51,7 +52,7 @@ async function fixture(extra?: (core: Core) => Extension[], factory?: (core: Cor
   const ledger = new Ledger(join(root, "ledger.db"));
   const memory = withMemory ? new MemoryStore(root) : undefined;
   const secrets = new MemorySecrets();
-  const core = new Core({ ledger, secrets, singleGhost, artifacts: new MemoryArtifacts(), sandbox: noSandbox, log() {} });
+  const core = new (singleGhost ? Core : LegacyCore)({ ledger, secrets, artifacts: new MemoryArtifacts(), sandbox: noSandbox, log() {} });
   ledger.tx(() => {
     ledger.putProvider({ id: "faux", kind: "openai_compatible", name: "Faux", baseUrl: null, models: [{ id: "faux-1", name: "Faux" }, { id: "faux-2", name: "Alternate Faux", reasoning: true }] });
     ledger.putSetting("defaultModel", { provider: "faux", model: "faux-1" });

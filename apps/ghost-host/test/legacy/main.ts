@@ -1,18 +1,18 @@
-import { defineTool } from "./define.ts";
+import { defineTool } from "../../src/tools/define.ts";
 import { Type } from "typebox";
 import { CODE_TOOLS, Command, DESKTOP_TOOLS, DocRefs, FallbackList, FINANCE_TOOLS, GhostState, GhostToolList, HOST_TOOLS, Look, ModelRef, SkillList, SkillName, nullable, parse, type Conversation, type Ghost, type GhostSource } from "@ghost/contract";
 import { AssistantEntry, defineExtension, type EntryId, type Extension, type ToolExecutionApi, type ToolExecutionResult } from "@earendil-works/pi-durable";
-import { updateGhost } from "../core/commands.ts";
-import { fallbackListFor } from "../engine/fallback.ts";
-import type { Core } from "../core/core.ts";
-import { conflict, forbidden, invalid } from "../core/errors.ts";
-import { digestOf, idFor } from "../core/ids.ts";
-import { NOTE_MAX } from "../core/decisions.ts";
-import { errorResult, scopeOf, type Scope } from "./shared.ts";
-import { planGhostConfiguration } from "../core/ghost-configuration.ts";
-import { ghostPackageCatalog, resolveGhostCreate, type ResolvedGhostCreateCommand } from "../packages/index.ts";
-import { reviseConfiguration } from "../core/configuration.ts";
-import { NoEffect } from "../core/effects.ts";
+import { updateGhost } from "../../src/core/commands.ts";
+import { fallbackListFor } from "../../src/engine/fallback.ts";
+import type { Core } from "../../src/core/core.ts";
+import { conflict, forbidden, invalid } from "../../src/core/errors.ts";
+import { digestOf, idFor } from "../../src/core/ids.ts";
+import { NOTE_MAX } from "../../src/core/decisions.ts";
+import { firstLine, requireAllowed, errorResult, scopeOf, type Scope } from "../../src/tools/shared.ts";
+import { planGhostConfiguration } from "../../src/core/ghost-configuration.ts";
+import { ghostPackageCatalog, resolveGhostCreate, type ResolvedGhostCreateCommand } from "../../src/packages/index.ts";
+import { reviseConfiguration } from "../../src/core/configuration.ts";
+import { NoEffect } from "../../src/core/effects.ts";
 
 const text = (message: string): ToolExecutionResult => ({ output: [{ type: "text", text: message }] });
 
@@ -438,5 +438,21 @@ export function createMainTools(core: Core): Extension {
     },
   });
 
-  return defineExtension({ name: "ghost.main", tools: [ghostCreate, ghostPackages, ghostInspect, ghostUpdate, decisionSettle, workSteer] });
+  const ghostList = defineTool({
+    name: "ghost_list",
+    description: "List the active Ghosts, so a task can be handed to a better-fit Ghost.",
+    parameters: Type.Object({}),
+    replay: "safe",
+    async execute(_args, api) {
+      try {
+        requireAllowed(core, api, "ghost_list");
+        const ghosts = core.ledger.ghosts().filter((ghost) => ghost.state === "active");
+        return text(ghosts.map((ghost: Ghost) => `- ${ghost.name} (${ghost.id}), ${firstLine(ghost.persona)}`).join("\n"));
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  });
+
+  return defineExtension({ name: "ghost.main", tools: [ghostList, ghostCreate, ghostPackages, ghostInspect, ghostUpdate, decisionSettle, workSteer] });
 }

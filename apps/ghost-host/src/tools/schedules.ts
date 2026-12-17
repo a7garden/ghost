@@ -14,7 +14,7 @@ function ownsSchedule(core: Core, scope: Scope, schedule: Schedule): boolean {
   const { conversation } = scope;
   if (conversation.scopeId == null) return core.ledger.findConversation(schedule.conversationId)?.scopeId == null;
   const ownerId = conversation.kind === "wake" ? core.ledger.setting<string | null>(`wake:owner:${conversation.id}`, null) : conversation.id;
-  return schedule.conversationId === ownerId;
+  return schedule.conversationId === ownerId && core.ledger.findConversation(ownerId)?.scopeId === conversation.scopeId;
 }
 
 function scheduleSpec(at: string | undefined, everyMinutes: number | undefined) {
@@ -41,6 +41,9 @@ export function createScheduleTools(core: Core) {
     async execute(args, api) {
       try {
         const scope = requireAllowed(core, api, "schedule_create");
+        if (scope.conversation.scopeId != null && scope.conversation.scopeId !== core.ledger.conversation(scope.conversation.id).scopeId) {
+          throw invalid("Schedule this reminder in the project's own conversation so its scope survives the current turn.");
+        }
         const spec = scheduleSpec(args.at, args.every_minutes);
         const schedule = core.schedules.create({ ghostId: scope.ghost.id, conversationId: scope.conversation.id, prompt: args.prompt, spec, id: idFor(scope.conversation.id, api.callId) });
         return text(`Schedule ${schedule.id} created; next run ${schedule.nextAt === null ? "never" : new Date(schedule.nextAt).toISOString()}.`);

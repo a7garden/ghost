@@ -7,7 +7,7 @@ import type { Core } from "../core/core.ts";
 import { conflict, forbidden, invalid } from "../core/errors.ts";
 import { idFor } from "../core/ids.ts";
 import { workDetail } from "../core/state.ts";
-import { askOwnerTool, describeCodingRuns, describeWorkLine, errorResult, firstLine, requireAllowed, requireOrigin, workDecideTool, type Scope } from "./shared.ts";
+import { askOwnerTool, describeCodingRuns, describeWorkLine, errorResult, requireAllowed, requireOrigin, workDecideTool, type Scope } from "./shared.ts";
 import { INSTALLED_DELEGATION_RULE } from "../packages/index.ts";
 
 const text = (message: string): ToolExecutionResult => ({ output: [{ type: "text", text: message }] });
@@ -72,13 +72,14 @@ export function createDirectTools(core: Core): Extension {
       review: Type.Optional(Type.Boolean({ description: "Check the result in a separate read-only session before reporting it" })),
       budget_minutes: Type.Optional(Type.Integer({ minimum: 1, description: "Working minutes the Work may spend before it pauses and asks this conversation to extend once, split or stop it; defaults to 90" })),
       execution: Type.Optional(ExecutionTarget),
-      initiative: Type.Optional(Type.Boolean({ description: "Only for self-initiated observation, research or drafting toward an active goal, never for owner requests or changes to the owner’s systems. Requires independent review." })),
+      ...(core.team ? { initiative: Type.Optional(Type.Boolean()) } : {}),
       milestone_id: Type.Optional(Type.String({ minLength: 1, maxLength: 128, description: "The active milestone this Work serves; its goal's boundaries then bind the Work" })),
     }),
     replay: "unsafe",
     async execute(args, api) {
       try {
         const scope = requireAllowed(core, api, "work_create");
+        if (core.singleGhost && args.initiative) throw forbidden("Only owner requests can start Work here.");
         if (args.initiative && args.execution?.kind === "host") throw forbidden("a Work you start on your own judgment never gets the owner's PC (execution kind host): propose the change to the owner and let them hand it over");
         // 퇴근 중에는 스스로 새 일을 시작하지 않는다. 소유자가 시킨 일은 막지 않는다.
         // 2026.11.11 : 「plan_next 로 남겨라」는 그 도구가 없는 Ghost(구동 꺼짐)에게는 막다른 안내였다.
@@ -156,6 +157,7 @@ export function createDirectTools(core: Core): Extension {
       try {
         const scope = requireAllowed(core, api, "work_inspect");
         const work = inspectTarget(core, scope, args.work_id);
+        if (scope.conversation.kind === "wake") requireOrigin(core, scope, work.id);
         if (scope.conversation.scopeId != null && scope.conversation.scopeId !== work.scopeId) throw forbidden("this Work belongs to another project");
         const root = work.rootId === work.id ? work : core.ledger.work(work.rootId);
         if (!isCurrentMain(scope)) {
@@ -253,25 +255,9 @@ export function createDirectTools(core: Core): Extension {
     },
   });
 
-  const ghostList = defineTool({
-    name: "ghost_list",
-    description: "List the active Ghosts, so a task can be handed to a better-fit Ghost.",
-    parameters: Type.Object({}),
-    replay: "safe",
-    async execute(_args, api) {
-      try {
-        requireAllowed(core, api, "ghost_list");
-        const ghosts = core.ledger.ghosts().filter((ghost) => ghost.state === "active");
-        return text(ghosts.map((ghost: Ghost) => `- ${ghost.name} (${ghost.id}), ${firstLine(ghost.persona)}`).join("\n"));
-      } catch (error) {
-        return errorResult(error);
-      }
-    },
-  });
-
   return defineExtension({
     name: "ghost.direct",
-    tools: [workCreate, workList, workInspect, workUpdate, workCancel, workDecideTool(core), askOwnerTool(core), ...(core.singleGhost ? [] : [ghostList])],
+    tools: [workCreate, workList, workInspect, workUpdate, workCancel, workDecideTool(core), askOwnerTool(core)],
   });
 }
 

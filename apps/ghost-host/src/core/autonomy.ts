@@ -1,8 +1,9 @@
 import { readFile, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { AUTONOMOUS_WAKE, QUIET_REPLY, type AutonomyPlan, type Ghost, type Scope, type Work } from "@ghost/contract";
+import { AUTONOMOUS_WAKE, type AutonomyPlan, type Ghost, type Scope, type Work } from "@ghost/contract";
 import type { Core } from "./core.ts";
 import { CommandError, conflict, forbidden, invalid } from "./errors.ts";
+import { belongsToCheck, checkScope } from "./responsibilities.ts";
 import { digestOf } from "./ids.ts";
 
 const MINUTE = 60_000;
@@ -234,7 +235,7 @@ export class Autonomy {
     const caller = this.core.ledger.ghost(callerId);
     const target = this.core.ledger.ghost(targetId);
     if (target.id !== caller.id) {
-      if (!isMain(caller)) throw forbidden("only the main Ghost plans another Ghost's next look");
+      if (!this.plansTeam(caller)) throw forbidden("only the main Ghost plans another Ghost's next look");
       if (target.isDefault) throw forbidden("the main Ghost plans its own time");
     }
     if (target.deletedAt !== null || target.state !== "active") throw conflict(`${target.name} is not active`);
@@ -243,7 +244,7 @@ export class Autonomy {
   }
 
   private ghosts(): Ghost[] {
-    return this.core.ledger.ghosts().filter((ghost) => ghost.deletedAt === null);
+    return this.core.ledger.ghosts().filter((ghost) => ghost.deletedAt === null && (ghost.isDefault || this.core.team));
   }
 
   private load(ghostId: string): Stored {
@@ -279,7 +280,7 @@ export class Autonomy {
     if (!this.core.duty.onDuty(now)) return;
     const ledger = this.core.ledger;
     const busy = (ghost: Ghost) => ledger.conversations({ ghostId: ghost.id }).some((conversation) => (conversation.id === ghost.directConversationId || conversation.kind === "wake") && conversation.busy);
-    const ghosts = this.ghosts().filter((ghost) => ghost.state === "active" && (!this.core.singleGhost || ghost.isDefault));
+    const ghosts = this.ghosts().filter((ghost) => ghost.state === "active");
     if (!this.seeded) {
       // After a restart, self-directed turns Pi resumes still hold their slots, however long they run.
       this.seeded = true;
@@ -328,22 +329,12 @@ export class Autonomy {
       const early = !due && moved.length > 0 && (plan.lastWakeAt === null || now - plan.lastWakeAt >= WATCH_GAP);
       if (!due && !early) continue;
       const single = this.core.singleGhost;
-      const goals = this.core.goals.goals().filter(goal => goal.state === "active" &&
-        (!single || goal.scopeId === null || scopes.get(goal.scopeId)?.state === "active"));
+      const requested = moved[0]?.space.id ?? (plan.watch.length === 1 ? plan.watch[0]! : null);
       const live = ledger.worksInState("queued", "running", "verifying");
-      let scopeId = moved[0]?.space.id ?? (plan.watch.length === 1 ? plan.watch[0]! : null);
-      if (single && !moved.length && due) {
-        // An explicit check keeps its target. Otherwise give the least recently
-        // observed responsibility a turn without adding wakes or changing grants.
-        const targets = new Set(goals.map(goal => goal.scopeId));
-        if (live.some(work => this.liveForWake(work, ghost, scopeId))) targets.add(scopeId);
-        if (plan.setBy !== "self" || !targets.has(scopeId)) {
-          const last = new Map(plan.observations?.map(row => [row.scopeId, row.at]));
-          scopeId = [...targets].sort((a, b) => (last.get(a) ?? 0) - (last.get(b) ?? 0))[0] ?? null;
-        }
-      }
-      if (due && !moved.length && (single || plan.setBy !== "main") && !goals.some(goal => !single || goal.scopeId === scopeId)
-        && !live.some(work => this.liveForWake(work, ghost, scopeId))) {
+      const scopeId = moved.length || !single ? requested
+        : checkScope(this.core, ghost, requested, live, plan.setBy === "self", plan.observations);
+      if (scopeId === undefined || (!single && !moved.length && plan.setBy !== "main" &&
+        !this.core.goals.goals().some(goal => goal.state === "active") && !live.some(work => work.ghostId === ghost.id))) {
         this.update(ghost.id, (stored) => (stored.revision === plan.revision ? { ...stored, nextAt: now + FALLBACK, intent: "", setBy: "host" } : stored));
         continue;
       }
@@ -414,16 +405,7 @@ export class Autonomy {
     });
   }
 
-  private liveForWake(work: Work, ghost: Ghost, scopeId: string | null): boolean {
-    if (work.ghostId !== ghost.id) return false;
-    if (!this.core.singleGhost) return true;
-    // Match work_list's owner and project for this isolated autonomous check.
-    if (work.scopeId !== scopeId) return false;
-    const root = work.rootId === work.id ? work : this.core.ledger.work(work.rootId);
-    return root.originConversationId === ghost.directConversationId;
-  }
-
-  /** What the Ghost needs to decide on its own: its plan, what changed, what is live, and for the main Ghost the team. */
+  /** Capture observed changes and source IDs for deterministic recovery. */
   private async prompt(ghost: Ghost, plan: Stored, due: boolean, moved: { space: Scope; path: string; from: string; to: string }[], now: number, scopeId: string | null, sources: Set<string>): Promise<string> {
     const ledger = this.core.ledger;
     const names = new Map(ledger.ghosts().map((item) => [item.id, item.name]));
@@ -461,32 +443,11 @@ export class Autonomy {
       (decision.ghostId === ghost.id && (decision.workId ? ledger.findWork(decision.workId)?.scopeId : decision.proposal?.scopeId ?? null) === scopeId)));
     if (pending.length) lines.push(`- ${pending.length} decision(s) waiting for the owner`);
     if (settled.count === 0 && moved.length === 0 && pending.length === 0) lines.push("- nothing new reached the Host");
-    const goals = this.core.goals.context(scopeId);
-    if (goals) lines.push("", goals);
-    else if (!this.core.singleGhost) lines.push("", `No owner goals exist. Start no Work of your own (work_create with initiative is refused). You may propose one goal with its reason (goal_propose) and let the owner decide; otherwise reply ${QUIET_REPLY}. Work the owner handed over keeps going.`);
-    const mine = ledger.worksInState("queued", "running", "waiting", "verifying", "blocked").filter(work => this.liveForWake(work, ghost, scopeId));
+    // Current goals are rendered at inference, not copied into the persisted wake.
+    const mine = ledger.worksInState("queued", "running", "waiting", "verifying", "blocked").filter(work => single ? belongsToCheck(this.core, work, ghost, scopeId) : work.ghostId === ghost.id);
     for (const work of mine.slice(0, 8)) if (work.conversationId) sources.add(work.conversationId);
     if (mine.length) lines.push("", "Your live Work:", ...mine.slice(0, 8).map((work) => `- work_id=${work.id} · ${JSON.stringify(work.title)} · ${work.state}`));
-    // The main connects the team: its wake also carries every live teammate Work and blocker, bounded; everyone else stays scoped to their own Work.
-    if (ghost.isDefault && !this.core.singleGhost) {
-      const team = this.core.team.context(sources);
-      if (team) lines.push("", team);
-    }
-    if (plan.watch.length && !single) {
-      const scopes = new Map(ledger.scopes().map((space) => [space.id, space.name]));
-      lines.push("", `Watching: ${plan.watch.map((id) => scopes.get(id) ?? id).join(", ")}`);
-    }
-    if (ghost.isDefault && !this.core.singleGhost) {
-      const team = this.ghosts().filter((item) => item.id !== ghost.id && item.state === "active");
-      const rows = team.map((item) => {
-        const other = this.load(item.id);
-        if (!other.enabled) return `- ${item.name} (${item.id}): self-directed drive off`;
-        const next = other.nextAt === null ? "unplanned" : stamp(other.nextAt);
-        return `- ${item.name} (${item.id}): next ${next}${other.intent ? `: ${other.intent.slice(0, 160)}` : ""}`;
-      });
-      if (rows.length) lines.push("", "Team plans:", ...rows);
-    }
-    if (!this.core.singleGhost) lines.push("", "Decide on your own what is worth doing now, then call plan_next.");
+    if (this.core.team) lines.push(this.core.team.context(ghost, scopeId, plan.watch, sources));
     else if (scopeId === null && this.offersPlanning(ghost)) lines.push("", "Call plan_next once to set the next useful check.");
     return lines.join("\n");
   }

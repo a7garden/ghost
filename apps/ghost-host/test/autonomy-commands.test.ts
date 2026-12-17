@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { ActivityConfig, Command, CommandRequest, ConnectionConfig } from "@ghost/contract";
 import { Access } from "../src/core/access.ts";
 import { execute } from "../src/core/commands.ts";
-import { Core } from "../src/core/core.ts";
+import { LegacyCore as Core } from "./legacy/team.ts";
 import { SourceConnections } from "../src/integrations/activity-sources.ts";
 import { Ledger } from "../src/ledger/ledger.ts";
 import { FakeEngine, MemoryArtifacts, MemorySecrets, noSandbox, tempDir } from "./support.ts";

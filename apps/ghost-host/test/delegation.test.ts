@@ -7,7 +7,8 @@ import { createModels } from "@earendil-works/pi-ai/models";
 import type { ToolExecutionApi, ToolExecutionResult, ToolPark, ToolRegistration } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import type { Conversation, Ghost, Work } from "@ghost/contract";
-import { Core } from "../src/core/core.ts";
+import type { Core } from "../src/core/core.ts";
+import { LegacyCore } from "./legacy/team.ts";
 import { deleteGhost, updateGhost } from "../src/core/commands.ts";
 import type { Engine } from "../src/core/ports.ts";
 import type { ArtifactStore } from "../src/core/ports.ts";
@@ -348,7 +349,7 @@ async function engineFixture(): Promise<EngineFixture> {
   const root = mkdtempSync(join(tmpdir(), "ghost-delegation-"));
   const ledger = new Ledger(join(root, "ledger.db"));
   const secrets = new MemorySecrets();
-  const core = new Core({ ledger, artifacts: new MemoryArtifacts(), sandbox: noSandbox, secrets, log: () => {} });
+  const core = new LegacyCore({ ledger, artifacts: new MemoryArtifacts(), sandbox: noSandbox, secrets, log: () => {} });
   const faux = fauxProvider({ provider: "faux", models: [{ id: "faux-1" }, { id: "faux-2" }, { id: "faux-3" }] });
   const models = createModels();
   models.setProvider(faux.provider);

@@ -3,7 +3,7 @@ import type { ToolExecutionApi } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import type { Core } from "../src/core/core.ts";
 import type { Ledger } from "../src/ledger/ledger.ts";
-import { createMainTools } from "../src/tools/main.ts";
+import { createMainTools } from "./legacy/main.ts";
 import { harness } from "./support.ts";
 
 const opened: { core: Core; ledger: Ledger }[] = [];

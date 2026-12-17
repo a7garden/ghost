@@ -1,4 +1,4 @@
-import { APP_GHOST_TOOLS, DEFAULT_GHOST_TOOLS, type ArtifactRef, type DocRef, type Conversation, type Ghost, type Notification } from "@ghost/contract";
+import { APP_GHOST_TOOLS, DEFAULT_GHOST_TOOLS, type ArtifactRef, type DocRef, type Conversation, type Ghost, type Work, type Notification } from "@ghost/contract";
 import type { Ledger } from "../ledger/ledger.ts";
 import type { CodingSessionsPort } from "../coding/ports.ts";
 import { CodingRuns } from "./coding.ts";
@@ -18,7 +18,7 @@ import { Activities } from "./activities.ts";
 import type { ActivitySourcePort } from "../integrations/activity-sources.ts";
 import { Autonomy, type AutonomyDeps } from "./autonomy.ts";
 import { DutyClock } from "./duty.ts";
-import { Team } from "./team.ts";
+import type { Extension } from "@earendil-works/pi-durable";
 import { Goals, ownerMessageKey } from "./goals.ts";
 import { Calls } from "./calls.ts";
 import { GhostPackages } from "../packages/index.ts";
@@ -43,8 +43,6 @@ export interface CoreDeps {
   sources?: SourceStore | null;
   /** Owner package root (`<state root>/ghost-packages`); null offers built-in packages only. */
   packagesRoot?: string | null;
-  /** Served Hosts accept one live identity. Low-level legacy fixtures can still read the old contract. */
-  singleGhost?: boolean;
 }
 
 /**
@@ -54,7 +52,23 @@ export interface CoreDeps {
  */
 export class Core implements EngineEvents {
   readonly ledger: Ledger;
-  readonly singleGhost: boolean;
+  // No runtime option selects the retired team implementation. Only historical
+  // fixtures subclass Core to reproduce pre-cutover ledgers and in-flight calls.
+  declare readonly team?: {
+    report(work: Work): Promise<void>;
+    blocked(work: Work): Promise<void>;
+    context(ghost: Ghost, scopeId: string | null, watch: string[], sources: Set<string>): string;
+    refreshRosters(): void;
+    tools(harden: (extension: Extension) => Extension): {
+      all: Extension[];
+      for(conversation: Conversation, ghost: Ghost): Extension[];
+    };
+    readonly direct: string;
+    readonly driveOff: string;
+    wake(conversation: Conversation, ghost: Ghost): string;
+    roster(ghost: Ghost, installed: (name: string) => boolean): string;
+  };
+  get singleGhost(): boolean { return !this.team; }
   readonly artifacts: ArtifactStore;
   readonly sandbox: SandboxControl & Partial<Pick<SandboxEnvFactory, "stageInputs" | "release" | "workspacePath" | "validateExecution" | "shellEgress">>;
   readonly secrets: Secrets;
@@ -67,8 +81,7 @@ export class Core implements EngineEvents {
   readonly schedules: Schedules;
   readonly activities: Activities;
   readonly autonomy: Autonomy;
-  readonly team: Team;
-  /** Long-term team directions and their milestone lines. */
+  /** Long-term directions and their milestones. */
   readonly goals: Goals;
   /** Voice calls: lifecycle and limits; engines register themselves. */
   readonly calls: Calls;
@@ -89,7 +102,6 @@ export class Core implements EngineEvents {
 
   constructor(deps: CoreDeps) {
     this.ledger = deps.ledger;
-    this.singleGhost = deps.singleGhost ?? false;
     this.artifacts = deps.artifacts;
     this.sandbox = deps.sandbox;
     this.secrets = deps.secrets;
@@ -111,7 +123,6 @@ export class Core implements EngineEvents {
     this.packages = new GhostPackages(deps.packagesRoot ?? null);
     this.activities = new Activities(this, this.activitySources);
     this.autonomy = new Autonomy(this, deps.autonomy);
-    this.team = new Team(this);
     this.goals = new Goals(this);
     this.calls = new Calls(this);
     this.duty = new DutyClock(this);
@@ -149,7 +160,7 @@ export class Core implements EngineEvents {
           }
         }
       }
-      if (!this.singleGhost) this.refreshRosters();
+      this.team?.refreshRosters();
     });
   }
 
@@ -271,6 +282,7 @@ export class Core implements EngineEvents {
     }
     checkAttachments(this, input.attachments ?? []);
     if (this.singleGhost && this.ledger.defaultGhost()) throw conflict('Ghost already exists');
+    if (this.singleGhost && input.isDefault === false) throw invalid('Ghost must be the default identity');
     const now = Date.now();
     const id = input.id ?? newId();
     const conversationId = input.id ? idFor(input.id, "direct") : newId();
@@ -333,24 +345,6 @@ export class Core implements EngineEvents {
         const work = this.ledger.work(conversation.workId);
         if (["done", "failed", "cancelled"].includes(work.state)) continue;
       }
-      void this.lane(`conversation:${conversation.id}`, () => this.openConversation(conversation.id));
-    }
-  }
-
-  /**
-   * Re-open the idle live work conversations of Ghosts that hold `delegate`, so the delegation roster in
-   * their instructions reflects the Ghost that just changed. A running conversation is left alone: re-opening
-   * mid-run would reset a fallback model and the prompt cache, and its next turn reconfigures anyway.
-   */
-  private refreshRosters() {
-    const holds = new Map<string, boolean>();
-    for (const work of this.ledger.worksInState("queued", "running", "waiting", "verifying")) {
-      if (!work.conversationId) continue;
-      let delegates = holds.get(work.ghostId);
-      if (delegates === undefined) holds.set(work.ghostId, (delegates = this.ledger.ghost(work.ghostId).tools.includes("delegate")));
-      if (!delegates) continue;
-      const conversation = this.ledger.findConversation(work.conversationId);
-      if (!conversation || conversation.busy) continue;
       void this.lane(`conversation:${conversation.id}`, () => this.openConversation(conversation.id));
     }
   }

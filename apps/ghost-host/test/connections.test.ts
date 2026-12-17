@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { reviewOf, type Connection, type Conversation, type Ghost } from "@ghost/contract";
 import type { ToolExecutionApi, ToolExecutionResult, ToolPark } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
-import { Core } from "../src/core/core.ts";
+import { LegacyCore as Core } from "./legacy/team.ts";
 import { SourceConnections, validateConnectionConfig, type ActivitySourceFetch } from "../src/integrations/activity-sources.ts";
 import type { BrowserHandoffEnd, BrowserPort, BrowserSessionRef } from "../src/integrations/ports.ts";
 import { Ledger } from "../src/ledger/ledger.ts";
