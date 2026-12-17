@@ -4,6 +4,11 @@
 
 ## 설치와 검증 기록
 
+### 자동 점검의 일 조회와 격리 작업 트리 검색, 3.2.70 — 2026-12-17
+
+- [v3.2.70](https://github.com/a7garden/ghost/releases/tag/v3.2.70) (`86e6fe6`, 구현 `562a7e4d`). 자동 점검의 진행 중인 일 목록에 대화·프로젝트 경계와 `work_id`를 적용했다. 격리 작업 트리 안의 `grep` 거부를 재현하고 파일·폴더 검색 및 상위 경로 거부를 확인했다. [릴리스 검사](https://github.com/a7garden/ghost/actions/runs/50058530728)는 음성 미리듣기 테스트 실패 후 같은 커밋에서 재실행해 통과했다.
+- `backups/pre-3.2.70-86e6fe6-1797514177719` 생성. 3.2.69에서 업데이트 후 `installed`, health 3.2.70, ready, 62062 단일 리스너, Ghost 32·대화 820·일 203 유지와 설치된 Mac 앱의 대화 화면을 확인했다. `Ghost.app`은 Gatekeeper 승인, 별도 `Ghost Host.app`은 서명 검증 통과·공증 티켓 없음(`spctl`: `Unnotarized Developer ID`).
+
 ### 대화 기록 처리와 완료된 일 조회, 3.2.69 — 2026-12-17
 
 - [v3.2.69](https://github.com/a7garden/ghost/releases/tag/v3.2.69) (`18306f5`, 구현 `85c1589c`). 대화 입력 출처를 최대 64건씩 읽고, 완료된 일의 변경 ID를 쿼리당 한 번만 모은다. 바뀌지 않은 Markdown은 재사용하고 연속 스트림이 표시 프레임을 미루지 않게 했다. [릴리스 검사](https://github.com/a7garden/ghost/actions/runs/50058339838) 통과.
