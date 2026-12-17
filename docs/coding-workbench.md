@@ -32,6 +32,7 @@
 
 - 영속은 새 SQL 마이그레이션 없이 원장 설정 저장(`ledger.setting(key)`/`putSetting`)의 JSON으로 한다. 키는 갈래별 접두어(`workbench.`, `pi.`).
 - API는 `/api/workbench/*`, `/api/pi/*`. 인증·오류 규약은 `/api/coding/sessions`와 같다. 작업대 API는 `GET /api/workbench`, `POST /agents {sessionId, scopeId}`, `PATCH /agents/:sessionId {scopeId}`, `DELETE /agents/:sessionId`, `POST /focus {scopeId, sessionId?}`, `GET /changes?root=[&path=]`(프로젝트 경로나 세션 폴더만), `GET /folders?scopeId=`(새 에이전트의 폴더 후보)이며 모든 쓰기는 `version`을 싣는다. 패널 배치는 기기의 `localStorage`에 둔다. 계약 타입은 `packages/ghost-contract/src/<갈래>.ts`에 둔다.
+- 작업대 화면은 프로젝트 패널마다 마운트되지만 페이지에는 상태와 쓰기 큐가 하나뿐이다(`workbenchStore`). Host의 `version`은 전역이라 패널마다 따로 읽은 버전으로 쓰면 옆 패널의 쓰기를 거부한다. 다른 기기의 변경으로 거부되면 다시 읽어 같은 쓰기를 한 번만 더 보내고, 그래도 거부되면 「다른 곳에서 작업대를 바꿨습니다」를 보인다.
 - 모든 새 도구·확장 적재는 소유자의 것이다. Ghost(비서)는 작업대를 조작하거나 확장을 설치하지 못한다(읽기 전용 조회만 허용 가능). 이를 막는 근거를 코드에 둔다.
 - Host 업데이트는 작업 중이거나 답을 기다리는 내장 세션을 기다린다.
 - UI는 `apps/ghost-ui/AGENTS.md`·`DESIGN.md`와 agent-ui·anti-slop 규칙을 따른다: 설명 문구 최소, 타입과 여백으로 위계. 한국어 문구.

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { GitBranch, GitCompare, PanelLeftOpen, Plus, SquareTerminal, X } from 'lucide-react';
-import type { CodingSession as Session, CodingSessionCreate, Ghost, Scope, Work, WorkbenchState } from '@ghost/contract';
+import type { CodingSession as Session, CodingSessionCreate, Ghost, Scope, Work } from '@ghost/contract';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { StateGlyph } from '../components/agent';
 import { HostError } from '../host/client';
@@ -24,6 +24,7 @@ import { projectAgents, sessionProject, type ProjectAgent } from './workbenchPro
 import { useBrowserDock } from './BrowserDock';
 import { workbenchPath, workbenchSessionPath } from './workbenchRoute';
 import { resolveSessionLink } from './workbenchSessionLink';
+import { applyWorkbench, changeWorkbench, enqueueWorkbench, readWorkbench, useWorkbench } from './workbenchStore';
 import './Workbench.css';
 import './CodingSession.css';
 
@@ -47,14 +48,12 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   detail: boolean; sessionId: string | null; navigate(path: string, options?: { replace?: boolean }): void;
 }) {
   const { client } = useHost();
-  const [state, setState] = useState<WorkbenchState | null>(null);
-  const latest = useRef<WorkbenchState | null>(null);
+  const state = useWorkbench();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [sessionLink, setSessionLink] = useState<{ id: string; scopeId?: string | null; error?: string } | null>(null);
   const [revision, reload] = useState(0);
   const [queued, setQueued] = useState(0);
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [terminalRequests, setTerminalRequests] = useState<ReadonlyMap<string, { cwd: string; trigger: HTMLButtonElement }>>(() => new Map());
   const [railHidden, setRailHidden] = useState(() => { try { return localStorage.getItem(RAIL_KEY) === 'hidden'; } catch { return false; } });
@@ -178,7 +177,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   // The route owns project selection; the Host remembers the project and its active agent for next time.
   const syncFocus = useEffectEvent((id: string | null) => {
     showFailure(enqueue(async () => {
-      const focus = latest.current?.focus;
+      const focus = readWorkbench()?.focus;
       if (focus?.scopeId === selected && (!id || focus.sessionId === id)) return;
       await change('focus', 'POST', { scopeId: selected, ...(id ? { sessionId: id } : {}) });
     }));
@@ -193,7 +192,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
     const controller = new AbortController();
     setLoading(true); setError('');
     void client.workbench(controller.signal).then(snapshot => {
-      if (!controller.signal.aborted) apply(snapshot);
+      if (!controller.signal.aborted) applyWorkbench(snapshot);
     }).catch(reason => {
       if (!controller.signal.aborted) setError(codingError(reason, '작업대를 불러오지 못했습니다.'));
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -216,10 +215,10 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
       if (signal.aborted) return;
       const session = await client.codingSession(id, signal);
       if (signal.aborted) return;
-      const action = resolveSessionLink(latest.current!, session, sessionProject(session, workMap, scopes));
+      const action = resolveSessionLink(readWorkbench()!, session, sessionProject(session, workMap, scopes));
       if (action) await change(action.path, 'POST', action.fields);
       if (signal.aborted) return;
-      const destination = latest.current!.focus!.scopeId;
+      const destination = readWorkbench()!.focus!.scopeId;
       observer(session);
       if (!inProject) setLayout(current => show(current === emptyLayout ? loadLayout(destination) : current, id), destination);
       setSessionLink({ id, scopeId: destination });
@@ -256,30 +255,15 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
     });
   }
 
-  function apply(snapshot: WorkbenchState) {
-    if (latest.current && latest.current.version > snapshot.version) return;
-    latest.current = snapshot;
-    setState(snapshot);
-  }
-
+  // The panes of this page share one snapshot and one queue, so a pane's write never refuses the pane beside it.
   function enqueue(run: () => Promise<void>) {
     setQueued(count => count + 1);
     setError('');
-    const result = queue.current.catch(() => {}).then(run).finally(() => setQueued(count => count - 1));
-    queue.current = result;
-    return result;
+    return enqueueWorkbench(run).finally(() => setQueued(count => count - 1));
   }
 
-  async function change(path: string, method: 'POST' | 'PATCH' | 'DELETE', fields: Record<string, unknown>) {
-    if (!latest.current) throw new Error('작업대를 아직 불러오지 못했습니다.');
-    try {
-      apply(await client.changeWorkbench(path, method, { ...fields, version: latest.current.version }));
-    } catch (reason) {
-      if (reason instanceof HostError && reason.code === 'conflict') {
-        try { apply(await client.workbench()); } catch { /* Keep the original refusal visible. */ }
-      }
-      throw reason;
-    }
+  function change(path: string, method: 'POST' | 'PATCH' | 'DELETE', fields: Record<string, unknown>) {
+    return changeWorkbench(client, path, method, fields);
   }
 
   function mutate(path: string, method: 'POST' | 'PATCH' | 'DELETE', fields: Record<string, unknown> = {}) {
