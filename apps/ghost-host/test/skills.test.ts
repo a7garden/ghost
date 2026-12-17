@@ -289,6 +289,7 @@ describe("skills in conversation setup", () => {
     expect(unlisted.isError).toBe(true);
     // A skill that exists on disk but is neither listed nor attached is refused without exposing its files or body.
     expect(contentOf(unlisted)).toContain("s1");
+    expect(contentOf(unlisted)).toContain("alpha");
     expect(contentOf(unlisted)).not.toContain("SKILL.md");
     expect(contentOf(unlisted)).not.toContain("x".repeat(100));
 

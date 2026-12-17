@@ -488,6 +488,25 @@ describe("work_steer", () => {
 });
 
 describe("main-only team visibility", () => {
+  test("inspection resolves only a unique exact title in the caller's list", async () => {
+    const f = team();
+    const a = await peerWork(f, f.aliceDirect, f.alice);
+    const b = await peerWork(f, f.bobDirect, f.bob);
+    const inspect = f.use(f.mainDirect, "work_inspect");
+    const ambiguous = await inspect({ work_id: a.title }, "ambiguous");
+    expect(ambiguous.isError).toBe(true);
+    expect(textOf(ambiguous)).toContain(a.id);
+    expect(textOf(ambiguous)).toContain(b.id);
+    expect(textOf(await inspect({ work_id: b.id }, "by-id"))).toContain(`work_id=${b.id}`);
+    const alice = f.use(f.aliceDirect, "work_inspect");
+    const found = textOf(await alice({ work_id: a.title }, "by-title"));
+    expect(found).toContain(`work_id=${a.id}`);
+    expect(found).not.toContain(b.id);
+    const partial = await alice({ work_id: "Team" }, "partial");
+    expect(partial.isError).toBe(true);
+    expect(textOf(partial)).toContain("work_list");
+  });
+
   test("work_list and work_inspect widen for the current main only, resolved at execution", async () => {
     const f = team();
     const aliceWork = await peerWork(f, f.aliceDirect, f.alice);

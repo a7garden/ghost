@@ -615,7 +615,9 @@ export class MacHost implements HostPort {
         (root) => inside(path, root.raw) || inside(path, root.canonical),
       )
     )
-      throw new Error("path is outside allowed roots");
+      throw new Error(projectsOnly
+        ? "path is outside allowed roots: cwd and command paths must be inside a configured project. Check host_status for project paths if available; do not retry the same command."
+        : "path is outside allowed roots: use a configured project or cache path");
     const canonical = realpathSync(path);
     this.refuseStatePath(path, canonical);
     if (this.homePrivatePaths().some((root) => [path, canonical].some((candidate) =>

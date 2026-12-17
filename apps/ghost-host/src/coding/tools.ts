@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { lstatSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { createBashTool, createEditTool, createLsTool, createReadTool, createWriteTool, defineTool, type ExtensionFactory, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import type { CodingDialogOption } from "@ghost/contract";
@@ -168,7 +168,13 @@ function searchTools(cwd: string, root: string): ToolDefinition[] {
         const argv = ["/usr/bin/grep", "-rInH", input.literal ? "-F" : "-E", "--exclude-dir=.git", "--exclude-dir=node_modules",
           ...(input.ignoreCase ? ["-i"] : []), ...(input.glob ? [`--include=${input.glob}`] : []),
           ...(input.context ? ["-C", String(input.context)] : []), "--", input.pattern, relative(cwd, path) || "."];
-        const policy = buildSeatbeltPolicy(homedir(), root, { writeRoots: [], readRoots: [cwd], proxyPort: null });
+        // Host-created checkouts live under the state deny. Only the exact
+        // checkout gets a read exception, never its session or the Host root.
+        const session = dirname(cwd);
+        const checkout = dirname(session) === join(root, "coding-sessions") && basename(cwd) === `worktree-${basename(session)}`;
+        const policy = buildSeatbeltPolicy(homedir(), root, {
+          writeRoots: [], readRoots: checkout ? [] : [cwd], viewRoots: checkout ? [cwd] : [], proxyPort: null,
+        });
         policy.tempRoots = [];
         let text = "";
         const timeout = 12;

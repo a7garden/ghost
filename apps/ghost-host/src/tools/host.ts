@@ -154,7 +154,7 @@ export function createHostTools(core: Core, host: HostPort): Extension {
       reason: Type.String({ minLength: 1, maxLength: 2000 }),
       program: Type.String({ minLength: 1, maxLength: 4096 }),
       args: Type.Array(Type.String({ maxLength: 4096 }), { maxItems: 64 }),
-      cwd: Type.String({ minLength: 1, maxLength: 4096 }),
+      cwd: Type.String({ minLength: 1, maxLength: 4096, description: "Absolute working directory. Use a configured project directory for approval requests, not home or /." }),
       risk: Type.String({ minLength: 1, maxLength: 2000 }),
     }),
     replay: "unsafe",

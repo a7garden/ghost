@@ -17,6 +17,20 @@ function isCurrentMain(scope: Scope): boolean {
   return scope.ghost.isDefault && scope.ghost.state === "active";
 }
 
+function inspectTarget(core: Core, scope: Scope, reference: string): Work {
+  const byId = core.ledger.findWork(reference);
+  if (byId) return byId;
+
+  // Title lookup is a convenience for inspection only, never for mutations.
+  const matches = visibleWorks(core, scope).filter(work => work.title === reference);
+  if (matches.length === 1) return matches[0]!;
+  if (matches.length > 1) {
+    const ids = matches.slice(0, 5).map(work => work.id).join(", ");
+    throw invalid(`Multiple Works share that title. Check work_list and copy the intended work_id. Matching IDs (up to 5): ${ids}`);
+  }
+  throw invalid("No matching Work. Call work_list and copy the exact work_id, not a status or partial title.");
+}
+
 /** Works created here (their whole tree) plus this Ghost's live Work, one compact line each. The current main Ghost sees the whole team's Work. */
 export function visibleWorks(core: Core, scope: Scope): Work[] {
   const { ledger } = core;
@@ -136,12 +150,12 @@ export function createDirectTools(core: Core): Extension {
   const workInspect = defineTool({
     name: "work_inspect",
     description: "Inspect Work this conversation may see: its tree, effects, artifacts and decisions. Project conversations cannot inspect other projects.",
-    parameters: Type.Object({ work_id: Type.String({ minLength: 1, description: "The Work's id" }) }),
+    parameters: Type.Object({ work_id: Type.String({ minLength: 1, description: "Copy work_id from work_list. A unique exact title from that list also works for inspection." }) }),
     replay: "safe",
     async execute(args, api) {
       try {
         const scope = requireAllowed(core, api, "work_inspect");
-        const work = core.ledger.work(args.work_id);
+        const work = inspectTarget(core, scope, args.work_id);
         if (scope.conversation.scopeId != null && scope.conversation.scopeId !== work.scopeId) throw forbidden("this Work belongs to another project");
         const root = work.rootId === work.id ? work : core.ledger.work(work.rootId);
         if (!isCurrentMain(scope)) {

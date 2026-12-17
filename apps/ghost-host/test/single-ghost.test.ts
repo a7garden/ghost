@@ -62,6 +62,33 @@ test('cutover keeps archive identity and effects, but never transfers execution 
   } finally { core.stop(); await core.idle(); ledger.close(); }
 });
 
+test('a project task alone does not trigger an unscoped check or appear in its live Work', async () => {
+  const { core, ledger, engine } = activate(harness());
+  try {
+    await core.start();
+    const ghost = ledger.defaultGhost()!;
+    ledger.tx(() => ledger.putScope({ id: 'other', name: 'Other', paths: [], vaultPath: null, state: 'active', attachments: [], limits: {}, createdAt: 1, updatedAt: 1 }));
+    const options = { ghostId: ghost.id, originConversationId: ghost.directConversationId, brief: 'Read' };
+    const other = core.works.createRoot({ ...options, scopeId: 'other', title: 'Other project' });
+    await core.idle();
+    core.autonomy.setEnabled(ghost.id, true);
+    const now = Date.now();
+    const checks = () => [...engine.submissions.values()].filter(item => item.submission.origin === 'schedule');
+    await core.autonomy.plan(ghost, ghost.id, { at: now + 3600000, intent: 'Check progress' }, now);
+    await core.autonomy.tick(now + 3700000);
+    expect(checks()).toHaveLength(0);
+    const own = core.works.createRoot({ ...options, title: 'My task' });
+    await core.idle();
+    await core.autonomy.plan(ghost, ghost.id, { at: now + 7200000, intent: 'Check progress' }, now + 3700000);
+    await core.autonomy.tick(now + 7300000);
+    expect(checks()).toHaveLength(1);
+    const prompt = checks()[0]!.submission.text;
+    expect(prompt).toContain(`work_id=${own.id}`);
+    expect(prompt).not.toContain(other.title);
+    expect(prompt).not.toContain(other.id);
+  } finally { core.stop(); await core.idle(); ledger.close(); }
+});
+
 test('autonomous reads cannot create Work and a same-identity review is bound to its own attempt', async () => {
   const { core, ledger, engine, command } = activate(harness());
   try {

@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { CodingSession } from "@ghost/contract";
 import type { Dialogs } from "../src/coding/dialogs.ts";
-import { codingBash } from "../src/coding/tools.ts";
+import { codingBash, codingFileTools } from "../src/coding/tools.ts";
 import { buildSeatbeltPolicy, seatbeltArgv } from "../src/sandbox/seatbelt.ts";
 import { brokerKey, socketPath } from "../src/terminal/broker-wire.ts";
-import { changesFor, prepareWorkspace, worktreeGit } from "../src/coding/workspace.ts";
+import { CodingFiles, changesFor, prepareWorkspace, worktreeGit } from "../src/coding/workspace.ts";
 
 /** Real macOS Seatbelt tests: everything here proves the kernel boundary, not just our checks. */
 const darwin = process.platform === "darwin";
@@ -85,6 +85,23 @@ function fixture() {
 }
 
 describe.skipIf(!darwin)("coding session git sandbox", () => {
+  test("grep reads the session checkout inside state but not a sibling state file", async () => {
+    const f = fixture();
+    const directory = join(f.state, "coding-sessions", "s2");
+    mkdirSync(directory, { recursive: true });
+    const { cwd } = prepareWorkspace(f.state, f.repo, directory, "s2", true, "ghost/grep");
+    const files = new CodingFiles(cwd, join(directory, "artifacts"));
+    const grep = codingFileTools(files, f.state).find(tool => tool.name === "grep")!;
+    const search = (path: string) => grep.execute("search", { pattern: "one", path }, undefined, undefined, {} as never);
+    expect((await search("README")).content).toEqual([{ type: "text", text: "README:1:one" }]);
+    expect(JSON.stringify((await search(".")).content)).toContain("README:1:one");
+    writeFileSync(join(directory, "private"), "one private record");
+    await expect(search("../private")).rejects.toThrow();
+    symlinkSync("../private", join(cwd, "link"));
+    const recursive = await search(".").then(result => JSON.stringify(result.content), error => String(error));
+    expect(recursive).not.toContain("one private record");
+  });
+
   test("a broad project grant cannot expose the terminal key or replace its socket", () => {
     const project = mkdtempSync("/private/tmp/ghost-pty-confined-");
     const state = join(project, "state");

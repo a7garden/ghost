@@ -66,7 +66,6 @@ const stamp = (at: number) =>
   new Date(at).toLocaleString("en-CA", { weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 const spread = (ghostId: string) => Number.parseInt(digestOf(ghostId).slice(0, 8), 16) % FIRST_SPREAD;
 const isMain = (ghost: Ghost) => ghost.isDefault && ghost.state === "active" && ghost.deletedAt === null;
-const live = (work: Work) => !["done", "failed", "cancelled"].includes(work.state);
 
 /**
  * Self-directed Ghosts. Every active Ghost decides when it next looks at its world (`plan_next`), and the
@@ -326,10 +325,12 @@ export class Autonomy {
       const due = now >= plan.nextAt;
       const early = !due && moved.length > 0 && (plan.lastWakeAt === null || now - plan.lastWakeAt >= WATCH_GAP);
       if (!due && !early) continue;
+      // A wake takes the project that moved, else the single one its plan watches.
+      const scopeId = moved[0]?.space.id ?? (plan.watch.length === 1 ? plan.watch[0]! : null);
       // With no open owner goal and nothing in flight, a plan's own clock is not a reason to wake: a change in a watched project, the owner or a teammate is.
       // The plan's text is dropped with the wake it asked for, so a stale intent cannot come back when a goal appears.
       if (due && moved.length === 0 && plan.setBy !== "main" && !this.core.goals.goals().some((goal) => goal.state === "active")
-        && !ledger.worksInState("queued", "running", "verifying").some((work) => work.ghostId === ghost.id)) {
+        && !ledger.worksInState("queued", "running", "verifying").some(work => this.liveForWake(work, ghost, scopeId))) {
         this.update(ghost.id, (stored) => (stored.revision === plan.revision ? { ...stored, nextAt: now + FALLBACK, intent: "", setBy: "host" } : stored));
         continue;
       }
@@ -344,8 +345,6 @@ export class Autonomy {
       if (busy(ghost)) continue;
       if (this.awake.size >= this.core.ledger.limits().concurrentWakes) break;
       const observedSeq = ledger.seq();
-      // Projects have no assigned Ghost: a wake takes the project that moved, else the single one its plan watches.
-      const scopeId = moved[0]?.space.id ?? (plan.watch.length === 1 ? plan.watch[0]! : null);
       const sources = new Set<string>();
       const text = await this.prompt(ghost, plan, due, moved, now, scopeId, sources);
       const seen = { ...plan.heads };
@@ -397,6 +396,15 @@ export class Autonomy {
     });
   }
 
+  private liveForWake(work: Work, ghost: Ghost, scopeId: string | null): boolean {
+    if (work.ghostId !== ghost.id) return false;
+    if (!this.core.singleGhost) return true;
+    // Match work_list's owner and project for this isolated autonomous check.
+    if (work.scopeId !== scopeId) return false;
+    const root = work.rootId === work.id ? work : this.core.ledger.work(work.rootId);
+    return root.originConversationId === ghost.directConversationId;
+  }
+
   /** What the Ghost needs to decide on its own: its plan, what changed, what is live, and for the main Ghost the team. */
   private async prompt(ghost: Ghost, plan: Stored, due: boolean, moved: { space: Scope; path: string; from: string; to: string }[], now: number, scopeId: string | null, sources: Set<string>): Promise<string> {
     const ledger = this.core.ledger;
@@ -430,11 +438,11 @@ export class Autonomy {
     const goals = this.core.goals.context(scopeId);
     if (goals) lines.push("", goals);
     else lines.push("", `No owner goals exist. Start no Work of your own (work_create with initiative is refused). You may propose one goal with its reason (goal_propose) and let the owner decide; otherwise reply ${QUIET_REPLY}. Work the owner handed over keeps going.`);
-    const mine = ledger.worksInState("queued", "running", "waiting", "verifying", "blocked").filter((work) => work.ghostId === ghost.id && live(work));
+    const mine = ledger.worksInState("queued", "running", "waiting", "verifying", "blocked").filter(work => this.liveForWake(work, ghost, scopeId));
     for (const work of mine.slice(0, 8)) if (work.conversationId) sources.add(work.conversationId);
-    if (mine.length) lines.push("", "Your live Work:", ...mine.slice(0, 8).map((work) => `- "${work.title}" ${work.state}`));
+    if (mine.length) lines.push("", "Your live Work:", ...mine.slice(0, 8).map((work) => `- work_id=${work.id} · ${JSON.stringify(work.title)} · ${work.state}`));
     // The main connects the team: its wake also carries every live teammate Work and blocker, bounded; everyone else stays scoped to their own Work.
-    if (ghost.isDefault) {
+    if (ghost.isDefault && !this.core.singleGhost) {
       const team = this.core.team.context(sources);
       if (team) lines.push("", team);
     }
