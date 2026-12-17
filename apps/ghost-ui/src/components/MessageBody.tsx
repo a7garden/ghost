@@ -1,4 +1,4 @@
-import { createContext, isValidElement, useContext, useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react';
+import { createContext, isValidElement, memo, useContext, useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import { Check, CircleAlert, Copy, Image as ImageIcon } from 'lucide-react';
 import { Button, cn } from '../ui'
 import Markdown, { defaultUrlTransform, type Components } from 'react-markdown';
@@ -262,11 +262,11 @@ const rehypePlugins = [rehypeRefs, rehypeTableCells];
 const streamingRehypePlugins = [rehypeRefs, rehypeTableCells, rehypeStreaming];
 
 /** Assistant transcript body: GFM markdown kept inside the message column, no raw HTML, no automatic remote resources. */
-export function MessageBody({ text, streaming = false, document = false }: { text: string; streaming?: boolean; document?: boolean }) {
+export const MessageBody = memo(function MessageBody({ text, streaming = false, document = false }: { text: string; streaming?: boolean; document?: boolean }) {
   return <div className="message-body" data-streaming={streaming || undefined}>
     <Markdown remarkPlugins={document ? documentRemarkPlugins : messageRemarkPlugins} rehypePlugins={streaming ? streamingRehypePlugins : rehypePlugins} remarkRehypeOptions={remarkRehypeOptions} urlTransform={safeUrl} components={components}>{text}</Markdown>
   </div>;
-}
+});
 
 const inlineRemarkPlugins = [remarkGfm, remarkCjkFriendly];
 const INLINE_ELEMENTS = ['strong', 'em', 'del', 'code', REF_TAG];
@@ -278,10 +278,10 @@ const inlineRehypePlugins = [rehypeRefs];
  * first, so unwrapped paragraphs and list items never glue their words together. The wrapper
  * breaks long tokens (paths, URLs) wherever the slot puts it, so no caller has to.
  */
-export function InlineText({ text }: { text: string }) {
+export const InlineText = memo(function InlineText({ text }: { text: string }) {
   return <span className="message-body__inline"><Markdown remarkPlugins={inlineRemarkPlugins} rehypePlugins={inlineRehypePlugins} allowedElements={INLINE_ELEMENTS} unwrapDisallowed
     components={components}>{text.replace(/\s*\n\s*/g, ' ')}</Markdown></span>;
-}
+});
 
 /**
  * Streamed text revealed at an even pace: providers deliver in bursts, the screen advances a few
@@ -291,16 +291,23 @@ export function useSmoothText(target: string): string {
   const [shown, setShown] = useState(target);
   const shownRef = useRef(target);
   const targetRef = useRef(target);
-  targetRef.current = target;
+  const frame = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+  }, []);
   useEffect(() => {
+    targetRef.current = target;
     // A replaced (not extended) text, or reduced motion, shows at once.
     if (!target.startsWith(shownRef.current) || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       shownRef.current = target;
       setShown(target);
       return;
     }
-    let frame = 0;
+    // Fast chunks should advance the pending frame's target, not postpone it.
+    if (frame.current !== null || target === shownRef.current) return;
     const step = () => {
+      frame.current = null;
       const goal = targetRef.current;
       const backlog = goal.length - shownRef.current.length;
       if (backlog <= 0) return;
@@ -309,10 +316,9 @@ export function useSmoothText(target: string): string {
       if (end < goal.length && /[\uD800-\uDBFF]/.test(goal[end - 1] ?? '')) end += 1;
       shownRef.current = goal.slice(0, end);
       setShown(shownRef.current);
-      frame = requestAnimationFrame(step);
+      if (end < goal.length) frame.current = requestAnimationFrame(step);
     };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
+    frame.current = requestAnimationFrame(step);
   }, [target]);
   return shown;
 }

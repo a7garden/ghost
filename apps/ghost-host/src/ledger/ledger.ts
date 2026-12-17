@@ -617,9 +617,10 @@ export class Ledger {
   settledRootsSince(since: number, observedSeq: number | null, ghostId: string | null): { count: number; works: Work[] } {
     const changed = observedSeq === null
       ? "updated_at >= ?"
-      : `(updated_at > ? OR EXISTS (
-          SELECT 1 FROM events e WHERE e.seq > ? AND json_extract(e.data, '$.type') = 'work'
-            AND json_extract(e.data, '$.work.id') = works.id
+      // Build the changed-ID set once per query, not a JSON scan for every historical root.
+      : `(updated_at > ? OR works.id IN (
+          SELECT json_extract(data, '$.work.id') FROM events
+          WHERE seq > ? AND json_extract(data, '$.type') = 'work'
         ))`;
     const scope = ghostId === null ? "" : "AND (ghost_id = ? OR origin_conversation_id IN (SELECT id FROM conversations WHERE ghost_id = ?))";
     const parameters: SQLQueryBindings[] = [since];

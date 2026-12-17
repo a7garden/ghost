@@ -51,6 +51,34 @@ class HookedEngine extends FakeEngine {
 /** Local midnight of a fixed day, so per-day limits are deterministic. */
 const day = (hours = 0) => new Date(2030, 0, 15, hours).getTime();
 
+test("settled roots use the event cursor for tied timestamps without counting repeat changes or other ghosts", async () => {
+  const { core, main, mate, ledger } = fixture();
+  try {
+    core.duty.switch(false);
+    const root = core.works.createRoot({
+      ghostId: main.id, originConversationId: main.directConversationId, title: "Result", brief: "Collect a result",
+    });
+    await core.idle();
+    const work = { ...ledger.work(root.id), state: "done" as const, updatedAt: 10 };
+    ledger.tx(() => ledger.putWork(work));
+    const cursor = ledger.seq();
+    expect(ledger.settledRootsSince(10, cursor, null).count).toBe(0);
+    ledger.tx(() => {
+      ledger.putWork({ ...work, title: "First" });
+      ledger.putWork({ ...work, title: "Latest" });
+    });
+    const changed = ledger.settledRootsSince(10, cursor, main.id);
+    expect(changed.count).toBe(1);
+    expect(changed.works.map(item => item.title)).toEqual(["Latest"]);
+    expect(ledger.settledRootsSince(10, cursor, mate.id).count).toBe(0);
+    expect(ledger.settledRootsSince(9, ledger.seq(), null).count).toBe(1);
+  } finally {
+    await core.idle();
+    core.stop();
+    ledger.close();
+  }
+});
+
 test("a teammate outcome during watched-project reads is included in the next admitted look", async () => {
   const probes: { onCommits?: () => Promise<void> } = {};
   const f = fixture(probes);

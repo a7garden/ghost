@@ -1340,12 +1340,23 @@ class HostEngine implements Engine, MemoryEngine {
     const cached = state.originByEntry.get(entry);
     if (cached) return cached;
     await this.loadOrigins(state);
-    for (const [requestId, meta] of state.origins) {
-      if (state.probed.has(requestId)) continue;
-      state.probed.add(requestId);
-      const record = await this.harness.commit((tx) => tx.submissionByRequest(state.piId, requestId), ctx);
-      const placed = record ? placedEntry(record) : undefined;
-      if (placed !== undefined) state.originByEntry.set(placed, meta);
+    // A cold transcript can have thousands of origins. Share each read transaction
+    // across a bounded batch, and only publish probe results after it succeeds.
+    const pending = [...state.origins.keys()].filter((id) => !state.probed.has(id));
+    const batchSize = 64;
+    for (let i = 0; i < pending.length; i += batchSize) {
+      const batch = pending.slice(i, i + batchSize);
+      const placements = await this.harness.commit(async (tx) => {
+        const result = new Map<EntryId, string>();
+        for (const id of batch) {
+          const record = await tx.submissionByRequest(state.piId, id);
+          const placed = record && placedEntry(record);
+          if (placed !== undefined) result.set(placed, id);
+        }
+        return result;
+      }, ctx);
+      for (const [placed, id] of placements) state.originByEntry.set(placed, state.origins.get(id)!);
+      for (const id of batch) state.probed.add(id);
     }
     const found = state.originByEntry.get(entry);
     return found ?? null;
