@@ -737,6 +737,37 @@ describe("browser tools", () => {
       expect(f.reveals()).toBe(1);
     } finally { await f.browser.shutdown(); }
   });
+  test("canvas proposal requires one explicit owner approval; the write cannot run as a plain click", async () => {
+    const f = fixture();
+    const view = "4fffbe81-2e7b-474c-a2b7-9096547ba78a";
+    const canvas = {view,x:10,y:20,to:{x:25,y:30}};
+    const action = {canvas,title:"그리기",reason:"선 그리기"};
+    const original = f.browser.run.bind(f.browser);
+    let writes = 0;
+    spyOn(f.browser,"run").mockImplementation(async (ref,argv,options) => {
+      if (argv[0] !== "canvas") return original(ref,argv,options);
+      expect(options?.canvasAction).toEqual(canvas);
+      options!.authorize!();
+      writes++;
+      return {ok:true,data:null,error:null};
+    });
+    try {
+      await f.call("browser_snapshot");
+      expect((await f.call("browser_propose",{...action,ref:"@e1"})).isError).toBe(true);
+      await f.call("browser_propose",action);
+      const decision=f.ledger.pendingDecisions()[0]!;
+      expect(writes).toBe(0);
+      expect(decision.detail).toContain("(10, 20) → (25, 30)");
+      await f.core.decisions.resolve(decision.id,{outcome:"approve"});
+      expect(writes).toBe(1);
+      expect(f.ledger.effect(decision.effectId!).state).toBe("done");
+      await f.call("browser_propose",action);
+      const next=f.ledger.pendingDecisions()[0]!;
+      f.ledger.tx(()=>f.ledger.putGhost({...f.ghost,tools:[...BROWSER_TOOLS].filter(t=>t!=="browser_screenshot")}));
+      await f.core.decisions.resolve(next.id,{outcome:"approve"});
+      expect(writes).toBe(1);
+    } finally {await f.browser.shutdown();}
+  });
   test("proposed click runs after approval and refuses changed URL or expired proposal", async () => {
     const f = fixture();
     try {

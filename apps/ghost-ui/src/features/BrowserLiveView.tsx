@@ -1,7 +1,8 @@
+import { useBrowserLogins } from './BrowserLogins';
 import { AgentCursor, type Gesture } from './AgentCursor';
 import { browserTransport } from './browserTransport';
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type CompositionEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowLeft, ArrowRight, CornerDownLeft, LoaderCircle, Monitor, RotateCw, Search, Send } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CornerDownLeft, Hand, LoaderCircle, Monitor, RotateCw, Search, Send } from 'lucide-react';
 import { Button, InlineError, Input } from '../ui';
 import { HostError, type BrowserInput, type BrowserLiveEvent } from '../host/client';
 import { useHost } from '../host/context';
@@ -40,8 +41,13 @@ export function mergeWheel(prev: BrowserInput, next: BrowserInput) {
   prev.deltaY = dy;
   return true;
 }
-/** Pointer moves go out at most 20 times a second; the latest position wins. */
-const MOVE_MIN_MS = 50;
+/** Discard only superseded movement, never down/up, a button change, or a key. */
+export function mergeMove(prev: BrowserInput, next: BrowserInput) {
+  if (prev.type !== 'mouse' || next.type !== 'mouse' || prev.event !== 'move' || next.event !== 'move'
+    || prev.button !== next.button || prev.modifiers !== next.modifiers) return false;
+  prev.x = next.x; prev.y = next.y;
+  return true;
+}
 const BACKOFF_BASE_MS = 500;
 const BACKOFF_MAX_MS = 4000;
 /** How far a touch may drift before the gesture becomes a drag-scroll instead of a tap. */
@@ -169,6 +175,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
 }) {
   const { client } = useHost();
   const touch = useTouch();
+  const [dragTouch, setDragTouch] = useState(false);
   const [automatic, setAutomatic] = useState(!compact && !observe && !preview);
   const [article, setArticle] = useState<Extract<BrowserLiveEvent, { type: 'mirror' }> | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -199,13 +206,15 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
   const inputQueueRef = useRef<Promise<void> | null>(null);
   const waitingRef = useRef<{ input: BrowserInput; generation: number } | null>(null);
   const inputGenerationRef = useRef(0);
-  const moveGateRef = useRef<{ at: number; timer: ReturnType<typeof setTimeout> | null }>({ at: 0, timer: null });
+  const logins = useBrowserLogins(conversationId, !observe && !preview && !compact && status === 'live' ? pageOrigin : null);
+  const moveGateRef = useRef<{ frame: number; build?: () => BrowserInput | null }>({ frame: 0 });
   const pointerRef = useRef({
     id: null as number | null,
     clientX: 0, clientY: 0,
     downClientX: 0, downClientY: 0,
     lastWheelY: 0,
     wheelPendingY: 0,
+    scroll: false,
     moved: false,
     button: 0,
     clickCount: 1,
@@ -362,7 +371,9 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
       pendingViewportRef.current = null;
       abortRef.current?.abort();
       if (reconnectRef.current !== null) clearTimeout(reconnectRef.current);
-      if (moveGateRef.current.timer !== null) clearTimeout(moveGateRef.current.timer);
+      cancelAnimationFrame(moveGateRef.current.frame);
+      moveGateRef.current = { frame: 0 };
+      pointerRef.current.id = null;
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [conversationId, automatic, compact]);
@@ -376,7 +387,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
     }
     const generation = inputGenerationRef.current;
     const waiting = waitingRef.current;
-    if (waiting?.generation === generation && inputQueueRef.current && mergeWheel(waiting.input, input)) {
+    if (waiting?.generation === generation && inputQueueRef.current && (mergeMove(waiting.input, input) || mergeWheel(waiting.input, input))) {
       return inputQueueRef.current;
     }
     const queued = { input, generation };
@@ -449,93 +460,93 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
     return viewportPoint(clientX, clientY, box, frame);
   };
 
-  /** Moves and drag-scrolls leave at most MOVE_MIN_MS apart; the queued latest input flushes on a trailing tick. */
-  const throttled = useCallback((build: () => BrowserInput | null) => {
+  // One move per paint. Flush the last sample before up so short strokes and
+  // quick taps cannot be reordered across animation frames or network waits.
+  const flushMove = () => {
+    const { frame, build } = moveGateRef.current;
+    if (frame) cancelAnimationFrame(frame);
+    moveGateRef.current = { frame: 0 };
+    const input = build?.();
+    if (input) void send(input);
+  };
+  const queueMove = (build: () => BrowserInput | null) => {
     const gate = moveGateRef.current;
-    const now = performance.now();
-    const flush = () => {
-      gate.at = performance.now();
-      const input = build();
-      if (input) void send(input);
-    };
-    if (now - gate.at >= MOVE_MIN_MS) {
-      if (gate.timer !== null) clearTimeout(gate.timer);
-      gate.timer = null;
-      flush();
-      return;
-    }
-    if (gate.timer) return;
-    gate.timer = setTimeout(() => { gate.timer = null; flush(); }, MOVE_MIN_MS - (now - gate.at));
-  }, [send]);
+    gate.build = build;
+    if (!gate.frame) gate.frame = requestAnimationFrame(flushMove);
+  };
 
   const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const point = pointAt(event.clientX, event.clientY);
-    if (!point || statusRef.current === 'ended') return;
+    if (!point || statusRef.current !== 'live' || pointerRef.current.id !== null || !event.isPrimary) return;
+    flushMove();
     event.currentTarget.setPointerCapture(event.pointerId);
     if (event.pointerType !== 'touch') fieldRef.current?.focus({ preventScroll: true });
     const last = lastClickRef.current;
     const now = performance.now();
     last.count = now - last.at < MULTI_CLICK_MS && Math.hypot(point.x - last.x, point.y - last.y) < MULTI_CLICK_SLOP_PX ? Math.min(3, last.count + 1) : 1;
     last.at = now; last.x = point.x; last.y = point.y;
+    const scroll = event.pointerType === 'touch' && !dragTouch;
     pointerRef.current = {
-      id: event.pointerId,
+      id: event.pointerId, scroll,
       clientX: event.clientX, clientY: event.clientY,
       downClientX: event.clientX, downClientY: event.clientY,
       lastWheelY: event.clientY, wheelPendingY: 0, moved: false,
       button: event.button, clickCount: last.count,
     };
-    if (event.pointerType !== 'touch') {
-      void send({ type: 'mouse', event: 'down', x: point.x, y: point.y, button: mouseButton(event.button), clickCount: last.count as 1 | 2 | 3, modifiers: modifierBitsOf(event) });
-    }
+    if (!scroll) void send({ type: 'mouse', event: 'down', ...point, button: mouseButton(event.button), clickCount: last.count as 1 | 2 | 3, modifiers: modifierBitsOf(event) });
   };
 
   const onPointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const pointer = pointerRef.current;
-    if (pointer.id !== event.pointerId || !dimsRef.current) return;
+    if (!dimsRef.current || statusRef.current !== 'live') return;
+    if (pointer.id === null && event.pointerType !== 'touch' && !event.buttons) {
+      const point = pointAt(event.clientX, event.clientY);
+      const modifiers = modifierBitsOf(event);
+      if (point) queueMove(() => ({ type: 'mouse', event: 'move', ...point, button: 'none', modifiers }));
+      return;
+    }
+    if (pointer.id !== event.pointerId) return;
     pointer.clientX = event.clientX; pointer.clientY = event.clientY;
-    const drift = Math.hypot(event.clientX - pointer.downClientX, event.clientY - pointer.downClientY);
-    if (event.pointerType === 'touch') {
-      if (!pointer.moved && drift < TAP_SLOP_PX) return; // may still become a tap
+    if (pointer.scroll) {
+      const drift = Math.hypot(event.clientX - pointer.downClientX, event.clientY - pointer.downClientY);
+      if (!pointer.moved && drift < TAP_SLOP_PX) return;
       pointer.moved = true;
-      pointer.wheelPendingY += pointer.lastWheelY - event.clientY; // the content follows the finger
+      pointer.wheelPendingY += pointer.lastWheelY - event.clientY;
       pointer.lastWheelY = event.clientY;
-      throttled(() => {
+      queueMove(() => {
         const point = pointAt(pointer.clientX, pointer.clientY);
         const deltaY = pointer.wheelPendingY;
         pointer.wheelPendingY = 0;
-        if (!point || Math.abs(deltaY) < 1) return null;
-        return { type: 'mouse', event: 'wheel', x: point.x, y: point.y, button: 'none', deltaX: 0, deltaY };
+        return point && Math.abs(deltaY) >= 1 ? { type: 'mouse', event: 'wheel', ...point, button: 'none', deltaX: 0, deltaY } : null;
       });
-    } else if (event.buttons !== 0) { // moves only while a button is held
+    } else if (event.buttons !== 0) {
       pointer.moved = true;
       const modifiers = modifierBitsOf(event);
-      throttled(() => {
+      queueMove(() => {
         const point = pointAt(pointer.clientX, pointer.clientY);
-        if (!point) return null;
-        return { type: 'mouse', event: 'move', x: point.x, y: point.y, button: mouseButton(pointer.button), modifiers };
+        return point && { type: 'mouse', event: 'move', ...point, button: mouseButton(pointer.button), modifiers };
       });
     }
   };
 
-  const onPointerUp = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+  const endPointer = (event: ReactPointerEvent<HTMLCanvasElement>, cancel: boolean) => {
     const pointer = pointerRef.current;
     if (pointer.id !== event.pointerId) return;
+    flushMove();
     pointer.id = null;
-    const point = pointAt(event.clientX, event.clientY);
-    if (!point || statusRef.current === 'ended') return;
-    if (event.pointerType === 'touch') {
-      if (pointer.moved) return; // a drag already scrolled; it never clicks
-      touchFieldRef.current?.focus({ preventScroll: true }); // raises the visible text field's keyboard
-      void send({ type: 'mouse', event: 'down', x: point.x, y: point.y, button: 'left', clickCount: 1 })
-        .then(() => send({ type: 'mouse', event: 'up', x: point.x, y: point.y, button: 'left', clickCount: 1 }));
+    const point = cancel ? pointAt(pointer.clientX, pointer.clientY) : pointAt(event.clientX, event.clientY);
+    if (!point || statusRef.current !== 'live') return;
+    if (pointer.scroll) {
+      if (cancel || pointer.moved) return;
+      touchFieldRef.current?.focus({ preventScroll: true });
+      void send({ type: 'mouse', event: 'down', ...point, button: 'left', clickCount: 1 });
+      void send({ type: 'mouse', event: 'up', ...point, button: 'left', clickCount: 1 });
     } else {
-      void send({ type: 'mouse', event: 'up', x: point.x, y: point.y, button: mouseButton(event.button), clickCount: pointer.clickCount as 1 | 2 | 3, modifiers: modifierBitsOf(event) });
+      void send({ type: 'mouse', event: 'up', ...point, button: mouseButton(pointer.button), clickCount: pointer.clickCount as 1 | 2 | 3, modifiers: modifierBitsOf(event) });
     }
   };
-
-  const onPointerCancel = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (pointerRef.current.id === event.pointerId) pointerRef.current.id = null;
-  };
+  const onPointerUp = (event: ReactPointerEvent<HTMLCanvasElement>) => endPointer(event, false);
+  const onPointerCancel = (event: ReactPointerEvent<HTMLCanvasElement>) => endPointer(event, true);
 
   // React registers wheel listeners as passive; preventing page scroll needs our own.
   useEffect(() => {
@@ -638,11 +649,13 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
       <button type="button" className="browser-live__icon" aria-label="앞으로" title="앞으로" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'forward' })}><ArrowRight size={15}/></button>
       <button type="button" className="browser-live__icon" aria-label="새로고침" title="새로고침" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'reload' })}><RotateCw size={15}/></button>
       </>}
+      {logins.button}
       {!preview && <button type="button" className="browser-live__icon" aria-label="Mac 창으로 열기" title="Mac 창으로 열기" disabled={status === 'ended'} onClick={openWindow}>
         <Monitor size={15} aria-hidden="true"/>
       </button>}
       </>}
     </header>
+    {logins.panel}
     {article && <article key={article.url} className="browser-article" aria-label="읽기 전용 본문" tabIndex={0}>
       {article.blocks.map(({ tag, text }, index) => {
         const Tag = tag === 'li' ? 'p' : tag;
@@ -651,7 +664,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
     </article>}
     <div ref={screenRef} hidden={!!article} className="browser-live__screen" aria-busy={busy || undefined} onKeyDown={onKeyDown} onKeyUp={onKeyUp}>
       <canvas ref={canvasRef} role="img" aria-label={observe ? label + ' — 보기 전용' : `${label} — 클릭해 조작할 수 있습니다`}
-        {...(!observe && { onPointerDown, onPointerMove, onPointerUp, onPointerCancel })}
+        {...(!observe && { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onLostPointerCapture: onPointerCancel })}
         onContextMenu={event => event.preventDefault()}/>
       {observe && dims && <AgentCursor gesture={gesture} {...dims}/>}
       {(!dims || status === 'ended') && <div className="browser-live__placeholder">
@@ -664,7 +677,10 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
     </div>
     {!observe && touch && !article && <form className="browser-live__type" onSubmit={submitTouchText}>
       {/* Keep this local draft focused across keyboard resizing and renderer reconnection; sending still needs ready pixels. */}
-      <Input ref={touchFieldRef} aria-label="브라우저에 입력할 내용" placeholder="선택한 곳에 입력됩니다" maxLength={2000} disabled={status === 'ended'}
+      <button type="button" className="browser-live__icon" aria-label="직접 드래그" title="직접 드래그" aria-pressed={dragTouch} onClick={() => setDragTouch(value => !value)}>
+        <Hand size={16}/>
+      </button>
+      <Input ref={touchFieldRef} aria-label="브라우저에 입력할 내용" placeholder={dragTouch ? '드래그 모드' : '선택한 곳에 입력됩니다'} maxLength={2000} disabled={status === 'ended'}
         autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}/>
       <button type="button" className="browser-live__icon" aria-label="Enter" title="Enter" disabled={!ready}
         onClick={() => void send({ type: 'key', event: 'down', key: 'Enter', code: 'Enter' }).then(() => send({ type: 'key', event: 'up', key: 'Enter', code: 'Enter' }))}><CornerDownLeft size={15}/></button>

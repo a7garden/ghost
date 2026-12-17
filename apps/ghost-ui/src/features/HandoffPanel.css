@@ -30,5 +30,12 @@
   .handoff__login:not([data-source]) .handoff__fields { flex-basis: 100%; }
   .handoff__login:not([data-source]) .handoff__chip { flex: 1; }
 }
+.browser-login, .browser-login__form { display: grid; gap: 8px; min-width: 0; font-size: var(--text-ui); }
+.browser-login { max-height: min(36dvh, 300px); flex: none; padding: 4px 2px 10px; overflow: auto; border-bottom: 1px solid var(--ghost-line-strong); }
+.browser-login strong { overflow-wrap: anywhere; }
+.browser-login__form > div { display: flex; justify-content: flex-end; gap: 8px; }
+.browser-login__add { justify-self: start; font-weight: 550; color: var(--ghost-ink); text-decoration: underline; text-underline-offset: 3px; }
+.browser-live__icon:is([aria-pressed=true], [aria-expanded=true]) { color: var(--ghost-surface); background: var(--ghost-ink); }
+
 @media (hover: none), (pointer: coarse) { .handoff__chip { height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .handoff__saved { animation: none; } .handoff__chip { transition: none; } }

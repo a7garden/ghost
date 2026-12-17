@@ -1,4 +1,4 @@
-import { BROWSER_STREAM, browserRecord, articleDelta, type BrowserArticle, BrowserLoginFill, validate } from "@ghost/contract";
+import { BROWSER_STREAM, browserRecord, articleDelta, type BrowserArticle, BrowserLoginFill, BrowserLoginSave, validate } from "@ghost/contract";
 import type { Core } from "../core/core.ts";
 import { matchesToolPatterns } from "@ghost/contract";
 import { agentActivity } from "./agent-activity.ts";
@@ -235,6 +235,16 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
       await browser.input(session, parseInput(await body(request)), epoch);
       return json({ ok: true });
     }
+    const authorizeLogin = () => {
+      if (session.previewPort || isAuthorized && !isAuthorized()) throw new CommandError("forbidden","이 화면에서는 저장된 로그인을 사용할 수 없어요.");
+    };
+    if (["login","fill","login/shade"].includes(match[2]!)) authorizeLogin();
+    if (match[2] === "login" && request.method === "POST") {
+      if (!logins) throw new CommandError("unavailable","the login shelf is not available");
+      const input = await body(request);
+      if (!validate(BrowserLoginSave,input)) throw invalid("로그인 정보를 확인해 주세요.");
+      return json(await logins.save(session,input,authorizeLogin),201);
+    }
     if (match[2] === "login" && request.method === "GET") {
       if (!logins) throw new CommandError("unavailable", "the login shelf is not available");
       const pending = core.ledger.pendingDecisions().find((d) => d.conversationId === id && d.kind === "question" && d.proposal?.browserHandoff);
@@ -244,7 +254,7 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
       if (!logins) throw new CommandError("unavailable", "the login shelf is not available");
       const input = await body(request);
       if (!validate(BrowserLoginFill, input)) throw invalid("invalid login fill");
-      await logins.fill(session, input); return json({ ok: true });
+      await logins.fill(session, input, authorizeLogin); return json({ ok: true });
     }
     if (match[2] === "login/shade" && request.method === "POST") {
       if (!logins) throw new CommandError("unavailable", "the login shelf is not available");

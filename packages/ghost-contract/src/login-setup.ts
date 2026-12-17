@@ -93,6 +93,14 @@ export const BrowserLoginShelf = Type.Object({
 });
 export type BrowserLoginShelf = Static<typeof BrowserLoginShelf>;
 
+/** An explicit owner save for the current HTTPS origin. Never echoed or submitted to the page. */
+export const BrowserLoginSave = Type.Object({
+  origin: Type.String({ minLength: 1, maxLength: 512 }),
+  username: Type.String({ minLength: 1, maxLength: 512 }),
+  password: Type.String({ minLength: 1, maxLength: 2000 }),
+}, { additionalProperties: false });
+export type BrowserLoginSave = Static<typeof BrowserLoginSave>;
+
 /** POST /api/browser/sessions/:conversationId/fill — type one saved field into the focused page field, as the owner would. */
 export const BrowserLoginFill = Type.Object({
   itemId: Id,

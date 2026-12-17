@@ -219,6 +219,32 @@ function fixture(shadeState: Parameters<typeof fakeShade>[0] = { status: READY }
 
 describe("login shelf", () => {
   const SECRET = "SYNTHETIC-vault-password";
+  test("owner save is origin-bound, grants one Ghost, never fills or overwrites, and returns metadata only", async () => {
+    const f = fixture();
+    const login = {origin:"https://app.example.com",username:"owner",password:SECRET};
+    const save = (input:unknown) => f.request(`${f.session}/login`,"POST",input);
+    const response = await save(login);
+    expect(response.status).toBe(201);
+    const body = await response.text();
+    expect(body).not.toContain(SECRET);
+    const item = JSON.parse(body) as LoginChoice;
+    expect(item.hasPassword).toBe(true);
+    expect(f.vault.reveal(f.ghost.id,item.id,"password")).toBe(SECRET);
+    expect(f.vault.listFor(f.other.id)).toHaveLength(0);
+    expect(f.browser.inputs).toHaveLength(0);
+    expect((await save({...login,password:"another"})).status).toBe(409);
+    expect(f.vault.reveal(f.ghost.id,item.id,"password")).toBe(SECRET);
+    expect((await save({...login,ghostIds:[f.other.id]})).status).toBe(400);
+    expect((await save({...login,username:"  "})).status).toBe(400);
+    f.browser.url="https://other.example.com";
+    expect((await save({...login,username:"second"})).status).toBe(409);
+    f.browser.url="http://app.example.com/";
+    expect((await save({...login,origin:"http://app.example.com"})).status).toBe(409);
+    f.browser.url="blob:https://app.example.com/page";
+    expect((await save({...login,username:"second"})).status).toBe(409);
+    expect(f.vault.list()).toHaveLength(1);
+  });
+
   test("lists this Ghost's logins for exactly this origin, plus Shade logins not yet imported", async () => {
     const f = fixture({ status: READY, items: [shadeItem(), shadeItem({ id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", username: "saved@example.com" })] });
     f.vault.create({ kind: "login", title: "Mine", origin: "https://app.example.com", username: "saved@example.com", password: SECRET, ghostIds: [f.ghost.id] });

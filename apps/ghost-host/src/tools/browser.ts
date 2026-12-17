@@ -10,6 +10,7 @@ import { browserOwnership, HANDOFF_GUIDANCE } from "../plugins/handoff.ts";
 import { APPROVAL_FIELDS, type BrowserPort, type BrowserRunOptions, type BrowserSessionRef, type SandboxEnvFactory, type VaultField, type VaultPort } from "../integrations/ports.ts";
 import { showAgent } from "../core/agent-activity.ts";
 import { previewUrl } from "../integrations/browser-preview.ts";
+import type { CanvasAction } from "../integrations/browser-canvas.ts";
 import { SnapshotMemory } from "./snapshot-memory.ts";
 import { assertFetchableUrl } from "../integrations/netguard.ts";
 import { originsOf } from "../stores/vault.ts";
@@ -20,8 +21,9 @@ const OBSERVATION_GUIDANCE = "Use browser_snapshot(interactive:true) for control
 export function browserInstructions(vault: boolean, handoff: boolean, coding = false): string {
   return [
     OBSERVATION_GUIDANCE,
+    "For 2D/WebGL use browser_screenshot(canvas:1) for the first visible canvas. Recheck with since:view. For animation or inaccessible frames ask the owner to interact live.",
     coding ? "Ask Ghost to handle actions that require deferred approval, including checkout and card fills." :
-      "Use browser_propose for purchases, sending, deletion and legal submissions; every checkout click needs approval.",
+      "Use browser_propose for purchases, sending, deletion and legal submissions; every checkout click needs approval. For a stable canvas propose canvas:{view,x,y,to?} in image pixels instead of ref; to:{x,y} drags.",
     vault && !coding ? "Missing login? vault_list the page origin first. Use vault_request kind=login only for credentials with no page to sign in on. Fill a whole card with browser_fill_card (one approval), never browser_fill_secret." : "",
     handoff ? "Open the login page and call browser_handoff when user input is needed. " + HANDOFF_GUIDANCE :
       "If login requires user input, stop and report the missing authorization.",
@@ -35,6 +37,9 @@ const secretFieldLabel: Record<VaultField, string> = {
   username: "아이디", password: "비밀번호", totp: "일회용 코드", card_number: "카드 번호",
   card_expiry: "카드 유효기간", card_expiry_month: "유효기간 월", card_expiry_year: "유효기간 연도", card_cvc: "카드 CVC", card_name: "카드 소유자 이름", value: "비밀 값",
 };
+const coord = Type.Integer({ minimum:0, maximum:4095 });
+const viewId = Type.String({ pattern:"^[a-f0-9-]{36}$" });
+const canvasAction = Type.Object({ view:viewId, x:coord, y:coord, to:Type.Optional(Type.Object({x:coord,y:coord})) });
 const ref = Type.String({ pattern: "^@?e[0-9]+$", maxLength: 32 });
 const bounded = (max = 2048) => Type.String({ minLength: 1, maxLength: max });
 const text = (value: string): ToolExecutionResult => ({ output: [{ type: "text", text: value.length > 48_000 ? `${value.slice(0, 47_980)}\n[truncated]` : value }] });
@@ -257,7 +262,7 @@ export function createBrowserTools(core: Core, browser: BrowserPort, deps: { vau
     const decision = [...core.ledger.decisionsAwaitingFollowUp(), ...core.ledger.pendingDecisions({ effectId: effect.id })].find((d) => d.effectId === effect.id && d.kind === "approve_effect");
     const input = decision?.proposal?.input;
     if (!input || digestOf(input) !== effect.inputDigest || Date.now() - effect.createdAt >= DAY) throw new NoEffect("Browser approval expired or its identity changed; propose again");
-    return input as { url: string; ref: string; element?: ElementIdentity; item_id?: string; field?: VaultField; page?: Pick<PageFacts, "origin" | "checkout" | "amount" | "currency"> } & Partial<CardInput>;
+    return input as { url: string; ref: string; canvas?: CanvasAction; element?: ElementIdentity; item_id?: string; field?: VaultField; page?: Pick<PageFacts, "origin" | "checkout" | "amount" | "currency"> } & Partial<CardInput>;
   }
   function approvedScope(effect: Effect): Scope {
     const conversation = core.ledger.conversation(effect.conversationId);
@@ -340,11 +345,23 @@ export function createBrowserTools(core: Core, browser: BrowserPort, deps: { vau
         if (now.origin !== input.page.origin) throw new NoEffect("The page's site changed after approval; click was not performed");
         if (now.amount !== input.page.amount || now.currency !== input.page.currency) throw new NoEffect(`The page total changed after approval (approved ${formatAmount(input.page) ?? "none"}, now ${formatAmount(now) ?? "none"}); click was not performed: propose again`);
       }
+      if (input.canvas) return;
       let element: ElementIdentity;
       try { element = await liveIdentity(scope, input.ref); }
       catch { throw new NoEffect("The proposed element changed; click was not performed"); }
       if (!input.element || element.role !== input.element.role || element.name !== input.element.name) throw new NoEffect("The proposed element changed; click was not performed");
     });
+    if (input.canvas) {
+      const authorize = () => {
+        core.effects.authorize(effect.conversationId, effect.callId);
+        const piId = core.ledger.piConversationId(scope.conversation.id);
+        if (!piId) throw new NoEffect("Browser conversation unavailable");
+        requireAllowed(core, {conversationId:piId}, "browser_screenshot");
+      };
+      await command(scope, ["canvas"], { canvasAction:input.canvas, authorize, onPointer:pointer(scope) });
+      observations.delete(scope.conversation.id);
+      return "Approved canvas gesture dispatched; verify the outcome with a fresh observation";
+    }
     await command(scope, ["click", input.ref], { authorize: () => core.effects.authorize(effect.conversationId, effect.callId) });
     return "Approved click performed";
   });
@@ -513,9 +530,20 @@ export function createBrowserTools(core: Core, browser: BrowserPort, deps: { vau
         : data.snapshot;
       return pageText(`${heading}\n${tree}`);
     }),
-    tool("browser_screenshot", Type.Object({ full_page: Type.Optional(Type.Boolean()) }), false, async (a, s) => {
-      const data = await command(s, ["screenshot", ...(a.full_page ? ["--full"] : [])]);
+    tool("browser_screenshot", Type.Object({
+      full_page: Type.Optional(Type.Boolean()),
+      canvas: Type.Optional(Type.Integer({ minimum:1, maximum:32, description:"Visible top-frame canvas index (1-based). Returns composited image, bounds and a view ID." })),
+      since: Type.Optional(viewId),
+    }), false, async (a, s, api) => {
+      if (a.since && !a.canvas || a.canvas && a.full_page) throw invalid("Choose canvas with optional since, or a full-page screenshot");
+      const data = await command(s, ["screenshot", ...(a.full_page ? ["--full"] : [])], a.canvas ? {
+        canvasRead:{index:a.canvas,since:a.since}, authorize:() => { requireAllowed(core,api,"browser_screenshot"); },
+      } : undefined);
       if (!data || typeof data !== "object") throw invalid("Browser returned no screenshot");
+      if (a.canvas && "canvas" in data) {
+        const info = { type:"text" as const, text:JSON.stringify({ canvas:data.canvas }) };
+        return { output: "image" in data && typeof data.image === "string" ? [info, { type:"image", data:data.image, mimeType:"image/png" }] : [info] };
+      }
       if ("image" in data && typeof data.image === "string") return { output: [{ type: "image", data: data.image, mimeType: "image/png" }] };
       if ("path" in data && typeof data.path === "string") return text(`Screenshot saved at ${data.path}`);
       throw invalid("Browser returned no screenshot");
@@ -557,9 +585,13 @@ export function createBrowserTools(core: Core, browser: BrowserPort, deps: { vau
       if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(a.name) || a.name === "." || a.name === "..") throw invalid("Download name must be a plain filename");
       return mutate(s, api, "browser_download", a, ["download", a.ref], { transfer: { kind: "download", workspace: deps.sandbox.workspacePath(work), name: a.name } });
     }),
-    tool("browser_propose", Type.Object({ ref, title: bounded(200), reason: bounded(2000) }), true, async (a, s, api) => {
-      const url = (await assertFetchableUrl(await currentUrl(s), "page url")).href;
-      const element = await identity(s, a.ref, true);
+    tool("browser_propose", Type.Object({ ref:Type.Optional(ref), canvas:Type.Optional(canvasAction), title: bounded(200), reason: bounded(2000) }), true, async (a, s, api) => {
+      if (!!a.ref === !!a.canvas) throw invalid("Choose one element ref or one observed canvas");
+      const current = await currentUrl(s);
+      const url = (a.canvas && previewUrl(browser,current) || await assertFetchableUrl(current, "page url")).href;
+      if (a.canvas) requireAllowed(core,api,"browser_screenshot");
+      const element = a.canvas ? { role:"canvas", name:`(${a.canvas.x}, ${a.canvas.y})` +
+        (a.canvas.to ? ` → (${a.canvas.to.x}, ${a.canvas.to.y}) 드래그` : " 클릭") } : await identity(s, a.ref!, true);
       const description = `${element.role}: ${element.name}`.slice(0, 2000);
       const facts = await pageFacts(s);
       const page = { origin: facts.origin, checkout: facts.checkout, amount: facts.amount, currency: facts.currency };
@@ -569,7 +601,7 @@ export function createBrowserTools(core: Core, browser: BrowserPort, deps: { vau
       const merchant = (() => { try { return new URL(url).hostname; } catch { return facts.origin; } })();
       const total = formatAmount(facts);
       const factsLine = `상점: ${merchant} · 금액: ${total ?? (facts.checkout ? "페이지에서 읽지 못함 (화면에서 직접 확인하세요)" : "없음")}`;
-      const effect = core.effects.propose({ conversationId: s.conversation.id, callId: api.callId, tool: "browser_propose", input, classification, summary: "Browser click approval", title: a.title, detail: `${factsLine}\n${a.reason}\n누를 곳: ${description}\n${url}\n24시간 안에 답하지 않으면 만료됩니다.`, proposal: { ...input, input, merchant, total, expiresAt: Date.now() + DAY } });
+      const effect = core.effects.propose({ conversationId: s.conversation.id, callId: api.callId, tool: "browser_propose", input, classification, summary: a.canvas ? "Browser canvas approval" : "Browser click approval", ...(a.canvas && {forceOwner:true}), title: a.title, detail: `${factsLine}\n${a.reason}\n누를 곳: ${description}\n${url}\n24시간 안에 답하지 않으면 만료됩니다.`, proposal: { ...input, input, merchant, total, expiresAt: Date.now() + DAY } });
       return text(core.effects.proposalStatus(effect));
     }),
     ...(deps.vault ? [

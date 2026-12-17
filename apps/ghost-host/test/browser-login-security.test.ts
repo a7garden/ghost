@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { AgentBrowser } from "../src/integrations/browser.ts";
 import { BrowserCdp, type CdpDisconnect } from "../src/integrations/browser-cdp.ts";
+import { LoginShelf } from "../src/integrations/login-shelf.ts";
+import type { Shade } from "../src/integrations/shade.ts";
 import { createVault } from "../src/stores/vault.ts";
 import { tempDir } from "./support.ts";
 import type { LoginObserver } from "../src/integrations/browser-login.ts";
@@ -21,6 +23,32 @@ const forged = `(() => {
   if(typeof document.execCommand==='function') { document.execCommand('insertText',false,'page-forged-password'); document.execCommand('selectAll'); document.execCommand('insertReplacementText',false,'page-forged-password'); }
   return 'ready';
 })()`;
+
+chromeTest("saved login: fill in the isolated world, preserve protected screens and redact subsequent reads", async () => {
+  const root=tempDir(), vault=createVault(root);
+  const ref={ghostId:"manual-login",conversationId:"manual-login"};
+  const browser = new AgentBrowser({executable:executable!,chrome},root,()=>{});
+  const shelf = new LoginShelf({vault,browser,shade:{} as Shade});
+  const authorize = () => {};
+  try {
+    await browser.run(ref,["open","https://example.com/"]);
+    await browser.run(ref,["eval",fixture]);
+    const login = await shelf.save(ref,{origin:"https://example.com",username:"owner",password:ownerPassword},authorize);
+    const fill = (field:"username"|"password") => shelf.fill(ref,{itemId:login.id,field},authorize);
+    await browser.run(ref,["eval","document.querySelector('#user').focus()"]);
+    await expect(fill("password")).rejects.toThrow();
+    await fill("username");
+    await browser.run(ref,["eval","document.querySelector('#password').focus()"]);
+    await fill("password");
+    await expect(browser.run(ref,["screenshot"])).rejects.toThrow();
+    const result = await browser.run(ref,["eval","document.querySelector('#user').value==='owner' && document.querySelector('#password').value.length"]);
+    expect(result.data).toMatchObject({result:ownerPassword.length});
+    await browser.run(ref,["eval","document.querySelector('form').requestSubmit()"]);
+    const page = JSON.stringify((await browser.run(ref,["get","text","body"])).data);
+    expect(page).toContain("로그인 성공");
+    expect(page).not.toContain(ownerPassword);
+  } finally {await browser.shutdown();vault.close();}
+}, 40_000);
 
 chromeTest("real headed Chrome: page-forged capture cannot overwrite a login; real isolated native typing can", async () => {
   const root=tempDir(), vault=createVault(root), saved:string[]=[];

@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { latestFramePainter, mergeWheel, keyInputOf, modifierBitsOf, viewportPoint } from './BrowserLiveView';
+import { latestFramePainter, mergeMove, mergeWheel, keyInputOf, modifierBitsOf, viewportPoint } from './BrowserLiveView';
 
 import { webDestination } from './BrowserSearch';
+
+it('merges a slow viewer’s pending motion but preserves button and modifier boundaries', () => {
+  const move = {type:'mouse' as const,event:'move' as const,x:1,y:2,button:'left' as const};
+  for (let x=2;x<=100;x++) expect(mergeMove(move,{...move,x})).toBe(true);
+  expect(move.x).toBe(100);
+  expect(mergeMove(move,{...move,button:'none'})).toBe(false);
+  expect(mergeMove(move,{...move,modifiers:2})).toBe(false);
+  expect(mergeMove(move,{...move,event:'up'})).toBe(false);
+  expect(mergeMove(move,{...move,event:'down'})).toBe(false);
+});
 
 it('finishes the in-flight decode and skips intermediate frames, including on an idle tail', async () => {
   const seen: number[] = [];

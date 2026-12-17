@@ -1,4 +1,4 @@
-import type { BrowserLoginFill, BrowserLoginShelf, LocalAccount, LocalAccountConnect, LoginChoice, MailDiscovery, PiInstall, PiPackage, PiPackageFlags, PiPackageOverrides, PiSessionConfig, PiSettings, PiSettingsOverrides, ShadeStatus } from '@ghost/contract';
+import type { BrowserLoginFill, BrowserLoginSave, BrowserLoginShelf, LocalAccount, LocalAccountConnect, LoginChoice, MailDiscovery, PiInstall, PiPackage, PiPackageFlags, PiPackageOverrides, PiSessionConfig, PiSettings, PiSettingsOverrides, ShadeStatus } from '@ghost/contract';
 import { shell, shellCall } from './shell';
 import type {
   ApiError,
@@ -880,6 +880,10 @@ export class HostClient {
   }
 
   /** Type one saved login field into the focused field of the conversation's browser, exactly as the owner typing it. */
+  saveBrowserLogin(conversationId: string, input: BrowserLoginSave): Promise<LoginChoice> {
+    return this.json(`/api/browser/sessions/${encodeURIComponent(conversationId)}/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+  }
+
   async browserFill(conversationId: string, input: BrowserLoginFill): Promise<void> {
     await this.json(`/api/browser/sessions/${encodeURIComponent(conversationId)}/fill`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
   }

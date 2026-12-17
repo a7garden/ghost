@@ -1,5 +1,5 @@
-import type { BrowserLoginFill, BrowserLoginShelf, LoginChoice, VaultItem } from "@ghost/contract";
-import { forbidden, invalid, notFound } from "../core/errors.ts";
+import type { BrowserLoginFill, BrowserLoginSave, BrowserLoginShelf, LoginChoice, VaultItem } from "@ghost/contract";
+import { conflict, forbidden, invalid, notFound } from "../core/errors.ts";
 import { Vault, originsOf } from "../stores/vault.ts";
 import { normalizeOrigin } from "../stores/vault/model.ts";
 import { isRecord } from "./cli.ts";
@@ -41,7 +41,10 @@ export class LoginShelf {
       raw = typeof current.data === "string" ? current.data : current.data && typeof current.data === "object" && "url" in current.data && typeof current.data.url === "string" ? current.data.url : null;
     }
     if (!raw || raw.includes("[redacted]")) return null;
-    try { return normalizeOrigin(new URL(raw).origin); } catch { return null; }
+    try {
+      const url = new URL(raw);
+      return url.protocol === "https:" && !url.username && !url.password ? normalizeOrigin(url.origin) : null;
+    } catch { return null; }
   }
 
   async shelf(session: BrowserSessionRef, since: number | null): Promise<BrowserLoginShelf> {
@@ -59,8 +62,25 @@ export class LoginShelf {
     };
   }
 
+  async save(session: BrowserSessionRef, input: BrowserLoginSave, authorize: () => void): Promise<LoginChoice> {
+    const epoch = this.deps.browser.ownerEpoch(session);
+    const origin = await this.origin(session, true);
+    const current = this.deps.browser.ownerEpoch(session);
+    authorize();
+    if (!origin || origin !== input.origin || epoch.control !== current.control || epoch.epoch !== current.epoch)
+      throw conflict("페이지가 바뀌었어요. 로그인할 사이트를 다시 확인해 주세요.");
+    const username = input.username.trim();
+    if (!username || /[\p{Cc}]/u.test(username) || input.password.includes("\0")) throw invalid("아이디와 비밀번호를 확인해 주세요.");
+    // Saving here cannot update a shared password, add grants to another item, or sync to Shade.
+    if (this.deps.vault.list().some(item => item.kind === "login" && originsOf(item).includes(origin) && item.username === username))
+      throw conflict("이미 저장된 아이디예요. 비밀번호는 금고에서 변경해 주세요.");
+    return choice(this.deps.vault.create({
+      kind:"login", title:new URL(origin).hostname, origin, username, password:input.password, ghostIds:[session.ghostId],
+    }));
+  }
+
   /** Type one saved field into the page's focused field, exactly as the owner typing it would. */
-  async fill(session: BrowserSessionRef, input: BrowserLoginFill): Promise<void> {
+  async fill(session: BrowserSessionRef, input: BrowserLoginFill, authorize: () => void): Promise<void> {
     const epoch = this.deps.browser.ownerEpoch(session);
     const origin = await this.origin(session, true);
     if (origin === null) throw invalid("입력할 수 있는 페이지가 아니에요.");
@@ -74,9 +94,14 @@ export class LoginShelf {
     if (typeof focused.origin !== "string") throw invalid(focused.reason === "frame" ? "이 칸에는 입력할 수 없어요." : "입력할 칸을 먼저 눌러 주세요.");
     if (focused.origin !== origin) throw forbidden("이 사이트의 로그인이 아니에요.");
     if ((input.field === "password") !== (focused.password === true)) throw invalid(input.field === "password" ? "비밀번호는 비밀번호 칸에만 넣을 수 있어요." : "이 칸에는 입력할 수 없어요.");
+    authorize();
     const value = this.deps.vault.reveal(session.ghostId, item.id, input.field);
     if (!value || value.length > MAX_FILL) throw invalid("입력할 수 없는 값이에요.");
-    await this.deps.browser.input(session, { type: "text", text: value }, epoch);
+    await this.deps.browser.input(session, { type: "text", text: value }, epoch, { origin, field:input.field, authorize:() => {
+      authorize();
+      const current = this.deps.vault.itemFor(session.ghostId,item.id);
+      if (current.updatedAt !== item.updatedAt || !originsOf(current).includes(origin)) throw conflict("저장된 로그인을 다시 확인해 주세요.");
+    } });
   }
 
   /** Copy one Shade login into the Ghost vault for this session's Ghost. The password never reaches a response. */

@@ -277,7 +277,7 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 .browser-live__field { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; background: transparent; color: transparent; }
 .browser-live__screen:focus-within { outline: 2px solid var(--ghost-signal-ink); outline-offset: -2px; }
 .browser-live__type { display: flex; align-items: center; gap: 6px; }
-.browser-live__type > :first-child { flex: 1; min-width: 0; }
+.browser-live__type > input { flex: 1; min-width: 0; }
 @media (max-width: 36rem) {
   .browser-live__bar { flex-wrap: wrap; }
   .browser-live__url { flex-basis: 100%; order: -1; }

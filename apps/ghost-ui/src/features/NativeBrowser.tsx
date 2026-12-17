@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import { desktopInvoke } from '../host/desktop';
 import { useHost } from '../host/context';
 import { BrowserSearch, webDestination, type SearchHit } from './BrowserSearch';
+import { useBrowserLogins } from './BrowserLogins';
 import { browserStatus } from './browserStatus';
 import './NativeBrowser.css';
 
@@ -24,6 +25,7 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach, previe
   const { key, page } = tab;
   const [preparing, setPreparing] = useState<string | null>(null);
   const presenting = preparing === key || (!!page && !tab.hits);
+  const logins = useBrowserLogins(conversationId, visible && presenting ? page?.url : null, key);
   const strip = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -204,7 +206,9 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach, previe
       <label><Search size={16}/><input key={key} ref={field} aria-label="웹 주소" autoComplete="off" spellCheck={false} placeholder="웹 검색 또는 주소 입력" value={tab.draft ?? page?.url ?? ''}
         onFocus={event => event.currentTarget.select()} onChange={event => patch(key, { draft: event.target.value })}/>
         <button type="submit" disabled={busy} aria-label="이동"><ArrowRight size={16}/></button></label>
+      {logins.button}
     </form>
+    {logins.panel}
     {error && <p role="alert">{error}</p>}
     {!presenting && !tab.hits && previewPorts.length > 0 && <div className="preview-links">개발 서버
       {previewPorts.map(port => <button key={port} disabled={busy} onClick={() => void command('open', 'http://127.0.0.1:' + port)}>localhost:{port}</button>)}

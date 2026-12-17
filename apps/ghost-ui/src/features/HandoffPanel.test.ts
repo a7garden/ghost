@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BrowserLoginShelf, ShadeStatus } from '@ghost/contract';
-import { handoffHost, savedLine, shadeHint } from './HandoffPanel';
+import { handoffHost, savedLine, shadeHint } from './BrowserLogins';
 import { shadeNextStep } from './ShadeSettings';
 
 const status = (patch: Partial<ShadeStatus> = {}): ShadeStatus => ({ state: 'ready', writable: true, saveLogins: true, ...patch });

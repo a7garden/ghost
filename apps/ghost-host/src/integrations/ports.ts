@@ -1,3 +1,4 @@
+import type { CanvasAction, CanvasRead } from "./browser-canvas.ts";
 import type { BrowserArticle, Decision, ExecutionTarget, Scope, VaultItem, Work } from "@ghost/contract";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 export type { McpPort, McpTool, McpCallResult } from "./mcp.ts";
@@ -217,6 +218,7 @@ export type BrowserLiveInput =
   | { type: "text"; text: string }
   | { type: "viewport"; width: number; height: number }
   | { type: "navigate"; action: "back" | "forward" | "reload" };
+export interface LoginDestination { origin: string; field: "username" | "password" | "totp"; authorize(): void }
 export interface BrowserOwnerEpoch { readonly control: object; readonly epoch: number }
 export interface BrowserSessionInfo extends BrowserSessionRef { engine: "chrome"; headed: boolean; embedded?: boolean; previewPort?: number }
 export interface BrowserLogin { origin: string; username: string; password: string }
@@ -227,6 +229,9 @@ export interface BrowserHandoffEnd {
 }
 
 export interface BrowserRunOptions {
+  /** Visual reads share screenshot protection. Gestures require a separate, approved proposal. */
+  canvasRead?: CanvasRead;
+  canvasAction?: CanvasAction;
   /** A short condition preceding a snapshot, not a long-running browser_wait. */
   waitForSnapshot?: boolean;
   /** Tool-only notification. No keyboard, element or page data. */
@@ -272,7 +277,7 @@ export interface BrowserPort {
   live(session: BrowserSessionRef, options: { maxFps: number; mirror?: boolean }, sink: (event: BrowserLiveEvent) => void): Promise<() => void>;
   /** Bind a trusted owner request to the browser state that admitted it. */
   ownerEpoch(session: BrowserSessionRef): BrowserOwnerEpoch;
-  input(session: BrowserSessionRef, input: BrowserLiveInput, admitted?: BrowserOwnerEpoch): Promise<void>;
+  input(session: BrowserSessionRef, input: BrowserLiveInput, admitted?: BrowserOwnerEpoch, login?: LoginDestination): Promise<void>;
   /** Consumed once by the next Ghost browser call. */
   takeNotice?(session: BrowserSessionRef): string | null;
   /** Keep focus and all secret writes isolated from owner input. */

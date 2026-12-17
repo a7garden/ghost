@@ -6,7 +6,7 @@ import { BrowserControl } from "../../../../vendor/browser-runtime/control.ts";
 import type { Config } from "../config.ts";
 import { CommandError } from "../core/errors.ts";
 import { NoEffect, KnownOutcome } from "../core/effects.ts";
-import type { BrowserCommandResult, BrowserLiveInput, BrowserLiveEvent, BrowserLogin, BrowserOwnerEpoch, BrowserPort, BrowserRunOptions, BrowserSessionRef, VaultField } from "./ports.ts";
+import type { BrowserCommandResult, BrowserLiveInput, BrowserLiveEvent, BrowserLogin, BrowserOwnerEpoch, BrowserPort, BrowserRunOptions, BrowserSessionRef, LoginDestination, VaultField } from "./ports.ts";
 import { configuredPreviews, previewUrl } from "./browser-preview.ts";
 import { startBrowserVideo } from "./browser-video.ts";
 import { PanelProfile } from "./browser-profile.ts";
@@ -361,6 +361,29 @@ export class AgentBrowser implements BrowserPort {
     return this.invokeCli(session, argv, options);
   }
   private async observeOrInvoke(session: Session, argv: string[], options?: BrowserRunOptions): Promise<BrowserCommandResult> {
+    if (options?.canvasRead || options?.canvasAction) {
+      const request = options.canvasRead ?? options.canvasAction!;
+      const observer = session.loginObserver;
+      if (!observer?.canvas || !options.authorize || session.loginNeedsRecovery || observer.ended ||
+          session.ownerBusy || session.secretGate || session.screenshotsBlocked)
+        throw new NoEffect("The current browser surface is unavailable");
+      const epoch = session.control.epoch;
+      const sole = !session.embedded && observer.soleTarget?.();
+      const tab = sole || this.activeTab((await this.invoke(session, ["tab","list"], { authorize:options.authorize })).data);
+      if (!tab) throw new NoEffect("Select the active browser tab");
+      const check = () => {
+        options.authorize!();
+        if (this.stopping || this.sessionMap.get(session.ref.conversationId) !== session || session.control.epoch !== epoch ||
+            sole && observer.soleTarget?.()?.id !== tab.id ||
+            session.loginObserver !== observer || observer.ended || session.loginNeedsRecovery || session.ownerBusy ||
+            session.screenshotsBlocked || session.lockedTabs.has(tab.id) || session.secretGate)
+          throw new NoEffect("The canvas is no longer available");
+      };
+      const data = await observer.canvas(tab.id, tab.url, request, check);
+      try { this.checkBudget(session); }
+      catch { await this.stopDownloads(session); throw new CommandError("unavailable","Browser download limit exceeded; session closed"); }
+      return { ok:true, data:data ?? null, error:null };
+    }
     const kind = argv[0] === "get" && argv.length === 2 && (argv[1] === "url" || argv[1] === "title") ? argv[1]
       : options?.waitForSnapshot && argv[0] === "wait" && argv[1] === "--text" ? "wait" : null;
     const observer = session.loginObserver;
@@ -614,6 +637,8 @@ export class AgentBrowser implements BrowserPort {
   }
   run(ref: BrowserSessionRef, argv: string[], options?: BrowserRunOptions) {
     return this.enqueueAgent(ref, async (session) => {
+      if (options?.canvasRead && (argv[0] !== "screenshot" || options.canvasAction) || !!options?.canvasAction !== (argv[0] === "canvas"))
+        throw new NoEffect("Invalid canvas request");
       if ((["click", "fill", "type", "press", "select", "check", "uncheck", "upload", "download"].includes(argv[0]!) || options?.sensitive) && !options?.authorize) throw new NoEffect("Browser mutation requires live Host authorization");
       options?.authorize?.();
       if (argv[0] === "open") {
@@ -734,7 +759,7 @@ export class AgentBrowser implements BrowserPort {
         }
       } finally { if (staged) rmSync(staged, { force: true }); }
       // Native owner input may arrive while the screenshot command is already in flight.
-      if (argv[0] === "screenshot" && session.screenshotsBlocked) throw new CommandError("forbidden","Screenshots are disabled after a card or secret-value fill; close the browser session to reset");
+      if (argv[0] === "screenshot" && (session.screenshotsBlocked || session.lockedTabs.size && session.ownerBusy)) throw new CommandError("forbidden","Screenshots are disabled during private input");
       if (argv[0] === "close" && result.ok) { this.disconnect(session, "closed"); this.clearFiles(session); this.sessionMap.delete(ref.conversationId); }
       else if (result.ok && !["get", "snapshot", "screenshot"].includes(argv[0]!)) this.requestChromeFrame(session);
       if ((!session.secrets.length && !session.unknownNumericDigits?.size) || options?.stdin !== undefined || argv[0] === "screenshot") return result;
@@ -995,6 +1020,7 @@ export class AgentBrowser implements BrowserPort {
     finally { session.modelCaptureDepth = (session.modelCaptureDepth ?? 1) - 1; await session.loginObserver?.updateMode?.(); }
   }
   private ownerActivity(session: Session) {
+    session.loginObserver?.invalidateCanvas?.();
     const activity = "The owner used this browser. Cached refs and observations were discarded; take a fresh browser_snapshot before acting.";
     if (!session.notice?.includes(activity)) session.notice = `${session.notice ?? ""}\n${activity}`.trim();
   }
@@ -1357,7 +1383,7 @@ export class AgentBrowser implements BrowserPort {
     if (control.mode === "pending") throw new CommandError("conflict", "브라우저를 전환하고 있어요. 새 화면을 기다려 주세요");
     return { control, epoch: control.epoch };
   }
-  input(ref: BrowserSessionRef, input: BrowserLiveInput, admitted?: BrowserOwnerEpoch): Promise<void> {
+  input(ref: BrowserSessionRef, input: BrowserLiveInput, admitted?: BrowserOwnerEpoch, login?: LoginDestination): Promise<void> {
     const session = this.existing(ref), generation = session.ownerGeneration ?? 0;
     const epoch = admitted?.epoch ?? session.control.epoch;
     if (session.promoting || session.control.mode === "pending" || epoch !== session.control.epoch || (admitted && admitted.control !== session.control)) return Promise.reject(new CommandError("conflict","브라우저를 전환하고 있어요. 새 화면을 기다려 주세요"));
@@ -1408,7 +1434,18 @@ export class AgentBrowser implements BrowserPort {
             // continues on this page, so its pixels stay private until the URL changes. 2026.11.11
             else session.lockedTabs.set(before.targetId,before.url);
           }
-          if (input.type === "navigate" || input.type === "text") {
+          if (login) {
+            if (!before || !focused || input.type !== "text" || session.preview || !session.loginObserver?.fillLogin)
+              throw new CommandError("conflict","입력할 칸을 먼저 선택해 주세요.");
+            this.protectValue(session, input.text, login.field);
+            session.lockedTabs.set(before.targetId,before.url);
+            await session.loginObserver.fillLogin(before,login,input.text);
+          } else if (input.type === "mouse" && session.bridge?.targetId && session.loginObserver?.mouse) {
+            const {width,height,targetId} = session.bridge;
+            await session.loginObserver.mouse(targetId,{
+              ...input, x:Math.max(0, Math.min(width-1,input.x)), y:Math.max(0, Math.min(height-1,input.y)),
+            });
+          } else if (input.type === "navigate" || input.type === "text") {
             const result = input.type === "navigate" ? await this.invoke(session, [input.action])
               : await this.invoke(session, ["batch", "--bail", "--omit-command"], { stdin: JSON.stringify([["keyboard", "inserttext", input.text]]), batch: true });
             if (!result.ok) throw new CommandError("unavailable", "Browser input failed");

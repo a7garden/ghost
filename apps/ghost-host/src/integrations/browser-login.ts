@@ -1,6 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { CommandError } from "../core/errors.ts";
 import { BrowserCdp, type CdpEvent, type CdpDisconnect } from "./browser-cdp.ts";
+import { CanvasObserver, type CanvasAction, type CanvasRead } from "./browser-canvas.ts";
+import type { BrowserLiveInput, LoginDestination } from "./ports.ts";
+import { NoEffect } from "../core/effects.ts";
 import { pageObservation } from "./browser-observation.ts";
 import { chromeLoginScript } from "./login-capture-chrome-script.ts";
 import type { LoginCapture, LoginField, LoginPage, LoginEdit } from "./login-capture.ts";
@@ -37,6 +40,11 @@ export interface LoginObserver {
   snapshot(targetId?: string, point?: { x: number; y: number }): Promise<LoginPage | null>;
   updateMode?(): Promise<void>;
   selectAll?(targetId?: string): Promise<boolean>;
+  invalidateCanvas?(): void;
+  soleTarget?(): { id:string; url:string } | null;
+  canvas?(targetId: string, url: string, request: CanvasRead | CanvasAction, check: () => void): Promise<unknown>;
+  mouse?(targetId: string, input: Extract<BrowserLiveInput, { type:"mouse" }>): Promise<void>;
+  fillLogin?(page: LoginPage, destination: LoginDestination, value: string): Promise<void>;
   observePage?(kind: "url" | "title" | "wait", text?: string): Promise<string | boolean | null>;
   close(): void;
   ownerKey?(key: string): Promise<void>;
@@ -64,11 +72,14 @@ export class ChromeLoginObserver implements LoginObserver {
   private closed = false;
   private closedError?: CommandError;
   get ended() { return this.closed; }
-  private constructor(private readonly cdp: BrowserCdp, private readonly capture: LoginCapture, private readonly options: ChromeOptions) {
+  private readonly surfaces: CanvasObserver;
+  private constructor(private readonly cdp: BrowserCdp, private readonly capture: LoginCapture, private readonly options: ChromeOptions, endpoint: string) {
+    this.surfaces = new CanvasObserver(endpoint, cdp);
     cdp.onEvent(event => this.event(event));
     cdp.onDisconnect(reason => {
       if (this.closed) return;
       this.closed = true;
+      this.surfaces.close();
       this.closedError = new CommandError("unavailable",`Private Chrome observation ended (${reason.cause}; ${reason.stage}${reason.closeCode === undefined ? "" : `; ${reason.closeCode}`})`);
       for (const pending of this.keys) { clearTimeout(pending.timer); pending.reject(this.closedError); }
       this.keys.clear();
@@ -76,7 +87,7 @@ export class ChromeLoginObserver implements LoginObserver {
     });
   }
   static async start(endpoint: string, capture: LoginCapture, options: ChromeOptions) {
-    const cdp = await BrowserCdp.connect(endpoint), observer = new ChromeLoginObserver(cdp, capture, options);
+    const cdp = await BrowserCdp.connect(endpoint), observer = new ChromeLoginObserver(cdp, capture, options, endpoint);
     try {
       await cdp.request("Target.setAutoAttach", { autoAttach:true, waitForDebuggerOnStart:true, flatten:true, filter:[{type:"page",exclude:false},{exclude:true}] });
       await cdp.request("Target.getTargets"); // Ordered barrier after auto-attach's existing-target events.
@@ -335,8 +346,7 @@ export class ChromeLoginObserver implements LoginObserver {
   async observePage(kind: "url" | "title" | "wait", text?: string) {
     // Chrome can retain its own hidden new-tab surface alongside the sole web page.
     // Never guess which of multiple web tabs the daemon is using.
-    const roots = () => [...this.pages.values()].filter(page => !page.parent && page.url !== "chrome://new-tab-page/");
-    const pages = roots();
+    const pages = this.webRoots();
     if (pages.length !== 1) return null;
     const page = pages[0]!;
     await page.ready;
@@ -346,7 +356,7 @@ export class ChromeLoginObserver implements LoginObserver {
       executionContextId, functionDeclaration: pageObservation,
       arguments: [{ value: kind }, { value: text ?? "" }], awaitPromise: true, returnByValue: true,
     }, page.sessionId));
-    const current = roots();
+    const current = this.webRoots();
     if (current.length !== 1 || current[0] !== page || executionContextId !== page.context || this.closed)
       throw new CommandError("conflict", "Browser page changed; observe again");
     if (result === null) return null;
@@ -354,6 +364,68 @@ export class ChromeLoginObserver implements LoginObserver {
     if (kind !== "wait" && typeof result === "string" && result.length <= 48000) return result;
     throw new CommandError("unavailable", "Invalid browser observation");
   }
+  private webRoots() {
+    return [...this.pages.values()].filter(page => !page.parent && page.url !== "chrome://new-tab-page/");
+  }
+  soleTarget() {
+    const pages = this.webRoots(), current = pages[0];
+    return pages.length === 1 && current?.documentId ? { id:current.targetId, url:current.url } : null;
+  }
+  invalidateCanvas() { this.surfaces.invalidate(); }
+  async canvas(targetId: string, url: string, request: CanvasRead | CanvasAction, check: () => void) {
+    const page = await this.active(targetId);
+    if (!page || page.context === undefined || !page.documentId) throw new NoEffect("Take a fresh screenshot on the visible tab");
+    const current = { targetId, sessionId:page.sessionId, documentId:page.documentId, context:page.context, url };
+    const live = () => {
+      check();
+      if (this.closed || this.pages.get(page.sessionId) !== page || current.documentId !== page.documentId || current.context !== page.context)
+        throw new NoEffect("Document changed; take a fresh screenshot");
+    };
+    live();
+    return "index" in request ? this.surfaces.read(current,request,live) : this.surfaces.perform(current,request,live);
+  }
+
+  // The daemon stream omits CDP's buttons bitmask. Drawing and orbit controls
+  // distinguish dragging from hover by buttons, not by the button event alone.
+  async mouse(targetId: string, input: Extract<BrowserLiveInput, {type:"mouse"}>) {
+    const page = await this.active(targetId);
+    if (!page) throw new CommandError("conflict","브라우저 탭을 다시 확인해 주세요.");
+    const { event, x, y, modifiers, deltaX, deltaY } = input;
+    const button = input.button ?? (event === "wheel" || event === "move" ? "none" : "left");
+    await this.cdp.request("Input.dispatchMouseEvent", {
+      type: { down:"mousePressed", up:"mouseReleased", move:"mouseMoved", wheel:"mouseWheel" }[event],
+      x, y, button, modifiers:modifiers ?? 0,
+      buttons:event === "down" || event === "move" ? { left:1, right:2, middle:4, none:0 }[button] : 0,
+      clickCount:event === "down" || event === "up" ? input.clickCount ?? 1 : 0,
+      ...(event === "wheel" ? { deltaX:deltaX ?? 0, deltaY:deltaY ?? 0 } : {}),
+    },page.sessionId);
+  }
+
+  async fillLogin(before: LoginPage, destination: LoginDestination, value: string) {
+    const page = await this.active(before.targetId);
+    if (!page || page.context === undefined || page.documentId !== before.documentId || !before.focused || before.origin !== destination.origin)
+      throw new CommandError("conflict","로그인할 페이지와 입력란을 다시 확인해 주세요.");
+    destination.authorize();
+    // Recheck the exact field and origin in the same isolated-world task as
+    // the write. Neither page-controlled functions nor a CLI argument see the secret.
+    const result = await this.cdp.request("Runtime.callFunctionOn", {
+      executionContextId:page.context, returnByValue:true,
+      functionDeclaration:`function(controller, id, origin, field, value) {
+        if (top !== self || location.origin !== origin || document.visibilityState !== "visible" ||
+            globalThis[controller]?.metadata(null)?.focused !== id) return false;
+        const e = document.activeElement;
+        if (!(e instanceof HTMLInputElement) || e.disabled || e.readOnly ||
+            (field === "password" ? e.type !== "password" : !["email","text","tel","number"].includes(e.type))) return false;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,value);
+        e.dispatchEvent(new Event("input",{bubbles:true}));
+        e.dispatchEvent(new Event("change",{bubbles:true}));
+        return true;
+      }`,
+      arguments:[this.controller,before.focused,destination.origin,destination.field,value].map(value => ({value})),
+    },page.sessionId);
+    if (evaluation(result) !== true) throw new CommandError("conflict","입력할 칸을 다시 선택해 주세요.");
+  }
+
   async selectAll(targetId?: string) {
     const page = await this.active(targetId); if (!page) return false;
     if (evaluation(await this.cdp.request("Runtime.evaluate",{expression:`globalThis[${JSON.stringify(this.controller)}]?.selectAll()`,contextId:page.context,returnByValue:true},page.sessionId)) === true) return true;
@@ -373,7 +445,7 @@ export class ChromeLoginObserver implements LoginObserver {
   close() {
     this.closed = true;
     for (const pending of this.keys) { clearTimeout(pending.timer); pending.reject(new CommandError("unavailable","Private browser connection ended")); }
-    this.keys.clear(); this.cdp.close(); this.pages.clear();
+    this.keys.clear(); this.surfaces.close(); this.cdp.close(); this.pages.clear();
   }
 }
 
