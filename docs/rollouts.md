@@ -4,6 +4,11 @@
 
 ## 설치와 검증 기록
 
+### 2026-12-17 · 3.2.73 데스크톱 사이드바
+
+- [릴리스](https://github.com/a7garden/ghost/releases/tag/v3.2.73) `b0627d6`(구현 `442a2d1a`). UI 테스트·빌드 및 격리 Host에서 대화·프로젝트·설정과 휴대전화 폭을 확인했다.
+- 뒤늦게 게시된 3.2.72 대신 3.2.73을 Latest로 복구했다. 자동 설치 후 `installed`와 health, Ghost·대화·일 개수 보존을 확인했다. 설치된 Mac 앱에서 사이드바 카드 안에 창 버튼과 대화 도구가 표시됐다.
+
 ### 단일 Ghost의 판단과 대화 연속성, 3.2.71 — 2026-12-17
 
 - [v3.2.71](https://github.com/a7garden/ghost/releases/tag/v3.2.71) (`aa35dc30`, 구현 `ff47f72e`). [릴리스 검사](https://github.com/a7garden/ghost/actions/runs/50060079468) 통과. 로컬 Host 검사 1,629건 통과·44건 제외. 격리 `serve`와 로컬 모의 모델에서 첫 대화 요청에 단일 Ghost 판단 지침과 `tool_search`만 초기 도구로 제공됨을 확인했다. 실제 모델의 판단 품질은 측정하지 않았다.
