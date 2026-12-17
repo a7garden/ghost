@@ -4,6 +4,11 @@
 
 ## 설치와 검증 기록
 
+### 단일 Ghost의 판단과 대화 연속성, 3.2.71 — 2026-12-17
+
+- [v3.2.71](https://github.com/a7garden/ghost/releases/tag/v3.2.71) (`aa35dc30`, 구현 `ff47f72e`). [릴리스 검사](https://github.com/a7garden/ghost/actions/runs/50060079468) 통과. 로컬 Host 검사 1,629건 통과·44건 제외. 격리 `serve`와 로컬 모의 모델에서 첫 대화 요청에 단일 Ghost 판단 지침과 `tool_search`만 초기 도구로 제공됨을 확인했다. 실제 모델의 판단 품질은 측정하지 않았다.
+- 운영은 3.2.70에서 이 변경을 포함한 3.2.72로 직접 업데이트했다. `backups/pre-3.2.72-5ca2c4f-1797514520723`, `installed` 대상 `3.2.72-5ca2c4f`, health와 ready, 62062 단일 리스너, Ghost 32·대화 820·일 203 유지 및 설치된 Mac 앱 대화 화면을 확인했다.
+
 ### 자동 점검의 일 조회와 격리 작업 트리 검색, 3.2.70 — 2026-12-17
 
 - [v3.2.70](https://github.com/a7garden/ghost/releases/tag/v3.2.70) (`86e6fe6`, 구현 `562a7e4d`). 자동 점검의 진행 중인 일 목록에 대화·프로젝트 경계와 `work_id`를 적용했다. 격리 작업 트리 안의 `grep` 거부를 재현하고 파일·폴더 검색 및 상위 경로 거부를 확인했다. [릴리스 검사](https://github.com/a7garden/ghost/actions/runs/50058530728)는 음성 미리듣기 테스트 실패 후 같은 커밋에서 재실행해 통과했다.
