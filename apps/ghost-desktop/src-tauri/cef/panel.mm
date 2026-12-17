@@ -4,6 +4,7 @@
 #include "include/capi/cef_devtools_message_observer_capi.h"
 #include "include/capi/cef_display_handler_capi.h"
 #include "include/capi/cef_life_span_handler_capi.h"
+#include "include/capi/cef_load_handler_capi.h"
 #include "include/capi/cef_request_handler_capi.h"
 #include "include/cef_api_hash.h"
 #include "include/cef_application_mac.h"
@@ -46,6 +47,7 @@ int main(int argc, char **argv) {
 #else
 
 #include "message_pump.h"
+#import <WebKit/WKWebView.h>
 #include <objc/runtime.h>
 static BOOL sending;
 static IMP previous;
@@ -103,6 +105,34 @@ template <typename T> static void releaseRef(T *object) {
   if (object)
     object->base.release(&object->base);
 }
+// Only invalidate the visible panel. Guest-controlled titles and addresses
+// never become script; the owning WebView reads them via browser_tab.
+static void notifyStatus(const Tab &tab) {
+  static bool queued = false;
+  if (queued || tab.container.hidden)
+    return;
+  queued = true;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    queued = false;
+    for (const auto &[_, current] : tabs) {
+      if (current.container.hidden)
+        continue;
+      WKWebView *owner = (WKWebView *)current.container.superview;
+      [owner evaluateJavaScript:@"window.dispatchEvent(new Event('ghost:browser-status'));void 0"
+              completionHandler:nil];
+      break;
+    }
+  });
+}
+
+static Tab *findTab(cef_browser_t *browser) {
+  const int id = browser->get_identifier(browser);
+  for (auto &[_, tab] : tabs)
+    if (tab.page->get_identifier(tab.page) == id)
+      return &tab;
+  return nullptr;
+}
+
 static cef_client_t *clientForPage() {
   auto client = new Ref<cef_client_t>();
   client->c.get_life_span_handler = [](cef_client_t *) {
@@ -145,13 +175,33 @@ static cef_client_t *clientForPage() {
     };
     return &handler->c;
   };
+  client->c.get_load_handler = [](cef_client_t *) {
+    auto handler = new Ref<cef_load_handler_t>();
+    handler->c.on_loading_state_change =
+        [](cef_load_handler_t *, cef_browser_t *b, int, int, int) {
+          if (auto tab = findTab(b))
+            notifyStatus(*tab);
+          releaseRef(b);
+        };
+    return &handler->c;
+  };
   client->c.get_display_handler = [](cef_client_t *) {
     auto handler = new Ref<cef_display_handler_t>();
     handler->c.on_title_change = [](cef_display_handler_t *, cef_browser_t *b,
                                     const cef_string_t *title) {
-      for (auto &[_, tab] : tabs)
-        if (tab.page->get_identifier(tab.page) == b->get_identifier(b))
-          tab.title = stringOf(title).UTF8String ?: "";
+      if (auto tab = findTab(b)) {
+        tab->title = stringOf(title).UTF8String ?: "";
+        notifyStatus(*tab);
+      }
+      releaseRef(b);
+    };
+    handler->c.on_address_change = [](cef_display_handler_t *, cef_browser_t *b,
+                                      cef_frame_t *frame, const cef_string_t *) {
+      if (frame && frame->is_main(frame)) {
+        if (auto tab = findTab(b))
+          notifyStatus(*tab);
+      }
+      releaseRef(frame);
       releaseRef(b);
     };
     return &handler->c;
@@ -337,6 +387,7 @@ extern "C" const char *ghost_cef_action(NSView *parent, const char *key,
   if (frame)
     frame->base.release(&frame->base);
   auto data = [NSJSONSerialization dataWithJSONObject:@{
+    @"statusEvents" : @YES,
     @"title" : [NSString stringWithUTF8String:tab.title.c_str()] ?: @"",
     @"url" : url,
     @"back" : @(!!page->can_go_back(page)),

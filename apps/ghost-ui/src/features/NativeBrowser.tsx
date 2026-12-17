@@ -3,9 +3,10 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import { desktopInvoke } from '../host/desktop';
 import { useHost } from '../host/context';
 import { BrowserSearch, webDestination, type SearchHit } from './BrowserSearch';
+import { browserStatus } from './browserStatus';
 import './NativeBrowser.css';
 
-type Status = { url: string | null; title: string | null; loading: boolean; back: boolean; forward: boolean; error: string | null };
+type Status = { statusEvents?: boolean; url: string | null; title: string | null; loading: boolean; back: boolean; forward: boolean; error: string | null };
 type Tab = { key: string; page?: Status; draft?: string; hits?: SearchHit[]; error?: string };
 const fresh = (): Tab => ({ key: crypto.randomUUID() });
 const invoke = (key: string, action: string, args?: Record<string, unknown>) => desktopInvoke<Status | null>('browser_tab', { key, action, ...args });
@@ -135,7 +136,10 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach }: { vi
     if (!element) return;
     let alive = true;
     let last = '';
-    let timer = 0;
+    const watcher = browserStatus(() => invoke(key, 'status'), status => {
+      if (active.current !== key) return;
+      setTabs(items => items.map(item => item.key !== key || JSON.stringify(item.page) === JSON.stringify(status) ? item : { ...item, page: status }));
+    });
     const position = () => {
       if (!alive) return;
       const box = element.getBoundingClientRect();
@@ -145,21 +149,7 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach }: { vi
       if (last === stamp) return;
       last = stamp;
       void invoke(key, covered ? 'hide' : 'show', { rect }).catch(reason => { if (alive) patch(key, { error: String(reason) }); });
-    };
-    const refresh = async () => {
-      if (!alive) return;
-      position();
-      let delay = 850;
-      if (last !== 'hidden' && page) {
-        try {
-          const status = await invoke(key, 'status');
-          if (alive && active.current === key && status) {
-            if (status.loading) delay = 180;
-            setTabs(items => items.map(item => item.key !== key || JSON.stringify(item.page) === JSON.stringify(status) ? item : { ...item, page: status }));
-          }
-        } catch { return; }
-      }
-      if (alive) timer = window.setTimeout(refresh, delay);
+      watcher.show(!covered && !!page);
     };
     const resize = new ResizeObserver(position);
     resize.observe(element);
@@ -167,10 +157,12 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach }: { vi
     overlays.observe(document.body, { childList: true, subtree: true, attributeFilter: ['open', 'aria-modal'] });
     document.addEventListener('visibilitychange', position);
     window.addEventListener('resize', position);
-    void refresh();
+    window.addEventListener('ghost:browser-status', watcher.refresh);
+    position();
     return () => {
       alive = false;
-      clearTimeout(timer);
+      window.removeEventListener('ghost:browser-status', watcher.refresh);
+      watcher.dispose();
       resize.disconnect(); overlays.disconnect();
       window.removeEventListener('resize', position);
       document.removeEventListener('visibilitychange', position);
