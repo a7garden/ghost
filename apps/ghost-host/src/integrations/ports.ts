@@ -269,6 +269,8 @@ export interface BrowserPort {
   inspectOwner(session: BrowserSessionRef, what: "url" | "focus"): Promise<BrowserCommandResult>;
   /** Prepare secure Chrome owner interaction; headed defaults true for the explicit Mac-window action. */
   handoff(session: BrowserSessionRef, url: string | null, options?: { headed?: boolean; authorize?: () => void }): Promise<void>;
+  /** Opaque per-session/epoch identity. Absence disables owner-initiated transfers. */
+  takeoverTicket?(session: BrowserSessionRef): string | undefined;
   sessions(): BrowserSessionInfo[];
   /** The page the session last reported, without running a command; null when unknown or it carries a protected value. */
   pageUrl?(session: BrowserSessionRef): string | null;

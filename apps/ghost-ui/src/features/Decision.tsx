@@ -14,7 +14,7 @@ import { HandoffPanel } from './HandoffPanel';
 import { MessageBody } from '../components/MessageBody';
 import { useHost } from '../host/context';
 import { answerScrollFade } from '../ui/scroll-fade';
-import { browserEffectEvidence, browserHandoffProposal, decisionChip, decisionHeading, decisionTitle, decisionTone, emptySecureForm, goalProposal, handoffDoneAnswer,
+import { browserEffectEvidence, browserHandoffProposal, decisionChip, decisionHeading, decisionTitle, decisionTone, emptySecureForm, goalProposal, handoffDoneAnswer, returnBrowserAnswer,
   secureFormBody, secureFormProposal, type SecureFormValues } from './decisionText';
 import { goalError } from './goals/goalError';
 import { GoalClauses } from './goals/GoalStatement';
@@ -360,7 +360,7 @@ export function DecisionCard({ decision, ghostName, projectName, workTitle, onRe
         </div>}
         {handoff && <div className="decision__actions">
           <Button variant="ghost" disabled={busy} onClick={() => resolve('deny')}>{labels.deny}</Button>
-          <Button disabled={busy} onClick={() => resolve('answer', handoffDoneAnswer)}>
+          <Button disabled={busy} onClick={() => resolve('answer', handoff.ownerInitiated ? returnBrowserAnswer() : handoffDoneAnswer)}>
             {handoff.live ? busy ? '돌려주는 중…' : 'Ghost에게 돌려주기' : handoffDoneAnswer}
           </Button>
         </div>}

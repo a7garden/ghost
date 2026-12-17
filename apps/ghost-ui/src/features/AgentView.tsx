@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { AgentActivity } from '@ghost/contract';
-import { Monitor, MousePointer2 } from 'lucide-react';
+import { Monitor } from 'lucide-react';
 import { HostError } from '../host/client';
 import { useHost } from '../host/context';
-import { BrowserLiveView } from './BrowserLiveView';
+import { useHostState } from '../host/store';
+import { ActivityBrowser } from './ActivityBrowser';
+import { browserHandoffProposal } from './decisionText';
 import { AgentCursor, type Gesture } from './AgentCursor';
 import './AgentView.css';
 
@@ -16,7 +18,9 @@ const labels = {
 };
 
 export function AgentView({ conversationId }: { conversationId: string }) {
-  const { client } = useHost();
+  const { client, store } = useHost();
+  const { state } = useHostState(store);
+  const transfer = state?.decisions.find(d => d.conversationId === conversationId && d.state === 'pending' && browserHandoffProposal(d)?.live);
   const [source, setSource] = useState<'browser' | 'desktop'>();
   const [action, setAction] = useState('');
   const [frame, setFrame] = useState<Frame>();
@@ -92,12 +96,12 @@ export function AgentView({ conversationId }: { conversationId: string }) {
   }, [client, conversationId]);
 
   return <section className="agent-view" aria-label="Ghost 활동">
-    {source && <div className="agent-view__status" role="status">
-      {source === 'browser' ? <MousePointer2 size={15}/> : <Monitor size={15}/>}
-      {source === 'browser' ? '브라우저' : 'Mac'}{action && ' · ' + action}
-      <span>{source === 'browser' ? '보기 전용' : frame ? '마지막 관찰 화면' : '동작만 표시'}</span>
+    {source === 'desktop' && !transfer && <div className="agent-view__status" role="status">
+      <Monitor size={15}/>Mac{action && ' · ' + action}
+      <span>{frame ? '마지막 관찰 화면' : '동작만 표시'}</span>
     </div>}
-    {source === 'browser' ? <BrowserLiveView conversationId={conversationId} observe gesture={gesture}/>
+    {source === 'browser' || source && transfer
+      ? <ActivityBrowser conversationId={conversationId} action={source === 'browser' ? action : ''} gesture={source === 'browser' ? gesture : undefined} transfer={transfer}/>
       : frame ? <div className="agent-view__frame">
         <img src={'data:image/jpeg;base64,' + frame.image.data} alt="Ghost가 마지막으로 확인한 Mac 창"/>
         <AgentCursor gesture={gesture} width={frame.image.width} height={frame.image.height}/>

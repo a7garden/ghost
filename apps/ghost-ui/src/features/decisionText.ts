@@ -122,6 +122,8 @@ export function decisionTone(decision: Decision): DecisionTone {
 
 /** The completion answer a browser handoff suggests; it goes through the ordinary answer path. */
 export const handoffDoneAnswer = '다 했어요';
+export const returnBrowserAnswer = (note = '') =>
+  '브라우저를 돌려줬어요. 현재 화면을 다시 확인한 뒤 이어가세요.' + (note.trim() ? '\n' + note.trim() : '');
 
 const vaultKinds: readonly VaultItemKind[] = ['login', 'card', 'contact', 'secret', 'api'];
 

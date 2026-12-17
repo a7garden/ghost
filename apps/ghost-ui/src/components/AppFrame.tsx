@@ -84,6 +84,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
   ];
   const settings = !desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label={routeLabels.settings} title={routeLabels.settings}
     aria-current={section === 'settings' ? 'page' : undefined} onClick={() => navigate('/settings')}><Settings aria-hidden="true"/></button>;
+  const [watchingId, setWatchingId] = useState<string>();
   const [handoff, setHandoff] = useState<{ toggle(): void } | null>(null);
   const [coding, setCoding] = useState<string | null>(null);
   const [dock, setDock] = useState<{ coding?: string; conversation?: string; workActivity?: string | null } | null>(null);
@@ -105,7 +106,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
     {sidebarToggle}
   </div>}{location}{section === 'ghosts' && <span className="chat-navigation-slot" ref={setChatNavigationSlot}/>}</>;
   const identity = section === 'scopes' || !compact && section === 'ghosts' ? <div ref={setIdentitySlot} className="chat-title-identity"/> : null;
-  return <BrowserDockContext.Provider value={{ visible: !!dock, open, close, setCoding, setHandoff }}><div className="shell" data-section={section} data-sidebar={detached || sidebarHidden ? 'hidden' : undefined} data-fill={fill || undefined}>
+  return <BrowserDockContext.Provider value={{ visible: !!dock, open, close, setCoding, setHandoff, watchingId }}><div className="shell" data-section={section} data-sidebar={detached || sidebarHidden ? 'hidden' : undefined} data-fill={fill || undefined}>
     <div className="shell-navigation">
       {desktop
         ? <TitleBar aria-label="Ghost" macOSInset={macOSInset} left={left} center={identity} right={right}/>
@@ -139,7 +140,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
           </ChatIdentitySlot.Provider>
         </CompactTitleSlot.Provider>
       </main>
-      <BrowserDock visible={!!dock} {...dock} close={close}/>
+      <BrowserDock visible={!!dock} {...dock} close={close} onWatch={setWatchingId}/>
     </div>
     {!desktop && <nav className="compact-dock" aria-label="주요 화면" data-hidden={hideDock || undefined}>
       {destinations.map(item => <button key={item.id} type="button" aria-current={item.sections.includes(section) ? 'page' : undefined} onClick={() => navigate(item.id === 'conversations' && chatPath ? chatPath : item.path)}>

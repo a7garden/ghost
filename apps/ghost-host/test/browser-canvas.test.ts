@@ -56,6 +56,20 @@ test("canvas strokes stay bounded, include the end and do not overshoot", () => 
     expect(cleared.canvas.unchanged).toBe(false);
     await browser.run(ref,["eval","document.querySelector('canvas').style.pointerEvents='none'"]);
     await expect(drag(cleared.canvas.view)).rejects.toThrow();
+    await browser.run(ref,["eval",`{
+      const root = document.body.appendChild(document.createElement("div")).attachShadow({mode:"open"});
+      const nested = root.appendChild(document.createElement("div")).attachShadow({mode:"open"});
+      nested.innerHTML = '<canvas width="180" height="90" style="display:block"></canvas>';
+      nested.firstChild.onpointerdown = () => document.title = "shadow pointer";
+      document.body.appendChild(document.createElement("div")).attachShadow({mode:"closed"}).innerHTML = "<canvas></canvas>";
+    }`]);
+    const shadow = await read(4);
+    expect(shadow.canvas).toMatchObject({count:4,width:180,height:90});
+    await drag(shadow.canvas.view);
+    expect((await browser.run(ref,["get","title"])).data).toMatchObject({title:"shadow pointer"});
+    const covered = await read(4);
+    await browser.run(ref,["eval","document.querySelector('div').shadowRoot.firstChild.shadowRoot.firstChild.style.pointerEvents='none'"]);
+    await expect(drag(covered.canvas.view)).rejects.toThrow();
     await browser.run(ref,["eval","document.querySelector('input').focus()"]);
     await browser.input(ref,{type:"text",text:"synthetic-test"});
     await expect(read(1)).rejects.toThrow();

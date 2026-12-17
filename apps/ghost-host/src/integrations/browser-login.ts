@@ -45,7 +45,7 @@ export interface LoginObserver {
   canvas?(targetId: string, url: string, request: CanvasRead | CanvasAction, check: () => void): Promise<unknown>;
   mouse?(targetId: string, input: Extract<BrowserLiveInput, { type:"mouse" }>): Promise<void>;
   fillLogin?(page: LoginPage, destination: LoginDestination, value: string): Promise<void>;
-  observePage?(kind: "url" | "title" | "wait", text?: string): Promise<string | boolean | null>;
+  observePage?(kind: "url" | "title" | "text" | "wait", text?: string): Promise<string | boolean | null>;
   close(): void;
   ownerKey?(key: string): Promise<void>;
 }
@@ -343,7 +343,7 @@ export class ChromeLoginObserver implements LoginObserver {
     this.privacyScope = meta?.privacyFocus;
     return meta ? this.page(page,meta) : null;
   }
-  async observePage(kind: "url" | "title" | "wait", text?: string) {
+  async observePage(kind: "url" | "title" | "text" | "wait", text?: string) {
     // Chrome can retain its own hidden new-tab surface alongside the sole web page.
     // Never guess which of multiple web tabs the daemon is using.
     const pages = this.webRoots();

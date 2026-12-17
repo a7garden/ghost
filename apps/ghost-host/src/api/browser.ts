@@ -1,6 +1,9 @@
 import { BROWSER_STREAM, browserRecord, articleDelta, type BrowserArticle, BrowserLoginFill, BrowserLoginSave, validate } from "@ghost/contract";
 import type { Core } from "../core/core.ts";
 import { matchesToolPatterns } from "@ghost/contract";
+import { newId } from "../core/ids.ts";
+import { requireHandoffScope } from "../tools/shared.ts";
+import { startHandoff } from "../plugins/handoff.ts";
 import { agentActivity } from "./agent-activity.ts";
 import { previewUrl } from "../integrations/browser-preview.ts";
 import { screenOffer } from "../integrations/browser-video.ts";
@@ -117,12 +120,35 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
       return json({ ok: true });
     }
     const sessions = browser.sessions();
-    if (url.pathname === "/api/browser/sessions" && request.method === "GET") return json({ previewPorts: browser.previewPorts?.() ?? [], sessions: sessions.map((s) => ({ ...s, handoffDecisionId: core.ledger.pendingDecisions().find((d) => d.conversationId === s.conversationId && d.kind === "question" && d.proposal?.browserHandoff)?.id ?? null })) });
-    const match = /^\/api\/browser\/sessions\/([^/]{1,128})\/(live|video|input|window|login|fill|login\/shade|preview)$/.exec(url.pathname);
+    if (url.pathname === "/api/browser/sessions" && request.method === "GET") {
+      const pending = core.ledger.pendingDecisions();
+      return json({ previewPorts: browser.previewPorts?.() ?? [], sessions: sessions.map(s => {
+        const handoffDecisionId = pending.find(d => d.conversationId === s.conversationId && d.kind === "question" && d.proposal?.browserHandoff)?.id ?? null;
+        const takeover = !handoffDecisionId && browser.takeoverTicket?.(s);
+        return { ...s, handoffDecisionId, ...(takeover ? { takeover } : {}) };
+      }) });
+    }
+    const match = /^\/api\/browser\/sessions\/([^/]{1,128})\/(live|video|input|window|login|fill|login\/shade|preview|takeover)$/.exec(url.pathname);
     if (!match) throw notFound("browser route not found");
     let id: string; try { id = decodeURIComponent(match[1]!); } catch { throw invalid("invalid conversation id"); }
     const session = sessions.find((s) => s.conversationId === id);
     if (!session) throw notFound("browser session not found");
+    if (match[2] === "takeover" && request.method === "POST") {
+      const input = await body(request);
+      const authorize = () => {
+        if (isAuthorized && !isAuthorized() || session.previewPort || requireHandoffScope(core, id).ghost.id !== session.ghostId)
+          throw new CommandError("forbidden", "이 브라우저를 넘겨받을 수 없어요.");
+      };
+      authorize();
+      if (!input || typeof input !== "object" || !("ticket" in input) || typeof input.ticket !== "string" ||
+          browser.takeoverTicket?.(session) !== input.ticket ||
+          core.ledger.pendingDecisions().some(d => d.conversationId === id && d.proposal?.browserHandoff))
+        throw new CommandError("conflict", "브라우저가 바뀌었어요. 현재 화면을 확인해 주세요.");
+      // Never persist the owner's address, title or page content in this question.
+      const decisionId = await startHandoff(core, browser, session, newId(), null,
+        "Ghost의 브라우저 조작을 멈췄어요. 직접 조작을 마치면 같은 화면에서 돌려주세요.", authorize);
+      return json({ decisionId }, 201);
+    }
     if (match[2] === "preview" && request.method === "DELETE" && session.previewPort) {
       await browser.close(session, () => {
         if (isAuthorized && !isAuthorized()) throw new CommandError("forbidden", "기기 연결이 끊겼습니다.");
@@ -232,7 +258,15 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
     }
     if (match[2] === "input" && request.method === "POST") {
       const epoch = browser.ownerEpoch(session);
-      await browser.input(session, parseInput(await body(request)), epoch);
+      const input = parseInput(await body(request));
+      if (isAuthorized && !isAuthorized()) throw new CommandError("forbidden", "기기 연결이 끊겼어요.");
+      const transfer = url.searchParams.get("handoff");
+      if (transfer !== null) {
+        const decision = core.ledger.findDecision(transfer);
+        if (decision?.state !== "pending" || decision.conversationId !== id || !decision.proposal?.browserHandoff)
+          throw new CommandError("conflict", "이미 돌려준 브라우저예요.");
+      }
+      await browser.input(session, input, epoch);
       return json({ ok: true });
     }
     const authorizeLogin = () => {

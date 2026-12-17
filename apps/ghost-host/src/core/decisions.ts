@@ -2,7 +2,7 @@ import { CAPABILITY_GRANT, GOAL_ADOPT, HOST_TOOLS, isOrdinaryQuestion, reviewOf,
 import { updateGhost } from "./commands.ts";
 import type { Core } from "./core.ts";
 import { NoEffect } from "./effects.ts";
-import { conflict, invalid } from "./errors.ts";
+import { CommandError, conflict, invalid } from "./errors.ts";
 import { digestOf, newId } from "./ids.ts";
 import { classifyEffect, decisionTool, evaluateStoredPolicy, workExecutionIdentity, type PolicyReceipt } from "./policy-context.ts";
 
@@ -35,10 +35,21 @@ function resultLines(decision: Decision): string[] {
   ];
 }
 
+function ownerTakeover(decision: Decision) {
+  const handoff = decision.proposal?.browserHandoff;
+  return !!handoff && typeof handoff === "object" && "ownerInitiated" in handoff && handoff.ownerInitiated === true;
+}
+
 /** Owner decisions. Opening one notifies; resolving one wakes whoever waits on it. */
 export class Decisions {
   /** Applies an approved document proposal; registered by the documents integration. */
   private documentApplier: ((decision: Decision, authorize: () => void) => Promise<string>) | null = null;
+
+  // Only a wake is deferred. The committed answer and its idempotent request ID
+  // survive a restart; neither the browser gesture nor the decision is replayed.
+  private readonly deferredReturns = new Set<string>();
+  private browserReturn?: (decision: Decision) => Promise<void>;
+  onBrowserReturned(resume: (decision: Decision) => Promise<void>) { this.browserReturn = resume; }
 
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -71,7 +82,7 @@ export class Decisions {
     if (decision.state !== "pending") this.ledger.afterCommit(() => void this.followUp(decision).catch((error) => this.core.log("policy decision follow-up failed", String(error))));
     else {
       if (this.mainReviews(decision)) this.ledger.afterCommit(() => void this.askMain(decision).catch((error) => this.reviewUnavailable(decision, error)));
-      if (!this.delegable(decision)) this.notifyOwner(decision);
+      if (!this.delegable(decision) && !ownerTakeover(decision)) this.notifyOwner(decision);
     }
     return decision;
   }
@@ -244,7 +255,26 @@ export class Decisions {
     switch (decision.kind) {
       case "question":
         if (decision.state === "cancelled") break;
-        await this.answerQuestion(decision);
+        // An owner can take over an idle browser. Do not rely on a future
+        // model turn to release it. A failed transfer never loses the answer.
+        if (ownerTakeover(decision)) {
+          try { await this.browserReturn?.(decision); }
+          catch { this.core.log("Browser return pending", decision.id); }
+        }
+        try {
+          await this.answerQuestion(decision);
+          this.deferredReturns.delete(decision.id);
+        } catch (error) {
+          if (!ownerTakeover(decision) || !(error instanceof CommandError) || error.code !== "unavailable") throw error;
+          this.deferredReturns.add(decision.id);
+          this.ledger.tx(() => this.core.notify({
+            id: `browser-return:${decision.id}`, kind: "message", ghostId: decision.ghostId,
+            conversationId: decision.conversationId, workId: decision.workId, decisionId: decision.id,
+            title: "Ghost가 아직 작업을 이어받지 못했어요",
+            body: "브라우저 조작은 끝났어요. 모델 연결을 확인해 주세요. 연결되면 원래 대화에 답변을 전달합니다.",
+          }));
+          return;
+        }
         break;
       case "accept_result": {
         if (!decision.workId || decision.state === "cancelled") break;
@@ -521,6 +551,13 @@ export class Decisions {
 
   /** Re-derive missing pending reviews, retry main admission and take expired recommendations. */
   async settleExpired(now = Date.now()) {
+    if (this.deferredReturns.size && this.core.engine.status().ready) {
+      for (const id of [...this.deferredReturns]) {
+        this.deferredReturns.delete(id);
+        try { await this.finishResolution(id); }
+        catch (error) { this.core.log("Browser answer pending", String(error)); }
+      }
+    }
     for (let decision of this.ledger.pendingDecisions()) {
       try {
         const live = this.evaluateDecision(decision);

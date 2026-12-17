@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { latestFramePainter, mergeMove, mergeWheel, keyInputOf, modifierBitsOf, viewportPoint } from './BrowserLiveView';
+import { latestFramePainter, mergeMove, mergeWheel, keyInputOf, modifierBitsOf, viewportPoint, liveViewport, overFrame } from './BrowserLiveView';
 
 import { webDestination } from './BrowserSearch';
 
@@ -50,6 +50,17 @@ it('combines trackpad deltas without crossing targets, modifiers or host bounds'
   expect(mergeWheel(queued, { ...wheel, modifiers: 2 })).toBe(false);
   expect(mergeWheel(queued, { ...wheel, deltaY: 9900 })).toBe(false);
   expect(queued.deltaY).toBe(200);
+});
+
+it('fits wide sites without stretching the page or clicking through letterboxing', () => {
+  const phone = { width: 359, height: 650 };
+  expect(liveViewport(359, 650, false)).toEqual(phone);
+  const frame = liveViewport(359, 650, true);
+  expect(frame).toEqual({ width: 1024, height: 1600 });
+  expect(overFrame(180, 10, phone, frame)).toBe(false);
+  expect(overFrame(180, 325, phone, frame)).toBe(true);
+  expect(viewportPoint(179.5, 325, { ...phone, left: 0, top: 0 }, frame)).toEqual({ x: 512, y: 800 });
+  expect(liveViewport(1600, 900, true)).toEqual({ width: 1600, height: 900 });
 });
 
 describe('viewportPoint', () => {

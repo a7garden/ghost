@@ -117,17 +117,18 @@ const TOOL_KINDS: Record<BuiltinGhostTool, readonly Conversation["kind"][]> = {
   toss_read: ["direct", "work"],
 };
 
-/**
- * Execution-time authorization for a selectable tool: resolve the caller from the ledger now, then
- * require conversation kind ∩ the Ghost's persisted allow-list. A call configured before a revocation
- * still passes through here before any effect, so revocation stops even in-flight stale calls.
- */
-export function requireAllowed(core: Core, api: ToolCaller, name: string): Scope {
-  let scope: Scope;
-  if ("hostConversationId" in api) {
-    api.assertCurrent();
-    scope = scopeFromConversation(core, core.ledger.conversation(api.hostConversationId));
-  } else scope = scopeOf(core, api);
+/** A paired owner can interrupt only a live browser their agent may hand over. */
+export function requireHandoffScope(core: Core, conversationId: string) {
+  const scope = scopeFromConversation(core, core.ledger.conversation(conversationId));
+  const { conversation, ghost } = scope;
+  if (!["direct", "work"].includes(conversation.kind) || ghost.state !== "active" ||
+      conversation.scopeId && core.ledger.scope(conversation.scopeId).state !== "active")
+    throw forbidden("이 대화의 브라우저를 넘겨받을 수 없어요.");
+  assertToolScope(core, scope, "browser_handoff");
+  return scope;
+}
+
+function assertToolScope(core: Core, scope: Scope, name: string) {
   if (!singleToolAllowed(core, scope.conversation, name)) throw forbidden('This action is unavailable in this execution.');
   const kind = scope.conversation.kind === "wake" ? "direct" : scope.conversation.kind;
   const kinds = TOOL_KINDS[name as BuiltinGhostTool] ?? (/^(mcp|conn)\./.test(name) ? ["direct", "work"] : []);
@@ -139,6 +140,20 @@ export function requireAllowed(core: Core, api: ToolCaller, name: string): Scope
   if (scope.work && !["running", "waiting"].includes(scope.work.state)) throw forbidden(`Work is ${scope.work.state}`);
   if (scope.work && scope.work.deadlineAt !== null && scope.work.deadlineAt <= Date.now()) throw forbidden("Work deadline has passed");
   if (scope.work?.activityId) core.activities.authorize(scope.work.id, name);
+}
+
+/**
+ * Execution-time authorization for a selectable tool: resolve the caller from the ledger now, then
+ * require conversation kind ∩ the Ghost's persisted allow-list. A call configured before a revocation
+ * still passes through here before any effect, so revocation stops even in-flight stale calls.
+ */
+export function requireAllowed(core: Core, api: ToolCaller, name: string): Scope {
+  let scope: Scope;
+  if ("hostConversationId" in api) {
+    api.assertCurrent();
+    scope = scopeFromConversation(core, core.ledger.conversation(api.hostConversationId));
+  } else scope = scopeOf(core, api);
+  assertToolScope(core, scope, name);
   const externalRead = ["web_search", "web_read", "reach", "browser_open", "browser_snapshot", "browser_screenshot", "browser_read", "mail_search", "mail_read", "code_agents"].includes(name);
   const privateRead = name.startsWith("host_") || name.startsWith("vault_") || name.startsWith("mail_") || name.startsWith("desktop_") || ["toss_read", "code_agents", "browser_fill_secret", "browser_fill_card"].includes(name);
   if (externalRead || privateRead) markPolicyRead(core, scope.conversation.id, { untrustedInput: externalRead || name.startsWith("desktop_"), privateData: privateRead });

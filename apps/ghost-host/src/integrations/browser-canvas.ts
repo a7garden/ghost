@@ -18,18 +18,41 @@ interface Geometry extends Bounds {
 const geometry = `function(index, url, points) {
   if (window !== top || document.visibilityState !== "visible" || location.href !== url ||
       !/^https?:$/.test(location.protocol) || visualViewport?.scale !== 1) return null;
-  const nodes = document.getElementsByTagName("canvas"), visible = [];
-  for (let i=0; i<Math.min(nodes.length, 256) && visible.length<32; i++) {
-    const e = nodes[i], r = e.getBoundingClientRect();
-    const x = Math.max(0, Math.floor(r.left)), y = Math.max(0, Math.floor(r.top));
-    const width = Math.min(innerWidth, Math.ceil(r.right)) - x, height = Math.min(innerHeight, Math.ceil(r.bottom)) - y;
-    if (width > 0 && height > 0 && e.checkVisibility({opacityProperty:true, visibilityProperty:true})) visible.push({e,x,y,width,height});
+  // Preserve existing light-DOM indices. Bound host discovery on large apps;
+  // closed roots and frame documents are intentionally outside this world.
+  const roots = [document], visible = [];
+  let budget = 12000;
+  for (const root of roots) {
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+    while (budget > 0 && roots.length < 64 && walk.nextNode()) {
+      budget--;
+      if (walk.currentNode.shadowRoot) roots.push(walk.currentNode.shadowRoot);
+    }
+    if (budget <= 0 || roots.length >= 64) break;
+  }
+  for (const root of roots) {
+    const nodes = root.querySelectorAll("canvas");
+    for (let i=0; i<Math.min(nodes.length, 256) && visible.length<32; i++) {
+      const e = nodes[i], r = e.getBoundingClientRect();
+      const x = Math.max(0, Math.floor(r.left)), y = Math.max(0, Math.floor(r.top));
+      const width = Math.min(innerWidth, Math.ceil(r.right)) - x, height = Math.min(innerHeight, Math.ceil(r.bottom)) - y;
+      if (width > 0 && height > 0 && e.checkVisibility({opacityProperty:true, visibilityProperty:true})) visible.push({e,x,y,width,height});
+    }
   }
   const found = visible[index-1];
   if (!found) return null;
   const {e,x,y,width,height} = found;
+  const hit = (px,py) => {
+    let node = document.elementFromPoint(px,py);
+    for (let depth=0; node?.shadowRoot && depth<64; depth++) {
+      const next = node.shadowRoot.elementFromPoint(px,py);
+      if (!next || next === node) break;
+      node = next;
+    }
+    return node;
+  };
   if (points.some(p => !Number.isSafeInteger(p.x) || !Number.isSafeInteger(p.y) ||
-      p.x < 0 || p.y < 0 || p.x >= width || p.y >= height || document.elementFromPoint(x+p.x, y+p.y) !== e)) return null;
+      p.x < 0 || p.y < 0 || p.x >= width || p.y >= height || hit(x+p.x, y+p.y) !== e)) return null;
   const ids = globalThis.__ghostSurfaceIds ??= { ids:new WeakMap(), serial:0 };
   if (!ids.ids.has(e)) ids.ids.set(e, ++ids.serial);
   return {id:ids.ids.get(e), count:visible.length, x,y,width,height, left:x+scrollX,top:y+scrollY,

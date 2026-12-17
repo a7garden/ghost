@@ -672,6 +672,7 @@ export const BrowserHandoff = Type.Object({
   url: nullable(Type.String({ maxLength: 2048 })),
   reason: Type.String({ maxLength: 2048 }),
   live: Type.Optional(Type.Boolean()),
+  ownerInitiated: Type.Optional(Type.Boolean()),
 });
 export type BrowserHandoff = Static<typeof BrowserHandoff>;
 

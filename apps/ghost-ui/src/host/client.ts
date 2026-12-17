@@ -100,6 +100,7 @@ export type BrowserSession = {
   headed: boolean;
   embedded?: boolean;
   previewPort?: number;
+  takeover?: string;
   /** The pending handoff question waiting on the owner for this conversation, when one is open. */
   handoffDecisionId: string | null;
 };
@@ -848,8 +849,15 @@ export class HostClient {
   }
 
   /** One owner input into a conversation's browser; the host validates the grammar again. */
-  async browserInput(conversationId: string, input: BrowserInput): Promise<void> {
-    await this.json(`/api/browser/sessions/${encodeURIComponent(conversationId)}/input`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+  browserTakeover(conversationId: string, ticket: string) {
+    return this.json<{ decisionId: string }>(`/api/browser/sessions/${encodeURIComponent(conversationId)}/takeover`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket }),
+    });
+  }
+
+  async browserInput(conversationId: string, input: BrowserInput, handoff?: string): Promise<void> {
+    const query = handoff ? '?handoff=' + encodeURIComponent(handoff) : '';
+    await this.json(`/api/browser/sessions/${encodeURIComponent(conversationId)}/input${query}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
   }
 
   codingBrowser(id: string): Promise<{ conversationId: string }> {

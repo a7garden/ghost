@@ -14,10 +14,50 @@ type HandoffContext = {
   invalidateHandoffRefs(scope: Scope): void;
 };
 
+const transfers = new WeakMap<Core, Map<string, Promise<void>>>();
+function startingFor(core: Core) {
+  let pending = transfers.get(core);
+  if (!pending) transfers.set(core, pending = new Map());
+  return pending;
+}
+
+/** Both entry points close agent admission synchronously. A racing answer
+ * must wait for this exact transfer, including when it came from the UI. */
+export async function startHandoff(core: Core, browser: Pick<BrowserPort, "beginHandoff">, ref: BrowserSessionRef,
+  id: string, url: string | null, reason: string, authorize?: () => void, invalidate?: () => void) {
+  const owner = url === null;
+  const startingHandoffs = startingFor(core);
+  // Policy admits the question; the backend closes model admission before enabling owner control.
+  const decision = core.decisions.ask(ref.conversationId, owner ? "브라우저를 직접 조작하고 있어요" : "브라우저에서 직접 처리해 주세요", reason, [], id, { browserHandoff: { url, reason, live: true, ...(owner ? { ownerInitiated: true } : {}) } });
+  if (decision.state === "denied") throw forbidden("Browser handoff was denied by policy");
+  invalidate?.();
+  try {
+    const starting = browser.beginHandoff(ref, authorize);
+    startingHandoffs.set(decision.id, starting);
+    await starting;
+  } catch {
+    const message = "Browser handoff could not start; the owner was not given control. Take a fresh browser_snapshot before continuing.";
+    core.ledger.tx(() => {
+      const current = core.ledger.decision(decision.id);
+      core.ledger.putDecision({
+        ...current,
+        ...(current.state === "pending" ? { state: "cancelled", resolvedAt: Date.now() } : {}),
+        detail: `${current.detail}\n\n${message}`,
+        proposal: { ...current.proposal, browserHandoffStartFailed: true },
+      });
+    });
+    if (decision.workId && !core.ledger.pendingDecisions({ workId: decision.workId }).length) core.works.resumeFromWaiting(decision.workId);
+    throw new CommandError("unavailable", message);
+  } finally {
+    startingHandoffs.delete(decision.id);
+  }
+  return decision.id;
+}
+
 /** Ownership checks stay mounted even when new handoff requests are disabled.
  * The ledger, not these per-Host in-flight caches, owns the decision. */
 export function browserOwnership({ core, browser, sessionOf, currentUrl, invalidateHandoffRefs }: HandoffContext) {
-  const startingHandoffs = new Map<string, Promise<void>>();
+  const startingHandoffs = startingFor(core);
   const resumingHandoffs = new Map<string, Promise<string | null>>();
   const endedHandoffs = new Map<string, string>();
   function latestHandoff(scope: Scope) {
@@ -44,6 +84,12 @@ export function browserOwnership({ core, browser, sessionOf, currentUrl, invalid
     resumingHandoffs.set(id, resume);
     return resume;
   }
+  core.decisions.onBrowserReturned(async decision => {
+    const conversation = core.ledger.conversation(decision.conversationId);
+    const scope = { conversation, ghost: core.ledger.ghost(conversation.ghostId), work: conversation.workId ? core.ledger.work(conversation.workId) : null };
+    if (latestHandoff(scope)?.id !== decision.id) return;
+    await ready(scope);
+  });
   async function request(scope: LiveScope, reason: string, callId: string) {
     const id = idFor(scope.conversation.id, callId);
     const priorHandoff = latestHandoff(scope)?.id;
@@ -54,31 +100,8 @@ export function browserOwnership({ core, browser, sessionOf, currentUrl, invalid
     if (existing) return `Browser handoff (${existing.id})`;
     if (latestHandoff(scope)?.id !== priorHandoff) throw forbidden("Browser ownership changed while preparing the handoff; check the current browser first");
     scope.assertLive?.();
-    // Policy admits the question; the backend closes model admission before enabling owner control.
-    const decision = core.decisions.ask(scope.conversation.id, "브라우저에서 직접 처리해 주세요", reason, [], id, { browserHandoff: { url, reason, live: true } });
-    if (decision.state === "denied") throw forbidden("Browser handoff was denied by policy");
-    invalidateHandoffRefs(scope);
-    try {
-      const starting = browser.beginHandoff(sessionOf(scope), scope.assertLive);
-      startingHandoffs.set(decision.id, starting);
-      await starting;
-    } catch {
-      const message = "Browser handoff could not start; the owner was not given control. Take a fresh browser_snapshot before continuing.";
-      core.ledger.tx(() => {
-        const current = core.ledger.decision(decision.id);
-        core.ledger.putDecision({
-          ...current,
-          ...(current.state === "pending" ? { state: "cancelled", resolvedAt: Date.now() } : {}),
-          detail: `${current.detail}\n\n${message}`,
-          proposal: { ...current.proposal, browserHandoffStartFailed: true },
-        });
-      });
-      if (decision.workId && !core.ledger.pendingDecisions({ workId: decision.workId }).length) core.works.resumeFromWaiting(decision.workId);
-      throw new CommandError("unavailable", message);
-    } finally {
-      startingHandoffs.delete(decision.id);
-    }
-    return `Browser handoff (${decision.id}); the owner can work this browser from their phone or Mac and answers when finished`;
+    await startHandoff(core, browser, sessionOf(scope), id, url, reason, scope.assertLive, () => invalidateHandoffRefs(scope));
+    return `Browser handoff (${id}); the owner can work this browser from their phone or Mac and answers when finished`;
   }
   return { latestHandoff, ready, request };
 }

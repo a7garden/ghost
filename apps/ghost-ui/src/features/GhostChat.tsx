@@ -204,7 +204,8 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
   const liveHandoff = !threadId && decisions.find(decision =>
     decision.conversationId === conversationId && browserHandoffProposal(decision)?.live);
   const paneFocused = workspacePane?.focused ?? true;
-  const activeHandoff = liveHandoff && liveHandoff.id !== dismissedHandoffId && paneFocused ? liveHandoff : null;
+  const watchingHere = !!conversationId && dock?.watchingId === conversationId;
+  const activeHandoff = !watchingHere && liveHandoff && liveHandoff.id !== dismissedHandoffId && paneFocused ? liveHandoff : null;
   const paneOpen = !readOnly && paneFocused && !threadId && Boolean(activeHandoff || browserOpen);
   const activePane = threadId ? 'thread' : paneOpen ? 'browser' : null;
   const threadOverlay = panelId !== null && width < 800;
@@ -262,10 +263,16 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
   const closeBrowserDock = useEffectEvent(() => dock?.close());
   useEffect(() => {
     if (!handoffId || !paneFocused || !setHandoff) return;
+    if (watchingHere) {
+      // The activity pane already owns this transfer. Closing it is not an answer.
+      setDismissedHandoffId(handoffId);
+      return;
+    }
+    if (dismissedHandoffId === handoffId && dock?.visible) return;
     closeBrowserDock();
     setHandoff({ toggle: () => setDismissedHandoffId(id => id === handoffId ? null : handoffId) });
     return () => setHandoff(null);
-  }, [handoffId, paneFocused, setHandoff]);
+  }, [handoffId, paneFocused, setHandoff, watchingHere, dismissedHandoffId, dock?.visible]);
   const currentTool = live?.tools.at(-1)?.name;
   const nowDoing = currentTool ? toolLabels[currentTool as GhostTool] ?? currentTool
     : live?.thinking && !live.partial ? '생각 중' : '응답 중';
@@ -376,7 +383,7 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
           {setupLink}
         </div>}
         <BrowserPaneContext.Provider value={liveHandoff ? { conversationId: liveHandoff.conversationId, open: openBrowser } : null}>
-          <ChatDecisions state={state} navigate={navigate} decisions={decisions.filter(decision => decision.kind !== 'accept_result' && decision.id !== activeHandoff?.id)}
+          <ChatDecisions state={state} navigate={navigate} decisions={decisions.filter(decision => decision.kind !== 'accept_result' && decision.id !== (watchingHere ? handoffId : activeHandoff?.id))}
             onOpenWork={openThread}/>
         </BrowserPaneContext.Provider>
         <ChatComposer ghost={ghost} conversationId={conversationId}

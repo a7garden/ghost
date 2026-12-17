@@ -8,6 +8,7 @@ import { BrowserWorkspace } from './BrowserLiveView';
 
 export const BrowserDockContext = createContext<{
   visible: boolean;
+  watchingId?: string;
   open(codingId?: string): void;
   close(): void;
   setCoding(id: string | null): void;
@@ -15,7 +16,8 @@ export const BrowserDockContext = createContext<{
 } | null>(null);
 export const useBrowserDock = () => useContext(BrowserDockContext);
 
-export function BrowserDock({ conversation, coding, workActivity, visible, close }: {
+export function BrowserDock({ conversation, coding, workActivity, visible, close, onWatch }: {
+  onWatch?(conversationId: string | undefined): void;
   visible: boolean; conversation?: string; coding?: string; workActivity?: string | null; close(): void;
 }) {
   const { client } = useHost();
@@ -35,6 +37,9 @@ export function BrowserDock({ conversation, coding, workActivity, visible, close
   const id = coding ? bound?.session === coding ? bound.id : undefined : conversation;
   // A work's agent can be observed, but owner navigation is always in a direct conversation.
   const watchId = coding || workActivity === undefined ? id : workActivity;
+  useEffect(() => {
+    onWatch?.(visible && watching ? watchId ?? undefined : undefined);
+  }, [visible, watching, watchId, onWatch]);
   useEffect(()=>{
     if(!visible||!native||!id||watching)return;
     let active=true;

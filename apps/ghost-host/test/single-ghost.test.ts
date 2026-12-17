@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { Command, Effect } from '@ghost/contract';
+import { CommandError } from '../src/core/errors.ts';
+import { requireHandoffScope } from '../src/tools/shared.ts';
 import { createToolSet } from '../src/tools/index.ts';
 import { CODING_CONDUCT, DESIGN_CONDUCT, JUDGMENT } from '../src/core/conduct.ts';
 import { Access } from '../src/core/access.ts';
@@ -224,6 +226,43 @@ test('responsibilities rotate by scope, isolate settled evidence and skip paused
     core.goals.update(core.goals.goals(second!.scopeId)[0]!.id, { state: 'closed' });
     await next(4);
     expect(checks()).toHaveLength(3);
+  } finally { core.stop(); await core.idle(); ledger.close(); }
+});
+
+test('an unavailable model defers only the browser return wake across restart', async () => {
+  const { core, engine, ledger } = activate(harness());
+  try {
+    await core.start();
+    const ghost = ledger.defaultGhost()!;
+    const decision = core.decisions.ask(ghost.directConversationId, '직접 조작', 'browser', [], undefined,
+      { browserHandoff: { ownerInitiated: true, url: null, live: true, reason: 'owner' } });
+    const submit = engine.submit.bind(engine);
+    engine.submit = async () => { throw new CommandError('unavailable', 'no model'); };
+    await core.decisions.resolve(decision.id, { outcome: 'answer', answer: 'continue' });
+    expect(ledger.decision(decision.id).state).toBe('answered');
+    expect(ledger.decisionsAwaitingFollowUp().map(d => d.id)).toContain(decision.id);
+    expect(ledger.findNotification('browser-return:' + decision.id)).toBeTruthy();
+    await core.decisions.recover();
+    engine.submit = submit;
+    await core.decisions.settleExpired();
+    await core.decisions.recover();
+    expect(engine.submissions.get('decision:' + decision.id)?.submission.text).toContain('continue');
+    expect(ledger.decisionsAwaitingFollowUp().map(d => d.id)).not.toContain(decision.id);
+  } finally { core.stop(); await core.idle(); ledger.close(); }
+});
+
+test('browser takeover requires a live owner conversation and the current tool grant', async () => {
+  const { core, ledger } = activate(harness());
+  try {
+    await core.start();
+    const ghost = ledger.defaultGhost()!;
+    ledger.tx(() => ledger.putGhost({ ...ghost, tools: ['browser_handoff'] }));
+    expect(requireHandoffScope(core, ghost.directConversationId).ghost.id).toBe(ghost.id);
+    const wake = core.newConversation(ghost.id, 'wake', null, 'Observe');
+    ledger.tx(() => ledger.putConversation(wake));
+    expect(() => requireHandoffScope(core, wake.id)).toThrow();
+    ledger.tx(() => ledger.putGhost({ ...ghost, tools: [] }));
+    expect(() => requireHandoffScope(core, ghost.directConversationId)).toThrow();
   } finally { core.stop(); await core.idle(); ledger.close(); }
 });
 

@@ -587,6 +587,21 @@ const chromeExecutable = process.env.GHOST_TEST_CHROME ?? "/Applications/Google 
 );
 
 describe("browser tools", () => {
+  test("batch text checks share a single current read and never return page content or bypass wait authority", async () => {
+    const f = fixture();
+    try {
+      writeFileSync(join(f.root, "page-text"), "Ready: A-1 and A-2. Private page contents.");
+      const result = await f.call("browser_read", { checks: ["A-1", "A-2", "A-3", "A-1"], wait_for_text: "Ready" });
+      expect(result.output).toEqual([{ type: "text", text: '{"checked":4,"not_observed":[3]}' }]);
+      expect(commands(f.root).filter(c => c[1] === "text")).toHaveLength(1);
+      writeFileSync(join(f.root, "page-text"), "Updated");
+      expect((await f.call("browser_read", {checks: ["A-1"]})).output).toEqual([{type:"text",text:'{"checked":1,"not_observed":[1]}'}]);
+      expect((await f.call("browser_read", {checks: ["test"], wait_for_text: "--help"})).isError).toBe(true);
+      f.ledger.tx(() => f.ledger.putGhost({ ...f.ghost, tools: ["browser_read"] }));
+      expect((await f.call("browser_read", {checks: ["test"], wait_for_text: "test"})).isError).toBe(true);
+      expect(commands(f.root).filter(c => c[0] === "wait")).toHaveLength(1);
+    } finally { await f.browser.shutdown(); f.ledger.close(); }
+  });
   test("tracked snapshots re-observe, compare only matching filters and guard the combined wait", async () => {
     const f = fixture();
     try {
@@ -691,6 +706,9 @@ describe("browser tools", () => {
       expect(result.isError).toBeFalsy(); expect(f.reveals()).toBe(1);
       const rows = [f.ledger.db.query("SELECT * FROM effects").all(), f.ledger.db.query("SELECT * FROM events").all(), f.ledger.db.query("SELECT * FROM decisions").all(), [...f.engine.submissions.values()]];
       expect(JSON.stringify([result, rows, records(f.root)])).not.toContain(SECRET);
+      writeFileSync(join(f.root, "page-text"), "Hello " + SECRET);
+      const checked = await f.call("browser_read", { checks: ["Hello", SECRET, SECRET.slice(4, 14)] });
+      expect(checked.output).toEqual([{type:"text", text:'{"checked":3,"not_observed":[2,3]}'}]);
       expect(commands(f.root).some((a) => a.join(" ") === "focus @e1")).toBe(true);
       expect(commands(f.root).some((a) => a.join(" ") === "eval --stdin")).toBe(true);
     } finally { await f.browser.shutdown(); }
@@ -810,6 +828,44 @@ describe("browser tools", () => {
     } finally { await f.browser.shutdown(); }
   });
 
+  test("owner takeover fences agent calls, old views and late input; one answer wakes the original chat", async () => {
+    const f = fixture();
+    const url = new URL("http://host/api/browser/sessions");
+    const sessions = async () => (await (await serveBrowser(new Request(url), url, f.core, f.browser)).json()).sessions;
+    const post = (route: string, body: object, authorized = true) => {
+      const target = new URL(url.href + "/" + f.direct.id + "/" + route);
+      return serveBrowser(new Request(target, { method:"POST", body: JSON.stringify(body) }), target, f.core, f.browser, () => authorized);
+    };
+    try {
+      await f.call("browser_snapshot");
+      await f.call("browser_propose", { ref:"@e1", title:"Submit", reason:"Test old approval" });
+      const approval = f.ledger.pendingDecisions()[0]!;
+      const ticket = (await sessions())[0].takeover;
+      expect(typeof ticket).toBe("string");
+      expect((await post("takeover", {ticket}, false)).status).toBe(403);
+      expect((await post("takeover", {ticket:"wrong"})).status).toBe(409);
+      expect(f.ledger.pendingDecisions()).toEqual([approval]);
+      const tries = await Promise.all([post("takeover", {ticket}), post("takeover", {ticket})]);
+      expect(tries.map(r => r.status).sort()).toEqual([201,409]);
+      const decision = f.ledger.pendingDecisions().find(d => d.kind === "question")!;
+      expect(decision.proposal?.browserHandoff).toMatchObject({live:true, ownerInitiated:true, url:null});
+      expect((await sessions())[0].handoffDecisionId).toBe(decision.id);
+      expect((await f.call("browser_click", {ref:"@e1"})).isError).toBe(true);
+      expect((await f.call("browser_snapshot")).isError).toBe(true);
+      await f.core.decisions.resolve(decision.id, {outcome:"answer",answer:"Check the result"});
+      expect(f.engine.submissions.get("decision:" + decision.id)?.submission.text).toContain("Check the result");
+      // There is no model turn in this harness. Even idle sessions must release.
+      expect(typeof (await sessions())[0].takeover).toBe("string");
+      expect((await post("input?handoff=" + decision.id, {type:"text", text:"late"})).status).toBe(409);
+      expect((await f.call("browser_click", {ref:"@e1"})).isError).toBe(true);
+      await f.core.decisions.resolve(approval.id, {outcome:"approve"});
+      expect(f.ledger.effect(approval.effectId!).state).toBe("denied");
+      expect(commands(f.root).some(c => c[0] === "click")).toBe(false);
+      expect((await f.call("browser_snapshot")).isError).toBeFalsy();
+      expect((await post("takeover", {ticket})).status).toBe(409);
+      expect((await sessions())[0].takeover).not.toBe(ticket);
+    } finally { await f.browser.shutdown(); f.core.stop(); await f.core.idle(); f.ledger.close(); }
+  });
   test("handoff opens a live owner question; a Mac window opens only on the owner's request and ends lazily", async () => {
     const f = fixture();
     try {

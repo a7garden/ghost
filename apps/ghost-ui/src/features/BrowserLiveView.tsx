@@ -1,8 +1,8 @@
 import { useBrowserLogins } from './BrowserLogins';
 import { AgentCursor, type Gesture } from './AgentCursor';
 import { browserTransport } from './browserTransport';
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type CompositionEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowLeft, ArrowRight, CornerDownLeft, Hand, LoaderCircle, Monitor, RotateCw, Search, Send } from 'lucide-react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, type Ref, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type CompositionEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { ArrowLeft, ArrowRight, CornerDownLeft, Hand, LoaderCircle, Monitor, MoveHorizontal, RotateCw, Search, Send } from 'lucide-react';
 import { Button, InlineError, Input } from '../ui';
 import { HostError, type BrowserInput, type BrowserLiveEvent } from '../host/client';
 import { useHost } from '../host/context';
@@ -77,6 +77,19 @@ export function keyInputOf(key: string, code: string, modifiers: number, event: 
   if (SPECIAL_KEYS[key]) return { type: 'key', event, key, code, modifiers };
   if (key.length !== 1 || modifiers === 0) return null;
   return { type: 'key', event, key, code, ...(event === 'down' && (modifiers & 7) === 0 ? { text: key } : {}), modifiers };
+}
+
+/** A fixed-width site can use its desktop layout without navigating away. */
+export function liveViewport(w: number, h: number, wide: boolean) {
+  const width = Math.min(2560, Math.max(wide ? 1024 : 320, w));
+  const height = Math.min(1600, Math.max(240, wide ? Math.round(h * width / Math.max(1, w)) : h));
+  return { width, height };
+}
+
+/** Don't turn a press in a letterbox into a click at the page edge. */
+export function overFrame(x: number, y: number, box: { width: number; height: number }, frame: { width: number; height: number }) {
+  const scale = Math.min(box.width / frame.width, box.height / frame.height);
+  return Math.abs(x - box.width / 2) * 2 <= scale * frame.width && Math.abs(y - box.height / 2) * 2 <= scale * frame.height;
 }
 
 /**
@@ -170,12 +183,16 @@ export function BrowserWorkspace({ conversationId, live, onClosed }: { conversat
   </div>;
 }
 
-export function BrowserLiveView({ conversationId, compact = false, onUrl, observe = false, gesture, preview = false }: {
+export type LiveInputQueue = { drain(): Promise<void> };
+
+export function BrowserLiveView({ conversationId, compact = false, onUrl, observe = false, gesture, preview = false, handoff, queue }: {
+  handoff?: string; queue?: Ref<LiveInputQueue>;
   conversationId: string; compact?: boolean; onUrl?(url: string): void; observe?: boolean; gesture?: Gesture; preview?: boolean;
 }) {
   const { client } = useHost();
   const touch = useTouch();
   const [dragTouch, setDragTouch] = useState(false);
+  const [wide, setWide] = useState(false);
   const [automatic, setAutomatic] = useState(!compact && !observe && !preview);
   const [article, setArticle] = useState<Extract<BrowserLiveEvent, { type: 'mirror' }> | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -212,8 +229,8 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
     id: null as number | null,
     clientX: 0, clientY: 0,
     downClientX: 0, downClientY: 0,
-    lastWheelY: 0,
-    wheelPendingY: 0,
+    lastWheelX: 0, lastWheelY: 0,
+    wheelPendingX: 0, wheelPendingY: 0,
     scroll: false,
     moved: false,
     button: 0,
@@ -378,6 +395,25 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
     };
   }, [conversationId, automatic, compact]);
 
+  // The live feed stays mounted on a transfer, its pending gestures do not.
+  useLayoutEffect(() => {
+    inputGenerationRef.current++;
+    cancelAnimationFrame(moveGateRef.current.frame);
+    moveGateRef.current = { frame: 0 };
+    pointerRef.current.id = null;
+    lastClickRef.current.count = 0;
+    setInputError(null);
+  }, [observe, handoff]);
+
+  useImperativeHandle(queue, () => ({
+    async drain() {
+      if (pointerRef.current.id !== null) throw new Error('드래그를 마친 뒤 돌려주세요.');
+      const generation = inputGenerationRef.current;
+      await inputQueueRef.current;
+      if (generation !== inputGenerationRef.current) throw new Error('입력 결과를 확인한 뒤 돌려주세요.');
+    },
+  }), []);
+
   const send = useCallback((input: BrowserInput): Promise<void> => {
     if (observe) return Promise.resolve();
     // Do not queue owner gestures against a viewport whose matching JPEG has not decoded yet.
@@ -404,7 +440,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
         return;
       }
       try {
-        await client.browserInput(conversationId, input);
+        await client.browserInput(conversationId, input, handoff);
         if (generation === inputGenerationRef.current && input.type !== 'viewport') setInputError(null);
       } catch (caught) {
         if (generation !== inputGenerationRef.current) return;
@@ -420,7 +456,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
     });
     inputQueueRef.current = pending;
     return pending;
-  }, [client, conversationId, scheduleReconnect, observe]);
+  }, [client, conversationId, scheduleReconnect, observe, handoff]);
 
   useEffect(() => {
     const screen = screenRef.current;
@@ -429,8 +465,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
     let sentWidth = 0, sentHeight = 0;
     const resize = () => {
       if (!screen.clientWidth || !screen.clientHeight) return;
-      const width = Math.max(320, Math.min(2560, screen.clientWidth));
-      const height = Math.max(240, Math.min(1600, screen.clientHeight));
+      const { width, height } = liveViewport(screen.clientWidth, screen.clientHeight, wide);
       clearTimeout(timer);
       if (width === sentWidth && height === sentHeight) return;
       timer = setTimeout(() => {
@@ -449,7 +484,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
     observer.observe(screen);
     resize();
     return () => { observer.disconnect(); clearTimeout(timer); };
-  }, [send, status, page?.url, article, observe]);
+  }, [send, status, page?.url, article, observe, wide]);
 
   const pointAt = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
@@ -457,6 +492,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
     if (!canvas || !frame) return null;
     const box = canvas.getBoundingClientRect();
     if (!box.width || !box.height) return null;
+    if (pointerRef.current.id === null && !overFrame(clientX - box.left, clientY - box.top, box, frame)) return null;
     return viewportPoint(clientX, clientY, box, frame);
   };
 
@@ -490,7 +526,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
       id: event.pointerId, scroll,
       clientX: event.clientX, clientY: event.clientY,
       downClientX: event.clientX, downClientY: event.clientY,
-      lastWheelY: event.clientY, wheelPendingY: 0, moved: false,
+      lastWheelX: event.clientX, lastWheelY: event.clientY, wheelPendingX: 0, wheelPendingY: 0, moved: false,
       button: event.button, clickCount: last.count,
     };
     if (!scroll) void send({ type: 'mouse', event: 'down', ...point, button: mouseButton(event.button), clickCount: last.count as 1 | 2 | 3, modifiers: modifierBitsOf(event) });
@@ -511,13 +547,17 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
       const drift = Math.hypot(event.clientX - pointer.downClientX, event.clientY - pointer.downClientY);
       if (!pointer.moved && drift < TAP_SLOP_PX) return;
       pointer.moved = true;
+      pointer.wheelPendingX += pointer.lastWheelX - event.clientX;
       pointer.wheelPendingY += pointer.lastWheelY - event.clientY;
-      pointer.lastWheelY = event.clientY;
+      pointer.lastWheelX = event.clientX; pointer.lastWheelY = event.clientY;
       queueMove(() => {
         const point = pointAt(pointer.clientX, pointer.clientY);
-        const deltaY = pointer.wheelPendingY;
-        pointer.wheelPendingY = 0;
-        return point && Math.abs(deltaY) >= 1 ? { type: 'mouse', event: 'wheel', ...point, button: 'none', deltaX: 0, deltaY } : null;
+        const box = canvasRef.current?.getBoundingClientRect(), frame = dimsRef.current;
+        if (!point || !box?.width || !box.height || !frame) return null;
+        const scale = Math.max(frame.width / box.width, frame.height / box.height);
+        const deltaX = pointer.wheelPendingX * scale, deltaY = pointer.wheelPendingY * scale;
+        pointer.wheelPendingX = pointer.wheelPendingY = 0;
+        return Math.hypot(deltaX, deltaY) >= 1 ? { type: 'mouse', event: 'wheel', ...point, button: 'none', deltaX, deltaY } : null;
       });
     } else if (event.buttons !== 0) {
       pointer.moved = true;
@@ -533,8 +573,8 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
     const pointer = pointerRef.current;
     if (pointer.id !== event.pointerId) return;
     flushMove();
-    pointer.id = null;
     const point = cancel ? pointAt(pointer.clientX, pointer.clientY) : pointAt(event.clientX, event.clientY);
+    pointer.id = null;
     if (!point || statusRef.current !== 'live') return;
     if (pointer.scroll) {
       if (cancel || pointer.moved) return;
@@ -558,6 +598,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
       event.preventDefault();
       const box = canvas.getBoundingClientRect();
       if (!box.width || !box.height) return;
+      if (!overFrame(event.clientX - box.left, event.clientY - box.top, box, frame)) return;
       const point = viewportPoint(event.clientX, event.clientY, box, frame);
       void send({ type: 'mouse', event: 'wheel', x: point.x, y: point.y, button: 'none', deltaX: event.deltaX, deltaY: event.deltaY, modifiers: modifierBitsOf(event) });
     };
@@ -641,12 +682,13 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
       <span className="browser-live__state" data-state={displayStatus} title={statusText} aria-label={statusText} role="img"/>
       <span className="browser-live__url" title={page?.url ?? undefined}>{label}</span>
       {!observe && <>
-      {!compact && !preview && (article || !automatic) && <button type="button" className="browser-live__mac" onClick={() => setAutomatic(!automatic)}>
+      {!compact && !preview && !handoff && (article || !automatic) && <button type="button" className="browser-live__mac" onClick={() => setAutomatic(!automatic)}>
         {automatic ? '원본 보기' : '자동 보기'}
       </button>}
       {!article && <>
       <button type="button" className="browser-live__icon" aria-label="뒤로" title="뒤로" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'back' })}><ArrowLeft size={15}/></button>
       <button type="button" className="browser-live__icon" aria-label="앞으로" title="앞으로" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'forward' })}><ArrowRight size={15}/></button>
+      <button type="button" className="browser-live__icon" aria-label="넓은 화면" title={wide ? '화면 폭에 맞추기' : '넓은 화면으로 보기'} aria-pressed={wide} disabled={!ready} onClick={() => setWide(v => !v)}><MoveHorizontal size={15}/></button>
       <button type="button" className="browser-live__icon" aria-label="새로고침" title="새로고침" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'reload' })}><RotateCw size={15}/></button>
       </>}
       {logins.button}

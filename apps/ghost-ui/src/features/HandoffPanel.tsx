@@ -15,11 +15,11 @@ export function HandoffPanel({ decision, handoff, busy }: { decision: Decision; 
       <span className="handoff__host">{host || 'Mac의 Chrome 창'}</span>
       <span className="handoff__where">Mac의 Chrome 창에서 마무리해 주세요</span>
     </p>}
-    {handoff.reason.trim() && handoff.reason.trim() !== decision.detail.trim() && <p className="decision__request-reason">{handoff.reason}</p>}
+    {handoff.reason.trim() && !decision.detail.split(/\n{2,}/).some(part => part.trim() === handoff.reason.trim()) && <p className="decision__request-reason">{handoff.reason}</p>}
     {decision.state === 'pending' && handoff.live && (browserPane?.conversationId === decision.conversationId
       ? <Button type="button" variant="outline" className="justify-self-start rounded-pill" disabled={busy} onClick={browserPane.open}>브라우저 화면 열기</Button>
       : <>
-        <BrowserLiveView conversationId={decision.conversationId} compact/>
+        <BrowserLiveView conversationId={decision.conversationId} handoff={decision.id} compact/>
         <HandoffLoginShelf conversationId={decision.conversationId} busy={busy}/>
       </>)}
   </div>;

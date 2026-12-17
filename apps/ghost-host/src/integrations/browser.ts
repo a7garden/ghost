@@ -72,6 +72,7 @@ interface Session {
   panelTabs?: Map<string,string>;
   ref: BrowserSessionRef;
   control: BrowserControl;
+  controlId?: string;
   engine?: BrowserRunOptions["engine"];
   headed: boolean;
   handoffUrl: string | null;
@@ -385,6 +386,7 @@ export class AgentBrowser implements BrowserPort {
       return { ok:true, data:data ?? null, error:null };
     }
     const kind = argv[0] === "get" && argv.length === 2 && (argv[1] === "url" || argv[1] === "title") ? argv[1]
+      : argv.length === 3 && argv[0] === "get" && argv[1] === "text" && argv[2] === "body" ? "text"
       : options?.waitForSnapshot && argv[0] === "wait" && argv[1] === "--text" ? "wait" : null;
     const observer = session.loginObserver;
     if (!kind || !observer?.observePage || session.secretGate || session.ownerBusy || session.embedded ||
@@ -849,6 +851,12 @@ export class AgentBrowser implements BrowserPort {
       return {ok:result.ok,data,error:result.error === null ? null : redactText(result.error)};
       }, options?.authorize);
     });
+  }
+  takeoverTicket(ref: BrowserSessionRef) {
+    const s = this.sessionMap.get(ref.conversationId);
+    if (this.config.handoff === false || this.stopping || !s || s.ref.ghostId !== ref.ghostId || s.preview ||
+        s.control.mode !== "agent" || s.promoting) return;
+    return (s.controlId ??= randomUUID()) + ":" + s.control.epoch;
   }
   sessions() { return [...this.sessionMap.values()].map((s) => ({ ...s.ref, engine: s.engine ?? "chrome" as const, headed: s.headed, ...(s.embedded ? { embedded:true } : {}), ...(s.preview ? { previewPort:s.preview.port } : {}) })); }
   pageUrl(ref: BrowserSessionRef) {
@@ -1523,6 +1531,7 @@ export class AgentBrowser implements BrowserPort {
     const current = this.existing(ref);
     const epoch = current.control.begin("agent");
     if (epoch === null) throw new CommandError("conflict", "Browser control is already changing");
+    current.loginObserver?.invalidateCanvas?.();
     try {
       await this.enqueueSession(ref, async session => {
         if (session !== current) throw new CommandError("conflict", "Browser session changed during transfer");
