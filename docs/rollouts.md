@@ -4,6 +4,11 @@
 
 ## 설치와 검증 기록
 
+### 2026-12-18 · 3.2.79 단일 실행 경로와 요청별 맥락
+
+- 구현 `7ba654eb`, 릴리스 `aebc3d26`. 타입 검사, Host 1,654건 통과·44건 제외. 격리 `serve`에서 추가 Ghost 생성 거부와 목표 변경을 확인했다. 로컬 모의 모델 요청에는 목표 이유·예약 첫 줄이 한 번씩만 포함됐고 예약 상세는 제외됐다. 실제 `openai-codex/gpt-6.3-astra` 첫 행동 평가 9/9. 도구 실행이나 완료 품질을 측정한 값은 아니다.
+- [Actions](https://github.com/a7garden/ghost/actions/runs/50078350505) 성공. `3.2.78-8b9d4a0`에서 `3.2.79-aebc3d2`로 자체 업데이트 후 `installed`, health, ready, 62062 리스너 하나와 설치된 Mac 앱 대화 화면 확인. 보관 포함 Ghost 32개·대화 820개·일 203개·목표 1개 유지.
+
 ### 2026-12-17 · 3.2.78 Ghost 활동과 개발 서버 미리보기
 
 - [릴리스](https://github.com/a7garden/ghost/releases/tag/v3.2.78) `8b9d4a0b`, 구현 `f9c0b40d`. 로컬 Host 1,653건 통과·44건 제외, UI 505건과 빌드·타입 검사 통과. [CI 두 번째 실행](https://github.com/a7garden/ghost/actions/runs/50069662584/attempts/2)에서 Host 1,652건 통과·45건 제외, Mac 36건 통과. 첫 실행에서 MCP 권한 회수 한 건이 10초를 넘겼다. 관련 네 건을 로컬에서 다섯 번 확인했고, 같은 커밋을 재검사해 해당 건도 통과했다.
