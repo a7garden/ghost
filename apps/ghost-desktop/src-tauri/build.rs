@@ -3,6 +3,7 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(embedded_chromium)");
     if let Some(sdk) = std::env::var_os("GHOST_CEF_SDK") {
         println!("cargo:rerun-if-changed=cef/panel.mm");
+        println!("cargo:rerun-if-changed=cef/message_pump.h");
         println!("cargo:rustc-cfg=embedded_chromium");
         let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("probe.o");
         assert!(std::process::Command::new("clang++")

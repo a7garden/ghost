@@ -58,6 +58,15 @@ Ghost·크기·일 표시는 같은 Host 오리진의 `localStorage` 키 `ghost-
 
 ## 검증
 
+Mac의 CEF는 고정 주기로 폴링하지 않는다. Chromium이 요청한 작업을 메인 큐에서 실행하고, 대기 중인 즉시 요청은 하나로 합친다. 아래 검사는 초기화 중 요청·재진입·예약 변경을 확인한 뒤 기존 10ms 타이머와 현재 방식의 유휴 호출 수와 즉시 요청 200건의 대기 시간을 비교한다. 네트워크·페이지 렌더링은 측정하지 않는다.
+
+```sh
+# 저장소 루트, macOS
+mkdir -p dist
+clang++ -std=c++20 -framework Foundation apps/ghost-desktop/tests/cef-pump.mm -o dist/cef-pump
+dist/cef-pump
+```
+
 ```sh
 npm run check   # cargo fmt --check + cargo clippy --offline --all-targets -- -D warnings
 npm test        # 셸·창 배치 테스트

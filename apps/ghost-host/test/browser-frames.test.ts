@@ -157,6 +157,34 @@ test("omitted size uses the CSS visual viewport, not cssContentSize", async () =
   } finally { renderer.close(); cdp.close(); }
 });
 
+test("native Retina panels downsample in Chrome, reuse the scale and recheck after a display change", async () => {
+  const cdp = protocol(), frames: Frame[] = [];
+  cdp.setVisual({ pageX: 0, pageY: 42, clientWidth: 521, clientHeight: 656 });
+  let delivered = Promise.withResolvers<void>();
+  const renderer = new ChromeViewportFrames({
+    getCdpUrl: async () => cdp.url, isCurrent: () => true,
+    onFrame(frame) { frames.push(frame); delivered.resolve(); },
+    onError() { delivered.reject(new Error("capture failed")); },
+  });
+  const request = { targetId: "panel", maxFps: 8 };
+  try {
+    for (const [initial, retry] of [[1, 0.5], [0.5, 0.5], [0.5, 1]] as const) {
+      delivered = Promise.withResolvers<void>();
+      renderer.request(request);
+      let shot = await cdp.next();
+      expect(shot.params.clip).toMatchObject({ scale: initial });
+      if (initial !== retry) {
+        shot.reply({ data: initial === 1 ? jpegHeader(1042, 1312) : jpegHeader(261, 328) });
+        shot = await cdp.next();
+      }
+      expect(shot.params.clip).toEqual({ x: 0, y: 42, width: 521, height: 656, scale: retry });
+      shot.reply({ data: jpegHeader(521, 656) });
+      await delivered.promise;
+    }
+    expect(frames).toEqual(Array(3).fill({ type: "frame", data: jpegHeader(521, 656), width: 521, height: 656 }));
+  } finally { renderer.close(); cdp.close(); }
+});
+
 test("motion accepts only the current private attachment and validated viewport; idle restores a sharp still", async () => {
   const cdp = protocol({ motion: true }), frames: Frame[] = [];
   const renderer = new ChromeViewportFrames({ getCdpUrl: async () => cdp.url, isCurrent: () => true,

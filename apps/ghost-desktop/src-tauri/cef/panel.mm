@@ -45,6 +45,7 @@ int main(int argc, char **argv) {
 }
 #else
 
+#include "message_pump.h"
 #include <objc/runtime.h>
 static BOOL sending;
 static IMP previous;
@@ -157,7 +158,20 @@ static cef_client_t *clientForPage() {
   };
   return &client->c;
 }
-static NSTimer *pump;
+// The embedded CEF runtime, like NSApp, lives for the process lifetime.
+static MessagePump *pump;
+static cef_app_t *browserApp() {
+  auto app = new Ref<cef_app_t>();
+  app->c.get_browser_process_handler = [](cef_app_t *) {
+    auto handler = new Ref<cef_browser_process_handler_t>();
+    handler->c.on_schedule_message_pump_work =
+        [](cef_browser_process_handler_t *, int64_t delayMs) {
+          pump->schedule(delayMs);
+        };
+    return &handler->c;
+  };
+  return &app->c;
+}
 static bool ready;
 extern "C" bool ghost_cef_start(const char *proxy) {
   if (ready)
@@ -201,15 +215,12 @@ extern "C" bool ghost_cef_start(const char *proxy) {
   settings.browser_subprocess_path =
       str([path stringByAppendingPathComponent:
                     @"Ghost Helper.app/Contents/MacOS/Ghost Helper"]);
-  if (!load(cef_initialize)(&args, &settings, nullptr, nullptr))
+  pump = new MessagePump(load(cef_do_message_loop_work));
+  // As with create_browser_sync below, the C API takes the reference.
+  if (!load(cef_initialize)(&args, &settings, browserApp(), nullptr))
     return false;
-  auto tick = load(cef_do_message_loop_work);
-  pump = [NSTimer timerWithTimeInterval:0.01
-                                repeats:YES
-                                  block:^(NSTimer *) {
-                                    tick();
-                                  }];
-  [[NSRunLoop mainRunLoop] addTimer:pump forMode:NSRunLoopCommonModes];
+  pump->schedule(0);
+  pump->start();
   ready = true;
   return true;
 }

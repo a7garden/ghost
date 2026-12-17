@@ -46,7 +46,7 @@ function base64Word(data: string, offset: number): number {
 }
 
 // Check the encoded pixels, not just the requested clip: mislabeled images break owner input mapping.
-function validateJpeg(data: unknown, width: number, height: number): asserts data is string {
+function checkedJpeg(data: unknown) {
   if (typeof data !== "string" || !data.length || data.length > Math.ceil(MAX_IMAGE_BYTES / 3) * 4 || data.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new Error("Invalid private frame");
   const byteLength = data.length / 4 * 3 - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
   if (byteLength > MAX_IMAGE_BYTES || byteLength < 4 || base64Word(data,0) !== 0xffd8) throw new Error("Invalid private frame");
@@ -62,7 +62,7 @@ function validateJpeg(data: unknown, width: number, height: number): asserts dat
     const length = base64Word(data,offset);
     if (length < 2 || offset + length > byteLength) break;
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      if (length >= 8 && base64Word(data,offset + 3) === height && base64Word(data,offset + 5) === width) return;
+      if (length >= 8) return { data, width: base64Word(data,offset + 5), height: base64Word(data,offset + 3) };
       break;
     }
     offset += length;
@@ -81,6 +81,7 @@ export class ChromeViewportFrames {
   private moving = false;
   private cast?: { sessionId: string; capture: Capture; lastFrame: number };
   private castFailed = false;
+  private nativeScale = 1;
   private mirrorSkipped = false;
   private mirrored = false;
   private desired?: Capture;
@@ -229,9 +230,11 @@ export class ChromeViewportFrames {
         this.schedule();
         return;
       }
-      try { validateJpeg(data, size.width, size.height); } catch { return; }
+      let image;
+      try { image = checkedJpeg(data); } catch { return; }
+      if (image.width !== size.width || image.height !== size.height) return;
       cast.lastFrame = performance.now();
-      this.options.onFrame({ type: "frame", data, ...size });
+      this.options.onFrame({ type: "frame", data: image.data, ...size });
     });
     return cdp;
   }
@@ -295,15 +298,29 @@ export class ChromeViewportFrames {
       const visual = metrics.cssVisualViewport;
       if (!visual || typeof visual !== "object" || !("pageX" in visual) || !("pageY" in visual) || !("clientWidth" in visual) || !("clientHeight" in visual) || typeof visual.pageX !== "number" || !Number.isFinite(visual.pageX) || typeof visual.pageY !== "number" || !Number.isFinite(visual.pageY)) throw new Error("Missing private CSS viewport");
       const size = capture.viewport ?? dimensions(visual.clientWidth, visual.clientHeight);
-      this.lastStart = performance.now();
-      const result = await cdp.request("Page.captureScreenshot", {
-        format: "jpeg", quality: capture.maxFps <= 15 ? 65 : this.moving ? 50 : 88, fromSurface: true,
-        clip: { x: visual.pageX, y: visual.pageY, ...size, scale: 1 },
-        captureBeyondViewport: false,
-      }, sessionId);
-      if (!this.current(capture) || this.attachment?.sessionId !== sessionId || motionAtStart !== this.cast?.lastFrame) return;
-      validateJpeg(result.data, size.width, size.height);
-      this.options.onFrame({ type: "frame", data: result.data, ...size });
+      // Native panels can move between 1x and Retina displays. Ask Chrome
+      // to scale before encoding; never forward mismatched pixels as CSS.
+      let scale = capture.viewport ? 1 : this.nativeScale;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        this.lastStart = performance.now();
+        const result = await cdp.request("Page.captureScreenshot", {
+          format: "jpeg", quality: capture.maxFps <= 15 ? 65 : this.moving ? 50 : 88, fromSurface: true,
+          clip: { x: visual.pageX, y: visual.pageY, ...size, scale },
+          captureBeyondViewport: false,
+        }, sessionId);
+        if (!this.current(capture) || this.attachment?.sessionId !== sessionId || motionAtStart !== this.cast?.lastFrame) return;
+        const image = checkedJpeg(result.data);
+        if (image.width === size.width && image.height === size.height) {
+          if (!capture.viewport) this.nativeScale = scale;
+          this.options.onFrame({ type: "frame", data: image.data, ...size });
+          return;
+        }
+        if (capture.viewport) break;
+        if (scale === 1 && image.width === size.width * 2 && image.height === size.height * 2) scale = 0.5;
+        else if (scale === 0.5) scale = 1;
+        else break;
+      }
+      throw new Error("Invalid private frame dimensions");
     } catch {
       // Protocol responses and page pixels never enter error messages, logs, or model results.
       this.fail(capture);
