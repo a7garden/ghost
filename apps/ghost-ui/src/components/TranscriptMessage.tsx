@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, memo, useMemo, type ReactNode } from 'react';
 import { Check, ChevronRight, CircleAlert, CircleDashed } from 'lucide-react';
 import type { Live } from '@ghost/contract';
 import { OutcomeLine, PresenceAvatar } from './agent';
@@ -50,7 +50,7 @@ export function trailSummary(names: readonly string[], live: boolean): string {
   return `${kinds.slice(0, SUMMARY_KINDS).join(' · ')}${rest > 0 ? ` 외 ${rest}개` : ''}${live ? ' 중' : ''}`;
 }
 
-function ToolStep({ name, command, output, state }: {
+const ToolStep = memo(function ToolStep({ name, command, output, state }: {
   name: string; command?: string; output: string; state: 'done' | 'error' | 'live';
 }) {
   const Icon = state === 'error' ? CircleAlert : state === 'done' ? Check : CircleDashed;
@@ -70,7 +70,7 @@ function ToolStep({ name, command, output, state }: {
       </div>
     </details> : <div className="trail__step">{head}</div>}
   </li>;
-}
+});
 
 /** One summary for the group, one disclosure per call. Keep tool evidence separate from Ghost prose. */
 export function ToolTrail({ results, running = [], commands, compact }: {
@@ -241,6 +241,24 @@ export function TranscriptMessage({ message, speaker, onUiSubmit, onQuote, onReu
   </MessageMenu>;
 }
 
+// Live frames replace the continuation, not the committed messages. Parse the
+// recorded shell arguments once per transcript change, not on each frame.
+function recordedCommands(messages: readonly Message[]) {
+  let commands: Map<string, string> | undefined;
+  for (const message of messages) {
+    for (const call of message.toolCalls) {
+      if (call.name !== 'bash' || !call.args) continue;
+      // Only the recorded shell command is evidence here. Never render arbitrary argument
+      // previews from provider, vault or connector tools, or try to repair truncated JSON.
+      try {
+        const args = JSON.parse(call.args);
+        if (typeof args?.command === 'string') (commands ??= new Map()).set(call.callId, args.command);
+      } catch { /* The Host bounds previews; the receipt can still show its recorded output. */ }
+    }
+  }
+  return commands;
+}
+
 /** Something placed in the transcript at a moment of its own, such as a thread that started there. */
 export interface TranscriptExtra {
   key: string; at: number; node: ReactNode;
@@ -271,7 +289,7 @@ export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote
   let tools: Message[] = [];
   let turn = 'start';
   let group = 0;
-  let commands: Map<string, string> | undefined;
+  const commands = useMemo(() => recordedCommands(messages), [messages]);
   let folding: string | undefined;
   let inRun = false;
   let signed = false;
@@ -302,15 +320,6 @@ export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote
   for (let index = 0; index < messages.length; index++) {
     const message = messages[index];
     flushBefore(message.createdAt);
-    for (const call of message.toolCalls) {
-      if (call.name !== 'bash' || !call.args) continue;
-      // Only the recorded shell command is evidence here. Never render arbitrary argument
-      // previews from provider, vault or connector tools, or try to repair truncated JSON.
-      try {
-        const args = JSON.parse(call.args);
-        if (typeof args?.command === 'string') (commands ??= new Map()).set(call.callId, args.command);
-      } catch { /* The Host bounds previews; the receipt can still show its recorded output. */ }
-    }
     if (silent(message)) continue;
     const key = `${message.conversationId}:${message.id}`;
     const outcome = wakeOutcome(message);

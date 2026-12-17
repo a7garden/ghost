@@ -40,7 +40,7 @@ import type { SandboxEnvFactory } from "../integrations/ports.ts";
 import type { ToolSet } from "../tools/types.ts";
 import { liveFrom, renderUserContent, sameLive, toMessage, type UserMeta } from "./messages.ts";
 import { applyProviders, buildModels } from "./models.ts";
-import { OriginsDoc, type OriginRecord } from "./origins.ts";
+import { OriginIndex, OriginsDoc, type OriginRecord } from "./origins.ts";
 import { voiceTurnNote } from "../core/calls.ts";
 import { FallbackDoc, FallbackReceiptsDoc, fallbackReason, quotaError, quotaHit } from "./fallback.ts";
 import { digestOf, idFor } from "../core/ids.ts";
@@ -100,13 +100,9 @@ interface ConversationState {
   /** Serializes the mapping of committed entries into messages. */
   dispatch: Promise<void>;
   /** Origins of the inputs this process submitted, by request id. */
-  origins: Map<string, OriginRecord>;
+  origins: OriginIndex;
   /** The load of the origins document, so every caller waits for the same read. */
   originsPromise?: Promise<void>;
-  /** Request ids already looked up in Pi's submissions. */
-  probed: Set<string>;
-  /** Origin of a message, by the entry that carries it. */
-  originByEntry: Map<EntryId, OriginRecord>;
   /** The scheduled wake awaiting the Ghost's first words, if the last input was one. */
   initiative: string | null;
   /** How the run's last committed assistant entry ended, reported once when the run goes idle. */
@@ -1007,9 +1003,7 @@ class HostEngine implements Engine, MemoryEngine {
       live: { conversationId: hostId, running: false, partial: null, tools: [] },
       listeners: new Set(),
       dispatch: Promise.resolve(),
-      origins: new Map(),
-      probed: new Set(),
-      originByEntry: new Map(),
+      origins: new OriginIndex(),
       initiative: null,
       runEnd: null,
     };
@@ -1311,7 +1305,7 @@ class HostEngine implements Engine, MemoryEngine {
     if (!meta) return;
     const entry = placedEntry(record);
     if (entry === undefined) return;
-    state.originByEntry.set(entry, meta);
+    state.origins.byEntry.set(entry, meta);
   }
 
   // Origins
@@ -1339,29 +1333,18 @@ class HostEngine implements Engine, MemoryEngine {
    * the document the engine wrote before admitting the input.
    */
   private async resolveUserMeta(state: ConversationState, entry: EntryId): Promise<UserMeta | null> {
-    const cached = state.originByEntry.get(entry);
+    const cached = state.origins.byEntry.get(entry);
     if (cached) return cached;
     await this.loadOrigins(state);
-    // A cold transcript can have thousands of origins. Share each read transaction
-    // across a bounded batch, and only publish probe results after it succeeds.
-    const pending = [...state.origins.keys()].filter((id) => !state.probed.has(id));
-    const batchSize = 64;
-    for (let i = 0; i < pending.length; i += batchSize) {
-      const batch = pending.slice(i, i + batchSize);
-      const placements = await this.harness.commit(async (tx) => {
-        const result = new Map<EntryId, string>();
-        for (const id of batch) {
-          const record = await tx.submissionByRequest(state.piId, id);
-          const placed = record && placedEntry(record);
-          if (placed !== undefined) result.set(placed, id);
-        }
-        return result;
-      }, ctx);
-      for (const [placed, id] of placements) state.originByEntry.set(placed, state.origins.get(id)!);
-      for (const id of batch) state.probed.add(id);
-    }
-    const found = state.originByEntry.get(entry);
-    return found ?? null;
+    return state.origins.resolve(entry, (batch) => this.harness.commit(async (tx) => {
+      const result = new Map<EntryId, string>();
+      for (const id of batch) {
+        const record = await tx.submissionByRequest(state.piId, id);
+        const placed = record && placedEntry(record);
+        if (placed !== undefined) result.set(placed, id);
+      }
+      return result;
+    }, ctx));
   }
 
   private async toMessage(state: ConversationState, entry: EntryRecord): Promise<Message | null> {

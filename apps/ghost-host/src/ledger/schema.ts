@@ -389,4 +389,8 @@ export const MIGRATIONS: readonly string[] = [
   CREATE UNIQUE INDEX conversations_one_work ON conversations(work_id, kind) WHERE work_id IS NOT NULL AND kind = 'work';
   CREATE INDEX conversations_review_work ON conversations(work_id) WHERE work_id IS NOT NULL AND kind = 'review';
   `,
+  /* 17: seek the last retained change for a Work without parsing unrelated events. */ `
+  CREATE INDEX events_work_seq ON events(json_extract(data, '$.work.id'), seq DESC)
+    WHERE json_extract(data, '$.type') = 'work';
+  `,
 ];

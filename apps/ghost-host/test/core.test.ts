@@ -40,6 +40,32 @@ function historicalGhosts(path: string, version: 2 | 3, names: string[]): string
   }
 }
 
+test("migration 17 indexes retained Work changes and tracks later writes and pruning", () => {
+  const path = join(tempDir(), "events.db");
+  const db = new Database(path);
+  try {
+    for (const migration of MIGRATIONS.slice(0, 16)) db.exec(migration);
+    db.exec("PRAGMA user_version = 16");
+    const insert = db.query("INSERT INTO events(at,data) VALUES (1,?)");
+    for (const type of ["work", "work", "effect"]) insert.run(JSON.stringify({ type, work: { id: "a" } }));
+  } finally {
+    db.close();
+  }
+  const ledger = new Ledger(path);
+  try {
+    expect(ledger.workChangeSeq("a")).toBe(2);
+    expect(ledger.workChangeSeq("missing")).toBeNull();
+    const insert = ledger.db.query("INSERT INTO events(at,data) VALUES (1,?)");
+    for (const id of ["a", "b"]) insert.run(JSON.stringify({ type: "work", work: { id } }));
+    expect(ledger.workChangeSeq("a")).toBe(4);
+    ledger.pruneEvents();
+    expect(ledger.workChangeSeq("a")).toBeNull();
+    expect(ledger.workChangeSeq("b")).toBe(5);
+  } finally {
+    ledger.close();
+  }
+});
+
 function setup() {
   const h = harness();
   const ghost = h.core.createGhost({ name: "Primary", persona: "Helpful." });

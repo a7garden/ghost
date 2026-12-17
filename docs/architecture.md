@@ -292,7 +292,7 @@ The Host runs as a launchd service (`ghost service install`); the Mac app only c
 | `providers` | `id` | kind, name, base_url, models (keys live in `secrets/`) |
 | `settings` | `key` | default model, review model, `device.alerts:<deviceId>` mute preferences, `device.push.since:<deviceId>` APNs activation cutoff |
 | `requests` | `id` | principal, command digest, state (`pending` / `done`), small outcome; migration 5 |
-| `events` | `seq` | change event JSON; retained 7 days |
+| `events` | `seq` | change event JSON; retained 7 days; a partial index on Work ID and descending sequence serves latest-change lookups (migration 17) |
 
 ### Files under the state root
 

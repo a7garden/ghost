@@ -170,9 +170,9 @@ export class Autonomy {
     const main = this.core.ledger.defaultGhost();
     if (!main || main.state !== "active" || main.deletedAt !== null) return;
     const now = Date.now();
-    const changeSeq = this.core.ledger.workChangeSeq(work.id);
     this.update(main.id, (stored) => {
       if (!stored.enabled) return stored;
+      const changeSeq = stored.observedSeq === null ? null : this.core.ledger.workChangeSeq(work.id);
       if (stored.observedSeq !== null && changeSeq !== null) {
         if (changeSeq <= stored.observedSeq) return stored;
       } else if (work.updatedAt < (stored.observed ?? 0)) return stored;
