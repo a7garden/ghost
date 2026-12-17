@@ -143,7 +143,8 @@ step("host");
 const hostBundle = join(stage, HOST_BUNDLE);
 const hostBinary = join(stage, HOST_EXECUTABLE);
 for (const directory of ["Contents/MacOS", "Contents/Resources"]) mkdirSync(join(hostBundle, directory), { recursive: true });
-// Pi's compiled runtime resolves this exact worker entry and needs an embedded QuickJS image.
+// Pi's compiled runtime resolves this exact worker entry and needs an embedded QuickJS image, and
+// reads its package directory as its modules load, so both are set before the Host imports Pi.
 const hostSource = join(repoRoot, "apps/ghost-host/src");
 const piDist = dirname(Bun.resolveSync("@earendil-works/pi-coding-agent", hostSource));
 const worker = join(out, "src/extensions/codemode/worker.ts");
@@ -153,6 +154,7 @@ const entry = join(out, "host.ts");
 writeFileSync(entry, `import { setEmbeddedQuickJSWasmPath } from ${JSON.stringify(join(piDist, "config.js"))};
 import wasm from ${JSON.stringify(Bun.resolveSync("quickjs-wasi/quickjs.wasm", piDist))} with { type: "file" };
 setEmbeddedQuickJSWasmPath(wasm);
+process.env.PI_PACKAGE_DIR ??= join(dirname(process.execPath), "..", "Resources", "pi");
 await import(${JSON.stringify(join(hostSource, "main.ts"))});
 `);
 run("bun", [
@@ -162,6 +164,17 @@ run("bun", [
   "--define", `GHOST_RELEASE_PUBKEY=${JSON.stringify(pubkey)}`,
 ]);
 chmodSync(hostBinary, 0o755);
+// Pi resolves README.md, docs/ and examples/ relative to its package directory and names them in the
+// system prompt and the codemode tool. For a Bun binary that is dirname(process.execPath), i.e.
+// Contents/MacOS, where codesign treats every file as code to sign separately, so the bundle keeps
+// Pi's copies in Resources and the entry above points PI_PACKAGE_DIR at them. package.json stays
+// out: Pi would then read its version from there, which is a change unrelated to the docs.
+const piPackageDir = join(hostBundle, "Contents/Resources/pi");
+for (const name of ["README.md", "docs", "examples"]) {
+  const source = join(dirname(piDist), name);
+  if (!existsSync(source)) throw new Error(`the pi package no longer ships ${name}; the Host bundle must carry it`);
+  cpSync(source, join(piPackageDir, name), { recursive: true });
+}
 cpSync(join(repoRoot, "apps/ghost-desktop/src-tauri/icons/icon.icns"), join(hostBundle, "Contents/Resources/Ghost.icns"));
 writeFileSync(join(hostBundle, "Contents/Info.plist"), plist([
   "<key>CFBundleIdentifier</key><string>dev.projectoxi.ghost.host</string>",
