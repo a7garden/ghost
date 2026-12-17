@@ -22,7 +22,7 @@ Accessible primitives use Radix directly. Tailwind utilities consume the app's
 own light/dark theme; source Markdown editing lives in `src/editor`.
 The [Mac shell](../ghost-desktop/README.md) manages native windows. It connects to the Host; launchd supervises the production Host.
 
-[AppFrame](src/components/AppFrame.tsx) and [WorkspaceSidebar](src/components/WorkspaceSidebar.tsx) share the desktop window with a reading surface. The compact navigation has 대화, 작업실 and 확인할 일. On desktop the project list, pending count and settings are in the sidebar. Command search also reaches destinations outside the sidebar.
+[AppFrame](src/components/AppFrame.tsx) and [WorkspaceSidebar](src/components/WorkspaceSidebar.tsx) share a full-height desktop canvas. When expanded, the inset sidebar card holds window controls, navigation, the current context and tools; there is no separate title row above the page. Collapsing it keeps the tools accessible across the top. The compact navigation has 대화, 작업실 and 확인할 일. On desktop the project list, pending count and settings are in the sidebar. Command search also reaches destinations outside the sidebar.
 
 Theme follows the `.dark` class on `<html>`.
 

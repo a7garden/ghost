@@ -12,10 +12,10 @@ export const ChatNavigationSlot = createContext<HTMLSpanElement | null>(null);
 const SIDEBAR_KEY = 'ghost.sidebar';
 
 /**
- * The window keeps location and live activity above a single reading surface.
+ * Wide windows group navigation and tools in a floating rail.
  */
 export function AppFrame({ desktop, detached, macOSInset, location, island, duty, callTray, browserConversation, sidebar, fill, commands, searchCommands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, chatPath, hideDock, children }: {
-  /** Inside the Tauri window: draw the draggable title bar above everything. */
+  /** Keep native window dragging and traffic-light clearance in the navigation controls. */
   desktop: boolean;
   detached?: boolean;
   macOSInset: number;
@@ -102,34 +102,35 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
   const left = <>{!detached && <div className="shell-rail-tools">
     {desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label="전체 메뉴" onClick={() => setMenuOpen(true)}><Menu aria-hidden="true"/></button>}
     {sidebarToggle}
-    {!sidebarHidden && <span className="shell-wordmark" aria-hidden="true">Ghost</span>}
   </div>}{location}{section === 'ghosts' && <span className="chat-navigation-slot" ref={setChatNavigationSlot}/>}</>;
   const identity = section === 'scopes' || !compact && section === 'ghosts' ? <div ref={setIdentitySlot} className="chat-title-identity"/> : null;
   return <BrowserDockContext.Provider value={{ visible: !!dock, open, close, setCoding, setHandoff }}><div className="shell" data-section={section} data-sidebar={detached || sidebarHidden ? 'hidden' : undefined} data-fill={fill || undefined}>
-    {desktop
-      ? <TitleBar aria-label="Ghost" macOSInset={macOSInset} left={left} center={identity} right={right}/>
-      : <header className="ghost-titlebar shell-header" data-focused-coding={focusedCoding || undefined} data-focused-chat={focusedChat || undefined}>
-        <div className="ghost-titlebar__slot ghost-titlebar__slot--left">{left}</div>
-        <div className="ghost-titlebar__slot ghost-titlebar__slot--center">{focusedChat ? <div ref={setTitleSlot} className="chat-title-tools"/> : identity}</div>
-        <div className="ghost-titlebar__slot ghost-titlebar__slot--right">
-          {(focusedCoding || focusedChat || overflow) && browserButton}
-          {overflow && <div className="shell-actions">{island}{search}</div>}
-          {focusedCoding || focusedChat || overflow ? <Popover open={toolsOpen} onOpenChange={setToolsOpen}>
-            <PopoverTrigger asChild><button type="button" className="shell-icon-button" aria-label="작업실 메뉴"><Ellipsis aria-hidden="true"/></button></PopoverTrigger>
-            <PopoverContent aria-label="작업실 메뉴">
-              {focusedChat && island}
-              <div className="workspace-menu__rows">
-                {duty}
-                {focusedChat && <button type="button" onClick={() => { setToolsOpen(false); navigate('/workspace'); }}><PanelsTopLeft aria-hidden="true"/><span>작업실</span></button>}
-                {!overflow && <button type="button" onClick={() => { setToolsOpen(false); onPaletteOpenChange(true); }}><Search aria-hidden="true"/><span>명령 검색</span></button>}
-                <button type="button" onClick={() => { setToolsOpen(false); navigate('/settings'); }}><Settings aria-hidden="true"/><span>설정</span></button>
-              </div>
-            </PopoverContent>
-          </Popover> : right}</div>
-      </header>}
+    <div className="shell-navigation">
+      {desktop
+        ? <TitleBar aria-label="Ghost" macOSInset={macOSInset} left={left} center={identity} right={right}/>
+        : <header className="ghost-titlebar shell-header" data-focused-coding={focusedCoding || undefined} data-focused-chat={focusedChat || undefined}>
+          <div className="ghost-titlebar__slot ghost-titlebar__slot--left">{left}</div>
+          <div className="ghost-titlebar__slot ghost-titlebar__slot--center">{focusedChat ? <div ref={setTitleSlot} className="chat-title-tools"/> : identity}</div>
+          <div className="ghost-titlebar__slot ghost-titlebar__slot--right">
+            {(focusedCoding || focusedChat || overflow) && browserButton}
+            {overflow && <div className="shell-actions">{island}{search}</div>}
+            {focusedCoding || focusedChat || overflow ? <Popover open={toolsOpen} onOpenChange={setToolsOpen}>
+              <PopoverTrigger asChild><button type="button" className="shell-icon-button" aria-label="작업실 메뉴"><Ellipsis aria-hidden="true"/></button></PopoverTrigger>
+              <PopoverContent aria-label="작업실 메뉴">
+                {focusedChat && island}
+                <div className="workspace-menu__rows">
+                  {duty}
+                  {focusedChat && <button type="button" onClick={() => { setToolsOpen(false); navigate('/workspace'); }}><PanelsTopLeft aria-hidden="true"/><span>작업실</span></button>}
+                  {!overflow && <button type="button" onClick={() => { setToolsOpen(false); onPaletteOpenChange(true); }}><Search aria-hidden="true"/><span>명령 검색</span></button>}
+                  <button type="button" onClick={() => { setToolsOpen(false); navigate('/settings'); }}><Settings aria-hidden="true"/><span>설정</span></button>
+                </div>
+              </PopoverContent>
+            </Popover> : right}</div>
+        </header>}
+      {!detached && <aside className="shell-sidebar" aria-label="작업실 탐색">{sidebar}</aside>}
+    </div>
     {callTray}
     <div className="shell-body">
-      {!detached && <aside className="shell-sidebar" aria-label="작업실 탐색">{sidebar}</aside>}
       <main id="main-content" tabIndex={-1} className="shell-sheet" data-fill={fill || undefined}>
         <CompactTitleSlot.Provider value={titleSlot}>
           <ChatIdentitySlot.Provider value={identitySlot}>

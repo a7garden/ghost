@@ -3,9 +3,9 @@
 /* Shell ---------------------------------------------------------------- */
 .shell { --shell-rail-width: 224px; display: flex; height: 100%; min-height: 0; flex-direction: column; color: var(--ghost-ink); background: var(--ghost-page); }
 .shell-body { display: flex; min-height: 0; flex: 1; }
-.shell-sidebar { display: none; width: var(--shell-rail-width); flex: none; min-height: 0; flex-direction: column; padding: 2px 10px 8px; }
+.shell-sidebar { display: none; flex: 1; min-height: 0; flex-direction: column; padding: 2px 10px 8px; }
 .shell-rail-tools { display: contents; }
-.shell-wordmark { display: none; }
+.shell-navigation { display: contents; }
 .shell[data-sidebar='hidden'] .shell-sidebar { display: none; }
 /* Pages scroll down only: a stray wide child is cut at the sheet, while code, tables and tool output scroll inside their own block. */
 .shell-sheet {
@@ -19,24 +19,37 @@
 .shell-sheet[data-fill] > * { min-height: 0; flex-shrink: 0; }
 .shell-sheet[data-fill] > :last-child { flex: 1; }
 @media (min-width: 56rem) {
-  .shell { --shell-rail-width: 248px; }
-  .shell .ghost-titlebar { height: 46px; background: transparent; }
+  .shell { position: relative; background: var(--ghost-canvas); }
+  .shell .ghost-titlebar { background: transparent; }
+  /* Reserve reading space without framing the page. Only the navigation floats. */
+  .shell:not([data-sidebar='hidden']) {
+    --rail-gap: 10px;
+    --shell-rail-width: 248px;
+    padding-inline-start: calc(var(--shell-rail-width) + var(--rail-gap));
+  }
+  .shell:not([data-sidebar='hidden']) .shell-navigation {
+    position: absolute; inset: var(--rail-gap) auto var(--rail-gap) var(--rail-gap); z-index: 2;
+    display: flex; flex-direction: column; width: var(--shell-rail-width); overflow: hidden;
+    background: var(--ghost-page); border-radius: var(--ghost-window-corner);
+    box-shadow: 0 0 0 1px var(--ghost-line), 0 4px 16px rgb(0 0 0 / 8%);
+  }
   .shell:not([data-sidebar='hidden']) .ghost-titlebar {
-    --shell-rail-span: calc(var(--shell-rail-width) - 16px - var(--ghost-titlebar-macos-inset, 0px));
-    grid-template-columns: minmax(var(--shell-rail-span), 1fr) auto minmax(max-content, 1fr);
+    display: flex; height: auto; flex-direction: column; align-items: stretch; gap: 4px; padding: 6px 10px;
+  }
+  .shell:not([data-sidebar='hidden']) .ghost-titlebar__slot {
+    justify-content: flex-start; gap: 4px;
   }
   .shell:not([data-sidebar='hidden']) .shell-rail-tools {
-    display: flex; flex: 0 0 var(--shell-rail-span); align-self: stretch; align-items: center; gap: 8px;
+    display: flex; margin-inline-start: var(--ghost-titlebar-macos-inset, 0px);
   }
-  .shell-wordmark { display: inline; color: var(--ghost-ink); font: 650 var(--text-ui)/1 var(--font-sans); }
-  .shell-sheet {
-    border-top: 1px solid var(--ghost-line);
+  .shell:not([data-sidebar='hidden']) .ghost-titlebar__slot--center:not(:has(.chat-title-identity > *)) { display: none; }
+  .shell:not([data-sidebar='hidden']) .shell-actions {
+    flex-wrap: wrap; flex: 1; min-width: 0; padding: 0; background: none; box-shadow: none; backdrop-filter: none;
   }
-  .shell:not([data-sidebar='hidden']) .shell-sheet {
-    border-inline-start: 1px solid var(--ghost-line);
-    border-start-start-radius: var(--ghost-window-corner);
-    corner-shape: superellipse(1.5);
+  .shell:not([data-sidebar='hidden']) .shell-search {
+    width: 30px; justify-content: center; padding: 0; border: none; background: none;
   }
+  .shell:not([data-sidebar='hidden']) .shell-search :is(.shell-search__label, kbd) { display: none; }
   .shell-sidebar { display: flex; overflow: hidden; padding-block-start: 4px; }
   .shell-sidebar :is(.ghost-navigation-item, .presence-row__main) { border-radius: var(--radius-control); }
   .shell .shell-actions {
