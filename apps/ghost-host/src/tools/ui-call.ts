@@ -52,7 +52,7 @@ export function defineUiTool<T extends TSchema>(registry: CodingUiRegistry | und
       try {
         if (!Check(parameters, args)) throw invalid(`Invalid arguments for ${name}`);
         return await execute(args, {
-          ...call,
+          ...call, signal,
           assertCurrent: uiDispatch(() => {
             if (signal?.aborted) throw new NoEffect("Coding UI call was cancelled");
             call.assertCurrent();

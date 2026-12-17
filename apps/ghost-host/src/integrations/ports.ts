@@ -1,3 +1,4 @@
+import type { ReadPlanRequest, PlanResult } from "./browser-plan.ts";
 import type { CanvasAction, CanvasRead } from "./browser-canvas.ts";
 import type { BrowserArticle, Decision, ExecutionTarget, Scope, VaultItem, Work } from "@ghost/contract";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
@@ -261,6 +262,8 @@ export interface BrowserPort {
   registerPanel?(): Promise<{path:string;id:string;proxy:string}>;
   /** One command in the conversation's session. Secret material may only travel through `stdin`. */
   run(session: BrowserSessionRef, argv: string[], options?: BrowserRunOptions): Promise<BrowserCommandResult>;
+  /** Observation only. Never emulate a watch by dispatching commands to another page. */
+  verifyText?(session: BrowserSessionRef, request: ReadPlanRequest): Promise<PlanResult>;
   /** Host-only atomic issuer-field capture; protects the value from subsequent model output. */
   captureCredential(session: BrowserSessionRef, input: { origin: string; ref?: string; selector?: string }): Promise<string>;
   /** Drain admitted automation and reserve this same session for the authenticated owner. */

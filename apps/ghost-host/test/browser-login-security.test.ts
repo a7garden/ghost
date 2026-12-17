@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { AgentBrowser } from "../src/integrations/browser.ts";
+import { compileReadPlan } from "../src/integrations/browser-plan.ts";
 import { BrowserCdp, type CdpDisconnect } from "../src/integrations/browser-cdp.ts";
 import { LoginShelf } from "../src/integrations/login-shelf.ts";
 import type { Shade } from "../src/integrations/shade.ts";
@@ -47,6 +48,10 @@ chromeTest("saved login: fill in the isolated world, preserve protected screens 
     const page = JSON.stringify((await browser.run(ref,["get","text","body"])).data);
     expect(page).toContain("로그인 성공");
     expect(page).not.toContain(ownerPassword);
+    await browser.run(ref, ["eval", "document.body.append(' synthetic receipt'); document.querySelector('h1').hidden=true"]);
+    const plan = compileReadPlan({ steps: [{ any: ["로그인 성공", "synthetic receipt"] }] });
+    expect(await browser.verifyText(ref, { origin:"https://example.com", program:plan, authorize }))
+      .toEqual({ status:"matched", completed:1, choices:{1:2} });
   } finally {await browser.shutdown();vault.close();}
 }, 40_000);
 

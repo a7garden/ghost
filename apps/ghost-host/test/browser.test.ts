@@ -602,6 +602,44 @@ describe("browser tools", () => {
       expect(commands(f.root).filter(c => c[0] === "wait")).toHaveLength(1);
     } finally { await f.browser.shutdown(); f.ledger.close(); }
   });
+  test("read plans share live wait and read policy, withhold revoked results and forward coding cancellation", async () => {
+    const f = fixture();
+    const plan = { steps: [{ all: ["Preparing"] }, { any: ["Ready", "Queued"] }] };
+    try {
+      let change = false;
+      const cancel = new AbortController();
+      const run = spyOn(f.browser, "verifyText").mockImplementation(async (ref, request) => {
+        expect(ref.conversationId).toBe(f.direct.id);
+        expect(request.origin).toBe("https://example.com");
+        request.authorize();
+        const advance = request.program(0);
+        expect(advance("Preparing: private contents", 10)).toHaveProperty("wait");
+        const result = advance("Queued: private contents", 20);
+        if ("wait" in result) throw Error("Unexpected wait");
+        if (request.signal) cancel.abort();
+        if (change) f.ledger.tx(() => f.ledger.putGhost({ ...f.ghost, tools: ["browser_read"] }));
+        return result;
+      });
+      for (const extra of [{ ref: "@e1" }, { checks: ["Ready"] }, { wait_for_text: "Ready" }])
+        expect((await f.call("browser_read", { plan, ...extra })).isError).toBe(true);
+      expect(run).not.toHaveBeenCalled();
+      const result = await f.call("browser_read", { plan });
+      expect(result.output).toEqual([{ type: "text", text: '{"status":"matched","completed":2,"choices":{"2":2}}' }]);
+      const coding = await f.registry.get("browser_read")!.execute({ plan }, {
+        hostConversationId: f.direct.id, taskId: "coding-turn", callId: "coding-plan", assertCurrent() {},
+      }, cancel.signal);
+      expect(cancel.signal.aborted).toBe(true);
+      expect(coding.isError).toBe(true);
+      expect(JSON.stringify(coding.output)).not.toContain("matched");
+      change = true;
+      const revoked = await f.call("browser_read", { plan });
+      expect(revoked.isError).toBe(true);
+      expect(JSON.stringify(revoked.output)).not.toContain("matched");
+      expect((await f.call("browser_read", { plan })).isError).toBe(true);
+      expect(run).toHaveBeenCalledTimes(3);
+      expect(commands(f.root).filter(c => c[0] !== "close" && !(c[0] === "get" && c[1] === "url"))).toEqual([]);
+    } finally { await f.browser.shutdown(); f.ledger.close(); }
+  });
   test("tracked snapshots re-observe, compare only matching filters and guard the combined wait", async () => {
     const f = fixture();
     try {

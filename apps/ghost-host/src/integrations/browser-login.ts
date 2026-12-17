@@ -4,6 +4,8 @@ import { BrowserCdp, type CdpEvent, type CdpDisconnect } from "./browser-cdp.ts"
 import { CanvasObserver, type CanvasAction, type CanvasRead } from "./browser-canvas.ts";
 import type { BrowserLiveInput, LoginDestination } from "./ports.ts";
 import { NoEffect } from "../core/effects.ts";
+import type { PlanResult, TextWatch } from "./browser-plan.ts";
+import { watchDocument } from "./browser-plan-watch.ts";
 import { pageObservation } from "./browser-observation.ts";
 import { chromeLoginScript } from "./login-capture-chrome-script.ts";
 import type { LoginCapture, LoginField, LoginPage, LoginEdit } from "./login-capture.ts";
@@ -45,6 +47,7 @@ export interface LoginObserver {
   canvas?(targetId: string, url: string, request: CanvasRead | CanvasAction, check: () => void): Promise<unknown>;
   mouse?(targetId: string, input: Extract<BrowserLiveInput, { type:"mouse" }>): Promise<void>;
   fillLogin?(page: LoginPage, destination: LoginDestination, value: string): Promise<void>;
+  watchText?(watch: TextWatch): Promise<PlanResult>;
   observePage?(kind: "url" | "title" | "text" | "wait", text?: string): Promise<string | boolean | null>;
   close(): void;
   ownerKey?(key: string): Promise<void>;
@@ -363,6 +366,22 @@ export class ChromeLoginObserver implements LoginObserver {
     if (kind === "wait" && typeof result === "boolean") return result;
     if (kind !== "wait" && typeof result === "string" && result.length <= 48000) return result;
     throw new CommandError("unavailable", "Invalid browser observation");
+  }
+  async watchText(watch: TextWatch) {
+    const roots = this.webRoots(), page = roots[0];
+    if (!page || roots.length !== 1) throw new NoEffect("Use one visible Chrome tab for a read plan");
+    await page.ready;
+    const { sessionId, context, documentId, url } = page;
+    if (context === undefined || !documentId || !/^https?:/.test(url) || new URL(url).origin !== watch.origin)
+      throw new NoEffect("Browser document changed; inspect it again");
+    return watchDocument(this.cdp, {
+      sessionId, executionContextId: context, url, binding: this.binding,
+      current: () => {
+        const current = this.webRoots();
+        return !this.closed && current.length === 1 && current[0] === page &&
+          page.context === context && page.documentId === documentId && page.url === url;
+      },
+    }, watch);
   }
   private webRoots() {
     return [...this.pages.values()].filter(page => !page.parent && page.url !== "chrome://new-tab-page/");

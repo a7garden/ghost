@@ -228,6 +228,25 @@ function ownerFields(kinds: LoginField["kind"][], forms = kinds.map(()=>"form"))
   return {fields,page,populated:(values:string[])=>({...page,fields:fields.map((field,index)=>({...field,length:values[index]!.length,start:values[index]!.length,end:values[index]!.length}))})};
 }
 
+test("HTTP previews mask protected field edits without allowing a credential save", async () => {
+  const saved: unknown[] = [], masks: string[] = [];
+  const capture = new LoginCapture(async login => { saved.push(login); }, value => masks.push(value));
+  const { page, fields, populated } = ownerFields(["username", "password", "sensitive"]);
+  const origin = "http://127.0.0.1:5173";
+  const local = (p: LoginPage) => ({ ...p, origin, url: origin + "/" });
+  const values = ["tester", "synthetic", "123456"];
+  fields.forEach((field, i) => capture.edit(local(page), field, { type: "insert", text: values[i]! }));
+  const current = local(populated(values));
+  capture.edit(current, current.fields[1]!, { type: "insert", text: "-entry" });
+  expect(masks).toContain("synthetic-entry");
+  expect(masks).toContain("123456");
+  const complete = local(populated(["tester", "synthetic-entry", "123456"]));
+  capture.submit(complete, "form");
+  await capture.observe(complete, true);
+  await capture.observe(null, true);
+  expect(saved).toEqual([]);
+});
+
 test("unhinted payment bytes taint that form even with a plausible username/password and after later PAN edits", async () => {
   const saved:unknown[] = [], privateValues:string[] = [];
   const capture = new LoginCapture(async login=>{saved.push({...login});},(value,scope,sensitive)=>{if(sensitive && scope === undefined) privateValues.push(value);});

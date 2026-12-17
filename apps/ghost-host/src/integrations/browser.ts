@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, linkSync, unlinkSync, readFileSync, writeFileSync
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { BrowserControl } from "../../../../vendor/browser-runtime/control.ts";
+import type { ReadPlanRequest } from "./browser-plan.ts";
 import type { Config } from "../config.ts";
 import { CommandError } from "../core/errors.ts";
 import { NoEffect, KnownOutcome } from "../core/effects.ts";
@@ -73,6 +74,7 @@ interface Session {
   ref: BrowserSessionRef;
   control: BrowserControl;
   controlId?: string;
+  plan?: AbortController;
   engine?: BrowserRunOptions["engine"];
   headed: boolean;
   handoffUrl: string | null;
@@ -765,44 +767,7 @@ export class AgentBrowser implements BrowserPort {
       if (argv[0] === "close" && result.ok) { this.disconnect(session, "closed"); this.clearFiles(session); this.sessionMap.delete(ref.conversationId); }
       else if (result.ok && !["get", "snapshot", "screenshot"].includes(argv[0]!)) this.requestChromeFrame(session);
       if ((!session.secrets.length && !session.unknownNumericDigits?.size) || options?.stdin !== undefined || argv[0] === "screenshot") return result;
-      const redactText = (text: string, protocol?: readonly {start:number;end:number}[]) => {
-        let mask: Uint8Array | undefined;
-        const mark = (current: Uint8Array | undefined, start: number, end: number) => {
-          if (protocol) {
-            let low=0, high=protocol.length;
-            while (low<high) { const middle=(low+high)>>>1; if (protocol[middle]!.start<=start) low=middle+1; else high=middle; }
-            const span=protocol[low-1];
-            if (span && end<=span.end) return current;
-          }
-          const next=current ?? new Uint8Array(text.length);
-          next.fill(1,start,end); return next;
-        };
-        // Unknown editors supply no trustworthy cursor/value metadata. A code can
-        // be assembled from old and new fragments, never one inserted packet.
-        // Keep this bounded privacy-only mask out of URL/operation authority checks.
-        if (session.unknownNumericDigits?.size) for (const match of text.matchAll(/\d(?:[\d\s-]*\d)?/g)) {
-          const digits = match[0].replace(/\D/g,"");
-          for (const digit of session.unknownNumericDigits) if (digits.includes(digit)) { mask=mark(mask,match.index,match.index+match[0].length); break; }
-        }
-        // Match every secret against the original string. Replacement markers and protocol tokens
-        // must never split a secret match or become input to another redaction pass.
-        for (const secret of session.secrets) {
-          for (const variant of secret.variants) if (variant) {
-            for (let start = text.indexOf(variant); start >= 0; start = text.indexOf(variant,start+1)) mask=mark(mask,start,start+variant.length);
-          }
-          if (secret.cardPattern) for (const match of text.matchAll(secret.cardPattern)) mask=mark(mask,match.index,match.index+match[0].length);
-        }
-        if (!mask) return text;
-        let output = "";
-        for (let start=0;start<text.length;) {
-          const hidden = mask[start] === 1;
-          let end = start+1;
-          while (end<text.length && (mask[end] === 1) === hidden) end++;
-          output += hidden ? "[redacted]" : text.slice(start,end);
-          start = end;
-        }
-        return output;
-      };
+      const redactText = (text: string, protocol?: readonly {start:number;end:number}[]) => this.redactText(session, text, protocol);
       const redact = (value: unknown): unknown => {
         if (typeof value === "string") return redactText(value);
         if (typeof value === "number") {
@@ -850,6 +815,75 @@ export class AgentBrowser implements BrowserPort {
       } else data=redact(result.data);
       return {ok:result.ok,data,error:result.error === null ? null : redactText(result.error)};
       }, options?.authorize);
+    });
+  }
+  private redactText(session: Session, text: string, protocol?: readonly {start:number;end:number}[]) {
+    let mask: Uint8Array | undefined;
+    const mark = (current: Uint8Array | undefined, start: number, end: number) => {
+      if (protocol) {
+        let low=0, high=protocol.length;
+        while (low<high) { const middle=(low+high)>>>1; if (protocol[middle]!.start<=start) low=middle+1; else high=middle; }
+        const span=protocol[low-1];
+        if (span && end<=span.end) return current;
+      }
+      const next=current ?? new Uint8Array(text.length);
+      next.fill(1,start,end); return next;
+    };
+    // Unknown editors supply no trustworthy cursor/value metadata. A code can
+    // be assembled from old and new fragments, never one inserted packet.
+    // Keep this bounded privacy-only mask out of URL/operation authority checks.
+    if (session.unknownNumericDigits?.size) for (const match of text.matchAll(/\d(?:[\d\s-]*\d)?/g)) {
+      const digits = match[0].replace(/\D/g,"");
+      for (const digit of session.unknownNumericDigits) if (digits.includes(digit)) { mask=mark(mask,match.index,match.index+match[0].length); break; }
+    }
+    // Match every secret against the original string. Replacement markers and protocol tokens
+    // must never split a secret match or become input to another redaction pass.
+    for (const secret of session.secrets) {
+      for (const variant of secret.variants) if (variant) {
+        for (let start = text.indexOf(variant); start >= 0; start = text.indexOf(variant,start+1)) mask=mark(mask,start,start+variant.length);
+      }
+      if (secret.cardPattern) for (const match of text.matchAll(secret.cardPattern)) mask=mark(mask,match.index,match.index+match[0].length);
+    }
+    if (!mask) return text;
+    let output = "";
+    for (let start=0;start<text.length;) {
+      const hidden = mask[start] === 1;
+      let end = start+1;
+      while (end<text.length && (mask[end] === 1) === hidden) end++;
+      output += hidden ? "[redacted]" : text.slice(start,end);
+      start = end;
+    }
+    return output;
+  }
+  verifyText(ref: BrowserSessionRef, request: ReadPlanRequest) {
+    return this.enqueueAgent(ref, async session => {
+      const observer = session.loginObserver, epoch = session.control.epoch;
+      if (!observer?.watchText || session.embedded || session.headed)
+        throw new NoEffect("Read plans require a single live Chrome page; inspect the current page instead");
+      const cancel = new AbortController();
+      const signal = request.signal ? AbortSignal.any([request.signal, cancel.signal]) : cancel.signal;
+      const authorize = () => {
+        if (signal.aborted || this.stopping || session.control.mode !== "agent" || session.control.epoch !== epoch ||
+            session.ownerBusy || session.secretGate || session.loginNeedsRecovery || observer.ended ||
+            observer !== session.loginObserver || this.sessionMap.get(ref.conversationId) !== session)
+          throw new NoEffect("Browser observation interrupted; take a fresh snapshot");
+        request.authorize();
+      };
+      session.plan = cancel;
+      try {
+        authorize();
+        if (session.captureArmed) await this.capture(session);
+        authorize();
+        const advance = request.program(performance.now());
+        const result = await observer.watchText({
+          origin: request.origin, signal, authorize,
+          sample: body => advance(this.redactText(session, body), performance.now()),
+        });
+        authorize();
+        try { this.checkBudget(session); }
+        catch { await this.stopDownloads(session); throw new CommandError("unavailable", "Browser download limit exceeded; session closed"); }
+        return result;
+      } finally { session.plan = undefined; }
     });
   }
   takeoverTicket(ref: BrowserSessionRef) {
@@ -1028,6 +1062,7 @@ export class AgentBrowser implements BrowserPort {
     finally { session.modelCaptureDepth = (session.modelCaptureDepth ?? 1) - 1; await session.loginObserver?.updateMode?.(); }
   }
   private ownerActivity(session: Session) {
+    session.plan?.abort();
     session.loginObserver?.invalidateCanvas?.();
     const activity = "The owner used this browser. Cached refs and observations were discarded; take a fresh browser_snapshot before acting.";
     if (!session.notice?.includes(activity)) session.notice = `${session.notice ?? ""}\n${activity}`.trim();
@@ -1403,6 +1438,7 @@ export class AgentBrowser implements BrowserPort {
       if (this.sessionMap.get(ref.conversationId) !== session || epoch !== session.control.epoch || generation !== (session.ownerGeneration ?? 0)) throw new CommandError("conflict","Browser input session changed; use the fresh page");
       if(input.type==="viewport" && session.embedded){this.requestChromeFrame(session);return;}
       if (input.type === "viewport") {
+        session.plan?.abort();
         session.bridge?.renderer?.invalidate();
         session.ownerBusy = this.invoke(session,["set","viewport",String(input.width),String(input.height)]).then(result => {
           if (!result.ok) throw new CommandError("unavailable","Browser viewport could not resize");
@@ -1531,6 +1567,7 @@ export class AgentBrowser implements BrowserPort {
     const current = this.existing(ref);
     const epoch = current.control.begin("agent");
     if (epoch === null) throw new CommandError("conflict", "Browser control is already changing");
+    current.plan?.abort();
     current.loginObserver?.invalidateCanvas?.();
     try {
       await this.enqueueSession(ref, async session => {
@@ -1554,6 +1591,7 @@ export class AgentBrowser implements BrowserPort {
     if (previous !== "agent" && previous !== "owner") throw new CommandError("conflict", "Browser control is already changing");
     const epoch = current.control.begin(previous);
     if (epoch === null) throw new CommandError("conflict", "Browser control is already changing");
+    current.plan?.abort();
     try {
       const result = await this.finishHandoff(ref, authorize);
       authorize?.();
@@ -1622,6 +1660,7 @@ export class AgentBrowser implements BrowserPort {
     if (this.shutdownPromise) return this.shutdownPromise;
     this.stopping = true;
     const profiles = [...this.sessionMap.values()].map(async session => {
+      session.plan?.abort();
       if (session.profile) await session.profile.checkpoint();
       this.disconnect(session, "shutdown");
     });

@@ -39,7 +39,7 @@ All browser and vault tools are selectable and part of the default allow-list fo
 | `browser_open {url}` | direct, work | http(s) navigation (read); public guard or an [isolated configured development preview](local-operations.md#development-preview) in an unused session |
 | `browser_snapshot {interactive?, selector?, track?, since?, wait_for_text?}` | direct, work | bounded accessibility tree with fresh `@eN` refs. `track` issues an ID; pass the latest ID as `since` with the same filters for a line patch or no-change notice. Missing/expired bases return the tree. `wait_for_text` also requires `browser_wait` and checks the page before snapshotting; a timeout does not justify repeating a write. |
 | `browser_screenshot {full_page?, canvas?, since?}` | direct, work | viewport or full page. Instead, use `canvas:1` for the first visible top-frame canvas (up to 32, light DOM then discovered open shadow roots). The composited PNG includes occlusions. Returns CSS-pixel bounds, count and a view ID; `since:view` omits the image only on an exact fresh match. Use the full viewport or owner handoff for iframes, hidden or constantly changing surfaces. |
-| `browser_read {ref?, checks?, wait_for_text?}` | direct, work | Bounded text. With `checks`, compare 1–128 exact substrings (≤256 characters each) against **one** fresh redacted read and return `{checked, not_observed}` with 1-based missing positions instead of page content. Absence in this output is not proof a write failed. Optional `wait_for_text` requires `browser_wait` and cannot be combined with a ref. |
+| `browser_read {ref?, checks?, wait_for_text?, plan?}` | direct, work | Bounded text. With `checks`, compare 1–128 exact substrings (≤256 characters each) against **one** fresh redacted read and return `{checked, not_observed}` with 1-based missing positions instead of page content. Absence in this output is not proof a write failed. Optional `wait_for_text` requires `browser_wait` and cannot be combined with a ref. Use `plan` alone for an ordered watch (below). |
 | `browser_click {ref}` · `browser_fill {ref, text}` · `browser_type {ref, text}` · `browser_press {key}` · `browser_select {ref, values}` · `browser_check {ref, checked}` | direct, work | journaled effect |
 | `browser_scroll {direction, amount?}` · `browser_navigate {action}` · `browser_tabs {action, index?, url?}` · `browser_wait {ms?, text?, ref?}` | direct, work | read (tab close/new are journaled) |
 | `browser_upload {ref, path}` · `browser_download {ref, name}` | work | journaled; files only inside the Work workspace (`downloads/`) |
@@ -72,6 +72,20 @@ All browser and vault tools are selectable and part of the default allow-list fo
 | `mail_read {account, mailbox, uid}` | direct, work | bounded message text as untrusted content; no read flags changed |
 | `mail_update {account, mailbox, uids, action, target?}` | direct, work | journaled seen/unseen/flag/unflag/archive/trash/move |
 | `mail_send {account, to, cc?, bcc?, subject, text, reply_to?}` | direct, work | owner-approved send/reply; uncertain SMTP outcomes are never replayed |
+
+### Ordered browser reads
+
+For one asynchronous operation on an already open page, prefer one watch over repeated requests:
+
+```json
+{"plan":{"steps":[{"all":["Exporting"]},{"all":["Report"],"any":["Ready","Queued"]}],"stop_on":["Export failed"],"confirm_ms":150,"timeout_ms":8000}}
+```
+
+Pass this to `browser_read` without other arguments. Both `browser_read` and `browser_wait` must remain allowed. Use `checks` instead for simultaneous facts. Steps match case-sensitive substrings in the redacted body. If both lists are set, all of `all` and at least one of `any` must match. The first step may match immediately; later steps need a nonmatch followed by a match. Use a real initial milestone, not an old success banner. A sampled `stop_on` match takes priority. Confirmation rechecks the final match and its first matching alternative after the specified interval; an observed mismatch resets it.
+
+Results contain only `status` (`matched`, `stopped` or `timeout`), `completed` step count, optional `choices` (step → first matching alternative) and optional `stop` index. Indexes start at 1. A timeout is inconclusive. Never use this to retry a submission automatically.
+
+One visible headless Chrome tab and document, up to 48,000 body characters, 128 terms total across steps and stop conditions (256 characters per term). Timeout 100–12,000 ms (default 5,000), confirmation 0–2,000 ms (default 0, less than timeout). Navigation, tab changes and manual takeover interrupt the plan. Rapid transient states can be missed. No input or effect is part of a plan.
 
 ## Owner API (vault)
 

@@ -69,8 +69,12 @@ export class LoginCapture {
   }
   edit(page: LoginPage, field: LoginField, edit: LoginEdit, allowed = true) {
     if (allowed && edit.type === "insert") this.protectPan(page,edit.text,field.form);
-    if (!this.validPage(page) || !page.fields.some(entry => entry.id === field.id) || field.kind === "submit") return;
+    // Privacy applies even to a local HTTP preview. Track only protected
+    // fields there, never usernames or any saveable credential pair.
     const secret = field.kind === "password" || field.kind === "sensitive";
+    const secure = this.validPage(page);
+    if (!secure && !(secret && this.validPage(page, "http:"))) return;
+    if (!page.fields.some(entry => entry.id === field.id) || field.kind === "submit") return;
     this.dropOwnerPair();
     if (!allowed || edit.type === "unknown") this.dropCandidate();
     const key = `${page.targetId}:${page.documentId}:${field.id}`;
@@ -82,7 +86,7 @@ export class LoginCapture {
       entry = {page,field,value:"",privacyValue:"",known:field.length === 0,sequence:0,redactionOnly,pan};
     }
     if (!entry) entry = {page,field,value:"",privacyValue:"",known:field.length === 0,sequence:0,redactionOnly:field.kind !== "username" && field.kind !== "password",pan:false};
-    entry.redactionOnly ||= !allowed || field.kind !== "username" && field.kind !== "password";
+    entry.redactionOnly ||= !secure || !allowed || field.kind !== "username" && field.kind !== "password";
     if (entry.pan) this.blockPayment(page,field.form);
     if (!allowed || edit.type === "unknown" || field.start === null || field.end === null || field.start < 0 || field.end < field.start || field.end > field.length) {
       if (edit.type === "insert" && secret) this.redact(edit.text,undefined,field.kind === "sensitive");
@@ -121,7 +125,7 @@ export class LoginCapture {
     if (edit.type === "insert" && !entry.known && secret) this.redact(edit.text,undefined,field.kind === "sensitive");
     entry.field = field; entry.page = page; entry.sequence = ++this.sequence;
     this.fields.set(key,entry);
-    this.ownerPair = this.pair(page,field.form);
+    if (secure) this.ownerPair = this.pair(page,field.form);
   }
   submit(page: LoginPage, form: string) {
     if (!this.validPage(page)) return;
@@ -166,6 +170,7 @@ export class LoginCapture {
     }
   }
   private pair(page: LoginPage, form: string): Candidate | null {
+    if (!this.validPage(page)) return null;
     if (this.paymentForms.has(this.formKey(page)) || this.paymentForms.has(this.formKey(page,form))) return null;
     const same = [...this.fields.values()].filter(entry => {
       const current = page.fields.find(field => field.id === entry.field.id);
@@ -183,9 +188,9 @@ export class LoginCapture {
     if (this.candidate && (this.candidate.formKey === key || form === undefined && this.candidate.targetId === page.targetId && this.candidate.documentId === page.documentId)) this.dropCandidate();
     if (this.ownerPair && (this.ownerPair.formKey === key || form === undefined && this.ownerPair.targetId === page.targetId && this.ownerPair.documentId === page.documentId)) this.dropOwnerPair();
   }
-  private validPage(page: LoginPage) {
+  private validPage(page: LoginPage, protocol: "https:" | "http:" = "https:") {
     if (!page || typeof page !== "object" || Object.keys(page).some(key => !["targetId", "documentId", "url", "origin", "fields", "focused", "clicked"].includes(key)) || typeof page.targetId !== "string" || typeof page.documentId !== "string" || typeof page.url !== "string" || typeof page.origin !== "string" || !Array.isArray(page.fields)) return false;
-    try { const url = new URL(page.url); return url.protocol === "https:" && url.origin === page.origin && !url.username && !url.password; } catch { return false; }
+    try { const url = new URL(page.url); return url.protocol === protocol && url.origin === page.origin && !url.username && !url.password; } catch { return false; }
   }
   private dropCandidate() { if (this.candidate) { this.candidate.password = ""; this.candidate.username = ""; } this.candidate = null; }
   private dropOwnerPair() { if (this.ownerPair) { this.ownerPair.password = ""; this.ownerPair.username = ""; } this.ownerPair = null; }
