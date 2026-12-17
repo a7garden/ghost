@@ -14,8 +14,8 @@ const text = (summary: string): ToolExecutionResult => ({ output: [{ type: "text
 export function activityTools(core: Core): Extension {
   const propose = defineTool({
     name: "activity_propose",
-    description: "Propose an ongoing activity in this conversation's project. Only the main can activate a read-only rule without owner approval. Standing external effects or PC execution always require owner approval.",
-    parameters: Type.Object({ ...Type.Omit(ActivityConfig, ["ghostId"]).properties, ghost_id: Type.Optional(ActivityConfig.properties.ghostId) }),
+    description: "Propose an ongoing activity in this conversation's project. Read-only rules can activate without owner approval. Standing external effects or PC execution always require owner approval.",
+    parameters: Type.Object({ ...Type.Omit(ActivityConfig, ["ghostId"]).properties, ...(core.singleGhost ? {} : { ghost_id: Type.Optional(ActivityConfig.properties.ghostId) }) }),
     replay: "unsafe",
     async execute(args, api) {
       try {
@@ -24,7 +24,7 @@ export function activityTools(core: Core): Extension {
         if ((scope.conversation.scopeId != null || !scope.ghost.isDefault) && (!args.scopeId || scope.conversation.scopeId !== args.scopeId)) throw forbidden("The activity must stay in this conversation's project");
         const { ghost_id, ...input } = args;
         if (!scope.ghost.isDefault && ghost_id !== undefined && ghost_id !== scope.ghost.id) throw forbidden("A project participant cannot configure another Ghost's trigger");
-        const config = { ...input, ghostId: ghost_id ?? scope.ghost.id };
+        const config = { ...input, ghostId: !core.singleGhost && typeof ghost_id === "string" ? ghost_id : scope.ghost.id };
         if (JSON.stringify(config).length > 32768) throw invalid("Activity proposal exceeds the owner review size limit; shorten its prompt or criteria. Nothing was activated.");
         const authority = core.activities.proposalAuthority(config);
         const readOnly = config.policy.externalActions === "deny" && config.execution.kind !== "host" && config.tools.every((tool) => ["read", "web_search", "web_read", "skill_read", "host_status", "host_services", "host_disk_scan", "host_disk_usage", "host_list", "host_read", "host_nodes", "toss_read", "activity_read"].includes(tool));

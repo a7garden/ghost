@@ -14,7 +14,7 @@ import { createHostMcpClients, McpClients } from "../src/integrations/mcp.ts";
 import { SourceConnections } from "../src/integrations/activity-sources.ts";
 import { createVault } from "../src/stores/vault.ts";
 import { DEFAULT_RULES } from "../src/core/policy.ts";
-import { harness, hostTaskId } from "./support.ts";
+import { harness, hostTaskId, noSandbox } from "./support.ts";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { randomUUID } from "node:crypto";
@@ -39,6 +39,19 @@ async function discover(tools: ToolSet, conversation: Conversation, ghost: Ghost
   expect(result.isError).toBeFalsy();
   return found;
 }
+
+test("combined builtin names resolve separately and keep the requested order", async () => {
+  const h = harness();
+  try {
+    const ghost = h.core.createGhost({ name: "Ghost", persona: "", tools: ["work_list", "work_inspect", "metrics_read"] });
+    const chat = h.ledger.conversation(ghost.directConversationId);
+    h.ledger.setPiConversationId(chat.id, "1");
+    const tools = createToolSet({ core: h.core, sandbox: noSandbox as never, memory: null, documents: null, skills: null });
+    const names = async (query: string) => (await discover(tools, chat, ghost, query)).map(tool => tool.name);
+    expect(await names("work_inspect work_list work_inspect")).toEqual(["work_inspect", "work_list"]);
+    expect(await names("status metrics recent runs latency")).toContain("metrics_read");
+  } finally { h.core.stop(); await h.core.idle(); h.ledger.close(); }
+});
 
 function setup(connectGate?: Promise<void>) {
   const h = harness();

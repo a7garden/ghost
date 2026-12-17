@@ -758,6 +758,32 @@ test("owner input in project B does not cancel project A's scheduled result", as
   } finally { release.resolve(); await f.close(); }
 });
 
+test("only the active, unscoped owner input recalls relevant private evidence, including after reopening", async () => {
+  const f = await fixture(undefined, undefined, true, true);
+  try {
+    const observed: string[] = [];
+    const cid = f.ghost.directConversationId;
+    f.ledger.tx(() => f.ledger.putScope(scope("isolated")));
+    for (const [id, body] of [["corrections/form", "인보이스에는 날짜 먼저 CORRECTED"], ["facts/other", "garden lighting UNRELATED"]] as const) {
+      f.memory!.write({ ghostId: f.ghost.id, actor: "host", path: `/me/${id}.md`, content: body, expectedHash: null, operationId: id, reason: "test" });
+    }
+    for (const [i, text] of ["인보이스에는 어떤 순서가 맞아?", "인보이스에는?", "lighting", "인보이스에는?"].entries()) {
+      if (i === 2) await f.reopen();
+      f.faux.setResponses([context => {
+        observed.push(getCurrentSystemPrompt(context.messages));
+        return fauxAssistantMessage(`ok ${i}`);
+      }]);
+      const done = message(f.engine, cid, m => m.text === `ok ${i}`);
+      await f.engine.submit(cid, { text, origin: "owner", requestId: `recall-${i}`, scopeId: i === 1 ? "isolated" : null });
+      await done;
+    }
+    expect(observed.map(s => s.includes("CORRECTED"))).toEqual([true, false, false, true]);
+    expect(observed.map(s => s.includes("UNRELATED"))).toEqual([false, false, true, false]);
+    expect(observed[0]).toContain('"trust":"untrusted"');
+    expect(f.memory!.read(f.ghost.id, "/me/corrections/form.md")!.reads).toBe(0);
+  } finally { await f.close(); }
+});
+
 test("project transcripts stay out of unscoped Ghost memory after restart", async () => {
   const f = await fixture(undefined, undefined, true);
   try {

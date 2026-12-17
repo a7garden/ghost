@@ -117,9 +117,9 @@ export function sentMail(ledger: Ledger, workId: string) {
 }
 
 /** A Core over a fresh ledger with a fake engine attached. */
-export function harness(path = ":memory:", artifacts: ArtifactStore = new MemoryArtifacts(), packagesRoot: string | null = null) {
+export function harness(path = ":memory:", artifacts: ArtifactStore = new MemoryArtifacts(), packagesRoot: string | null = null, singleGhost = false) {
   const ledger = new Ledger(path);
-  const core = new Core({ ledger, artifacts, sandbox: noSandbox, secrets: new MemorySecrets(), log: () => {}, packagesRoot });
+  const core = new Core({ ledger, artifacts, sandbox: noSandbox, secrets: new MemorySecrets(), log: () => {}, packagesRoot, singleGhost });
   const engine = new FakeEngine();
   core.attach(engine);
   return { ledger, core, engine, artifacts };

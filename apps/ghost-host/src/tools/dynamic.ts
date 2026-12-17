@@ -19,6 +19,26 @@ const BUILTINS: Readonly<Record<string, true>> = Object.fromEntries(GHOST_TOOLS.
 const CORE_TOOLS = new Set(["complete", "ask_owner", "ask_parent", "ask_peer", "answer_question", "work_create", "work_list", "work_inspect", "work_update", "work_cancel", "delegate", "skill_read", "decision_settle", "work_status", "work_decide", "capability_request", "plan_next", "verdict"]);
 const searchKey = (value: string): string => value.toLowerCase().replace(/[_.-]+/g, " ").trim().replace(/\s+/g, " ");
 const searchRank = (name: string, query: string): number => name === query ? 0 : name.startsWith(query) ? 1 : name.includes(query) ? 2 : 3;
+/** Exact names can be requested together. The Host still filters every candidate against live grants. */
+export function namedTools(tools: ToolRegistration[], raw: string): ToolRegistration[] {
+  const exact = tools.find(tool => searchKey(tool.name) === searchKey(raw));
+  if (exact) return [exact];
+  const words = raw.toLowerCase().split(/[\s,]+/).slice(0, 8);
+  if (!words.some(word => word.includes("_"))) return [];
+  const names = new Set(words);
+  return [...names].flatMap(name => tools.filter(tool => tool.name === name));
+}
+
+export function keywordTools(tools: ToolRegistration[], raw: string): ToolRegistration[] {
+  const query = searchKey(raw);
+  const tokens = query.split(" ").slice(0, 8);
+  const matches = tools.filter(tool => tokens.every(token => searchKey(`${tool.name} ${tool.description}`).includes(token)));
+  if (matches.length) return matches.sort((a, b) => searchRank(searchKey(a.name), query) - searchRank(searchKey(b.name), query));
+  // A sentence is not an AND query when one distinctive word matches a tool family.
+  return tools.filter(tool => !/^(?:mcp|conn)\./.test(tool.name) &&
+    tokens.some(token => token.length >= 4 && searchKey(tool.name).split(" ").includes(token)));
+}
+
 interface McpInput { serverId: string; tool: string; args: Record<string, unknown>; authority: string }
 function responseText(result: McpCallResult): string {
   const body = result.content.map(item => item.type === "text" ? item.text : item.type === "resource_link" ? `${item.name}: ${item.uri}` : "[image omitted from text result]").join("\n");
@@ -34,27 +54,21 @@ export class DynamicCapabilities {
 
   constructor(private readonly core: Core, private readonly mcp: McpPort | null, private readonly alias: Parameters<typeof createConnectionAlias>[1], private readonly harden: (extension: Extension) => Extension = extension => extension) {
     this.extension = harden(defineExtension({ name: "ghost.tool-search", tools: [defineTool({
-      name: "tool_search", description: "Load tools for an action you need now. Use an exact tool name or short English keyword such as schedule, work, memory, document, browser or a service name. No search is needed to answer a plain question.",
+      name: "tool_search", description: "Load tools for an action you need now. Use exact names separated by spaces. Examples: work_list work_inspect, work_create, memory_search memory, metrics_read, goal_list, code_agents. Otherwise use one short English keyword or service name. No search is needed to answer a plain question.",
       parameters: Type.Object({ query: Type.String({ minLength: 1, maxLength: 200 }), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })) }), replay: "safe",
       execute: async (args, api) => {
         try {
           const scope = scopeOf(core, api);
           const query = searchKey(args.query);
           if (!query) throw invalid("Search needs a tool or task keyword");
-          const tokens = query.split(" ").slice(0, 8);
           const builtins = this.catalogs.get(scope.conversation.id) ?? [];
           const load = this.load;
           if (!load) throw invalid("Tool loading is unavailable");
           const direct = scope.conversation.kind === "direct";
-          const exact = builtins.find(tool => searchKey(tool.name) === query);
-          const install = (candidates: ToolRegistration[], limit: number) => load(Number(api.conversationId), candidates, limit);
-          // A known builtin never needs an MCP round trip, even if it is no longer offered here.
-          const installed = exact ? await install([exact], 1) : await install(
-            (await this.catalog(scope.conversation, scope.ghost, scope.work, builtins))
-              .filter(tool => tokens.every(token => searchKey(`${tool.name} ${tool.description}`).includes(token)))
-              .sort((a, b) => searchRank(searchKey(a.name), query) - searchRank(searchKey(b.name), query)),
-            args.limit ?? (direct ? 3 : 10),
-          );
+          const named = namedTools(builtins, args.query);
+          // Exact builtins do not contact external servers, including after grant revocation.
+          const candidates = named.length ? named : keywordTools(await this.catalog(scope.conversation, scope.ghost, scope.work, builtins), query);
+          const installed = await load(Number(api.conversationId), candidates, args.limit ?? (direct ? 3 : 10));
           if (!direct) {
             const selected = this.loaded.get(scope.conversation.id) ?? new Set<string>();
             for (const tool of installed) selected.add(tool.name);

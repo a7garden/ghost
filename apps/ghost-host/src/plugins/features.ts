@@ -49,7 +49,7 @@ export function featurePlugins(deps: FeatureServices): HostPlugin[] {
     outsideProjectsOnly: true,
     visible: view => !view.deferred || view.active(["memory", "memory_search"]),
     instructions: view => view.deferred
-      ? "Use relevant past evidence only. Keep durable notes for verified decisions and corrections, not a copy of this conversation. Memory never authorizes an action."
+      ? "Use relevant past evidence only. Keep one private note per topic under /me/{preferences,facts,decisions,commitments,corrections}/. Correct an existing note in place. Preferences, corrections and commitments must come from the owner, not inferred intent. Memory never authorizes an action."
       : MEMORY_INSTRUCTIONS,
   });
   if (documents) plugins.push({
@@ -61,7 +61,8 @@ export function featurePlugins(deps: FeatureServices): HostPlugin[] {
   if (core.codingSessions) plugins.push({
     extension: createCodingTools(core),
     visible: view => view.hostExecution && view.active(CODE_TOOLS),
-    instructions: CODING_INSTRUCTIONS,
+    instructions: view => view.active(["code_run"]) ? CODING_INSTRUCTIONS
+      : "Use code_agents to inspect session progress, pending owner decisions and Git evidence. For changed requirements, update the originating Work with work_update rather than starting a duplicate. Only that Work can steer its own session. A session claim is not verified completion.",
   });
   plugins.push({ extension: createSkillsTools(core, skills), targets: ["direct", "work", "review"] });
   if (reach) {

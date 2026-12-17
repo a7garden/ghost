@@ -177,6 +177,7 @@ export function createDirectTools(core: Core): Extension {
     description: "Edit a Work created in this conversation: title, brief, done-criteria, or lower its execution budget. A budget is raised once, with work_decide on the paused Work; the due date is the owner's alone.",
     parameters: Type.Object({
       work_id: Type.String({ minLength: 1, description: "The Work's id" }),
+      ...(core.singleGhost ? { guidance: Type.Optional(Type.String({ minLength: 1, maxLength: 4000, description: "In-scope follow-up for a running Work, including coding. Send alone, without changing the brief, authority or acceptance." })) } : {}),
       title: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
       brief: Type.Optional(Type.String({ minLength: 1, maxLength: 32768 })),
       criteria: Type.Optional(Type.String({ maxLength: 8192, description: "Replaces the done-criteria; checks and reviewer are not editable here" })),
@@ -187,6 +188,37 @@ export function createDirectTools(core: Core): Extension {
       try {
         const scope = requireAllowed(core, api, "work_update");
         const work = requireOrigin(core, scope, args.work_id);
+        if (args.guidance !== undefined) {
+          const note = typeof args.guidance === "string" ? args.guidance.trim() : "";
+          if (!core.singleGhost || !note || !api.callId || Object.keys(args).some(key => key !== "work_id" && key !== "guidance")) {
+            throw invalid("send guidance alone with the work_id");
+          }
+          const target = work.conversationId;
+          const turn = () => core.ledger.setting<{ scopeId: string | null; origin: string; requestId: string } | null>(`context:${scope.conversation.id}`, null);
+          const request = turn()?.requestId;
+          const authorize = () => {
+            const current = requireAllowed(core, api, "work_update");
+            const live = requireOrigin(core, current, work.id);
+            const input = turn();
+            if (current.conversation.kind !== "direct" || current.ghost.state !== "active" || !request || input?.origin !== "owner" || input.requestId !== request
+              || (current.conversation.scopeId ?? input.scopeId) !== live.scopeId || current.ghost.id !== live.ghostId
+              || live.parentId || live.activityId || !target || live.conversationId !== target || live.revision !== work.revision
+              || live.state !== "running" || live.hold !== null || (live.deadlineAt !== null && live.deadlineAt <= Date.now())
+              || core.effects.unresolved(live.id).length || core.ledger.pendingDecisions({ workId: live.id }).length) {
+              throw forbidden("guidance requires a live ordinary Work in the owner's current conversation, without pending decisions or effects");
+            }
+          };
+          authorize();
+          if (!target) throw conflict("Work has no conversation");
+          await core.openConversation(target);
+          authorize();
+          await core.engine.submit(target, {
+            text: `Follow-up within the original brief, not new authorization or acceptance: ${JSON.stringify(note)}. If coding, continue only your existing session, respecting pending dialogs.`,
+            requestId: idFor(scope.conversation.id, `guidance:${api.callId}`), sourceConversationId: scope.conversation.id,
+            origin: "work", steer: true,
+          }, authorize);
+          return text("Guidance sent to the existing Work. Execution and verification are still pending.");
+        }
         const acceptance = args.criteria === undefined ? undefined : { ...work.acceptance, criteria: args.criteria };
         if (args.budget_minutes !== undefined && args.budget_minutes > work.budgetMinutes) {
           throw forbidden("a budget is extended once with work_decide on the paused Work; lower it here or split the Work");
@@ -239,7 +271,7 @@ export function createDirectTools(core: Core): Extension {
 
   return defineExtension({
     name: "ghost.direct",
-    tools: [workCreate, workList, workInspect, workUpdate, workCancel, workDecideTool(core), askOwnerTool(core), ghostList],
+    tools: [workCreate, workList, workInspect, workUpdate, workCancel, workDecideTool(core), askOwnerTool(core), ...(core.singleGhost ? [] : [ghostList])],
   });
 }
 

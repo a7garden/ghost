@@ -36,7 +36,17 @@ export function createCodingTools(core: Core): Extension {
         };
         let scope = authorize();
         const embedded = core.codingSessions;
-        const visible = () => new Set(visibleWorks(core, scope).map((work) => work.id));
+        const project = () => scope.conversation.scopeId ?? scope.work?.scopeId ??
+          core.ledger.setting<{ scopeId?: string | null }>(`context:${scope.conversation.id}`, {}).scopeId ?? null;
+        const visible = () => {
+          const selected = project();
+          return new Set(visibleWorks(core, scope)
+            .filter(work => !core.singleGhost || (selected === null || work.scopeId === selected) &&
+              (!scope.work || work.rootId === scope.work.rootId))
+            .map(work => work.id));
+        };
+        const readable = (session: CodingSession, ids: Set<string>) => session.workId === null
+          ? !core.singleGhost || (!scope.work && project() === null) : ids.has(session.workId);
         const summarize = (session: CodingSession, canSee: Set<string>) => ({
           id: session.id, title: session.title, state: session.state, cwd: session.cwd, branch: session.branch,
           pendingDialog: session.pendingDialog !== null,
@@ -46,14 +56,14 @@ export function createCodingTools(core: Core): Extension {
         if (args.session !== undefined) {
           const session = embedded?.get(args.session);
           if (!embedded || !session) throw new NoEffect(`embedded session ${args.session} is not available`);
-          if (session.workId !== null && !visible().has(session.workId)) throw new NoEffect(`session ${session.id} belongs to a Work this conversation cannot see`);
+          if (!readable(session, visible())) throw new NoEffect(`session ${session.id} belongs to a Work this conversation cannot see`);
           const items = embedded.items(session.id, { limit: 20 });
           const changes = await embedded.changes(session.id).catch(() => null);
           scope = authorize();
           const current = embedded.get(session.id);
           if (!current || current.workId !== session.workId || current.turn !== session.turn) throw new NoEffect("the embedded session changed during inspection; read again");
           const canSee = visible();
-          if (current.workId !== null && !canSee.has(current.workId)) throw new NoEffect("this conversation can no longer see the session's Work");
+          if (!readable(current, canSee)) throw new NoEffect("this conversation can no longer see the session's Work");
           const claim = items.findLast((item) => item.kind === "assistant" && !item.streaming && item.text.trim());
           report.detail = {
             session: summarize(current, canSee),
@@ -74,7 +84,10 @@ export function createCodingTools(core: Core): Extension {
           };
         }
         const canSee = visible();
-        report.sessions = embedded?.list().map((session) => summarize(session, canSee)) ?? [];
+        const sessions = embedded?.list().filter(session => !core.singleGhost || readable(session, canSee)) ?? [];
+        if (core.singleGhost) sessions.sort((a, b) => Number(!!b.pendingDialog) - Number(!!a.pendingDialog) || b.updatedAt - a.updatedAt);
+        report.sessions = sessions.slice(0, core.singleGhost ? 24 : sessions.length).map(session => summarize(session, canSee));
+        if (sessions.length > report.sessions.length) Object.assign(report, { omitted: sessions.length - report.sessions.length });
         return text(JSON.stringify(report));
       } catch (error) {
         return errorResult(error);

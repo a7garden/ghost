@@ -111,6 +111,10 @@ export function readProposal(output: string, snapshot: MemorySnapshot): Proposal
         throw new Error(`Memory proposal rejected; no changes committed and cursor retained. ${path}: ${failure}`);
       }
     }
+    if (/^\/me\/(preferences|corrections|commitments)\//.test(path) && !sources.some(source =>
+      snapshot.history.some(row => row.conversationId === source.conversationId && row.id === source.messageId && row.role === "user" && row.origin === "owner"))) {
+      throw new Error(`${path} needs direct owner evidence`);
+    }
     return { path, content: change.content as string | null, sources, reason: change.reason };
   });
   return { changes, report: proposal.report };

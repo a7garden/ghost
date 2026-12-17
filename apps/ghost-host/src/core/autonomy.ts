@@ -45,6 +45,8 @@ interface Stored extends AutonomyPlan {
   observed: number | null;
   /** Monotonic ledger boundary of the prepared prompt, including equal/backward wall-clock changes. */
   observedSeq: number | null;
+  /** Single Ghost observes one responsibility scope at a time. */
+  observations?: { scopeId: string | null; at: number; seq: number }[];
 }
 
 export interface PlanInput {
@@ -148,7 +150,7 @@ export class Autonomy {
 
   /** Whether this Ghost plans its teammates' looks: the active main Ghost only. */
   plansTeam(ghost: Ghost): boolean {
-    return isMain(ghost);
+    return !this.core.singleGhost && isMain(ghost);
   }
 
   setEnabled(ghostId: string, enabled: boolean): AutonomyPlan {
@@ -277,7 +279,7 @@ export class Autonomy {
     if (!this.core.duty.onDuty(now)) return;
     const ledger = this.core.ledger;
     const busy = (ghost: Ghost) => ledger.conversations({ ghostId: ghost.id }).some((conversation) => (conversation.id === ghost.directConversationId || conversation.kind === "wake") && conversation.busy);
-    const ghosts = this.ghosts().filter((ghost) => ghost.state === "active");
+    const ghosts = this.ghosts().filter((ghost) => ghost.state === "active" && (!this.core.singleGhost || ghost.isDefault));
     if (!this.seeded) {
       // After a restart, self-directed turns Pi resumes still hold their slots, however long they run.
       this.seeded = true;
@@ -325,12 +327,23 @@ export class Autonomy {
       const due = now >= plan.nextAt;
       const early = !due && moved.length > 0 && (plan.lastWakeAt === null || now - plan.lastWakeAt >= WATCH_GAP);
       if (!due && !early) continue;
-      // A wake takes the project that moved, else the single one its plan watches.
-      const scopeId = moved[0]?.space.id ?? (plan.watch.length === 1 ? plan.watch[0]! : null);
-      // With no open owner goal and nothing in flight, a plan's own clock is not a reason to wake: a change in a watched project, the owner or a teammate is.
-      // The plan's text is dropped with the wake it asked for, so a stale intent cannot come back when a goal appears.
-      if (due && moved.length === 0 && plan.setBy !== "main" && !this.core.goals.goals().some((goal) => goal.state === "active")
-        && !ledger.worksInState("queued", "running", "verifying").some(work => this.liveForWake(work, ghost, scopeId))) {
+      const single = this.core.singleGhost;
+      const goals = this.core.goals.goals().filter(goal => goal.state === "active" &&
+        (!single || goal.scopeId === null || scopes.get(goal.scopeId)?.state === "active"));
+      const live = ledger.worksInState("queued", "running", "verifying");
+      let scopeId = moved[0]?.space.id ?? (plan.watch.length === 1 ? plan.watch[0]! : null);
+      if (single && !moved.length && due) {
+        // An explicit check keeps its target. Otherwise give the least recently
+        // observed responsibility a turn without adding wakes or changing grants.
+        const targets = new Set(goals.map(goal => goal.scopeId));
+        if (live.some(work => this.liveForWake(work, ghost, scopeId))) targets.add(scopeId);
+        if (plan.setBy !== "self" || !targets.has(scopeId)) {
+          const last = new Map(plan.observations?.map(row => [row.scopeId, row.at]));
+          scopeId = [...targets].sort((a, b) => (last.get(a) ?? 0) - (last.get(b) ?? 0))[0] ?? null;
+        }
+      }
+      if (due && !moved.length && (single || plan.setBy !== "main") && !goals.some(goal => !single || goal.scopeId === scopeId)
+        && !live.some(work => this.liveForWake(work, ghost, scopeId))) {
         this.update(ghost.id, (stored) => (stored.revision === plan.revision ? { ...stored, nextAt: now + FALLBACK, intent: "", setBy: "host" } : stored));
         continue;
       }
@@ -346,16 +359,21 @@ export class Autonomy {
       if (this.awake.size >= this.core.ledger.limits().concurrentWakes) break;
       const observedSeq = ledger.seq();
       const sources = new Set<string>();
-      const text = await this.prompt(ghost, plan, due, moved, now, scopeId, sources);
+      const changes = single ? moved.filter(item => item.space.id === scopeId) : moved;
+      const text = await this.prompt(ghost, plan, due, changes, now, scopeId, sources);
       const seen = { ...plan.heads };
-      for (const item of moved) seen[`${item.space.id}:${item.path}`] = item.to;
+      for (const item of changes) seen[`${item.space.id}:${item.path}`] = item.to;
       // Recorded before submission; skipped when the owner or the Ghost changed the plan meanwhile.
       let pending = null as PendingWake | null;
       this.update(ghost.id, (stored) => {
         if (stored.revision !== plan.revision || !stored.enabled || stored.pending) return stored;
         pending = { requestId: `autonomy:${ghost.id}:${stored.wakes + 1}:${now}`, text, at: now, scopeId, sourceConversationIds: [...sources], heads: seen, revision: stored.revision + 1 };
         // Capture before prompt I/O. A later ledger change remains unobserved even on the same clock tick.
-        return { ...stored, pending, observed: now, observedSeq };
+        if (!single) return { ...stored, pending, observed: now, observedSeq };
+        const observations = (stored.observations ?? []).filter(row => row.scopeId !== scopeId &&
+          (row.scopeId === null || scopes.has(row.scopeId)));
+        observations.push({ scopeId, at: now, seq: observedSeq });
+        return { ...stored, pending, observed: now, observedSeq, observations };
       });
       if (pending) await this.submit(ghost, pending, now);
     }
@@ -411,13 +429,20 @@ export class Autonomy {
     const names = new Map(ledger.ghosts().map((item) => [item.id, item.name]));
     const planner = plan.setBy === "self" ? "you" : plan.setBy === "main" ? `the main Ghost ${names.get(ledger.defaultGhost()?.id ?? "") ?? ""}`.trim() : "the Host";
     const lines = [`${AUTONOMOUS_WAKE} ${stamp(now)}`];
-    lines.push(plan.intent ? `Plan (set by ${planner}): ${plan.intent}` : "Plan: none yet. This is your first self-directed wake: look at your role and the owner's projects and decide what is worth doing.");
+    const single = this.core.singleGhost;
+    const plannedScope = plan.watch.length === 1 ? plan.watch[0] : null;
+    if (single) {
+      if (plan.setBy === "self" && plan.intent && scopeId === plannedScope) lines.push(`Plan: ${plan.intent}`);
+    } else lines.push(plan.intent ? `Plan (set by ${planner}): ${plan.intent}` : "Plan: none yet. This is your first self-directed wake: look at your role and the owner's projects and decide what is worth doing.");
     if (!due) lines.push(`Trigger: a project you watch changed (${moved.map((item) => item.space.name).join(", ")}).`);
     // Admission time proves nothing about what the prepared prompt observed; `observed` is when it was built.
-    const since = plan.observed ?? plan.lastWakeAt ?? now - DAY;
-    const sinceLabel = plan.observed === null && plan.lastWakeAt === null ? "yesterday" : stamp(since);
+    const previous = plan.observations?.find(row => row.scopeId === scopeId);
+    const observed = single ? previous?.at : plan.observed ?? plan.lastWakeAt;
+    const since = observed ?? now - DAY;
+    const sinceLabel = observed == null ? "yesterday" : stamp(since);
     lines.push("", `Since ${sinceLabel}:`);
-    const settled = ledger.settledRootsSince(since, plan.observedSeq, ghost.isDefault ? null : ghost.id);
+    const settled = ledger.settledRootsSince(since, single ? previous?.seq ?? null : plan.observedSeq, ghost.isDefault ? null : ghost.id,
+      single ? { conversationId: ghost.directConversationId, scopeId } : undefined);
     for (const work of settled.works) if (work.conversationId) sources.add(work.conversationId);
     if (settled.count > 0) {
       // Ids, state and failure reasons travel so the main can work_inspect the exact task.
@@ -432,7 +457,8 @@ export class Autonomy {
       const subjects = item.from ? await this.commits(item.path, item.from, item.to).catch(() => []) : [];
       lines.push(`- Project ${item.space.name}: ${subjects.length ? subjects.slice(0, 8).join(" · ") : "new commits"}`);
     }
-    const pending = ledger.decisionsForState().filter((decision) => decision.state === "pending");
+    const pending = ledger.decisionsForState().filter(decision => decision.state === "pending" && (!single ||
+      (decision.ghostId === ghost.id && (decision.workId ? ledger.findWork(decision.workId)?.scopeId : decision.proposal?.scopeId ?? null) === scopeId)));
     if (pending.length) lines.push(`- ${pending.length} decision(s) waiting for the owner`);
     if (settled.count === 0 && moved.length === 0 && pending.length === 0) lines.push("- nothing new reached the Host");
     const goals = this.core.goals.context(scopeId);
@@ -446,7 +472,7 @@ export class Autonomy {
       const team = this.core.team.context(sources);
       if (team) lines.push("", team);
     }
-    if (plan.watch.length) {
+    if (plan.watch.length && !single) {
       const scopes = new Map(ledger.scopes().map((space) => [space.id, space.name]));
       lines.push("", `Watching: ${plan.watch.map((id) => scopes.get(id) ?? id).join(", ")}`);
     }

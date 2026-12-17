@@ -140,6 +140,52 @@ test('single Ghost keeps only unfinished roots in this chat and loads procedures
   } finally { core.stop(); await core.idle(); ledger.close(); }
 });
 
+test('responsibilities rotate by scope, isolate settled evidence and skip paused goals', async () => {
+  const { core, ledger, engine } = activate(harness());
+  try {
+    await core.start();
+    const ghost = ledger.defaultGhost()!;
+    const tools = createToolSet({ core, sandbox: noSandbox as never, memory: null, documents: null, skills: null });
+    expect(tools.all().flatMap(ext => ext.tools?.map(tool => tool.name) ?? []))
+      .not.toContain('ghost_list');
+    expect(tools.all().some(ext => ext.name === 'ghost.main' || ext.name === 'ghost.decision-settlement')).toBe(false);
+    for (const id of ['alpha', 'beta']) {
+      ledger.tx(() => ledger.putScope({ id, name: id, paths: [], vaultPath: null, state: 'active', attachments: [], limits: {}, createdAt: 1, updatedAt: 1 }));
+      core.goals.create({ title: 'Goal ' + id, why: 'Why ' + id, scopeId: id, signal: 'Measure ' + id });
+      const work = core.works.createRoot({ ghostId: ghost.id, originConversationId: ghost.directConversationId, title: 'Task ' + id, scopeId: id, brief: 'Research' });
+      await core.idle();
+      core.works.complete(work.id, { summary: 'Done', artifacts: [] });
+      await core.idle();
+    }
+    const now = Date.now();
+    const checks = () => [...engine.submissions.values()].filter(item => item.submission.origin === 'schedule').map(item => item.submission);
+    core.autonomy.setEnabled(ghost.id, true);
+    const next = async (i: number) => {
+      const at = now + i * 3600000;
+      await core.autonomy.plan(ghost, ghost.id, { at, intent: 'Global only' }, at - 3600000);
+      await core.autonomy.tick(at + 1);
+    };
+    await next(1);
+    await next(2);
+    const [first, second] = checks();
+    expect(new Set([first?.scopeId, second?.scopeId])).toEqual(new Set(['alpha', 'beta']));
+    for (const check of checks()) {
+      const id = check.scopeId!;
+      expect(check.text).toContain('Why ' + id);
+      expect(check.text).toContain('Task ' + id);
+      expect(check.text).not.toContain(id === 'alpha' ? 'beta' : 'alpha');
+      expect(check.text).not.toMatch(/Global only|plan_next|goal_propose/);
+    }
+    core.goals.update(core.goals.goals(first!.scopeId)[0]!.id, { state: 'paused' });
+    await next(3);
+    expect(checks()[2]?.scopeId).toBe(second!.scopeId);
+    expect(checks()[2]?.text).not.toContain('Task ' + second!.scopeId);
+    core.goals.update(core.goals.goals(second!.scopeId)[0]!.id, { state: 'closed' });
+    await next(4);
+    expect(checks()).toHaveLength(3);
+  } finally { core.stop(); await core.idle(); ledger.close(); }
+});
+
 test('autonomous reads cannot create Work and a same-identity review is bound to its own attempt', async () => {
   const { core, ledger, engine, command } = activate(harness());
   try {
