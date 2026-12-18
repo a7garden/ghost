@@ -88,7 +88,7 @@ export function workGuard(core: Core, models: Models) {
       },
     }), hook(CompactionTask, {
       beforeCompact(_compaction, api) {
-        if (awaitsApproval(api.conversationId) || core.ledger.conversationByPiId(String(api.conversationId))?.kind === "subagent") return { decline: true };
+        if (awaitsApproval(api.conversationId) || core.ledger.conversationByPiId(String(api.conversationId))?.kind === "subagent") return { kind: "decline" };
       },
     })],
   });

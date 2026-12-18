@@ -54,7 +54,7 @@ function setup() {
     if (response.status !== 201) throw new Error(`Install returned ${response.status}: ${await response.text()}`);
     return await response.json() as PiPackage;
   };
-  return { cwd, dir, root, ledger, faux, sessions, request, execute, entries, install, hostPort: server.port,
+  return { cwd, dir, root, ledger, secrets, faux, sessions, request, execute, entries, install, hostPort: server.port,
     async close() { await server.stop(); await sessions.shutdown(); core.stop(); ledger.close(); rmSync(dir, { recursive: true, force: true }); } };
 }
 
@@ -65,7 +65,7 @@ test("codemode runs by default through the session's authorized tools", async ()
     writeFileSync(join(f.cwd, "sample.txt"), "FROM_SANDBOX");
     f.faux.setResponses([context => {
       expect(getCurrentTools(context.messages).map(tool => tool.name)).toContain("codemode");
-      return fauxAssistantMessage(fauxToolCall("codemode", { code: 'return await tools.read({path:"sample.txt"})' }), { stopReason: "toolUse" });
+      return fauxAssistantMessage(fauxToolCall("codemode", { code: 'const signature = await api("read"); if (!signature.includes("path")) throw Error(signature); return await tools.read({path:"sample.txt"})' }), { stopReason: "toolUse" });
     }, context => {
       const result = context.messages.at(-1);
       expect(result?.role).toBe("toolResult");
@@ -73,6 +73,38 @@ test("codemode runs by default through the session's authorized tools", async ()
       return fauxAssistantMessage("done");
     }]);
     await f.execute(session.id, "read via codemode");
+    await f.sessions.setPiSession(session.id, { toolAllowlist: ["codemode"] });
+    f.faux.setResponses([
+      fauxAssistantMessage(fauxToolCall("codemode", { code: 'return await tools.read({path:"sample.txt"})' }), { stopReason: "toolUse" }),
+      context => {
+        const result = context.messages.at(-1);
+        expect(result?.role).toBe("toolResult");
+        expect(JSON.stringify(result)).not.toContain("FROM_SANDBOX");
+        expect(result?.role === "toolResult" && result.isError).toBe(true);
+        return fauxAssistantMessage("read unavailable");
+      },
+    ]);
+    await f.execute(session.id, "try after removing read");
+  } finally { await f.close(); }
+});
+
+test("coding uses Pi's Codex profile under Ghost provider IDs, below explicit settings", async () => {
+  const f = setup();
+  try {
+    const model = { provider: "personal", model: "gpt-6.3-astra" };
+    f.ledger.putProvider({ id: model.provider, kind: "openai", name: "Personal", baseUrl: null, models: [] });
+    await f.secrets.modify(model.provider, async () => ({ type: "oauth", access: "fixture", refresh: "fixture", expires: Date.now() + 60_000 }));
+    const config = f.sessions.piConfig;
+    const ordinary = config.defaults().compaction;
+    expect(config.defaults(model).compaction).toMatchObject({ reserveTokens: 40960, keepRecentTokens: 32768 });
+    expect(config.defaults({ ...model, model: "another" }).compaction).toEqual(ordinary);
+    expect(config.defaults({ ...model, provider: "faux" }).compaction).toEqual(ordinary);
+    await config.saveDefaults({ ...config.defaults(), toolAllowlist: ["read"] });
+    expect(config.defaults(model).compaction.keepRecentTokens).toBe(32768);
+    config.saveOverrides("sample", { model, compaction: { reserveTokens: 12345 } });
+    expect(config.effective({ id: "sample", model }).compaction).toMatchObject({ reserveTokens: 12345, keepRecentTokens: 32768 });
+    await config.saveDefaults({ ...config.defaults(), compaction: { ...ordinary, keepRecentTokens: 5000 } });
+    expect(config.effective({ id: "sample", model }).compaction).toMatchObject({ reserveTokens: 12345, keepRecentTokens: 5000 });
   } finally { await f.close(); }
 });
 

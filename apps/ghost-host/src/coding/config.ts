@@ -7,7 +7,10 @@ import { invalid } from "../core/errors.ts";
 import type { Ledger } from "../ledger/ledger.ts";
 import type { CodingModels } from "./models.ts";
 
-const sdk = SettingsManager.inMemory();
+// Mirror the Pi coding profile without loading CLI credentials, packages or workspace settings.
+const sdk = SettingsManager.inMemory({ compaction: { modelOverrides: {
+  "openai-codex/gpt-6.3-astra": { reserveTokens: 40_960, keepRecentTokens: 32_768 },
+} } });
 const retry = sdk.getRetrySettings();
 const defaults: PiSettings = {
   model: null, thinking: null,
@@ -39,8 +42,15 @@ export class PiConfig {
 
   readonly imageResizeAvailable = imageResizeAvailable;
 
-  defaults(): PiSettings {
+  defaults(model?: CodingSession["model"]): PiSettings {
     const config = merge(defaults, this.ledger.setting<PiSettingsOverrides>("pi.settings", {}));
+    if (model && this.models.usesCodex(model.provider)) {
+      const profile = sdk.getCompactionSettings({ provider: "openai-codex", id: model.model });
+      // The global settings form saves all fields, even when only an unrelated option changed.
+      for (const key of ["reserveTokens", "keepRecentTokens"] as const) {
+        if (config.compaction[key] === defaults.compaction[key]) config.compaction[key] = profile[key];
+      }
+    }
     if (!this.imageResizeAvailable) config.imageAutoResize = false;
     return config;
   }
@@ -50,7 +60,14 @@ export class PiConfig {
     if (!this.imageResizeAvailable) delete config.imageAutoResize;
     return config;
   }
-  effective(id: string): PiSettings { return merge(this.defaults(), this.overrides(id)); }
+  effective(session: Pick<CodingSession, "id" | "model">): PiSettings {
+    return merge(this.defaults(session.model), this.overrides(session.id));
+  }
+
+  toolAllowlist(id: string): PiSettings["toolAllowlist"] {
+    const { toolAllowlist } = this.overrides(id);
+    return toolAllowlist === undefined ? this.defaults().toolAllowlist : toolAllowlist;
+  }
 
   preserveLegacySession(session: CodingSession): void {
     if (this.ledger.setting<PiSettingsOverrides | null>(`pi.session.settings:${session.id}`, null) === null) {

@@ -72,7 +72,7 @@ function repeatGuard(core: Core, extension: Extension): Extension {
       ...tool,
       async execute(args: Parameters<typeof tool.execute>[0], api: ToolExecutionApi, context: Context): Promise<ToolExecutionResult | ToolPark> {
         const result = await tool.execute(args, api, context);
-        if (result.sleep !== undefined || result.wait !== undefined) return result;
+        if (result.kind !== undefined) return result;
         const conversation = core.ledger.conversationByPiId(String(api.conversationId));
         const message = ((result.output ?? [])).map((part) => (part.type === "text" ? part.text : "")).join("\n").trim();
         if (!conversation || !result.isError || message === "") return result;

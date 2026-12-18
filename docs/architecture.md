@@ -322,6 +322,8 @@ update/cache/                shell bundle and iPhone IPA proxied from the newest
 
 ## Engine
 
+Direct conversations and Work stay on Pi Durable; only coding sessions use Pi Coding Agent's `AgentSession`. Keep Chord, Pi AI, Pi Durable and Pi Coding Agent on the same release in [Host dependencies](../apps/ghost-host/package.json). Changing Durable also changes the updater's storage fingerprint. The 1.6 → 1.10 upgrade migrates SQLite's indexed task kinds, submission IDs and document addresses on open. Verify a pre-update backup before switching; never point an older Host at the upgraded database. Test a repeated request ID across the upgrade against a disposable database: it must return the original answer without running again.
+
 - One `Harness` over `pi.db` (`openNodeSqliteStorage`, works under Bun).
 - Agent per conversation (`configure`): model and thinking level (conversation → reviewer → Ghost → default), `instructions` = persona + kind instructions, extensions by kind:
 

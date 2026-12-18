@@ -308,7 +308,7 @@ export class CodingSessions implements CodingSessionsPort {
 
   private resources(handle: SessionHandle) {
     const id = handle.record.session.id;
-    const settings = this.piConfig.effective(id);
+    const settings = this.piConfig.effective(handle.record.session);
     const external = handle.record.requester.kind === "owner" ? this.piExtensions.resources(id) : undefined;
     const uiNames = this.uiCatalog(handle);
     const key = JSON.stringify([settings.toolAllowlist, uiNames, external?.additionalExtensionPaths, external?.additionalSkillPaths, external?.additionalPromptTemplatePaths]);
@@ -335,7 +335,7 @@ export class CodingSessions implements CodingSessionsPort {
     const packages = this.piExtensions.list();
     const resourcesAllowed = handle.record.requester.kind === "owner";
     return {
-      defaults: this.piConfig.defaults(), overrides: this.piConfig.overrides(id), packages,
+      defaults: this.piConfig.defaults(handle.record.session.model), overrides: this.piConfig.overrides(id), packages,
       packageOverrides: this.piExtensions.overrides(id),
       context: handle.agent?.getContextUsage() ?? this.piConfig.context(id),
       imageResizeAvailable: this.piConfig.imageResizeAvailable,
@@ -348,7 +348,7 @@ export class CodingSessions implements CodingSessionsPort {
     const saved = await this.piConfig.saveDefaults(settings);
     await Promise.all([...this.handles.values()].map(handle => this.serial(handle, async () => {
       if (handle.record.session.state === "closed") return;
-      if (handle.agent) this.applyPiSettings(handle.agent, this.piConfig.effective(handle.record.session.id));
+      if (handle.agent) this.applyPiSettings(handle.agent, this.piConfig.effective(handle.record.session));
     })));
     return saved;
   }
@@ -410,7 +410,7 @@ export class CodingSessions implements CodingSessionsPort {
       overrides = { ...overrides, model, thinking: selected.thinking };
     }
     this.piConfig.saveOverrides(handle.record.session.id, overrides);
-    if (handle.agent) this.applyPiSettings(handle.agent, this.piConfig.effective(handle.record.session.id));
+    if (handle.agent) this.applyPiSettings(handle.agent, this.piConfig.effective(handle.record.session));
     return update?.title ? this.save(handle, update) : handle.record.session;
   }
 
@@ -627,7 +627,7 @@ export class CodingSessions implements CodingSessionsPort {
     const offered = uiNames.filter(name => !allowlist || allowlist.includes(name));
     const ui = this.options.ui;
     const uiTools = ui && offered.length ? codingUiTools(ui, offered, id, handle.record.requester, name => {
-      const live = this.piConfig.effective(id).toolAllowlist;
+      const live = this.piConfig.toolAllowlist(id);
       return !this.stopping && !handle.aborting && (!live || live.includes(name)) ? handle.record.active : null;
     }) : [];
     const settings = SettingsManager.inMemory(sdkPiSettings(config));
@@ -653,7 +653,7 @@ export class CodingSessions implements CodingSessionsPort {
     const git = worktreeGit(handle.record.session);
     const job = handle.jobs.tool(backgroundRunner(this.root, files.cwd, git, this.hostPorts, direct), () => {
       if (this.stopping || handle.aborting || handle.record.active === null) return null;
-      const live = this.piConfig.effective(id).toolAllowlist;
+      const live = this.piConfig.toolAllowlist(id);
       if (live && (!live.includes("bash") || !live.includes("coding_job"))) return null;
       const { requester, active } = handle.record;
       if (requester.kind === "ghost" && !this.options.allowGhostJob?.(requester, id, active)) return null;

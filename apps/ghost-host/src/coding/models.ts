@@ -3,7 +3,7 @@ import { getSupportedThinkingLevels, type Api, type Model, type Provider } from 
 import type { CodingSession, CodingThinking, Settings } from "@ghost/contract";
 import { CommandError, invalid } from "../core/errors.ts";
 import type { Secrets } from "../core/ports.ts";
-import { createHostProvider } from "../engine/models.ts";
+import { apiFor, createHostProvider } from "../engine/models.ts";
 import type { ProviderCatalog } from "../integrations/provider-catalog.ts";
 
 type ModelRef = CodingSession["model"];
@@ -23,6 +23,12 @@ export class CodingModels {
   private runtime: Promise<ModelRuntime> | undefined;
   private readonly registered = new Map<string, string>();
   constructor(private readonly source: CodingModelSource) {}
+
+  // Provider IDs are chosen by the owner, not Pi's built-in provider names.
+  usesCodex(id: string): boolean {
+    const row = this.source.settings().providers.find(provider => provider.id === id);
+    return !!row && apiFor(row, this.source.secrets.credential(id)) === "openai-codex-responses";
+  }
 
   private providers(): Provider[] {
     return this.source.settings().providers.flatMap(row => {

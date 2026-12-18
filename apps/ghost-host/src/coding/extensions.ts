@@ -84,7 +84,7 @@ export class PiExtensions {
     try {
       await mkdir(directory, { recursive: true, mode: 0o700 });
       const manager = new DefaultPackageManager({ cwd: directory, agentDir: directory, commandOutput: "capture",
-        settingsManager: SettingsManager.inMemory({ enableInstallTelemetry: false, npmCommand: ["npm", "--cache", join(this.directory, "..", "npm-cache")] }),
+        settingsManager: SettingsManager.inMemory({ npmCommand: ["npm", "--cache", join(this.directory, "..", "npm-cache")] }),
       });
       let root: string;
       if (disk) {
