@@ -17,7 +17,7 @@ const labels = {
   drag: '드래그', focus: '창 전환', protected: '보호된 창',
 };
 
-export function AgentView({ conversationId }: { conversationId: string }) {
+export function useAgentActivity(conversationId?: string) {
   const { client, store } = useHost();
   const { state } = useHostState(store);
   const transfer = state?.decisions.find(d => d.conversationId === conversationId && d.state === 'pending' && browserHandoffProposal(d)?.live);
@@ -26,14 +26,22 @@ export function AgentView({ conversationId }: { conversationId: string }) {
   const [frame, setFrame] = useState<Frame>();
   const [gesture, setGesture] = useState<Gesture>();
   const [connection, setConnection] = useState('연결 중…');
+  const [scope, setScope] = useState(conversationId);
+  if (scope !== conversationId) {
+    setScope(conversationId);
+    setSource(undefined); setFrame(undefined); setGesture(undefined); setAction(''); setConnection('연결 중…');
+  }
   useEffect(() => {
+    if (!conversationId) return;
     let active = true, serial = 0, delay = 600;
     let controller: AbortController | undefined;
     let retry: number, fade: number, expiry: number;
     let last: Frame | undefined;
+    let receivedAction = false;
     let previous: 'browser' | 'desktop' | undefined;
     const clear = () => {
       clearTimeout(fade); clearTimeout(expiry);
+      receivedAction = false;
       previous = undefined;
       last = undefined;
       setFrame(undefined); setGesture(undefined); setSource(undefined); setAction('');
@@ -41,11 +49,20 @@ export function AgentView({ conversationId }: { conversationId: string }) {
     const receive = (event: AgentActivity) => {
       if (event.source === 'connected') {
         setConnection('');
-        setSource(event.browser ? 'browser' : undefined);
+        // An existing session may be the owner's tab, not a Ghost action.
+        const stream = controller;
+        if (event.browser) void client.browserSessions().then(({ sessions }) => {
+          if (active && !stream?.signal.aborted && !receivedAction && sessions.some(s => s.conversationId === conversationId && s.takeover)) {
+            setSource('browser');
+          }
+        }).catch(() => {});
+
         return;
       }
       delay = 600;
-      if (event.action === 'closed') { clear(); return; }
+      if (event.action === 'closed') clear();
+      receivedAction = true;
+      if (event.action === 'closed') return;
       if (event.source !== previous) setGesture(undefined);
       previous = event.source;
       setSource(event.source);
@@ -95,12 +112,17 @@ export function AgentView({ conversationId }: { conversationId: string }) {
     };
   }, [client, conversationId]);
 
+  return { source, action, frame, gesture, connection, transfer };
+}
+
+export function AgentView({ conversationId, activity }: { conversationId: string; activity: ReturnType<typeof useAgentActivity> }) {
+  const { source, action, frame, gesture, connection, transfer } = activity;
   return <section className="agent-view" aria-label="Ghost 활동">
     {source === 'desktop' && !transfer && <div className="agent-view__status" role="status">
       <Monitor size={15}/>Mac{action && ' · ' + action}
       <span>{frame ? '마지막 관찰 화면' : '동작만 표시'}</span>
     </div>}
-    {source === 'browser' || source && transfer
+    {source === 'browser' || transfer
       ? <ActivityBrowser conversationId={conversationId} action={source === 'browser' ? action : ''} gesture={source === 'browser' ? gesture : undefined} transfer={transfer}/>
       : frame ? <div className="agent-view__frame">
         <img src={'data:image/jpeg;base64,' + frame.image.data} alt="Ghost가 마지막으로 확인한 Mac 창"/>

@@ -34,7 +34,7 @@ test('workspace route does not duplicate the desktop sidebar', async ({ page }) 
 test('the dock keeps its toggle at the window edge and shares the title bar canvas', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await openScreen(page, { name: 'work', route: () => '/work', waits: () => ['회의 메모 요약'] }, 'light');
-  const toggle = page.getByRole('button', { name: '브라우저 화면', exact: true });
+  const toggle = page.getByRole('button', { name: '작업 화면', exact: true });
   const original = (await toggle.boundingBox())!;
   const portrait = page.locator('.shell-portrait');
   const actions = page.locator('.shell-actions');
@@ -49,23 +49,57 @@ test('the dock keeps its toggle at the window edge and shares the title bar canv
   expect(edge - group.x - group.width).toBeCloseTo(1280 - before.x - before.width, 0);
   expect(icon.x + icon.width / 2).toBeCloseTo(edge / 2, 0);
   await expect(dock).toHaveCSS('background-color', await page.locator('.shell').evaluate(el => getComputedStyle(el).backgroundColor));
-  const activity = page.getByRole('button', { name: 'Ghost 활동', exact: true });
-  await activity.click();
-  await expect(activity).toHaveAttribute('aria-expanded', 'true');
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(dock.locator('strong').first()).toHaveText('Ghost 활동');
-  await expect(dock.getByRole('button', { name: '브라우저' })).toHaveCount(0);
-  await toggle.click();
-  await expect(dock).toHaveAttribute('aria-label', '브라우저');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(dock).toHaveAttribute('aria-label', '작업 화면');
+  await expect(page.getByRole('button', { name: 'Ghost 활동', exact: true })).toHaveCount(0);
   await toggle.click();
   await expect(dock).toBeHidden();
   expect(await actions.boundingBox()).toEqual(before);
 });
 
-test('panel widths follow the dividers and survive switching, reopening and reload', async ({ page }) => {
+test('work screen follows Ghost until the owner starts browsing and keeps the draft on return', async ({ page }) => {
+  const { baseUrl, defaultGhostId } = readRunState();
+  await page.addInitScript(() => {
+    const request = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (!String(input).endsWith('/activity')) return request(input, init);
+      return Promise.resolve(new Response(new ReadableStream({
+        start(controller) {
+          const send = (event: unknown) => controller.enqueue(new TextEncoder().encode(JSON.stringify(event) + '\n'));
+          send({ source: 'connected', browser: false });
+          window.addEventListener('fixture:mac', () => send({ source: 'desktop', action: 'observe' }), { signal: init?.signal ?? undefined });
+        },
+      })));
+    };
+  });
+  await page.goto(`${baseUrl}/#/ghosts/${defaultGhostId}`);
+  const toggle = page.getByRole('button', { name: '작업 화면', exact: true });
+  const address = page.getByRole('textbox', { name: '웹 주소' });
+  const mac = () => page.evaluate(() => window.dispatchEvent(new Event('fixture:mac')));
+  await toggle.click();
+  await expect(address).toBeVisible();
+  await mac();
+  await expect(page.getByText(/Mac · 창 확인/)).toBeVisible();
+  await page.getByRole('button', { name: '브라우저 열기', exact: true }).click();
+  await expect(address).toBeVisible();
+  await toggle.click();
+  await toggle.click();
+  await address.fill('example.test');
+  await expect(address).toHaveValue('example.test');
+  await mac();
+  const follow = page.getByRole('button', { name: 'Ghost 활동 보기' });
+  await expect(follow).toBeVisible();
+  await expect(address).toBeFocused();
+  await follow.click();
+  await expect(page.getByText(/Mac · 창 확인/)).toBeVisible();
+  await page.getByRole('button', { name: '브라우저 열기', exact: true }).click();
+  await expect(address).toHaveValue('example.test');
+});
+
+test('panel widths follow the dividers and survive reopening and reload', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 820 });
   await openScreen(page, { name: 'work', route: () => '/work', waits: () => ['회의 메모 요약'] }, 'light');
-  const activity = page.getByRole('button', { name: 'Ghost 활동', exact: true });
+  const activity = page.getByRole('button', { name: '작업 화면', exact: true });
   await activity.click();
   const rail = page.getByRole('separator', { name: '사이드바 너비' });
   const dock = page.getByRole('separator', { name: '브라우저 및 활동 너비' });
@@ -77,7 +111,8 @@ test('panel widths follow the dividers and survive switching, reopening and relo
     await page.mouse.up();
   }
   await expect(page.locator('.shell-navigation')).toHaveCSS('width', '296px');
-  await page.getByRole('button', { name: '브라우저 화면', exact: true }).click();
+  await activity.click();
+  await activity.click();
   await expect(page.locator('.browser-dock')).toHaveCSS('width', '667px');
   await page.reload();
   await activity.click();
@@ -89,6 +124,26 @@ test('panel widths follow the dividers and survive switching, reopening and relo
   await expect(page.locator('.shell-sheet')).toHaveCSS('width', '320px');
   await activity.click();
   await expect(page.locator('.browser-dock')).toBeHidden();
+});
+
+test('native tabs share the work screen header with panel controls', async ({ page }) => {
+  await page.route('**/api/browser/sessions', route => route.fulfill({ json: { sessions: [] } }));
+  await page.addInitScript(() => {
+    Object.defineProperty(window, '__TAURI_INTERNALS__', { value: { invoke: async (command: string) =>
+      command === 'browser_tab' ? { id: 'panel' } : command === 'companion_enabled' ? false : undefined } });
+  });
+  await openScreen(page, { name: 'work', route: () => '/work', waits: () => ['회의 메모 요약'] }, 'light');
+  await page.getByRole('button', { name: '작업 화면', exact: true }).click();
+  const dock = page.getByRole('complementary', { name: '작업 화면' });
+  const add = dock.getByRole('button', { name: '새 탭 열기' });
+  await add.click();
+  await expect(dock.getByRole('tab')).toHaveCount(2);
+  const close = dock.getByRole('button', { name: '작업 화면 닫기' });
+  const a = (await add.boundingBox())!, b = (await close.boundingBox())!;
+  expect(Math.abs(a.y + a.height / 2 - b.y - b.height / 2)).toBeLessThan(2);
+  expect(a.x + a.width).toBeLessThan(b.x);
+  await close.click();
+  await expect(dock).toBeHidden();
 });
 
 test('a narrow Tauri Mac window retains desktop chrome and the original menu', async ({ page }) => {

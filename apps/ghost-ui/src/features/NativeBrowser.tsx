@@ -5,6 +5,7 @@ import { useHost } from '../host/context';
 import { BrowserSearch, webDestination, type SearchHit } from './BrowserSearch';
 import { useBrowserLogins } from './BrowserLogins';
 import { browserStatus } from './browserStatus';
+import { createPortal } from 'react-dom';
 import './NativeBrowser.css';
 
 type Status = { statusEvents?: boolean; url: string | null; title: string | null; loading: boolean; back: boolean; forward: boolean; error: string | null };
@@ -13,8 +14,8 @@ const fresh = (): Tab => ({ key: crypto.randomUUID() });
 const invoke = (key: string, action: string, args?: Record<string, unknown>) => desktopInvoke<Status | null>('browser_tab', { key, action, ...args });
 
 /** The main Mac panel uses a native CEF child. React draws only the browser chrome. */
-export function NativeBrowser({ visible, panel, conversationId, onAttach, previewPorts, onPreview }: {
-  visible: boolean; panel: string; conversationId: string; onAttach(id: string): void; previewPorts: number[]; onPreview(): void;
+export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach, previewPorts, onPreview }: {
+  tabBar: HTMLElement | null; visible: boolean; panel: string; conversationId: string; onAttach(id: string): void; previewPorts: number[]; onPreview(): void;
 }) {
   const {client}=useHost();
   const opening=useRef(false);
@@ -121,7 +122,7 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach, previe
     const native = (e: Event) => shortcut((e as CustomEvent<string>).detail);
     const local = (e: KeyboardEvent) => {
       if (!e.metaKey || e.altKey || e.shiftKey || e.ctrlKey || !['l', 't', 'w', 'r', '[', ']', '=', '-', '0'].includes(e.key)) return;
-      if (!(e.target instanceof Element) || !e.target.closest('.native-browser')) return;
+      if (!(e.target instanceof Element) || !e.target.closest('.native-browser, .native-tabs')) return;
       e.preventDefault();
       shortcut(e.key);
     };
@@ -180,7 +181,7 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach, previe
   }, [key, visible, presenting, Boolean(page), Boolean(tab.hits)]);
   const error = tab.error || page?.error;
   return <div className="native-browser" hidden={!visible}>
-    <div className="native-tabs">
+    {visible && tabBar && createPortal(<div className="native-tabs">
       <div ref={strip} role="tablist" aria-label="브라우저 탭">
         {tabs.map((item, i) => {
           const title = item.page?.title || item.page?.url || '새 탭';
@@ -191,7 +192,7 @@ export function NativeBrowser({ visible, panel, conversationId, onAttach, previe
         })}
       </div>
       <button aria-label="새 탭 열기" title="새 탭 · ⌘T" disabled={tabs.length >= 12} onClick={add}><Plus size={17}/></button>
-    </div>
+    </div>, tabBar)}
     <form className="native-address" aria-busy={busy} onSubmit={event => {
       event.preventDefault();
       const url = webDestination(field.current?.value ?? '');

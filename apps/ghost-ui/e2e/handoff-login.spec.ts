@@ -124,7 +124,7 @@ test.describe('phone conversation', () => {
     await expect(pane).toHaveCount(0);
     expect(commands).toEqual([]);
 
-    await page.getByRole('button', { name: '브라우저 화면', exact: true }).tap();
+    await page.getByRole('button', { name: '작업 화면', exact: true }).tap();
     const frame = await canvas.evaluate(element => ({ width: Math.max(320, element.clientWidth), height: Math.max(240, element.clientHeight) }));
     await releaseBrowserFrame(page, frame);
     await expect(pane.getByRole('button', { name: '새로고침' })).toBeEnabled();

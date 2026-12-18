@@ -622,7 +622,7 @@ test('live browser preserves the focused touch draft until matching viewport pix
       await mockBrowserLiveStream(page, conversationA);
     },
   }, 'light');
-  await page.getByRole('button', { name: '브라우저 화면', exact: true }).tap();
+  await page.getByRole('button', { name: '작업 화면', exact: true }).tap();
   const live = page.locator('.browser-live');
   const screen = live.locator('.browser-live__screen');
   const field = live.getByRole('textbox', { name: '브라우저에 입력할 내용', exact: true });

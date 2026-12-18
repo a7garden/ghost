@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Maximize2, Minimize2, X } from 'lucide-react';
 import { useHost } from '../host/context';
 import { desktopInvoke, isDesktopShell } from '../host/desktop';
-import { AgentView } from './AgentView';
+import { AgentView, useAgentActivity } from './AgentView';
 import { NativeBrowser } from './NativeBrowser';
 import { BrowserWorkspace } from './BrowserLiveView';
 
@@ -16,8 +16,8 @@ export const BrowserDockContext = createContext<{
 } | null>(null);
 export const useBrowserDock = () => useContext(BrowserDockContext);
 
-export function BrowserDock({ conversation, coding, workActivity, visible, watching = false, resize, close, onWatch }: {
-  watching?: boolean; resize: ReactNode;
+export function BrowserDock({ conversation, coding, workActivity, visible, manual = false, resize, close, onWatch }: {
+  manual?: boolean; resize: ReactNode;
   onWatch?(conversationId: string | undefined): void;
   visible: boolean; conversation?: string; coding?: string; workActivity?: string | null; close(): void;
 }) {
@@ -25,12 +25,9 @@ export function BrowserDock({ conversation, coding, workActivity, visible, watch
   const [native, setNative] = useState<{id:string}|null|undefined>(() => isDesktopShell() ? undefined : null);
   const [attached,setAttached] = useState<string>();
   const [previewPorts, setPreviewPorts] = useState<number[]>([]);
-  const label = watching ? 'Ghost 활동' : '브라우저';
+  const label = '작업 화면';
+  const [tabBar, setTabBar] = useState<HTMLDivElement | null>(null);
   const [checked,setChecked] = useState<{id:string;remote:boolean}>();
-  useEffect(() => {
-    if (visible && !watching && native === undefined) void desktopInvoke<{id:string}>('browser_tab', { action:'panel',key:'' })
-      .then(result=>setNative(result?.id?result:null),()=>setNative(null));
-  }, [visible,watching,native]);
   const [bound, setBound] = useState<{ session: string; id: string }>();
   const [error, setError] = useState('');
   const [wide, setWide] = useState(false);
@@ -38,9 +35,23 @@ export function BrowserDock({ conversation, coding, workActivity, visible, watch
   const id = coding ? bound?.session === coding ? bound.id : undefined : conversation;
   // A work's agent can be observed, but owner navigation is always in a direct conversation.
   const watchId = coding || workActivity === undefined ? id : workActivity;
+  const scope = visible ? watchId ?? undefined : undefined;
+  const activity = useAgentActivity(scope);
+  const [owner, setOwner] = useState(manual);
+  const [target, setTarget] = useState({ scope, manual, visible });
+  if (target.scope !== scope || target.manual !== manual || target.visible !== visible) {
+    setTarget({ scope, manual, visible });
+    setOwner(manual);
+  }
+  const available = !!scope && !!(activity.source || activity.transfer);
+  const watching = available && !owner;
   useEffect(() => {
-    onWatch?.(visible && watching ? watchId ?? undefined : undefined);
-  }, [visible, watching, watchId, onWatch]);
+    onWatch?.(scope);
+  }, [scope, onWatch]);
+  useEffect(() => {
+    if (visible && !watching && native === undefined) void desktopInvoke<{id:string}>('browser_tab', { action:'panel',key:'' })
+      .then(result=>setNative(result?.id?result:null),()=>setNative(null));
+  }, [visible,watching,native]);
   useEffect(()=>{
     if(!visible||!native||!id||watching)return;
     let active=true;
@@ -53,7 +64,7 @@ export function BrowserDock({ conversation, coding, workActivity, visible, watch
     return ()=>{active=false};
   },[visible,native,id,client,watching]);
   const local = !!native && !!id && (attached ? attached===id : checked?.id===id&&!checked.remote);
-  const remote = visible && !watching && (native===null || !!native&&!local&&(!!attached||checked?.id===id));
+  const remote = visible && (native===null || !!native&&!local&&(!!attached||checked?.id===id));
   useEffect(() => {
     setError('');
     setBound(undefined);
@@ -64,23 +75,32 @@ export function BrowserDock({ conversation, coding, workActivity, visible, watch
     return () => { current = false; };
   }, [client, coding, visible]);
   useEffect(() => {
-    if (remote && id) panel.current?.querySelector<HTMLInputElement>('.browser-workspace input')?.focus({ preventScroll: true });
-  }, [remote, id]);
+    if (remote && !watching && id) panel.current?.querySelector<HTMLInputElement>('.browser-workspace input')?.focus({ preventScroll: true });
+  }, [remote, id, watching]);
+  const claim = (event: { target: EventTarget }) => {
+    if (!watching && event.target instanceof Element && event.target.closest('.native-browser, .native-tabs, .browser-workspace')) setOwner(true);
+  };
   if (!visible && !native) return null;
   return <aside ref={panel} hidden={!visible} className="browser-dock" aria-label={label} data-wide={wide || undefined}
+    onPointerDownCapture={claim} onKeyDownCapture={claim} onInput={claim}
     onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing) { event.stopPropagation(); close(); } }}>
     {!wide && resize}
     <header>
-      <strong>{label}</strong>
+      <div className="browser-dock__title" ref={setTabBar}>
+        {(watching || !local) && <strong>{watching ? 'Ghost 활동' : label}</strong>}
+      </div>
+      {available && !(watching && activity.transfer) && <button type="button" className="browser-dock__switch"
+        onClick={() => setOwner(watching)}>{watching ? '브라우저 열기' : activity.transfer ? '조작 요청 보기' : 'Ghost 활동 보기'}</button>}
       <button className="shell-icon-button browser-dock__expand" aria-label={wide ? '나란히 보기' : `${label} 확장`} onClick={() => setWide(!wide)}>{wide ? <Minimize2/> : <Maximize2/>}</button>
       <button className="shell-icon-button" aria-label={`${label} 닫기`} onClick={close}><X/></button>
     </header>
-    {native && (attached || local) && <NativeBrowser panel={native.id} conversationId={(attached ?? id)!} onAttach={setAttached}
+    {native && (attached || local) && <NativeBrowser tabBar={tabBar} panel={native.id} conversationId={(attached ?? id)!} onAttach={setAttached}
       previewPorts={attached ? [] : previewPorts} onPreview={() => setChecked({ id: id!, remote: true })}
       visible={visible && local && !watching}/>}
-    {visible && watching && !error && (watchId ? <AgentView key={watchId} conversationId={watchId}/>
-      : <p role="status">{watchId === null ? '아직 이 일을 시작하지 않았어요.' : '연결 중…'}</p>)}
+    {watching && scope && !error && <AgentView key={`activity:${scope}`} conversationId={scope} activity={activity}/>}
+    {scope && !watching && activity.connection && activity.connection !== '연결 중…' &&
+      <p role="status" className="browser-dock__notice">Ghost 활동 · {activity.connection}</p>}
     {visible && error && <p role="alert">{error}</p>}
-    {remote && !error && (id ? <BrowserWorkspace key={id} conversationId={id} onClosed={() => setChecked({ id, remote: false })}/> : <p role="status">브라우저 연결 중…</p>)}
+    {remote && !error && (id ? <BrowserWorkspace paused={watching} key={id} conversationId={id} onClosed={() => setChecked({ id, remote: false })}/> : <p role="status">브라우저 연결 중…</p>)}
   </aside>;
 }

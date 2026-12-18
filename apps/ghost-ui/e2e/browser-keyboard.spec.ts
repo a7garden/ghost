@@ -21,7 +21,7 @@ test('live browser keeps keyboard input on the clicked page, including Korean co
     } else if (input.type !== 'mouse' || input.event !== 'move') inputs.push(input);
   });
   await page.goto(`${baseUrl}/#/ghosts/${defaultGhostId}`);
-  await page.getByRole('button', { name: '브라우저 화면', exact: true }).click();
+  await page.getByRole('button', { name: '작업 화면', exact: true }).click();
   const canvas = page.getByRole('img', { name: /클릭해 조작/ });
   await expect.poll(() => page.evaluate(() => '__releaseBrowserFrame' in window)).toBe(true);
   await releaseBrowserFrame(page, await canvas.evaluate(el => ({ width: el.clientWidth, height: el.clientHeight })));

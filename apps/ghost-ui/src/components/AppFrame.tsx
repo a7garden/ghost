@@ -1,7 +1,7 @@
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePanelWidths } from './PanelWidths';
 import { BrowserDock, BrowserDockContext } from '../features/BrowserDock';
-import { Ellipsis, Globe, Inbox, Menu, MessageCircle, MousePointer2, PanelLeft, PanelsTopLeft, Search, Settings } from 'lucide-react';
+import { Ellipsis, Inbox, Menu, MessageCircle, Monitor, PanelLeft, PanelsTopLeft, Search, Settings } from 'lucide-react';
 import { CommandPalette, Dialog, DialogContent, DialogTitle, Popover, PopoverContent, PopoverTrigger, TitleBar, type CommandItem } from '../ui';
 import { useCompact, useNarrowPhone } from '../ui/adaptive';
 import { routeLabels } from '../uiText';
@@ -93,27 +93,15 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
   const [handoff, setHandoff] = useState<{ toggle(): void } | null>(null);
   const [coding, setCoding] = useState<string | null>(null);
   const widths = usePanelWidths(detached || sidebarHidden);
-  const [dock, setDock] = useState<{ watching: boolean; coding?: string; conversation?: string; workActivity?: string | null } | null>(null);
+  const [dock, setDock] = useState<{ manual: boolean; coding?: string; conversation?: string; workActivity?: string | null } | null>(null);
   const close = () => setDock(null);
-  const open = (id?: string) => {
+  const open = (id?: string, manual = true) => {
     setMenuOpen(false);
     if (handoff && !id) { handoff.toggle(); return; }
-    setDock({ watching: false, coding: id ?? coding ?? undefined, conversation: browserConversation, workActivity });
+    setDock({ manual, coding: id ?? coding ?? undefined, conversation: browserConversation, workActivity });
   };
-  const toggleDock = (watching: boolean) => {
-    if (dock) {
-      setDock(dock.watching === watching ? null : { ...dock, watching });
-    } else if (watching) {
-      setMenuOpen(false);
-      setDock({ watching, coding: coding ?? undefined, conversation: browserConversation, workActivity });
-    } else open();
-  };
-  const dockButtons = <>
-    <button type="button" className="shell-icon-button" aria-label="브라우저 화면" title="브라우저" aria-expanded={dock?.watching === false}
-      onClick={() => toggleDock(false)}><Globe aria-hidden="true"/></button>
-    <button type="button" className="shell-icon-button" aria-label="Ghost 활동" title="Ghost 활동" aria-expanded={!!dock?.watching}
-      onClick={() => toggleDock(true)}><MousePointer2 aria-hidden="true"/></button>
-  </>;
+  const dockButtons = <button type="button" className="shell-icon-button" aria-label="작업 화면" title="작업 화면" aria-expanded={!!dock}
+    onClick={() => dock ? close() : open(undefined, false)}><Monitor aria-hidden="true"/></button>;
   const right = <div className="shell-actions" data-chat-actions={!compact && section === 'ghosts' || undefined}>
     {section !== 'ghosts' && island}{!compact && section === 'ghosts' && <div className="chat-wide-tools" ref={setTitleSlot}/>}
     {settings}{duty}{search}{!compact && themeToggle}<div className="shell-browser-action">{dockButtons}</div>
@@ -132,7 +120,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
     </div>}
   </>;
   return <BrowserDockContext.Provider value={{ visible: !!dock, open, close, setCoding, setHandoff,
-    watchingId: dock?.watching ? (dock.coding ? watchingId : dock.workActivity === undefined ? dock.conversation : dock.workActivity ?? undefined) : undefined,
+    watchingId: dock ? watchingId : undefined,
   }}><div className="shell" style={widths.style} data-section={section} data-sidebar={detached || sidebarHidden ? 'hidden' : undefined} data-fill={fill || undefined}>
       {desktop
         ? <TitleBar aria-label="Ghost" macOSInset={macOSInset} left={left} center={identity} right={right}/>

@@ -114,7 +114,7 @@ type Status = 'connecting' | 'live' | 'reconnecting' | 'ended';
  * as JPEG frames and replays pointers, keys, text and IME into the same session. Nothing here
  * reaches a model. The stream pauses while the document is hidden and reconnects with backoff.
  */
-export function BrowserWorkspace({ conversationId, live, onClosed }: { conversationId: string; live?: boolean; onClosed?(): void }) {
+export function BrowserWorkspace({ conversationId, live, paused, onClosed }: { conversationId: string; live?: boolean; paused?: boolean; onClosed?(): void }) {
   const { client } = useHost();
   const [address, setAddress] = useState<string | null>(null);
   const [pageUrl, setPageUrl] = useState('');
@@ -163,7 +163,7 @@ export function BrowserWorkspace({ conversationId, live, onClosed }: { conversat
     } catch (reason) { setError(reason instanceof Error ? reason.message : '개발 서버 보기를 닫을 수 없습니다.'); }
     finally { setBusy(false); }
   }
-  return <div className="browser-workspace">
+  return <div className="browser-workspace" hidden={paused}>
     <form onSubmit={event => { event.preventDefault(); void open(value.trim()); }} className="browser-address" aria-busy={busy || undefined}>
       <label>
         <Search size={16} aria-hidden="true"/>
@@ -178,7 +178,7 @@ export function BrowserWorkspace({ conversationId, live, onClosed }: { conversat
       : !started && !hits && ports.length > 0 && <div className="preview-links">개발 서버
         {ports.map(port => <button key={port} disabled={busy} onClick={() => void open('http://127.0.0.1:' + port)}>localhost:{port}</button>)}
       </div>}
-    {hits ? <BrowserSearch hits={hits} busy={busy} open={open} close={() => { setHits(null); setAddress(null); }}/> : (live || started) && <BrowserLiveView key={preview} conversationId={conversationId} onUrl={setPageUrl} preview={!!preview}/>}
+    {hits ? <BrowserSearch hits={hits} busy={busy} open={open} close={() => { setHits(null); setAddress(null); }}/> : !paused && (live || started) && <BrowserLiveView key={preview} conversationId={conversationId} onUrl={setPageUrl} preview={!!preview}/>}
   </div>;
 }
 

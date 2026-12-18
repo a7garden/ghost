@@ -288,8 +288,14 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 .browser-pane__engine { flex: none; color: var(--ghost-ink3); font: 500 11px/1 var(--font-mono); }
 .browser-pane__body { display: flex; flex: 1; min-height: 0; padding: 12px 16px 16px; }
 .browser-dock { position: relative; display: flex; flex-direction: column; flex: none; width: var(--browser-dock-width); min-height: 0; padding: 0 14px 14px; gap: 10px; border-left: 1px solid var(--ghost-line); background: var(--ghost-canvas); color: var(--ghost-ink); }
-.browser-dock > header { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--text-ui); }
-.browser-dock > header strong { flex: 1; font-weight: 600; }
+.browser-dock > header { display: flex; align-items: center; gap: 4px; min-height: 46px; font-size: var(--text-ui); }
+.browser-dock__notice { margin: 0; font-size: 13px; color: var(--ghost-ink2); }
+.browser-dock__title { flex: 1; min-width: 0; }
+.browser-dock__title strong { font-weight: 600; white-space: nowrap; }
+.browser-dock__switch { padding: 7px 9px; border-radius: var(--radius-control); color: var(--ghost-ink2); font-size: 13px; }
+.browser-dock__switch:hover { background: var(--ghost-hover2); color: var(--ghost-ink); }
+.browser-dock__switch:focus-visible { outline: 2px solid currentColor; }
+.browser-dock .browser-workspace[hidden] { display: none; }
 .browser-dock .browser-workspace > form input { font-size: max(14px, var(--text-ui)); }
 .browser-dock .browser-live__url { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .browser-dock .browser-live__screen { min-height: 0; }
