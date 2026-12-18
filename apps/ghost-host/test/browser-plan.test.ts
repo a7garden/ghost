@@ -40,7 +40,7 @@ chromiumTest("Chromium: only internal new-tab surfaces are ignored, never a seco
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () =>
     new Response('<!doctype html><a href="/second" target="_blank">Ready</a>', { headers: { "Content-Type": "text/html" } }) });
   const browser = new AgentBrowser({ executable: process.env.GHOST_TEST_AGENT_BROWSER!, chrome: process.env.GHOST_TEST_CHROME,
-    previewPorts: [server.port!] }, tempDir(), () => {});
+    previewPorts: [] }, tempDir(), () => {});
   const ref = { ghostId: "smoke", conversationId: "targets" };
   const authorize = () => {};
   const verify = () => browser.verifyText(ref, { authorize, origin: server.url.origin,

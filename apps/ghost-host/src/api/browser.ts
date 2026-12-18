@@ -113,7 +113,7 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
       if (!("url" in input) || typeof input.url !== "string") throw invalid("URL required");
       const preview = previewUrl(browser, input.url);
       if (!preview && /^http:\/\/(localhost|127\.0\.0\.1):\d+(?:[/?#]|$)/i.test(input.url))
-        throw new CommandError("forbidden", "Mac의 Ghost 설정 파일에서 이 포트를 browser.previewPorts에 추가해 주세요.");
+        throw new CommandError("forbidden", "개발 서버에는 Ghost Host와 62062를 제외한 1024–65535 포트를 사용해 주세요.");
       const target = preview ?? await assertFetchableUrl(input.url, "url");
       const result = await browser.run({ ghostId, conversationId }, ["open", target.href], options);
       if (!result.ok) throw new CommandError("unavailable", "페이지를 열 수 없습니다.");

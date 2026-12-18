@@ -326,10 +326,10 @@ describe("isolated browser port", () => {
 
 test("owner preview uses an isolated daemon with no shared restore, and cannot hop ports or close after revocation", async () => {
   const root = tempDir();
-  const f = fixture({ executable: fakeExecutable(root), previewPorts: [5173, 5174, 62062, 9999] });
+  const f = fixture({ executable: fakeExecutable(root), previewPorts: [5174, 62062, 9999] });
   try {
     f.browser.protectHostPort(9999);
-    expect(f.browser.previewPorts()).toEqual([5173, 5174]);
+    expect(f.browser.previewPorts()).toEqual([5174]);
     f.ledger.tx(() => f.ledger.putGhost({ ...f.ledger.ghost(f.ghost.id), isDefault: true }));
     const call = (target?: string, grant = true) => {
       const url = new URL(`http://host/api/browser/sessions/${f.direct.id}/${target ? "open" : "preview"}`);
@@ -354,7 +354,7 @@ test("owner preview uses an isolated daemon with no shared restore, and cannot h
   } finally { await f.browser.shutdown(); f.ledger.close(); }
 });
 
-test("owner can open a public page before automation, but cannot open local services or bypass a revoked grant", async () => {
+test("owner can open a public page before automation, but cannot open the Ghost Host or bypass a revoked grant", async () => {
   const f = fixture();
   try {
     f.ledger.tx(() => f.ledger.putGhost({ ...f.ledger.ghost(f.ghost.id), isDefault: true }));
@@ -694,6 +694,19 @@ describe("browser tools", () => {
       expect(records(f.root)).toHaveLength(0);
     } finally { await f.browser.shutdown(); }
   });
+  test("browser_open accepts unregistered local servers but keeps the Host and other ports isolated", async () => {
+    const f = fixture();
+    try {
+      f.browser.protectHostPort(4321);
+      expect(f.browser.previewPorts()).toEqual([]);
+      const open = (url: string) => f.call("browser_open", { url });
+      for (const port of [1023, 4321, 62062]) expect((await open("http://localhost:" + port)).isError).toBe(true);
+      expect((await open("http://localhost:4173/app")).isError).toBeFalsy();
+      expect(f.browser.sessions()[0]?.previewPort).toBe(4173);
+      expect((await open("http://127.0.0.1:4173/next")).isError).toBeFalsy();
+      expect((await open("http://localhost:4174/")).isError).toBe(true);
+    } finally { await f.browser.shutdown(); f.ledger.close(); }
+  });
   test("reads are not journaled; page actions journal fixed outcomes and do not replay", async () => {
     const f = fixture();
     try {
@@ -711,8 +724,7 @@ describe("browser tools", () => {
       await f.call("browser_click", { ref: "@e1" }, "pi-browser", "replay"); expect(commands(f.root)).toHaveLength(before);
       const localService = await f.call("browser_open", { url: "http://127.0.0.1" });
       expect(localService.isError).toBe(true);
-      expect(JSON.stringify(localService)).toContain("local services are not reachable by design");
-      expect(JSON.stringify(localService)).toContain("browser.previewPorts");
+      expect(JSON.stringify(localService)).toContain("http://localhost:PORT");
       const localFile = await f.call("browser_tabs", { action: "new", url: "file:///etc/passwd" });
       expect(localFile.isError).toBe(true);
       expect(JSON.stringify(localFile)).toContain("host_read");

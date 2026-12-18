@@ -8,7 +8,7 @@ import type { Config } from "../config.ts";
 import { CommandError } from "../core/errors.ts";
 import { NoEffect, KnownOutcome } from "../core/effects.ts";
 import type { BrowserCommandResult, BrowserLiveInput, BrowserLiveEvent, BrowserLogin, BrowserOwnerEpoch, BrowserPort, BrowserRunOptions, BrowserSessionRef, LoginDestination, VaultField } from "./ports.ts";
-import { configuredPreviews, previewUrl } from "./browser-preview.ts";
+import { configuredPreviews, isPreviewPort, previewUrl } from "./browser-preview.ts";
 import { startBrowserVideo } from "./browser-video.ts";
 import { PanelProfile } from "./browser-profile.ts";
 import { EmbeddedLease } from "./embedded.ts";
@@ -125,6 +125,7 @@ export function createBrowser(config: Config, deps: { root: string; onLogin?: (r
 export class AgentBrowser implements BrowserPort {
   private hostPort = 0;
   protectHostPort(port: number) { this.hostPort = port; }
+  canPreviewPort(port: number) { return isPreviewPort(port, this.hostPort); }
   previewPorts() { return configuredPreviews(this.config.previewPorts, this.hostPort); }
   private readonly home: string;
   private readonly configPath: string;
@@ -663,7 +664,7 @@ export class AgentBrowser implements BrowserPort {
         if (preview) argv = ["open", preview.href];
       }
       if (session.preview && (options?.embedded || options?.sensitive || argv[0] === "tab" && argv[1] !== "list"))
-        throw new NoEffect("Use this development session only for its registered server");
+        throw new NoEffect("Use this development session only for its current server");
       if(options?.embedded){
         const panel=this.panels.get(options.embedded);
         if(!panel||!options.embeddedTab||!options.authorize||(!session.embedded&&argv[0]!=="open")||session.engine&&session.embedded!==panel)

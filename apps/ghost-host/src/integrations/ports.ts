@@ -254,10 +254,11 @@ export interface BrowserRunOptions {
 
 /**
  * Host-side browser through the installed agent-browser CLI, behind the host's egress proxy (public destinations
- * only). An opted-in development session uses a different proxy pinned to one loopback port instead. Implemented in src/integrations/browser.ts.
+ * only). A local development session uses a different proxy pinned to one loopback port instead. Implemented in src/integrations/browser.ts.
  */
 export interface BrowserPort {
   previewPorts?(): number[];
+  canPreviewPort?(port: number): boolean;
   protectHostPort?(port: number): void;
   registerPanel?(): Promise<{path:string;id:string;proxy:string}>;
   /** One command in the conversation's session. Secret material may only travel through `stdin`. */
