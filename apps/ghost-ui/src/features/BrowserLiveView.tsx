@@ -85,6 +85,17 @@ export function liveViewport(w: number, h: number, wide: boolean) {
   return { width, height };
 }
 
+/** WheelEvent can report CSS pixels, lines or pages. Match touch scrolling:
+ * a pixel of movement on screen should move the displayed page one pixel. */
+export function wheelDelta(event: Pick<WheelEvent, 'deltaMode' | 'deltaX' | 'deltaY'>,
+  box: { width: number; height: number }, frame: { width: number; height: number }) {
+  const scale = Math.min(box.width / frame.width, box.height / frame.height);
+  const mode = event.deltaMode;
+  const pixels = (value: number, page: number) => Math.max(-10000, Math.min(10000,
+    value * (mode === 2 ? page : mode === 1 ? 16 / scale : 1 / scale)));
+  return { deltaX: pixels(event.deltaX, frame.width), deltaY: pixels(event.deltaY, frame.height) };
+}
+
 /** Don't turn a press in a letterbox into a click at the page edge. */
 export function overFrame(x: number, y: number, box: { width: number; height: number }, frame: { width: number; height: number }) {
   const scale = Math.min(box.width / frame.width, box.height / frame.height);
@@ -119,7 +130,9 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed }: { c
   const [address, setAddress] = useState<string | null>(null);
   const [pageUrl, setPageUrl] = useState('');
   const value = address ?? pageUrl;
+  const field = useRef<HTMLInputElement>(null);
   const [started, setStarted] = useState(false);
+  const [embedded, setEmbedded] = useState<boolean>();
   const [ports, setPorts] = useState<number[]>([]);
   const [preview, setPreview] = useState<number>();
   const [busy, setBusy] = useState(false);
@@ -131,6 +144,7 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed }: { c
       const session = sessions.find(s => s.conversationId === conversationId);
       setPorts(previewPorts ?? []);
       setPreview(session?.previewPort);
+      setEmbedded(!!session?.embedded);
       if (session) setStarted(true);
     }).catch(() => {});
     return () => { active = false; };
@@ -163,11 +177,28 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed }: { c
     } catch (reason) { setError(reason instanceof Error ? reason.message : '개발 서버 보기를 닫을 수 없습니다.'); }
     finally { setBusy(false); }
   }
-  return <div className="browser-workspace" hidden={paused}>
+  const dismiss = () => {
+    setHits(null);
+    setAddress(null);
+    setError('');
+    field.current?.focus({ preventScroll: true });
+  };
+  return <div className="browser-workspace" hidden={paused} onKeyDownCapture={event => {
+    if (event.nativeEvent.isComposing) return;
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.code === 'KeyL') {
+      event.preventDefault();
+      event.stopPropagation();
+      field.current?.focus();
+      field.current?.select();
+    } else if (event.key === 'Escape' && (hits || (event.target === field.current && address !== null))) {
+      event.stopPropagation();
+      if (!busy) dismiss();
+    }
+  }}>
     <form onSubmit={event => { event.preventDefault(); void open(value.trim()); }} className="browser-address" aria-busy={busy || undefined}>
       <label>
         <Search size={16} aria-hidden="true"/>
-        <input aria-label="웹 주소" autoComplete="off" inputMode="url" enterKeyHint="go" autoCapitalize="none" spellCheck={false} placeholder="웹 검색 또는 주소 입력" value={value} onFocus={event => event.currentTarget.select()} onChange={event => setAddress(event.target.value)}/>
+        <input ref={field} aria-label="웹 주소" autoComplete="off" inputMode="url" enterKeyHint="go" autoCapitalize="none" spellCheck={false} placeholder="웹 검색 또는 주소 입력" value={value} onFocus={event => event.currentTarget.select()} onChange={event => setAddress(event.target.value)}/>
       </label>
       <button type="submit" disabled={busy || !value.trim()} aria-label={busy ? '여는 중…' : '이동'} title="이동">
         {busy ? <LoaderCircle size={18} aria-hidden="true"/> : <ArrowRight size={18} aria-hidden="true"/>}
@@ -178,20 +209,34 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed }: { c
       : !started && !hits && ports.length > 0 && <div className="preview-links">개발 서버
         {ports.map(port => <button key={port} disabled={busy} onClick={() => void open('http://127.0.0.1:' + port)}>localhost:{port}</button>)}
       </div>}
-    {hits ? <BrowserSearch hits={hits} busy={busy} open={open} close={() => { setHits(null); setAddress(null); }}/> : !paused && (live || started) && <BrowserLiveView key={preview} conversationId={conversationId} onUrl={setPageUrl} preview={!!preview}/>}
+    {hits && <BrowserSearch hits={hits} busy={busy} open={open} close={dismiss}/>}
+    {/* Search covers the current page without disconnecting the live stream or losing the reader's position. */}
+    {!paused && (live || started) && <BrowserLiveView key={preview} hidden={!!hits} embedded={embedded} conversationId={conversationId} onUrl={setPageUrl} preview={!!preview}/>}
   </div>;
 }
 
 export type LiveInputQueue = { drain(): Promise<void> };
 
-export function BrowserLiveView({ conversationId, compact = false, onUrl, observe = false, gesture, preview = false, handoff, queue }: {
-  handoff?: string; queue?: Ref<LiveInputQueue>;
+export function BrowserLiveView({ conversationId, hidden, embedded, compact = false, onUrl, observe = false, gesture, preview = false, handoff, queue }: {
+  hidden?: boolean; embedded?: boolean; handoff?: string; queue?: Ref<LiveInputQueue>;
   conversationId: string; compact?: boolean; onUrl?(url: string): void; observe?: boolean; gesture?: Gesture; preview?: boolean;
 }) {
   const { client } = useHost();
   const touch = useTouch();
   const [dragTouch, setDragTouch] = useState(false);
   const [wide, setWide] = useState(false);
+  // The Mac owns the size of a CEF child. Waiting for a viewer-sized frame
+  // there would permanently disable input. Handoffs can start without a workspace.
+  const [panel, setPanel] = useState<{ id: string; fixed: boolean }>();
+  const fixed = embedded ?? (panel?.id === conversationId ? panel.fixed : undefined);
+  useEffect(() => {
+    if (embedded !== undefined || observe) return;
+    let active = true;
+    void client.browserSessions().then(({ sessions }) => {
+      if (active) setPanel({ id: conversationId, fixed: !!sessions.find(s => s.conversationId === conversationId)?.embedded });
+    }).catch(() => {}); // Unknown size policy: keep the source frame and its coordinate space.
+    return () => { active = false; };
+  }, [client, conversationId, embedded, observe]);
   const [automatic, setAutomatic] = useState(!compact && !observe && !preview);
   const [article, setArticle] = useState<Extract<BrowserLiveEvent, { type: 'mirror' }> | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -460,7 +505,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
 
   useEffect(() => {
     const screen = screenRef.current;
-    if (observe || !screen || status !== 'live' || article) return;
+    if (observe || fixed !== false || !screen || status !== 'live' || article || hidden) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let sentWidth = 0, sentHeight = 0;
     const resize = () => {
@@ -484,7 +529,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
     observer.observe(screen);
     resize();
     return () => { observer.disconnect(); clearTimeout(timer); };
-  }, [send, status, page?.url, article, observe, wide]);
+  }, [send, status, page?.url, article, observe, wide, fixed, hidden]);
 
   const pointAt = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
@@ -605,7 +650,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
       if (!box.width || !box.height) return;
       if (!overFrame(event.clientX - box.left, event.clientY - box.top, box, frame)) return;
       const point = viewportPoint(event.clientX, event.clientY, box, frame);
-      void send({ type: 'mouse', event: 'wheel', x: point.x, y: point.y, button: 'none', deltaX: event.deltaX, deltaY: event.deltaY, modifiers: modifierBitsOf(event) });
+      void send({ type: 'mouse', event: 'wheel', x: point.x, y: point.y, button: 'none', ...wheelDelta(event, box, frame), modifiers: modifierBitsOf(event) });
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
@@ -674,7 +719,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
   const label = pageOrigin || page?.title || (status === 'ended' ? '세션 종료' : '연결 중…');
   const statusText = { connecting: '연결 중', live: '연결됨', reconnecting: '재연결 중…', ended: '세션 종료' }[displayStatus];
 
-  return <div className="browser-live" data-compact={compact || undefined} data-touch={touch || undefined}>
+  return <div className="browser-live" hidden={hidden} data-compact={compact || undefined} data-touch={touch || undefined}>
     <header className="browser-live__bar">
       <span className="browser-live__state" data-state={displayStatus} title={statusText} aria-label={statusText} role="img"/>
       <span className="browser-live__url" title={page?.url ?? undefined}>{label}</span>
@@ -685,7 +730,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
       {!article && <>
       <button type="button" className="browser-live__icon" aria-label="뒤로" title="뒤로" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'back' })}><ArrowLeft size={15}/></button>
       <button type="button" className="browser-live__icon" aria-label="앞으로" title="앞으로" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'forward' })}><ArrowRight size={15}/></button>
-      <button type="button" className="browser-live__icon" aria-label="넓은 화면" title={wide ? '화면 폭에 맞추기' : '넓은 화면으로 보기'} aria-pressed={wide} disabled={!ready} onClick={() => setWide(v => !v)}><MoveHorizontal size={15}/></button>
+      {fixed === false && <button type="button" className="browser-live__icon" aria-label="넓은 화면" title={wide ? '화면 폭에 맞추기' : '넓은 화면으로 보기'} aria-pressed={wide} disabled={!ready} onClick={() => setWide(v => !v)}><MoveHorizontal size={15}/></button>}
       <button type="button" className="browser-live__icon" aria-label="새로고침" title="새로고침" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'reload' })}><RotateCw size={15}/></button>
       </>}
       {logins.button}

@@ -53,7 +53,7 @@ export function BrowserDock({ conversation, coding, workActivity, visible, manua
       .then(result=>setNative(result?.id?result:null),()=>setNative(null));
   }, [visible,watching,native]);
   useEffect(()=>{
-    if(!visible||!native||!id||watching)return;
+    if(!visible||!native||!id||watching||attached)return;
     let active=true;
     void client.browserSessions().then(({sessions, previewPorts})=>{
       if(!active)return;
@@ -62,7 +62,7 @@ export function BrowserDock({ conversation, coding, workActivity, visible, manua
       setChecked({id,remote:!!current&&!current.embedded});
     },()=>{if(active)setChecked({id,remote:true})});
     return ()=>{active=false};
-  },[visible,native,id,client,watching]);
+  },[visible,native,id,client,watching,attached]);
   const local = !!native && !!id && (attached ? attached===id : checked?.id===id&&!checked.remote);
   const remote = visible && (native===null || !!native&&!local&&(!!attached||checked?.id===id));
   useEffect(() => {
@@ -94,7 +94,7 @@ export function BrowserDock({ conversation, coding, workActivity, visible, manua
       <button className="shell-icon-button browser-dock__expand" aria-label={wide ? '나란히 보기' : `${label} 확장`} onClick={() => setWide(!wide)}>{wide ? <Minimize2/> : <Maximize2/>}</button>
       <button className="shell-icon-button" aria-label={`${label} 닫기`} onClick={close}><X/></button>
     </header>
-    {native && (attached || local) && <NativeBrowser tabBar={tabBar} panel={native.id} conversationId={(attached ?? id)!} onAttach={setAttached}
+    {native && (attached || local) && <NativeBrowser key={attached ?? id} tabBar={tabBar} panel={native.id} conversationId={(attached ?? id)!} onAttach={setAttached}
       previewPorts={attached ? [] : previewPorts} onPreview={() => setChecked({ id: id!, remote: true })}
       visible={visible && local && !watching}/>}
     {watching && scope && !error && <AgentView key={`activity:${scope}`} conversationId={scope} activity={activity}/>}

@@ -135,6 +135,11 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
     window.addEventListener('pagehide', dispose);
     return () => { window.removeEventListener('pagehide', dispose); dispose(); };
   }, []);
+  const pageReady = !!page;
+  const watchReady = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    if (pageReady) watchReady.current?.();
+  }, [pageReady]);
   useLayoutEffect(() => {
     if (!visible) return;
     strip.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -150,6 +155,13 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
       if (active.current !== key) return;
       setTabs(items => items.map(item => item.key !== key || JSON.stringify(item.page) === JSON.stringify(status) ? item : { ...item, page: status }));
     });
+    // The prepared CEF view is already visible. Enabling status notifications
+    // after navigation must not hide, detach and show that same view again.
+    let ready = pageReady;
+    watchReady.current = () => {
+      ready = true;
+      watcher.show(last !== 'hidden');
+    };
     const position = () => {
       if (!alive) return;
       const box = element.getBoundingClientRect();
@@ -159,7 +171,7 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
       if (last === stamp) return;
       last = stamp;
       void invoke(key, covered ? 'hide' : 'show', { rect }).catch(reason => { if (alive) patch(key, { error: String(reason) }); });
-      watcher.show(!covered && !!page);
+      watcher.show(!covered && ready);
     };
     const resize = new ResizeObserver(position);
     resize.observe(element);
@@ -171,6 +183,7 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
     position();
     return () => {
       alive = false;
+      watchReady.current = null;
       window.removeEventListener('ghost:browser-status', watcher.refresh);
       watcher.dispose();
       resize.disconnect(); overlays.disconnect();
@@ -178,9 +191,13 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
       document.removeEventListener('visibilitychange', position);
       void invoke(key, 'hide').catch(() => {});
     };
-  }, [key, visible, presenting, Boolean(page), Boolean(tab.hits)]);
+  }, [key, visible, presenting, Boolean(tab.hits)]);
   const error = tab.error || page?.error;
-  return <div className="native-browser" hidden={!visible}>
+  return <div className="native-browser" hidden={!visible} onKeyDown={event => {
+    if (event.key !== 'Escape' || event.nativeEvent.isComposing || (!tab.hits && (tab.draft === undefined || event.target !== field.current))) return;
+    event.stopPropagation();
+    if (!busy) patch(key, { draft: undefined, hits: undefined, error: undefined });
+  }}>
     {visible && tabBar && createPortal(<div className="native-tabs">
       <div ref={strip} role="tablist" aria-label="브라우저 탭">
         {tabs.map((item, i) => {

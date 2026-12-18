@@ -248,6 +248,7 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 @media (hover: none), (pointer: coarse) { .decision__option { min-height: 44px; padding: 8px 8px; } .decision__options { max-height: 176px; } }
 /* The conversation's live browser: the Host streams JPEG frames the owner drives from any device. */
 .browser-live { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; height: 100%; }
+.browser-live[hidden] { display: none; }
 .browser-live[data-compact] { height: auto; margin-top: 2px; }
 .browser-live__bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .browser-live__state { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ghost-ink3); }

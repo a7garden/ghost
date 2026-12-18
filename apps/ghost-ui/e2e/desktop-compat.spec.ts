@@ -146,6 +146,48 @@ test('native tabs share the work screen header with panel controls', async ({ pa
   await expect(dock).toBeHidden();
 });
 
+test('the Mac browser shortcut opens a prepared tab without hiding it when navigation finishes', async ({ page }) => {
+  await page.route('**/api/browser/sessions', route => route.fulfill({ json: { sessions: [] } }));
+  await page.addInitScript(() => {
+    const actions: string[] = [];
+    Object.assign(window, { testBrowserActions: actions, __TAURI_INTERNALS__: {
+      invoke: async (command: string, args?: { action: string }) => {
+        if (command !== 'browser_tab') return;
+        actions.push(args!.action);
+        if (args!.action === 'panel') return { id: 'panel' };
+        if (args!.action === 'status') return { url: 'https://example.test/', title: '테스트', statusEvents: true };
+      },
+    } });
+  });
+  await openScreen(page, { name: 'work', route: () => '/work', waits: () => ['회의 메모 요약'] }, 'light');
+  const events = () => page.evaluate(() => Reflect.get(window, 'testBrowserActions') as string[]);
+  await page.keyboard.press('Meta+Shift+b');
+  const address = page.getByRole('textbox', { name: '웹 주소' });
+  await expect(address).toBeFocused();
+  await address.fill('example.test');
+  const request = page.waitForRequest('**/api/browser/sessions/*/open');
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  await page.route('**/api/browser/sessions/*/open', async route => {
+    await gate;
+    await route.fulfill({ json: { ok: true } });
+  });
+  await address.press('Enter');
+  await request;
+  try { await expect.poll(events).toContain('show'); }
+  finally { finish(); }
+  await expect(address).toHaveValue('https://example.test/');
+  await expect(page.getByRole('tab', { name: '테스트' })).toBeVisible();
+  expect(await events()).not.toContain('hide');
+  await address.fill('바꾼 주소');
+  await address.press('Escape');
+  await expect(address).toHaveValue('https://example.test/');
+  await page.keyboard.press('Meta+Shift+b');
+  await expect(address).toBeHidden();
+  await page.keyboard.press('Meta+Shift+b');
+  await expect(address).toHaveValue('https://example.test/');
+});
+
 test('a narrow Tauri Mac window retains desktop chrome and the original menu', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 });
   await page.addInitScript(() => {

@@ -93,14 +93,30 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
   const [handoff, setHandoff] = useState<{ toggle(): void } | null>(null);
   const [coding, setCoding] = useState<string | null>(null);
   const widths = usePanelWidths(detached || sidebarHidden);
-  const [dock, setDock] = useState<{ manual: boolean; coding?: string; conversation?: string; workActivity?: string | null } | null>(null);
+  const [dock, setDock] = useState<{ manual: boolean; requested?: string; active: string | null } | null>(null);
+  // An explicit /browser can come from a pane before it receives focus.
+  // After focus moves, follow the visible session rather than the original command.
+  if (dock && dock.active !== coding) setDock({ manual: dock.manual, active: coding });
   const close = () => setDock(null);
   const open = (id?: string, manual = true) => {
     setMenuOpen(false);
     if (handoff && !id) { handoff.toggle(); return; }
-    setDock({ manual, coding: id ?? coding ?? undefined, conversation: browserConversation, workActivity });
+    setDock({ manual, requested: id, active: coding });
   };
-  const dockButtons = <button type="button" className="shell-icon-button" aria-label="작업 화면" title="작업 화면" aria-expanded={!!dock}
+  useEffect(() => {
+    if (!desktop) return;
+    const toggleBrowser = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat || event.code !== 'KeyB'
+        || !event.metaKey || !event.shiftKey || event.altKey || event.ctrlKey
+        || document.querySelector('dialog[open], [aria-modal="true"]')) return;
+      event.preventDefault();
+      if (dock) close();
+      else open();
+    };
+    window.addEventListener('keydown', toggleBrowser);
+    return () => window.removeEventListener('keydown', toggleBrowser);
+  }, [desktop, dock, handoff, coding]);
+  const dockButtons = <button type="button" className="shell-icon-button" aria-label="작업 화면" title={desktop ? '작업 화면 · 브라우저 ⌘⇧B' : '작업 화면'} aria-expanded={!!dock}
     onClick={() => dock ? close() : open(undefined, false)}><Monitor aria-hidden="true"/></button>;
   const right = <div className="shell-actions" data-chat-actions={!compact && section === 'ghosts' || undefined}>
     {section !== 'ghosts' && island}{!compact && section === 'ghosts' && <div className="chat-wide-tools" ref={setTitleSlot}/>}
@@ -159,7 +175,9 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
           </ChatIdentitySlot.Provider>
         </CompactTitleSlot.Provider>
       </main>
-      <BrowserDock resize={widths.dock} visible={!!dock} {...dock} close={close} onWatch={setWatchingId}/>
+      <BrowserDock resize={widths.dock} visible={!!dock} manual={dock?.manual}
+        coding={dock ? dock.requested ?? coding ?? undefined : undefined}
+        conversation={browserConversation} workActivity={workActivity} close={close} onWatch={setWatchingId}/>
     </div>
     {!desktop && <nav className="compact-dock" aria-label="주요 화면" data-hidden={hideDock || undefined}>
       {destinations.map(item => <button key={item.id} type="button" aria-current={item.sections.includes(section) ? 'page' : undefined} onClick={() => navigate(item.id === 'conversations' && chatPath ? chatPath : item.path)}>

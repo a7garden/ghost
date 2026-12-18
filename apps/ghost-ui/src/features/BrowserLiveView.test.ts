@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { latestFramePainter, mergeMove, mergeWheel, keyInputOf, modifierBitsOf, viewportPoint, liveViewport, overFrame } from './BrowserLiveView';
+import { latestFramePainter, mergeMove, mergeWheel, keyInputOf, modifierBitsOf, viewportPoint, liveViewport, overFrame, wheelDelta } from './BrowserLiveView';
 
 import { webDestination } from './BrowserSearch';
+
+it('scales wheel distances to the page, including letterboxing, wheel units and Host limits', () => {
+  const box = { width: 400, height: 600 };
+  const frame = { width: 1000, height: 800 };
+  const wheel = (deltaMode: number, deltaX: number, deltaY: number) => wheelDelta({ deltaMode, deltaX, deltaY }, box, frame);
+  expect(wheel(0, -2, 40)).toEqual({ deltaX: -5, deltaY: 100 });
+  expect(wheel(1, 0, 3)).toEqual({ deltaX: 0, deltaY: 120 });
+  expect(wheel(2, 1, -1)).toEqual({ deltaX: 1000, deltaY: -800 });
+  expect(wheel(2, -20, 20)).toEqual({ deltaX: -10000, deltaY: 10000 });
+});
 
 it('merges a slow viewer’s pending motion but preserves button and modifier boundaries', () => {
   const move = {type:'mouse' as const,event:'move' as const,x:1,y:2,button:'left' as const};

@@ -3,6 +3,70 @@ import type { BrowserInput } from '../src/host/client';
 import { mockBrowserLiveStream, releaseBrowserFrame } from './iphone-fixtures';
 import { readRunState } from './run-state';
 
+test('a remote Mac tab keeps its source size and search returns to the same interactive frame', async ({ page }, info) => {
+  const { baseUrl, conversationA, defaultGhostId } = readRunState();
+  await mockBrowserLiveStream(page, conversationA, { url: 'https://example.test/', title: '미리보기' });
+  const inputs: BrowserInput[] = [];
+  await page.route('**/api/browser/sessions', route => route.fulfill({ json: { sessions: [{
+    conversationId: conversationA, ghostId: defaultGhostId, embedded: true,
+  }] } }));
+  await page.route('**/api/browser/sessions/*/input', route => {
+    inputs.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.route('**/api/browser/sessions/*/search', route => route.fulfill({ json: [
+    { title: '검색 결과 예시', snippet: '페이지로 돌아가기', url: 'https://example.test/result' },
+  ] }));
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: '작업 화면', exact: true }).click();
+  const address = page.getByRole('textbox', { name: '웹 주소' });
+  await expect(address).toHaveValue('https://example.test/');
+  await releaseBrowserFrame(page, { width: 1200, height: 800 });
+  const canvas = page.getByRole('img', { name: /클릭해 조작/ });
+  await expect(page.getByRole('button', { name: '새로고침', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '넓은 화면' })).toHaveCount(0);
+  await canvas.click();
+  await page.keyboard.press('Meta+l');
+  await expect(address).toBeFocused();
+  await address.fill('검색 예시');
+  await address.press('Enter');
+  await expect(page.getByText('검색 결과 예시')).toBeVisible();
+  await expect(canvas).toBeHidden();
+  await page.screenshot({ path: info.outputPath('search.png') });
+  await page.keyboard.press('Escape');
+  await expect(address).toHaveValue('https://example.test/');
+  await expect(canvas).toBeVisible();
+  await expect(page.getByRole('button', { name: '새로고침', exact: true })).toBeEnabled();
+  await canvas.click();
+  await expect.poll(() => inputs.filter(input => input.type === 'mouse' && input.event === 'down')).toHaveLength(2);
+  expect(inputs.some(input => input.type === 'viewport')).toBe(false);
+  expect(await page.evaluate(() => Reflect.get(window, '__browserStreamCount'))).toBe(1);
+  await page.screenshot({ path: info.outputPath('return.png') });
+});
+
+test('an open work screen follows the selected chat without reusing an address draft', async ({ page }) => {
+  const { baseUrl, conversationB } = readRunState();
+  await page.goto(baseUrl);
+  await page.getByRole('button', { name: '작업 화면', exact: true }).click();
+  const address = page.getByRole('textbox', { name: '웹 주소' });
+  await address.fill('이전 대화');
+  await page.getByRole('button', { name: '대화 목록', exact: true }).click();
+  await page.getByRole('dialog', { name: '대화 목록' }).getByRole('link', { name: '전체 대화 기록', exact: true }).click();
+  await page.getByRole('list', { name: '대화 기록' }).getByRole('link', { name: /방향 점검/ }).click();
+  await expect(page).toHaveURL(new RegExp('conversation=' + conversationB + '$'));
+  await expect(address).toHaveValue('');
+  await page.route('**/api/browser/sessions/*/search', route => route.fulfill({ json: [] }));
+  await address.fill('대화별 검색');
+  const request = page.waitForRequest('**/api/browser/sessions/*/search');
+  await address.press('Enter');
+  expect(new URL((await request).url()).pathname).toBe('/api/browser/sessions/' + conversationB + '/search');
+  await expect(page.getByText('검색 결과가 없습니다.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await address.fill('입력 취소');
+  await address.press('Escape');
+  await expect(address).toHaveValue('');
+});
+
 test('live browser keeps keyboard input on the clicked page, including Korean composition', async ({ page }) => {
   const { baseUrl, conversationA, defaultGhostId } = readRunState();
   const inputs: BrowserInput[] = [];
