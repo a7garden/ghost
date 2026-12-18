@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { Globe, Maximize2, Minimize2, MousePointer2, X } from 'lucide-react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Maximize2, Minimize2, X } from 'lucide-react';
 import { useHost } from '../host/context';
 import { desktopInvoke, isDesktopShell } from '../host/desktop';
 import { AgentView } from './AgentView';
@@ -16,7 +16,8 @@ export const BrowserDockContext = createContext<{
 } | null>(null);
 export const useBrowserDock = () => useContext(BrowserDockContext);
 
-export function BrowserDock({ conversation, coding, workActivity, visible, close, onWatch }: {
+export function BrowserDock({ conversation, coding, workActivity, visible, watching = false, resize, close, onWatch }: {
+  watching?: boolean; resize: ReactNode;
   onWatch?(conversationId: string | undefined): void;
   visible: boolean; conversation?: string; coding?: string; workActivity?: string | null; close(): void;
 }) {
@@ -24,12 +25,12 @@ export function BrowserDock({ conversation, coding, workActivity, visible, close
   const [native, setNative] = useState<{id:string}|null|undefined>(() => isDesktopShell() ? undefined : null);
   const [attached,setAttached] = useState<string>();
   const [previewPorts, setPreviewPorts] = useState<number[]>([]);
-  const [watching, setWatching] = useState(false);
+  const label = watching ? 'Ghost 활동' : '브라우저';
   const [checked,setChecked] = useState<{id:string;remote:boolean}>();
   useEffect(() => {
-    if (visible && native === undefined) void desktopInvoke<{id:string}>('browser_tab', { action:'panel',key:'' })
+    if (visible && !watching && native === undefined) void desktopInvoke<{id:string}>('browser_tab', { action:'panel',key:'' })
       .then(result=>setNative(result?.id?result:null),()=>setNative(null));
-  }, [visible,native]);
+  }, [visible,watching,native]);
   const [bound, setBound] = useState<{ session: string; id: string }>();
   const [error, setError] = useState('');
   const [wide, setWide] = useState(false);
@@ -66,15 +67,13 @@ export function BrowserDock({ conversation, coding, workActivity, visible, close
     if (remote && id) panel.current?.querySelector<HTMLInputElement>('.browser-workspace input')?.focus({ preventScroll: true });
   }, [remote, id]);
   if (!visible && !native) return null;
-  return <aside ref={panel} hidden={!visible} className="browser-dock" aria-label="브라우저" data-wide={wide || undefined}
+  return <aside ref={panel} hidden={!visible} className="browser-dock" aria-label={label} data-wide={wide || undefined}
     onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing) { event.stopPropagation(); close(); } }}>
+    {!wide && resize}
     <header>
-      <div className="browser-dock__switch">
-        <button type="button" aria-pressed={!watching} onClick={() => setWatching(false)}><Globe size={15}/>브라우저</button>
-        <button type="button" aria-pressed={watching} onClick={() => setWatching(true)}><MousePointer2 size={15}/>Ghost 활동</button>
-      </div>
-      <button className="shell-icon-button browser-dock__expand" aria-label={wide ? '나란히 보기' : '브라우저 확장'} onClick={() => setWide(!wide)}>{wide ? <Minimize2/> : <Maximize2/>}</button>
-      <button className="shell-icon-button" aria-label="브라우저 닫기" onClick={close}><X/></button>
+      <strong>{label}</strong>
+      <button className="shell-icon-button browser-dock__expand" aria-label={wide ? '나란히 보기' : `${label} 확장`} onClick={() => setWide(!wide)}>{wide ? <Minimize2/> : <Maximize2/>}</button>
+      <button className="shell-icon-button" aria-label={`${label} 닫기`} onClick={close}><X/></button>
     </header>
     {native && (attached || local) && <NativeBrowser panel={native.id} conversationId={(attached ?? id)!} onAttach={setAttached}
       previewPorts={attached ? [] : previewPorts} onPreview={() => setChecked({ id: id!, remote: true })}

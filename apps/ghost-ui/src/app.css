@@ -287,7 +287,7 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 .browser-pane { display: flex; width: clamp(420px, 50cqi, 660px); flex: none; min-height: 0; flex-direction: column; overflow: hidden; border-radius: var(--radius-xl); background: var(--ghost-surface); animation: thread-open 380ms var(--ease-enter) both; }
 .browser-pane__engine { flex: none; color: var(--ghost-ink3); font: 500 11px/1 var(--font-mono); }
 .browser-pane__body { display: flex; flex: 1; min-height: 0; padding: 12px 16px 16px; }
-.browser-dock { display: flex; flex-direction: column; flex: none; width: var(--browser-dock-width); min-height: 0; padding: 0 14px 14px; gap: 10px; border-left: 1px solid var(--ghost-line); background: var(--ghost-canvas); color: var(--ghost-ink); }
+.browser-dock { position: relative; display: flex; flex-direction: column; flex: none; width: var(--browser-dock-width); min-height: 0; padding: 0 14px 14px; gap: 10px; border-left: 1px solid var(--ghost-line); background: var(--ghost-canvas); color: var(--ghost-ink); }
 .browser-dock > header { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--text-ui); }
 .browser-dock > header strong { flex: 1; font-weight: 600; }
 .browser-dock .browser-workspace > form input { font-size: max(14px, var(--text-ui)); }

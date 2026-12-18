@@ -1,6 +1,7 @@
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { usePanelWidths } from './PanelWidths';
 import { BrowserDock, BrowserDockContext } from '../features/BrowserDock';
-import { Ellipsis, Globe, Inbox, Menu, MessageCircle, PanelLeft, PanelsTopLeft, Search, Settings } from 'lucide-react';
+import { Ellipsis, Globe, Inbox, Menu, MessageCircle, MousePointer2, PanelLeft, PanelsTopLeft, Search, Settings } from 'lucide-react';
 import { CommandPalette, Dialog, DialogContent, DialogTitle, Popover, PopoverContent, PopoverTrigger, TitleBar, type CommandItem } from '../ui';
 import { useCompact, useNarrowPhone } from '../ui/adaptive';
 import { routeLabels } from '../uiText';
@@ -91,18 +92,31 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
   const [watchingId, setWatchingId] = useState<string>();
   const [handoff, setHandoff] = useState<{ toggle(): void } | null>(null);
   const [coding, setCoding] = useState<string | null>(null);
-  const [dock, setDock] = useState<{ coding?: string; conversation?: string; workActivity?: string | null } | null>(null);
+  const widths = usePanelWidths(detached || sidebarHidden);
+  const [dock, setDock] = useState<{ watching: boolean; coding?: string; conversation?: string; workActivity?: string | null } | null>(null);
   const close = () => setDock(null);
   const open = (id?: string) => {
     setMenuOpen(false);
     if (handoff && !id) { handoff.toggle(); return; }
-    setDock({ coding: id ?? coding ?? undefined, conversation: browserConversation, workActivity });
+    setDock({ watching: false, coding: id ?? coding ?? undefined, conversation: browserConversation, workActivity });
   };
-  const browserButton = <button type="button" className="shell-icon-button" aria-label="브라우저 화면" title="브라우저" aria-expanded={!!dock}
-    onClick={() => dock ? close() : open()}><Globe aria-hidden="true"/></button>;
+  const toggleDock = (watching: boolean) => {
+    if (dock) {
+      setDock(dock.watching === watching ? null : { ...dock, watching });
+    } else if (watching) {
+      setMenuOpen(false);
+      setDock({ watching, coding: coding ?? undefined, conversation: browserConversation, workActivity });
+    } else open();
+  };
+  const dockButtons = <>
+    <button type="button" className="shell-icon-button" aria-label="브라우저 화면" title="브라우저" aria-expanded={dock?.watching === false}
+      onClick={() => toggleDock(false)}><Globe aria-hidden="true"/></button>
+    <button type="button" className="shell-icon-button" aria-label="Ghost 활동" title="Ghost 활동" aria-expanded={!!dock?.watching}
+      onClick={() => toggleDock(true)}><MousePointer2 aria-hidden="true"/></button>
+  </>;
   const right = <div className="shell-actions" data-chat-actions={!compact && section === 'ghosts' || undefined}>
     {section !== 'ghosts' && island}{!compact && section === 'ghosts' && <div className="chat-wide-tools" ref={setTitleSlot}/>}
-    {settings}{duty}{search}{!compact && themeToggle}<div className="shell-browser-action">{browserButton}</div>
+    {settings}{duty}{search}{!compact && themeToggle}<div className="shell-browser-action">{dockButtons}</div>
   </div>;
   const sidebarToggle = <button type="button" className="shell-icon-button max-[56rem]:hidden" aria-label={sidebarHidden ? '사이드바 펼치기' : '사이드바 접기'}
     aria-expanded={!sidebarHidden} title={`${sidebarHidden ? '사이드바 펼치기' : '사이드바 접기'} · ${shortcut('\\')}`} onClick={toggleSidebar}><PanelLeft aria-hidden="true"/></button>;
@@ -117,15 +131,17 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
       <span aria-hidden="true">{portrait}</span>
     </div>}
   </>;
-  return <BrowserDockContext.Provider value={{ visible: !!dock, open, close, setCoding, setHandoff, watchingId }}><div className="shell" data-section={section} data-sidebar={detached || sidebarHidden ? 'hidden' : undefined} data-fill={fill || undefined}>
+  return <BrowserDockContext.Provider value={{ visible: !!dock, open, close, setCoding, setHandoff,
+    watchingId: dock?.watching ? (dock.coding ? watchingId : dock.workActivity === undefined ? dock.conversation : dock.workActivity ?? undefined) : undefined,
+  }}><div className="shell" style={widths.style} data-section={section} data-sidebar={detached || sidebarHidden ? 'hidden' : undefined} data-fill={fill || undefined}>
       {desktop
         ? <TitleBar aria-label="Ghost" macOSInset={macOSInset} left={left} center={identity} right={right}/>
         : <header className="ghost-titlebar shell-header" data-focused-coding={focusedCoding || undefined} data-focused-chat={focusedChat || undefined}>
           <div className="ghost-titlebar__slot ghost-titlebar__slot--left">{left}</div>
           <div className="ghost-titlebar__slot ghost-titlebar__slot--center">{focusedChat ? <div ref={setTitleSlot} className="chat-title-tools"/> : identity}</div>
           <div className="ghost-titlebar__slot ghost-titlebar__slot--right">
-            {(focusedCoding || focusedChat || overflow) && browserButton}
-            {overflow && <div className="shell-actions">{island}{search}</div>}
+            {(focusedCoding || focusedChat || overflow) && dockButtons}
+            {overflow && <div className="shell-actions">{island}</div>}
             {focusedCoding || focusedChat || overflow ? <Popover open={toolsOpen} onOpenChange={setToolsOpen}>
               <PopoverTrigger asChild><button type="button" className="shell-icon-button" aria-label="작업실 메뉴"><Ellipsis aria-hidden="true"/></button></PopoverTrigger>
               <PopoverContent aria-label="작업실 메뉴">
@@ -133,7 +149,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
                 <div className="workspace-menu__rows">
                   {duty}
                   {focusedChat && <button type="button" onClick={() => { setToolsOpen(false); navigate('/workspace'); }}><PanelsTopLeft aria-hidden="true"/><span>작업실</span></button>}
-                  {!overflow && <button type="button" onClick={() => { setToolsOpen(false); onPaletteOpenChange(true); }}><Search aria-hidden="true"/><span>명령 검색</span></button>}
+                  <button type="button" onClick={() => { setToolsOpen(false); onPaletteOpenChange(true); }}><Search aria-hidden="true"/><span>명령 검색</span></button>
                   <button type="button" onClick={() => { setToolsOpen(false); navigate('/settings'); }}><Settings aria-hidden="true"/><span>설정</span></button>
                 </div>
               </PopoverContent>
@@ -143,6 +159,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
       {sidebarHidden && !preview && <div className="shell-edge" onPointerEnter={() => setPreview(true)}/>}
       <div className="shell-navigation">
         <aside className="shell-sidebar" aria-label="작업실 탐색" inert={sidebarHidden && !preview}>{sidebar}</aside>
+        {!sidebarHidden && widths.sidebar}
       </div>
     </div>}
     {callTray}
@@ -154,7 +171,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
           </ChatIdentitySlot.Provider>
         </CompactTitleSlot.Provider>
       </main>
-      <BrowserDock visible={!!dock} {...dock} close={close} onWatch={setWatchingId}/>
+      <BrowserDock resize={widths.dock} visible={!!dock} {...dock} close={close} onWatch={setWatchingId}/>
     </div>
     {!desktop && <nav className="compact-dock" aria-label="주요 화면" data-hidden={hideDock || undefined}>
       {destinations.map(item => <button key={item.id} type="button" aria-current={item.sections.includes(section) ? 'page' : undefined} onClick={() => navigate(item.id === 'conversations' && chatPath ? chatPath : item.path)}>

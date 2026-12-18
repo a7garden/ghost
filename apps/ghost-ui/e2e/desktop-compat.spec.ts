@@ -49,9 +49,46 @@ test('the dock keeps its toggle at the window edge and shares the title bar canv
   expect(edge - group.x - group.width).toBeCloseTo(1280 - before.x - before.width, 0);
   expect(icon.x + icon.width / 2).toBeCloseTo(edge / 2, 0);
   await expect(dock).toHaveCSS('background-color', await page.locator('.shell').evaluate(el => getComputedStyle(el).backgroundColor));
+  const activity = page.getByRole('button', { name: 'Ghost 활동', exact: true });
+  await activity.click();
+  await expect(activity).toHaveAttribute('aria-expanded', 'true');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(dock.locator('strong').first()).toHaveText('Ghost 활동');
+  await expect(dock.getByRole('button', { name: '브라우저' })).toHaveCount(0);
+  await toggle.click();
+  await expect(dock).toHaveAttribute('aria-label', '브라우저');
   await toggle.click();
   await expect(dock).toBeHidden();
   expect(await actions.boundingBox()).toEqual(before);
+});
+
+test('panel widths follow the dividers and survive switching, reopening and reload', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 820 });
+  await openScreen(page, { name: 'work', route: () => '/work', waits: () => ['회의 메모 요약'] }, 'light');
+  const activity = page.getByRole('button', { name: 'Ghost 활동', exact: true });
+  await activity.click();
+  const rail = page.getByRole('separator', { name: '사이드바 너비' });
+  const dock = page.getByRole('separator', { name: '브라우저 및 활동 너비' });
+  for (const [handle, dx] of [[rail, 48], [dock, -48]] as const) {
+    const box = (await handle.boundingBox())!;
+    await page.mouse.move(box.x + 4, box.y + 50);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 4 + dx, box.y + 50, { steps: 5 });
+    await page.mouse.up();
+  }
+  await expect(page.locator('.shell-navigation')).toHaveCSS('width', '296px');
+  await page.getByRole('button', { name: '브라우저 화면', exact: true }).click();
+  await expect(page.locator('.browser-dock')).toHaveCSS('width', '667px');
+  await page.reload();
+  await activity.click();
+  await expect(page.locator('.shell-navigation')).toHaveCSS('width', '296px');
+  await expect(page.locator('.browser-dock')).toHaveCSS('width', '667px');
+  await dock.press('ArrowRight');
+  await expect(page.locator('.browser-dock')).toHaveCSS('width', '651px');
+  await page.setViewportSize({ width: 1000, height: 820 });
+  await expect(page.locator('.shell-sheet')).toHaveCSS('width', '320px');
+  await activity.click();
+  await expect(page.locator('.browser-dock')).toBeHidden();
 });
 
 test('a narrow Tauri Mac window retains desktop chrome and the original menu', async ({ page }) => {

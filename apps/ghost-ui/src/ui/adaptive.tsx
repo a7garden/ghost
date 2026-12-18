@@ -12,7 +12,7 @@ function mediaStore(query: string) {
 }
 
 const compact = mediaStore('(max-width: 55.999rem)');
-const narrow = mediaStore('(width < 24rem)');
+const narrow = mediaStore('(width < 27rem)');
 const touch = mediaStore('(pointer: coarse)');
 export function useCompact() { return useSyncExternalStore(compact.subscribe, () => !isDesktopShell() && compact.matches(), () => false); }
 export function useNarrowPhone() { return useSyncExternalStore(narrow.subscribe, narrow.matches, () => false); }
