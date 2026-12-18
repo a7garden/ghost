@@ -8,6 +8,7 @@
 // GHOST_SIGNING_IDENTITY), the updater key ~/.tauri/ghost.key (or
 // GHOST_UPDATER_KEY), Xcode signed in to the same team (the iPhone IPA uses its
 // automatic development profile), and `gh` logged in for --publish.
+// Publishing also needs a notarytool GHOST_NOTARY_PROFILE or the CI Apple credentials.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -111,7 +112,11 @@ run("git", ["fetch", "--quiet", "--tags", remote]);
 const latest = spawnSync("gh", ["release", "view", "--repo", repository, "--json", "tagName", "-q", ".tagName"], { cwd: repoRoot, encoding: "utf8" });
 const previousTag = latest.status === 0 ? latest.stdout.trim() : null;
 if (previousTag && compareVersions(version, previousTag) <= 0) throw new Error(`${version} is not newer than the latest release ${previousTag}; bump apps/ghost-host/package.json`);
+const notaryProfile = process.env.GHOST_NOTARY_PROFILE;
 if (publish) {
+  if (!notaryProfile && !(process.env.APPLE_ID && process.env.APPLE_TEAM_ID && process.env.APPLE_PASSWORD)) {
+    throw new Error("Host publishing requires a notarytool keychain profile or Apple notarization credentials");
+  }
   if (run("git", ["status", "--porcelain"], { capture: true })) throw new Error("--publish needs a clean working tree");
   const remoteTag = run("git", ["ls-remote", "--tags", remote, `refs/tags/${tag}^{}`, `refs/tags/${tag}`], { capture: true });
   if (tagPushed) {
@@ -190,7 +195,10 @@ writeFileSync(join(hostBundle, "Contents/Info.plist"), plist([
   "<key>LSMinimumSystemVersion</key><string>14.0</string>",
   "<key>LSUIElement</key><true/>",
 ].join("")));
-run("codesign", ["--force", "--sign", identity, "--timestamp", hostBundle]);
+// Bun's JavaScriptCore needs executable JIT pages under hardened runtime.
+const hostEntitlements = join(out, "host-entitlements.plist");
+writeFileSync(hostEntitlements, plist("<key>com.apple.security.cs.allow-jit</key><true/>"));
+run("codesign", ["--force", "--sign", identity, "--timestamp", "--options", "runtime", "--entitlements", hostEntitlements, hostBundle]);
 run("codesign", ["--verify", "--strict", hostBundle]);
 // Launchers, the CLI link and installed updaters run `releases/<name>/ghost`; it execs the bundle executable.
 const host = join(stage, "ghost");
@@ -228,6 +236,23 @@ try {
 step("pc control");
 run("bash", ["apps/ghost-host/scripts/stage-desktop.sh", stage, version, identity]);
 run("codesign", ["--verify", "--strict", join(stage, "Ghost Control.app")]);
+
+if (publish) {
+  step("notarize Ghost Host");
+  const zip = join(out, "host-notary.zip");
+  try {
+    run("/usr/bin/ditto", ["-c", "-k", "--keepParent", hostBundle, zip]);
+    if (notaryProfile) {
+      run("xcrun", ["notarytool", "submit", zip, "--keychain-profile", notaryProfile, "--wait", "--timeout", "30m"]);
+    } else {
+      run("python3", ["scripts/notarize-host.py", zip]);
+    }
+    // Stapling writes Contents/CodeResources. Include it in release.json and the signed archive.
+    run("xcrun", ["stapler", "staple", hostBundle]);
+  } finally {
+    rmSync(zip, { force: true });
+  }
+}
 
 const files: Record<string, string> = {};
 for (const path of filesUnder(stage).sort()) files[relative(stage, path)] = sha256(path);
@@ -344,6 +369,18 @@ const manifestBytes = readFileSync(manifestPath);
 if (!verifyMinisign(pubkey, readFileSync(`${manifestPath}.sig`, "utf8"), manifestBytes)) throw new Error("manifest signature does not verify against the release public key");
 const parsed = parseManifest(manifestBytes);
 if (!verifyMinisign(pubkey, parsed.shell.signature, readFileSync(shellArchive))) throw new Error("Mac updater signature does not verify");
+function verifyNotarizedApp(app: string) {
+  run("codesign", ["--verify", "--deep", "--strict", app]);
+  const signature = run("/bin/sh", ["-c", 'codesign -dv --verbose=4 "$1" 2>&1', "codesign", app], { capture: true });
+  const fields = signature.split("\n");
+  if (fields.find(line => line.startsWith("Authority=")) !== `Authority=${identity}`
+    || (process.env.APPLE_TEAM_ID && !fields.includes(`TeamIdentifier=${process.env.APPLE_TEAM_ID}`))
+    || !signature.includes("(runtime)") || !fields.some(line => line.startsWith("Timestamp="))) {
+    throw new Error(`${app} must have the configured Developer ID, hardened runtime and a secure timestamp`);
+  }
+  run("xcrun", ["stapler", "validate", app]);
+  run("spctl", ["--assess", "--type", "execute", "--verbose=2", app]);
+}
 if (tagPushed) {
   // Check the exact bundle clients receive, not just the pre-archive app.
   const shellCheck = join(out, "shell-check");
@@ -351,16 +388,7 @@ if (tagPushed) {
   try {
     run("/usr/bin/tar", ["-xzf", shellArchive, "-C", shellCheck, "--no-same-owner"]);
     const app = join(shellCheck, "Ghost.app");
-    run("codesign", ["--verify", "--deep", "--strict", app]);
-    const signature = run("/bin/sh", ["-c", 'codesign -dv --verbose=4 "$1" 2>&1', "codesign", app], { capture: true });
-    const fields = signature.split("\n");
-    if (fields.find(line => line.startsWith("Authority=")) !== `Authority=${identity}`
-      || !fields.includes(`TeamIdentifier=${process.env.APPLE_TEAM_ID}`)
-      || !signature.includes("(runtime)") || !fields.some(line => line.startsWith("Timestamp="))) {
-      throw new Error("Mac app must have the configured Developer ID, hardened runtime and a secure timestamp");
-    }
-    run("xcrun", ["stapler", "validate", app]);
-    run("spctl", ["--assess", "--type", "execute", "--verbose=2", app]);
+    verifyNotarizedApp(app);
   } finally {
     rmSync(shellCheck, { recursive: true, force: true });
   }
@@ -375,7 +403,9 @@ mkdirSync(stage);
 run("/usr/bin/tar", ["-xzf", hostArchive, "-C", stage, "--no-same-owner"]);
 verifyReleaseDirectory(stage, parsed);
 // The owner's macOS grants follow these bundles' signatures; they must survive the archive round trip.
-for (const bundle of [HOST_BUNDLE, "Ghost Control.app"]) run("codesign", ["--verify", "--strict", join(stage, bundle)]);
+run("codesign", ["--verify", "--strict", join(stage, "Ghost Control.app")]);
+if (publish) verifyNotarizedApp(hostBundle);
+else run("codesign", ["--verify", "--strict", hostBundle]);
 run(join(stage, "ghost"), ["version"], { capture: true, env: { GHOST_ROOT: join(out, "version-check") } });
 rmSync(stage, { recursive: true, force: true });
 
