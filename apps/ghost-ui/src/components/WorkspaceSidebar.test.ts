@@ -74,10 +74,10 @@ it('keeps the work ledger in primary navigation and marks it alone when open', (
   const html = render({ section: 'work' });
   const buttons = html.slice(html.indexOf('class="sidebar-primary"'), html.indexOf('class="sidebar-scroll-frame"')).split('</button>');
   expect(buttons[0]).toContain('>대화<');
-  expect(html).not.toContain('>브라우저<');
-  expect(buttons[1]).toContain('>확인할 일<');
-  expect(buttons[2]).toContain('>맡긴 일<');
-  expect(buttons[2]).toContain('aria-current="page"');
+  expect(buttons[1]).toContain('>브라우저<');
+  expect(buttons[2]).toContain('>확인할 일<');
+  expect(buttons[3]).toContain('>맡긴 일<');
+  expect(buttons[3]).toContain('aria-current="page"');
   expect(html.match(/aria-current="page"/g)).toHaveLength(1);
 });
 

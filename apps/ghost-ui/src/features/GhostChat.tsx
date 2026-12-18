@@ -313,7 +313,7 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
 
   const callBlocked = calls ? callStartBlock(ghost, calls.occupied) : null;
   const profilePresence = workspacePane && presence === 'attention' && pending.some(decision => decision.kind !== 'accept_result') ? 'idle' : presence;
-  const profile = <GhostProfile ghostID={ghost.id} name={ghost.name} showName={Boolean(centeredIdentity)} presence={profilePresence}
+  const profile = <GhostProfile ghostID={ghost.id} name={ghost.name} presence={profilePresence}
       onCall={calls && !callBlocked && !readOnly && projectId === null ? trigger => calls.start(ghost, trigger) : undefined}
       activity={{ model: projectGhostActivity(ghost, {
         ...state, decisions: pending, works, conversations: currentConversation ? [currentConversation] : [],

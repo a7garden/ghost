@@ -14,7 +14,7 @@ const SIDEBAR_KEY = 'ghost.sidebar';
 /**
  * The title bar stays in place while the sidebar opens below it.
  */
-export function AppFrame({ desktop, detached, macOSInset, location, island, duty, themeToggle, callTray, browserConversation, workActivity, sidebar, fill, commands, searchCommands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, chatPath, hideDock, children }: {
+export function AppFrame({ desktop, detached, macOSInset, location, island, portrait, duty, themeToggle, callTray, browserConversation, workActivity, sidebar, fill, commands, searchCommands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, chatPath, hideDock, children }: {
   /** Keep native window dragging and traffic-light clearance in the navigation controls. */
   desktop: boolean;
   detached?: boolean;
@@ -25,6 +25,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
   island: ReactNode;
   /** 출근 · 퇴근 원버튼. */
   duty?: ReactNode;
+  portrait: ReactNode;
   themeToggle: ReactNode;
   callTray?: ReactNode;
   browserConversation?: string;
@@ -109,7 +110,13 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
     {desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label="전체 메뉴" onClick={() => setMenuOpen(true)}><Menu aria-hidden="true"/></button>}
     {sidebarToggle}
   </div>}{location}{section === 'ghosts' && <span className="chat-navigation-slot" ref={setChatNavigationSlot}/>}</>;
-  const identity = section === 'scopes' || !compact && section === 'ghosts' ? <div ref={setIdentitySlot} className="chat-title-identity"/> : null;
+  const identity = <>
+    {section === 'scopes' && <div ref={setIdentitySlot} className="chat-title-identity"/>}
+    {!compact && <div className="shell-portrait">
+      {section === 'ghosts' && <div ref={setIdentitySlot} className="chat-title-identity"/>}
+      <span aria-hidden="true">{portrait}</span>
+    </div>}
+  </>;
   return <BrowserDockContext.Provider value={{ visible: !!dock, open, close, setCoding, setHandoff, watchingId }}><div className="shell" data-section={section} data-sidebar={detached || sidebarHidden ? 'hidden' : undefined} data-fill={fill || undefined}>
       {desktop
         ? <TitleBar aria-label="Ghost" macOSInset={macOSInset} left={left} center={identity} right={right}/>

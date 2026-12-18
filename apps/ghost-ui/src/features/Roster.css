@@ -90,7 +90,7 @@
     border: 0; border-radius: var(--radius-control); color: var(--ghost-ink3); background: none; cursor: pointer;
   }
   .sidebar-group-action:hover { color: var(--ghost-ink); background: var(--ghost-hover); }
-  .ghost-sidebar :is(.presence-row__main, .sidebar-project) {
+  .ghost-sidebar :is(.presence-row__main, .sidebar-project, :where(.sidebar-primary) .ghost-navigation-item) {
     min-height: var(--ghost-control-height); padding-block: 3px; padding-inline-start: 8px;
   }
   .ghost-sidebar .presence-row__main[data-dimmed] .dot-avatar { filter: grayscale(.85); opacity: .6; }
@@ -102,7 +102,7 @@
   .ghost-navigation-item:is(:hover, [aria-current='page']) .sidebar-row-label { color: var(--ghost-ink); }
   /* Avoid interpolating inherited text ink across a WebKit theme/window change. */
   :is(.ghost-sidebar, .sidebar-foot) .ghost-navigation-item { padding-inline-start: 8px; transition-property: background-color; }
-  .sidebar-primary .ghost-navigation-item, .sidebar-foot .ghost-navigation-item { min-height: 38px; font-size: var(--text-body); }
+  .sidebar-foot .ghost-navigation-item { min-height: 38px; font-size: var(--text-body); }
   .sidebar-foot .ghost-navigation-item[aria-current='page'] { background: var(--ghost-hover2); box-shadow: none; font-weight: 650; }
   .sidebar-project__indicators { display: flex; flex: none; align-items: center; gap: 4px; }
   .sidebar-count {

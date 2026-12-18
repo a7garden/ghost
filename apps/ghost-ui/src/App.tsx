@@ -9,7 +9,7 @@ import { DecisionDrafts, useDecisionDrafts } from './features/decisionDrafts';
 import { crumbsFor } from './features/crumbs';
 import { useHistoryNav } from './features/historyNav';
 import { ActivityIsland, glyphLabel, workGlyph } from './components/agent';
-import { PortraitAppearances } from './components/DotAvatar';
+import { DotAvatar, PortraitAppearances } from './components/DotAvatar';
 import { Settings } from './pets/Settings';
 import { connectionStatusPath, ghostSettingsDetail, ghostSettingsPath, legacySettingsDestination, settingsGroups, settingsPages, settingsPath, workMetricsPath } from './pets/settingsNavigation';
 import { AvatarProvider } from './pets/AvatarProvider';
@@ -18,7 +18,7 @@ import type { Notification } from '@ghost/contract';
 import { HostError } from './host/client';
 import { HostProvider, useHost } from './host/context';
 import { useHostState } from './host/store';
-import { currentDecisions, liveWorks, pendingDecisions } from './features/ghostState';
+import { currentDecisions, liveWorks, pendingDecisions, toneFor } from './features/ghostState';
 import { waitingDecisions } from './components/WaitingLine';
 import { decisionHeading } from './features/decisionText';
 import { isMac } from './ui/keys';
@@ -388,6 +388,7 @@ function Shell() {
               : section === 'scopes' ? '/conversations' : undefined}
             onBack={historyNav.back} onForward={historyNav.forward} navigate={navigate}/>}
           island={state && <ActivityIsland state={state} navigate={navigate} countDecisions={!projectScopeId}/>}
+          portrait={defaultGhost && <DotAvatar profileId={defaultGhost.id} tone={toneFor(defaultGhost.id)} size={22}/>}
           duty={state && <DutySwitch state={state}/>}
           themeToggle={<button type="button" className="shell-icon-button" aria-label="다크 모드" aria-pressed={resolvedTheme === 'dark'}
             title={resolvedTheme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'} onClick={() => updatePreferences({ theme: resolvedTheme === 'dark' ? 'light' : 'dark' })}><Contrast aria-hidden="true"/></button>}

@@ -19,7 +19,7 @@
   .chat-head__state { margin-block-start: 2px; color: var(--ghost-ink3); font-size: var(--text-caption); line-height: 1.4; font-variant-numeric: tabular-nums; }
   .chat-head[data-presence='attention'] .chat-head__state { color: var(--ghost-amber-ink); }
   /* Preserve the navigable trail for older conversations and open threads. */
-  .shell:has(.chat-head, .chat-title-identity__name) .title-nav__crumb:only-child { display: none; }
+  .shell:has(.chat-head, .chat-title-identity .profile-trigger) .title-nav__crumb:only-child { display: none; }
   /* In a named conversation the chooser already labels this page. Keep
      the parent link, history controls and all nested Work breadcrumbs. */
   @media (min-width: 56rem) {
@@ -198,8 +198,7 @@
   }
   .chat-title-identity { display: flex; min-width: 0; max-width: min(180px, 20vw); align-items: center; gap: 3px; }
   .chat-title-identity > div { min-width: 0; }
-  .chat-title-identity .profile-trigger { max-width: 100%; gap: 6px; padding-inline: 6px 9px; }
-  .chat-title-identity__name { overflow: hidden; color: var(--ghost-ink); font-size: var(--text-ui); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-title-identity .profile-trigger { width: 36px; padding: 0; }
   .chat-wide-tools { display: contents; }
   .chat-navigation-slot:empty { display: none; }
   @media (min-width: 56rem) {

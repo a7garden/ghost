@@ -18,7 +18,20 @@
 .shell-sheet[data-fill] > :last-child { flex: 1; }
 @media (min-width: 56rem) {
   .shell { position: relative; background: var(--ghost-canvas); }
-  .shell .ghost-titlebar { background: transparent; }
+  .shell .ghost-titlebar { display: flex; background: transparent; }
+  .shell .ghost-titlebar__slot--left { max-width: calc(50vw - 54px - var(--ghost-titlebar-macos-inset, 0px)); }
+  .shell .ghost-titlebar__slot--right { margin-inline-start: auto; }
+  .shell .ghost-titlebar__slot--center { display: contents; }
+  .shell-portrait {
+    position: absolute; inset: 0 auto 0 50%; transform: translateX(-50%);
+    display: grid; place-items: center;
+  }
+  .shell-portrait > span { display: flex; }
+  .shell-portrait .chat-title-identity:not(:empty) + span { display: none; }
+  .shell-portrait .chat-title-identity:empty { display: none; }
+  .shell .ghost-titlebar__slot--center > .chat-title-identity:has(.project-title) {
+    max-width: min(19rem, calc(50vw - 236px - var(--ghost-titlebar-macos-inset, 0px)));
+  }
   /* Only the body yields space. Reveal a fixed-width list behind the moving divider. */
   .shell { --shell-rail-width: 248px; --rail-motion: 230ms cubic-bezier(.22, .75, .25, 1); }
   .shell-body { transition: margin-inline-start var(--rail-motion); }
@@ -191,7 +204,7 @@
 @media (min-width: 56rem) and (pointer: fine) {
   .ghost-sidebar .ghost-navigation-item { min-height: 30px; }
   .ghost-sidebar :is(.ghost-navigation-item, .presence-row__main)[aria-current="page"] { background: var(--ghost-hover2); box-shadow: none; }
-  .sidebar-primary { padding-bottom: 6px; border-bottom: 0; }
+  .sidebar-primary { gap: 0; padding-bottom: 6px; border-bottom: 0; }
   .sidebar-foot { padding-top: 4px; }
 }
 

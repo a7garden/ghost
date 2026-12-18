@@ -11,7 +11,6 @@ import { uiTerms } from '../uiText';
 export interface GhostProfileProps {
   ghostID: string;
   name: string;
-  showName?: boolean;
   summary?: string;
   /** Extra line under the name, for example the public conversation label. */
   note?: string;
@@ -26,7 +25,7 @@ export interface GhostProfileProps {
 }
 
 /** The Ghost's portrait at the head of its conversation; it opens the Ghost's profile. */
-export function GhostProfile({ ghostID, name, showName = false, summary, note, activity, onCall, onOpenWork, onManage, design, presence }: GhostProfileProps) {
+export function GhostProfile({ ghostID, name, summary, note, activity, onCall, onOpenWork, onManage, design, presence }: GhostProfileProps) {
   const [open, setOpen] = useState(false);
   const [designing, setDesigning] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -45,7 +44,6 @@ export function GhostProfile({ ghostID, name, showName = false, summary, note, a
       <PopoverTrigger asChild>
         <button ref={trigger} type="button" aria-label={`${name} 프로필 ${open ? '닫기' : '열기'}`} title={`${name} 프로필`} className="chat-tool profile-trigger">
           <PresenceAvatar ghostId={ghostID} state={presence} size={22}/>
-          {showName && <span className="chat-title-identity__name">{name}</span>}
         </button>
       </PopoverTrigger>
       <PopoverContent side="bottom" align="center" aria-label={`${name} 프로필`}
