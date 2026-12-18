@@ -87,8 +87,8 @@ jobs:
         if: steps.guard.outputs.exists != 'true'
         run: |
           test -d geist/.git
-          git -C geist cat-file -e 'baffff23696b55bf82ad1c6b527e7659a182a4b1^{commit}' || {
-            echo "::error::a7garden/geist의 이력에 pinned commit baffff2가 없습니다."
+          git -C geist cat-file -e '7caf4c03fdc75a4faba012234f1cc01da8a171a4^{commit}' || {
+            echo "::error::a7garden/geist의 이력에 pinned commit 7caf4c0가 없습니다."
             exit 1
           }
 

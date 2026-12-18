@@ -3,7 +3,7 @@ import { ChevronRight, CircleAlert, GitFork } from 'lucide-react';
 import type { CodingDialog, CodingImage, CodingItem, CodingSession, CodingToolStatus } from '@ghost/contract';
 import { StateGlyph, type GlyphState } from '../components/agent/StateGlyph';
 import { MessageBody } from '../components/MessageBody';
-import { codingApprovalToolId, codingToolSummary, groupCodingItems, type CodingActivity, type CodingToolItem } from './CodingSessionModel';
+import { codingApprovalToolId, codingToolSummary, codingToolTitle, groupCodingItems, type CodingActivity, type CodingToolItem } from './CodingSessionModel';
 import { CodingSessionPreview } from './CodingSessionPreview';
 import { DiffText } from './DiffText';
 
@@ -47,7 +47,7 @@ const ToolRow = memo(function ToolRow({ id, item, approval }: { id: string; item
   const diff = item.diff ?? ((item.tool === 'edit' || item.tool === 'write') && /^(?:diff --git |--- |@@ )/m.test(item.output) ? item.output : '');
   const output = diff === item.output ? '' : item.output;
   const status = approval ? 'approval' : item.status;
-  const summary = item.summary || item.tool;
+  const summary = codingToolTitle(item);
   return <Step status={status} summary={<>
     <StepState status={status}/>
     <code className="embedded-step__title" title={summary}>{summary}</code>
@@ -134,7 +134,6 @@ export function CodingSessionTranscript({ id, items, approval }: {
       case 'assistant': return <article key={item.id} data-role="assistant" aria-label="에이전트 응답" className="embedded-reply ghost-conversation-message__content">
         <MessageBody text={item.text} streaming={item.streaming}/>
       </article>;
-      case 'thinking': return <Thinking key={item.id} item={item}/>;
       case 'activity': return <ActivityTrail key={`activity:${item.id}`} id={id} entries={item.entries} subagentTools={subagentTools} approvalId={approvalId}/>;
       case 'notice': return <p key={item.id} className="embedded-notice" role={item.level === 'error' ? 'alert' : 'status'} data-level={item.level}>
         <CircleAlert size={16} aria-hidden="true"/>{item.text}

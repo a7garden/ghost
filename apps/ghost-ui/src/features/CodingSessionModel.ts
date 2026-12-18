@@ -1,3 +1,4 @@
+import { toolLabels } from './toolLabels';
 import type { CodingDialog, CodingDialogAnswer, CodingItem, CodingSession, CodingThinking } from '@ghost/contract';
 import type { CodingSessionModel } from '../host/client';
 
@@ -22,14 +23,14 @@ export function mergeCodingItems(history: readonly CodingItem[], live: Iterable<
 
 export type CodingToolItem = Extract<CodingItem, { kind: 'tool' }>;
 type ThinkingItem = Extract<CodingItem, { kind: 'thinking' }>;
-type TranscriptItem = Exclude<CodingItem, { kind: 'tool' | 'subagent' }>;
+type TranscriptItem = Exclude<CodingItem, { kind: 'tool' | 'subagent' | 'thinking' }>;
 export type CodingActivity =
   | { kind: 'tools'; id: string; tools: CodingToolItem[] }
   | ThinkingItem
   | Extract<CodingItem, { kind: 'subagent' }>;
 type TranscriptRow = TranscriptItem | { kind: 'activity'; id: string; entries: CodingActivity[] };
 
-/** Read the reply before its trail, without mixing tool runs across replies or owner turns. */
+/** Preserve insertion order even when streamed items share a timestamp. */
 export function groupCodingItems(items: readonly CodingItem[]) {
   const agents = new Set<string>();
   for (const item of items) if (item.kind === 'subagent') agents.add(item.id);
@@ -37,7 +38,6 @@ export function groupCodingItems(items: readonly CodingItem[]) {
   const rows: TranscriptRow[] = [];
   let activity: CodingActivity[] = [];
   let tools: CodingToolItem[] = [];
-  let thinking: ThinkingItem[] = [];
 
   function flushTools() {
     const first = tools[0];
@@ -51,9 +51,7 @@ export function groupCodingItems(items: readonly CodingItem[]) {
     flushTools();
     const first = activity[0];
     if (first) rows.push({ kind: 'activity', id: first.id, entries: activity });
-    rows.push(...thinking);
     activity = [];
-    thinking = [];
   }
 
   for (const item of items) {
@@ -66,26 +64,17 @@ export function groupCodingItems(items: readonly CodingItem[]) {
     switch (item.kind) {
       case 'thinking':
         flushTools();
-        thinking.push(item);
-        break;
-      case 'assistant':
-        flushTools();
-        rows.push(item, ...thinking);
-        thinking = [];
+        activity.push(item);
         break;
       case 'tool':
       case 'subagent':
-        // A reasoning block followed only by a call has no reply to attach to.
-        if (thinking.length) {
-          activity.push(...thinking);
-          thinking = [];
-        }
         if (item.kind === 'tool') tools.push(item);
         else {
           flushTools();
           activity.push(item);
         }
         break;
+      case 'assistant':
       case 'notice':
       case 'user':
         flushTurn();
@@ -98,18 +87,28 @@ export function groupCodingItems(items: readonly CodingItem[]) {
 }
 
 const toolNames: Partial<Record<string, string>> = {
-  edit: '파일 수정', write: '파일 쓰기', read: '파일 읽기', bash: '명령 실행',
+  ...toolLabels,
   grep: '내용 검색', find: '파일 찾기', ls: '목록 보기',
 };
+
+function codingToolName(tool: string) {
+  return Object.hasOwn(toolNames, tool) ? toolNames[tool] ?? tool : tool;
+}
+
+export function codingToolTitle({ tool, summary }: CodingToolItem) {
+  const label = codingToolName(tool);
+  if (!summary || summary === tool) return label;
+  return summary.startsWith(tool + ' ') ? label + summary.slice(tool.length) : summary;
+}
 
 /** Counts calls, not distinct files: the Host sends a (possibly clipped) summary, not a file list. */
 export function codingToolSummary(tools: readonly CodingToolItem[]): string {
   const counts = new Map<string, number>();
   for (const { tool } of tools) {
-    const name = Object.hasOwn(toolNames, tool) ? toolNames[tool] ?? tool : tool;
+    const name = codingToolName(tool);
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
-  return Array.from(counts, ([name, count]) => `${name} ${count}`).join(' · ');
+  return Array.from(counts, ([name, count]) => count === 1 ? name : `${name} ${count}번`).join(' · ');
 }
 
 /** Approval carries evidence but no call id. Mark a row only when that evidence matches one running call. */

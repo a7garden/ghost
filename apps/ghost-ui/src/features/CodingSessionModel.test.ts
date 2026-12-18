@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { CodingDialog, CodingItem } from '@ghost/contract';
-import { codingApprovalToolId, codingDialogAnswer, groupCodingItems, mergeCodingItems, upsertCodingItem, type CodingToolItem } from './CodingSessionModel';
+import { codingApprovalToolId, codingDialogAnswer, codingToolSummary, codingToolTitle, groupCodingItems, mergeCodingItems, upsertCodingItem, type CodingToolItem } from './CodingSessionModel';
 
 const reply: Extract<CodingItem, { kind: 'assistant' }> = { id: 'reply', at: 10, kind: 'assistant', text: '검', streaming: true };
 const notice: CodingItem = { id: 'notice', at: 11, kind: 'notice', text: '안내', level: 'info' };
@@ -26,7 +26,7 @@ describe('coding transcript updates', () => {
     expect(mergeCodingItems([reply, notice], [delta])).toEqual([delta, notice]);
   });
 
-  test('reads replies and their reasoning before one trail, retaining call runs and child branches', () => {
+  test('keeps reasoning, calls and replies in event order, retaining call runs and child branches', () => {
     const user: CodingItem = { id: 'user', kind: 'user', at: 10, text: '검토해 주세요.', images: [] };
     const thinking: CodingItem = { id: 'thought', kind: 'thinking', at: 10, text: '범위를 살핀다.', streaming: false };
     const toolThinking = { ...thinking, id: 'tool-thought' };
@@ -35,13 +35,24 @@ describe('coding transcript updates', () => {
     const agent: CodingItem = { id: 'agent', kind: 'subagent', at: 10, role: 'scout', task: '검토', status: 'done', summary: '' };
     const child = { ...tool, id: 'child', subagent: agent.id };
     const { rows, subagentTools } = groupCodingItems([user, toolThinking, tool, second, thinking, reply, third, child, agent, notice]);
-    expect(rows).toEqual([user, reply, thinking, {
+    expect(rows).toEqual([user, {
       kind: 'activity', id: toolThinking.id, entries: [
-        toolThinking, { kind: 'tools', id: tool.id, tools: [tool, second] },
+        toolThinking, { kind: 'tools', id: tool.id, tools: [tool, second] }, thinking,
+      ],
+    }, reply, {
+      kind: 'activity', id: third.id, entries: [
         { kind: 'tools', id: third.id, tools: [third] }, agent,
       ],
     }, notice]);
     expect(subagentTools.get(agent.id)).toEqual([child]);
+  });
+
+  test('uses grant names for built-in calls without changing command evidence', () => {
+    const apps = { ...tool, tool: 'desktop_apps', summary: 'desktop_apps' };
+    expect(codingToolSummary([apps])).toBe('PC 앱 목록');
+    expect(codingToolTitle(apps)).toBe('PC 앱 목록');
+    expect(codingToolSummary([apps, apps])).toBe('PC 앱 목록 2번');
+    expect(codingToolTitle(tool)).toBe('명령 실행 bun test');
   });
 
   test('marks an approval only when its command identifies one running call', () => {

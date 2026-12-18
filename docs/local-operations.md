@@ -71,11 +71,11 @@
 
 릴리스는 `stage-chromium.sh`에서 Apple Silicon용 ungoogled-chromium 159.0.8154.58-1.1의 해시·서명자·Gatekeeper 판정을 확인한다. 업데이트할 때 버전과 SHA-256을 함께 갱신하고 로그인 인계와 복귀를 시험한다. Host는 `browser`가 설정된 경우 동봉한 `chromium.zip`을 상태 루트의 `browser/` 아래 해시별로 풀어 쓴다. 개발 실행은 `browser.chrome`이나 설치된 Chrome을 사용한다. Obscura는 배포하거나 도구로 선택하지 않는다.
 
-PC 조작은 릴리스의 `Ghost Control.app`·`agent-desktop` 1.2.0·Geist 1.4.1을 자동 감지한다. 끄려면 `config.json`에 `"desktop": null`을 넣는다. 개발 사본은 `"desktop": {"control": "/절대경로/Ghost Control.app", "agentDesktop": "/절대경로/agent-desktop", "geist": "/절대경로/geist"}`로 지정한다. `stage-desktop.sh`는 Geist 저장소의 고정 커밋 `baffff2`만 빌드하며 미커밋 편집은 포함하지 않는다(`GEIST_REPO`로 저장소 위치 지정).
+PC 조작은 릴리스의 `Ghost Control.app`·`agent-desktop` 1.2.0·Geist 2.0.0을 자동 감지한다. 끄려면 `config.json`에 `"desktop": null`을 넣는다. 개발 사본은 `"desktop": {"control": "/절대경로/Ghost Control.app", "agentDesktop": "/절대경로/agent-desktop", "geist": "/절대경로/geist"}`로 지정한다. `stage-desktop.sh`는 Geist 저장소의 고정 커밋 `7caf4c0`만 빌드하며 미커밋 편집은 포함하지 않는다(`GEIST_REPO`로 저장소 위치 지정).
 
 처음에는 설치된 `Ghost Control.app/Contents/MacOS/ghost-control permissions --request`를 실행하고 시스템 설정에서 **Ghost Control**의 손쉬운 사용과 화면 기록을 승인한다. 앱은 권한 확인 전에 LaunchServices에 등록된다. 등록이 없으면 macOS가 승인을 저장하고도 설정 목록에서 숨기는 `kLSApplicationNotFoundErr`가 발생한다. 같은 번들 ID·Developer ID로 다시 빌드한 사본과 별도 launchd 작업에서 두 권한이 유지되는 것을 확인했다. 테스트용 ad-hoc 빌드는 별도 번들 ID를 써서 운영 권한을 덮어쓰지 않는다.
 
-Ghost 설정에서 **PC 조작** 도구와 **PC 직접 실행**을 함께 허용해야 한다. 화면과 입력은 실제 로그인한 사용자의 앱에 적용된다. 구조 읽기·일반 입력은 agent-desktop의 접근성 조작, 캔버스·좌표 입력은 Geist의 물리 조작이다. `desktop_pointer`·`desktop_keys`는 기본으로 백그라운드 입력을 보낸다(대상 앱을 활성화하지 않고 소유자의 포인터를 움직이지 않으며 전달은 검증되지 않는다). 앱이 백그라운드 입력을 무시할 때만 `headed: true`로 전경 입력을 요청할 수 있고, 백그라운드 실패를 전경으로 자동 전환하지는 않는다. `desktop_press`는 앱 대상 키 입력이며 의미 기반 전달을 보장하지 않는다. 다른 Space의 창을 강제로 앞으로 가져오지 않는다. 전경 물리 입력만 사용자의 포인터·키보드를 공유한다. 비밀번호·카드 입력은 브라우저 금고 경로를 쓴다.
+Ghost 설정에서 **PC 조작** 도구와 **PC 직접 실행**을 함께 허용해야 한다. 화면과 입력은 실제 로그인한 사용자의 앱에 적용된다. 구조 읽기·일반 입력은 agent-desktop의 접근성 조작, 캔버스·좌표 입력은 Geist의 물리 조작이다. `desktop_pointer`·`desktop_keys`는 기본으로 백그라운드 입력을 보낸다(대상 앱을 활성화하지 않고 소유자의 포인터를 움직이지 않으며 전달은 검증되지 않는다). 앱이 백그라운드 입력을 무시할 때만 `headed: true`로 전경 입력을 요청할 수 있고, 백그라운드 실패를 전경으로 자동 전환하지는 않는다. `desktop_press`는 앱 대상 키 입력이며 의미 기반 전달을 보장하지 않는다. 다른 Space의 창도 `desktop_screenshot`과 백그라운드 입력으로 먼저 조작한다. 소유자가 전환을 요청하면 `desktop_focus`에 정확한 `window_id`를 지정한다. 다른 Space라면 해당 Space로 전환한 뒤 새로 관찰하며, 창을 강제로 앞으로 가져오지 않는다. Geist는 잠든 디스플레이를 깨울 수 있지만 잠금은 해제하지 않는다. 비밀번호·카드 입력은 브라우저 금고 경로를 쓴다.
 
 Geist worker의 IPC는 실행 파일 identity를 기준으로 나뉘므로 Host마다 `<root>/desktop/runtime/geist-*`에 전용 실행 파일을 APFS clone으로 만든다. 정상 종료가 확인되면 해당 사본을 제거한다. 강제 종료나 정리 실패 뒤에는 복구를 위해 보존하고, 다음 헬퍼는 새 사본을 쓴다.
 

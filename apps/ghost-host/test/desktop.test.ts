@@ -22,7 +22,7 @@ const tree = (send = "Send", id = "sabc") => ({ role: "window", name: "Doc", chi
 function fakeDesktop() {
   const calls: { runtime: "agent-desktop" | "geist"; argv: string[]; args?: Record<string, unknown>; stdin?: string }[] = [];
   const state = {
-    idle: 60, tree: tree(), snapshotId: "sabc", processInstance: "macos-proc-v1:1:2", extraInstance: false, windowVisible: true, windowAccessible: true, protectedScreen: false, screenLabel: "Delete",
+    idle: 60, tree: tree(), snapshotId: "sabc", processInstance: "macos-proc-v1:1:2", extraInstance: false, windowVisible: true, geistPid: 10, windowAccessible: true, protectedScreen: false, screenLabel: "Delete",
     staleRefs: new Set<string>(), geistError: null as null | { code: string; message: string },
     beforeDispatch: null as null | ((runtime: "agent-desktop" | "geist", command: string) => void),
   };
@@ -69,6 +69,8 @@ function fakeDesktop() {
         ],
       });
       if (state.geistError) return { ok: false, data: null, error: { code: state.geistError.code, message: state.geistError.message }, delivered: false };
+      if (tool === "list_windows") return ok({ app: { pid: state.geistPid }, windows: [{ id: 100, pid: state.geistPid, on_screen: state.windowVisible }] });
+      if (tool === "switch_space") return ok({ window_id: args.window_id, on_screen: true });
       return ok({});
     },
     async status() { return { accessibility: true, screenRecording: true, idleSeconds: state.idle }; },
@@ -174,6 +176,7 @@ describe("PC control tools", () => {
 
     f.ledger.tx(() => f.ledger.putGhost({ ...f.ledger.ghost(f.ghost.id), hostExecution: true }));
     const apps = f.said(await f.call("desktop_apps"));
+    expect(f.calls[0]).toMatchObject({ runtime: "geist", argv: ["list_apps"], args: { with_windows: true } });
     expect(apps).toContain("TextEdit");
     expect(apps).not.toContain("projectoxi");
     const ghost = await f.call("desktop_snapshot", { app: "Ghost" });
@@ -407,11 +410,20 @@ describe("PC control tools", () => {
     expect(f.said(await f.call("desktop_keys", { screen_id: /screen_id (\S+):/.exec(f.said(fresh))![1]!, key: "Tab" }))).toContain("used or expired");
   });
 
-  test("focus and launch never bring inaccessible or other-Scope windows forward", async () => {
+  test("only explicit focus may switch to a matching off-Space window, once", async () => {
     const f = fixture();
     f.state.windowVisible = false;
-    expect(f.said(await f.call("desktop_focus", { app: "TextEdit", window_id: "w-100" }))).toContain("another Space");
-    expect(f.said(await f.call("desktop_launch", { app: "TextEdit" }))).toContain("another Space");
+    const args = { app: "TextEdit", window_id: "w-100" };
+    expect(f.said(await f.call("desktop_focus", { app: "TextEdit" }))).toContain("window_id");
+    f.state.geistPid = 11;
+    expect(f.said(await f.call("desktop_focus", args))).toContain("could not confirm");
+    f.state.geistPid = 10;
+    expect(f.said(await f.call("desktop_launch", { app: "TextEdit" }))).toContain("desktop_screenshot");
+    expect(f.calls.some(c => c.argv[0] === "switch_space")).toBe(false);
+    for (let i = 0; i < 2; i++) {
+      expect(f.said(await f.call("desktop_focus", args, "pi-desktop", "switch-once"))).toContain("fresh snapshot");
+    }
+    expect(f.calls.filter(c => c.argv[0] === "switch_space").map(c => c.args)).toEqual([{ window_id: 100 }]);
     f.state.windowVisible = true; f.state.windowAccessible = false;
     expect(f.said(await f.call("desktop_focus", { app: "TextEdit", window_id: "w-100" }))).toContain("inaccessible");
     expect(f.said(await f.call("desktop_launch", { app: "TextEdit" }))).toContain("inaccessible");
@@ -420,17 +432,23 @@ describe("PC control tools", () => {
     expect(f.said(await f.call("desktop_focus", { app: "TextEdit", window_id: "w-100" }))).toBe("Window focused");
   });
 
-  test("physical input refuses an invisible window before capture and after a captured window changes Scope", async () => {
+  test("a locked desktop stops discovery without an unlock or input attempt", async () => {
+    const f = fixture();
+    f.state.geistError = { code: "DESKTOP_LOCKED", message: "locked" };
+    expect(f.said(await f.call("desktop_apps"))).toContain("DESKTOP_LOCKED");
+    expect(f.calls.map(c => c.argv[0])).toEqual(["list_apps"]);
+  });
+
+  test("background input can stay on another Space; headed input cannot silently switch", async () => {
     const f = fixture();
     f.state.windowVisible = false;
-    expect(f.said(await f.call("desktop_screenshot", { app: "TextEdit", window_id: "w-100" }))).toContain("another Space");
-    expect(f.calls.some((c) => c.runtime === "geist")).toBe(false);
-    f.state.windowVisible = true;
+    f.state.windowAccessible = false;
     const capture = await f.call("desktop_screenshot", { app: "TextEdit", window_id: "w-100" });
     const screen_id = /screen_id (\S+):/.exec(f.said(capture))![1]!;
-    f.state.windowVisible = false;
-    expect(f.said(await f.call("desktop_pointer", { screen_id, action: "click", x: 10, y: 10 }))).toContain("another Space");
-    expect(f.calls.some((c) => c.runtime === "geist" && c.argv[0] === "click")).toBe(false);
+    expect(f.said(await f.call("desktop_pointer", { screen_id, action: "click", x: 10, y: 10, headed: true }))).toContain("another Space");
+    await f.ownerCall("desktop_pointer", { screen_id, action: "click", x: 10, y: 10 });
+    expect(f.calls.filter(c => c.runtime === "geist").map(c => c.argv[0])).toEqual(["get_app_state", "click"]);
+    expect(f.calls.at(-1)?.args?.background).toBe(true);
   });
 
   test("both keyboard paths refuse system shortcuts across aliases, token order and duplicate modifiers", async () => {

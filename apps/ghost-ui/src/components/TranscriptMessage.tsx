@@ -85,7 +85,7 @@ export function ToolTrail({ results, running = [], commands, compact }: {
   const current = running.length ? compact
     ? running.length === 1 ? `${toolLabels[running[0].name as GhostTool] ?? '도구 사용'} 중` : `도구 ${running.length}개 실행 중`
     : trailSummary(running.map(tool => tool.name), true) : '';
-  const summary = compact ? current ? '' : `도구 사용 ${results.length}회` : done;
+  const summary = compact && current ? '' : done;
   return <details className="trail" data-kind="trail" data-live={running.length > 0 || undefined}>
     <summary className="trail__summary">
       <ChevronRight className="trail__chevron" size={14} aria-hidden="true"/>
@@ -267,8 +267,7 @@ export interface TranscriptExtra {
 }
 
 /**
- * Direct chat collects tool evidence above the prose it accompanies. Work logs keep
- * chronological order. Never move prose across events, cards or interactive prompts.
+ * Only adjacent tool results share a trail. Keep intervening replies in place.
  * With `runLabel`, the Ghost's name also heads each run of its rows in a work conversation.
  */
 const turnTime = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' });
@@ -285,7 +284,6 @@ export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote
   const pending = [...extras].sort((a, b) => a.at - b.at);
   let nextExtra = 0;
   let activity: ReactNode[] = [];
-  const prose: ReactNode[] = [];
   let tools: Message[] = [];
   let turn = 'start';
   let group = 0;
@@ -304,13 +302,10 @@ export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote
     flushTools();
     if (activity.length) rows.push(<div key={`activity:${turn}:${group++}`} className="transcript-activity" data-kind="activity">{activity}</div>);
     activity = [];
-    rows.push(...prose);
-    prose.length = 0;
   };
   const flushBefore = (at: number) => {
     while (nextExtra < pending.length && pending[nextExtra].at <= at) {
       const extra = pending[nextExtra++];
-      if (prose.length) flushActivity();
       flushTools();
       activity.push(<Fragment key={extra.key}>{extra.node}</Fragment>);
       folding = extra.returnsAs;
@@ -324,7 +319,6 @@ export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote
     const key = `${message.conversationId}:${message.id}`;
     const outcome = wakeOutcome(message);
     if (outcome) {
-      if (prose.length) flushActivity();
       flushTools();
       if (outcome.workId === folding) activity.pop();
       activity.push(<OutcomeLine key={key} outcome={outcome}/>);
@@ -355,10 +349,7 @@ export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote
     if (signature) signed = true;
     const node = <TranscriptMessage key={key} message={message} speaker={speaker} signature={signature}
       onUiSubmit={onUiSubmit?.(message)} onQuote={onQuote} onReuse={onReuse} delivered={delivered?.has(message.id)}/>;
-    if (direct && message.role === 'assistant') {
-      prose.push(node);
-    } else if (message.role === 'tool' && message.tool?.name === 'delegate') {
-      if (prose.length) flushActivity();
+    if (message.role === 'tool' && message.tool?.name === 'delegate') {
       flushTools();
       activity.push(node);
     } else {
@@ -376,11 +367,11 @@ export function Transcript({ messages, speaker, onUiSubmit, extras = [], onQuote
   if (continuation?.live?.running) {
     const { live, ghostId, ghostName } = continuation;
     if (!inRun && runLabel) rows.push(<GhostRunLabel key="live-speaker" name={runLabel}/>);
-    flushTools(live.tools);
-    flushActivity();
     if (live.partial || live.thinking || !live.tools.length) {
+      flushActivity();
       rows.push(<StreamingReply key="live-reply" live={live} ghostId={ghostId} ghostName={ghostName}/>);
     }
+    flushTools(live.tools);
   }
   flushActivity();
   return <>{rows}</>;

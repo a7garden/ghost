@@ -54,13 +54,13 @@ for (const width of [1440, 390]) {
       await api.item({ ...editTool, status: 'done', diff: loginDiff });
       await expect(transcript.getByRole('article', { name: '에이전트 응답' })).toHaveCount(1);
       await expect(transcript.getByText('로그인 화면의 제목과 입력 순서를 정리했습니다.')).toBeVisible();
-      await expect(transcript.getByText('edit src/login.ts')).toBeHidden();
+      await expect(transcript.getByText('파일 고치기 src/login.ts')).toBeHidden();
       await transcript.locator('.embedded-tool-run > summary').click();
-      await transcript.getByText('edit src/login.ts').click();
+      await transcript.getByText('파일 고치기 src/login.ts').click();
       await expect(transcript.getByLabel('파일 차이').getByText('+const mode = "focused";')).toBeVisible();
       await capture(page, `${width}-transcript`);
       await transcript.getByText('다른 로그인 진입점 확인', { exact: true }).filter({ visible: true }).click();
-      await expect(transcript.getByText('read src/routes.ts')).toBeVisible();
+      await expect(transcript.getByText('파일 읽기 src/routes.ts')).toBeVisible();
       await transcript.getByText('scout', { exact: true }).click();
       await api.item({ ...editTool, status: 'error', output: '파일을 수정하지 못했습니다.' });
       await expect(transcript.getByText('실패 1', { exact: true })).toBeVisible();
