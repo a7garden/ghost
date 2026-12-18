@@ -4,6 +4,11 @@
 
 ## 설치와 검증 기록
 
+### 2026-12-18 · 3.2.91 사이드바와 브라우저·활동 패널
+
+- [3.2.91 게시](https://github.com/a7garden/ghost/actions/runs/50248148861). UI 테스트·빌드와 E2E 4건 통과. 격리 Host에서 양쪽 폭 조절·저장과 상단 전환을 확인했다. 설치된 Mac 앱에서 Ghost 활동을 열고 너비 조절 경계와 닫기 동작을 확인했다.
+- `3.2.90-eaacb22` → `3.2.91-0dfd88a` 설치 확인. 백업 `pre-3.2.91-0dfd88a-1797580301802`. 설치 직전 Ghost 32·대화 829·일 200·스코프 15의 ID가 모두 유지됐다. Host와 Mac 앱의 서명을 확인했다.
+
 ### 2026-12-18 · 3.2.90 Host 공증
 
 - [3.2.90 게시](https://github.com/a7garden/ghost/actions/runs/50243663052)에서 Apple이 Ghost Host 공증을 승인했다. 다시 내려받은 arm64 아카이브의 매니페스트 서명·SHA-256(`8e8af57bd58c598f77df8130e581fbc653ad4d7e4be95b62fa8e705b039ef0cd`)·파일 목록·버전을 검증했다. 압축을 푼 Host와 설치된 Host의 티켓이 일치했고 두 Host와 설치된 Mac 앱이 모두 서명·티켓·Gatekeeper 검사를 통과했다.
