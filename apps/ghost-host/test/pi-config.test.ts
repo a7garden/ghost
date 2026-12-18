@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { createAgentSession, DefaultResourceLoader, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -85,6 +86,105 @@ test("codemode runs by default through the session's authorized tools", async ()
       },
     ]);
     await f.execute(session.id, "try after removing read");
+  } finally { await f.close(); }
+});
+
+test("explicit join combines two real jobs, continues once and never injects raw output", async () => {
+  const f = setup();
+  try {
+    const session = await f.sessions.create({ cwd: f.cwd }, owner);
+    const launch = (command: string) => fauxAssistantMessage(fauxToolCall("coding_job", { action: "start", command, join: true }), { stopReason: "toolUse" });
+    const settlements: string[] = [];
+    f.sessions.onSettled(event => settlements.push(event.finalText ?? ""));
+    f.faux.setResponses([
+      launch("echo private-stdout"), launch("exit 7"), fauxAssistantMessage("Initial answer"),
+      context => {
+        const last = JSON.stringify(context.messages.at(-1));
+        expect(last).toContain("Background commands settled");
+        expect(last).toContain("failed");
+        expect(last).not.toContain("private-stdout");
+        return fauxAssistantMessage("One check failed.");
+      },
+    ]);
+    await f.execute(session.id, "parallel checks");
+    expect(settlements).toEqual(["One check failed."]);
+    const jobs = f.ledger.findCodingSession(session.id)?.jobs;
+    expect(jobs?.map(job => job.exitCode)).toEqual([0, 7]);
+    expect(JSON.stringify(jobs)).not.toContain("private-stdout");
+    expect(f.sessions.get(session.id)?.turn).toBe(1);
+    expect(f.sessions.stats(session.id)).toMatchObject({ userMessages: 1, automaticJoins: 1 });
+    await f.sessions.prompt(session.id, { text: "/stats" });
+    expect(f.sessions.items(session.id).at(-1)).toMatchObject({ kind: "notice", text: expect.stringContaining("실패(종료 7)") });
+  } finally { await f.close(); }
+});
+
+test("Ghost stats match SDK accounting on the same session and do not trigger model calls", async () => {
+  const f = setup();
+  try {
+    const session = await f.sessions.create({ cwd: f.cwd }, owner);
+    writeFileSync(join(f.cwd, "secret-name"), "private-tool-output");
+    const read = () => fauxAssistantMessage(fauxToolCall("read", { path: "secret-name" }), { stopReason: "toolUse" });
+    f.faux.setResponses([read(), read(), fauxAssistantMessage("done")]);
+    await f.execute(session.id, "private-user-input");
+    const path = join(f.root, "coding-sessions", session.id, "session.jsonl");
+    const copy = join(f.dir, "reference.jsonl");
+    writeFileSync(copy, readFileSync(path));
+    const selected = await f.sessions.models.use(session.model);
+    const settingsManager = SettingsManager.inMemory();
+    const resourceLoader = new DefaultResourceLoader({ cwd: f.cwd, agentDir: f.root, settingsManager,
+      noSkills: true, noExtensions: true, noContextFiles: true, noThemes: true, noPromptTemplates: true });
+    await resourceLoader.reload();
+    const { session: pi } = await createAgentSession({ cwd: f.cwd, agentDir: f.root, model: selected.model,
+      modelRuntime: selected.runtime, settingsManager, resourceLoader, sessionManager: SessionManager.open(copy, f.dir, f.cwd) });
+    const reference = pi.getSessionStats();
+    pi.dispose();
+    const route = `http://127.0.0.1:${f.hostPort}/api/coding/sessions/${session.id}/stats`;
+    expect((await fetch(route)).status).toBe(401);
+    const response = await fetch(route, { headers: { authorization: "Bearer owner-test" } });
+    expect(response.status).toBe(200);
+    const stats = await response.json();
+    expect(stats).toMatchObject({ tokens: reference.tokens, cost: reference.cost, userMessages: 1, assistantMessages: 3,
+      toolCalls: reference.toolCalls, toolResults: reference.toolResults, sameText: 1, changedText: 0, missingDuration: 3, modelMs: 0 });
+    // The faux provider reports no model durations. Missing measurements are not zero-latency calls.
+    expect(JSON.stringify(stats)).not.toMatch(/private-|secret-name|sessionFile/);
+    await f.sessions.prompt(session.id, { text: "/stats" });
+    expect(f.sessions.items(session.id).at(-1)).toMatchObject({ kind: "notice", text: expect.stringContaining("반복 1회") });
+    expect(f.sessions.stats(session.id)).toEqual(stats);
+    expect(f.sessions.get(session.id)?.turn).toBe(1);
+    f.faux.setResponses([read(), fauxAssistantMessage("next")]);
+    await f.execute(session.id, "another request");
+    expect(f.sessions.stats(session.id).sameText).toBe(1);
+  } finally { await f.close(); }
+});
+
+test("repeated identical bash failures give a context-only hint, not an automatic retry", async () => {
+  const f = setup();
+  try {
+    const session = await f.sessions.create({ cwd: f.cwd }, owner);
+    const fail = () => fauxAssistantMessage(fauxToolCall("bash", { command: "echo fixture-error >&2; exit 3" }), { stopReason: "toolUse" });
+    f.faux.setResponses([fail(), fail(), fail(), fail(), fauxAssistantMessage("unresolved")]);
+    await f.execute(session.id, "try checks");
+    expect(f.sessions.stats(session.id)).toMatchObject({ toolCalls: 4, toolErrors: 4, failureHints: 1, userMessages: 1 });
+  } finally { await f.close(); }
+});
+
+test("changes to the approved project instructions take effect on the next prompt without replay", async () => {
+  const f = setup();
+  try {
+    const session = await f.sessions.create({ cwd: f.cwd }, owner);
+    const check = (expected: string): FauxResponseFactory => context => {
+      const system = context.messages.filter(message => message.role === "system").map(getSystemMessageText).join("\n");
+      expect(system).toContain(expected);
+      expect(system).not.toContain("private-parent");
+      return fauxAssistantMessage("ok");
+    };
+    writeFileSync(join(f.dir, "AGENTS.md"), "private-parent");
+    writeFileSync(join(f.cwd, "AGENTS.md"), "project-first");
+    f.faux.setResponses([check("project-first"), check("project-second")]);
+    await f.execute(session.id, "first");
+    writeFileSync(join(f.cwd, "AGENTS.md"), "project-second");
+    await f.execute(session.id, "second");
+    expect(f.sessions.stats(session.id)).toMatchObject({ userMessages: 2, assistantMessages: 2 });
   } finally { await f.close(); }
 });
 

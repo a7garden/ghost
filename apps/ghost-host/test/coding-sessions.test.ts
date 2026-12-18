@@ -444,6 +444,7 @@ test("restart does not resend a working Ghost turn and stores interruption evide
       expect(f.faux.state.callCount).toBe(1);
       f.faux.setResponses([context => {
         expect(context.messages.filter(message => message.role === "user")).toHaveLength(2);
+        expect(context.messages.filter(message => message.role === "system").map(getSystemMessageText).join("\n")).toContain("Host restart interrupted");
         return fauxAssistantMessage("Recovered.");
       }]);
       await restarted.prompt(session.id, { text: "Continue manually" });

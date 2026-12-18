@@ -6,7 +6,7 @@ import type { AssistantMessage, ImageContent } from "@earendil-works/pi-ai";
 import { type CodingDialog, type CodingDialogAnswer, type CodingEvent, type CodingImage, type CodingItem, type CodingPrompt, type CodingSession, type CodingSessionCreate } from "@ghost/contract";
 import type { PiPackageOverrides, PiSessionConfig, PiSettings, PiSettingsOverrides } from "@ghost/contract";
 import { conflict, invalid, notFound } from "../core/errors.ts";
-import { newId } from "../core/ids.ts";
+import { digestOf, newId } from "../core/ids.ts";
 import type { CodingSessionRecord, Ledger } from "../ledger/ledger.ts";
 import { PiConfig, sdkPiSettings } from "./config.ts";
 import { installedSkillPath, PiExtensions, type PiResources } from "./extensions.ts";
@@ -14,6 +14,7 @@ import { Dialogs } from "./dialogs.ts";
 import { CodingModels, type CodingModelSelection, type CodingModelSource } from "./models.ts";
 import { ghostCodingSessionId, type CodingRequester, type CodingSessionsPort, type CodingSettled } from "./ports.ts";
 import { CodingJobs } from "./jobs.ts";
+import { codingStats, failureHint, statsNotice, storedEntries } from "./stats.ts";
 import { backgroundRunner, codingBash, codingFileTools, toolExtension, PI_TOOLS } from "./tools.ts";
 import { Transcript } from "./transcript.ts";
 import { SESSION_TITLE_MAX, type SessionNamer } from "./title.ts";
@@ -200,6 +201,12 @@ export class CodingSessions implements CodingSessionsPort {
       if (!input.text.trim() && !input.images?.length) throw invalid("coding prompt needs text or an image");
       if (handle.compacting) throw conflict("맥락 압축이 끝난 뒤 요청을 보낼 수 있습니다.");
       const working = busy(handle.record.session);
+      if (handle.record.requester.kind === "owner" && input.text.trim() === "/stats") {
+        if (working || input.images?.length) throw conflict("작업이 끝난 뒤 첨부 없이 /stats를 입력하세요.");
+        const transcript = this.transcript(handle);
+        transcript.display({ id: `stats:${newId()}`, kind: "notice", at: Date.now(), level: "info", text: statsNotice(this.stats(handle.record.session.id)) });
+        return { disposition: "started" };
+      }
       const mode = input.mode ?? "prompt";
       if (working && mode === "prompt") throw conflict("a coding turn is already working");
       if (working && mode === "steer" && (handle.record.session.state !== "working" || !handle.agent?.isStreaming || handle.record.active === null)) {
@@ -311,8 +318,9 @@ export class CodingSessions implements CodingSessionsPort {
     const settings = this.piConfig.effective(handle.record.session);
     const external = handle.record.requester.kind === "owner" ? this.piExtensions.resources(id) : undefined;
     const uiNames = this.uiCatalog(handle);
-    const key = JSON.stringify([settings.toolAllowlist, uiNames, external?.additionalExtensionPaths, external?.additionalSkillPaths, external?.additionalPromptTemplatePaths]);
-    return { settings, external, uiNames, key };
+    const context = projectContext(handle.files.cwd);
+    const key = JSON.stringify([digestOf(context), settings.toolAllowlist, uiNames, external?.additionalExtensionPaths, external?.additionalSkillPaths, external?.additionalPromptTemplatePaths]);
+    return { settings, external, uiNames, context, key };
   }
 
   // Match Pi RPC get_commands. A read must not start a session or run package code.
@@ -322,12 +330,14 @@ export class CodingSessions implements CodingSessionsPort {
     if (handle?.agent && handle.piResourcesKey === this.resources(handle).key) {
       const agent = handle.agent;
       return [...new Set([
+        "stats",
         ...agent.extensionRunner.getRegisteredCommands().map(command => command.invocationName),
         ...agent.promptTemplates.map(template => template.name),
         ...agent.resourceLoader.getSkills().skills.map(skill => "skill:" + skill.name),
       ])];
     }
-    return this.piExtensions.commands(id);
+    const commands = this.piExtensions.commands(id);
+    return handle ? [...new Set(["stats", ...commands])] : commands;
   }
 
   piSession(id: string): PiSessionConfig {
@@ -430,6 +440,12 @@ export class CodingSessions implements CodingSessionsPort {
     agent.settingsManager.applyOverrides(sdkPiSettings(config));
     if (agent.steeringMode !== config.steeringMode) agent.setSteeringMode(config.steeringMode);
     if (agent.followUpMode !== config.followUpMode) agent.setFollowUpMode(config.followUpMode);
+  }
+
+  stats(id: string) {
+    const handle = this.require(id);
+    const entries = handle.manager?.getEntries() ?? storedEntries(join(handle.directory, "session.jsonl"));
+    return { ...codingStats(entries), jobs: handle.jobs.receipts() };
   }
 
   items(id: string, options?: { after?: string; limit?: number }): CodingItem[] {
@@ -552,7 +568,13 @@ export class CodingSessions implements CodingSessionsPort {
 
   private makeHandle(record: CodingSessionRecord): SessionHandle {
     const directory = join(this.directory, record.session.id);
-    return { record, directory, jobs: new CodingJobs(), files: new CodingFiles(record.session.cwd, join(directory, "artifacts")), listeners: new Set(),
+    const jobs = new CodingJobs(record.jobs, rows => {
+      const previous = record.jobs;
+      record.jobs = rows;
+      try { this.options.ledger.putCodingSession(record); }
+      catch (error) { record.jobs = previous; throw error; }
+    }, error => this.options.log("coding job completion could not be stored", error));
+    return { record, directory, jobs, files: new CodingFiles(record.session.cwd, join(directory, "artifacts")), listeners: new Set(),
       serial: Promise.resolve(), followUps: [], piSteeringImages: [], piFollowUpImages: [], aborting: false };
   }
 
@@ -574,7 +596,7 @@ export class CodingSessions implements CodingSessionsPort {
   private async sessionAgent(handle: SessionHandle): Promise<AgentSession> {
     const id = handle.record.session.id;
     const selection = await this.piSelection(handle);
-    const { settings, external, uiNames, key } = this.resources(handle);
+    const { settings, external, uiNames, context, key } = this.resources(handle);
     if (handle.agent && handle.piResourcesKey === key) {
       await this.applyPiModel(handle, selection);
       this.applyPiSettings(handle.agent, settings);
@@ -585,7 +607,7 @@ export class CodingSessions implements CodingSessionsPort {
     await this.applyPiModel(handle, selection);
     const transcript = this.transcript(handle);
     const dialogs = (handle.dialogs = new Dialogs(dialog => this.dialogChanged(handle, dialog), () => !this.stopping && !handle.aborting && handle.record.active !== null));
-    const agent = await this.makeAgent(handle, selection, settings, external, uiNames);
+    const agent = await this.makeAgent(handle, selection, settings, external, uiNames, context);
     handle.piResourcesKey = key;
     let steeringCount = 0;
     let followUpCount = 0;
@@ -618,7 +640,7 @@ export class CodingSessions implements CodingSessionsPort {
     return agent;
   }
 
-  private async makeAgent(handle: SessionHandle, selected: CodingModelSelection, config: PiSettings, external: PiResources | undefined, uiNames: string[]): Promise<AgentSession> {
+  private async makeAgent(handle: SessionHandle, selected: CodingModelSelection, config: PiSettings, external: PiResources | undefined, uiNames: string[], context: ReturnType<typeof projectContext>): Promise<AgentSession> {
     const { files, dialogs } = handle;
     const id = handle.record.session.id;
     // The stored cwd is the starting location, including for older folderless sessions.
@@ -637,13 +659,30 @@ export class CodingSessions implements CodingSessionsPort {
     mkdirSync(anchor, { recursive: true, mode: 0o700 });
     const skillPath: ((path: string) => string | null) | undefined = external?.additionalSkillPaths.length
       ? path => installedSkillPath(path, resources.getSkills().skills) : undefined;
+    const jobTurn = () => {
+      if (this.stopping || handle.aborting || handle.record.active === null) return null;
+      const live = this.piConfig.toolAllowlist(id);
+      if (live && (!live.includes("bash") || !live.includes("coding_job"))) return null;
+      const { requester, active } = handle.record;
+      if (requester.kind === "ghost" && !this.options.allowGhostJob?.(requester, id, active)) return null;
+      return active;
+    };
     const resources = new DefaultResourceLoader({ cwd: anchor, agentDir: anchor, settingsManager: settings,
       noSkills: true, noExtensions: true, noPromptTemplates: true, noThemes: true, noContextFiles: true,
       additionalExtensionPaths: external?.additionalExtensionPaths,
       additionalSkillPaths: external?.additionalSkillPaths,
       additionalPromptTemplatePaths: external?.additionalPromptTemplatePaths,
-      agentsFilesOverride: () => ({ agentsFiles: projectContext(files.cwd) }),
-      extensionFactories: [toolExtension(files, dialogs!, skillPath, direct ? this.root : undefined), createCodemodeExtension({ models: false })],
+      agentsFilesOverride: () => ({ agentsFiles: context }),
+      extensionFactories: [toolExtension(files, dialogs!, skillPath, direct ? this.root : undefined),
+        failureHint, handle.jobs.extension(jobTurn), createCodemodeExtension({ models: false }),
+        pi => {
+          pi.on("before_agent_start", event => {
+            const interrupted = handle.record.interrupted.at(-1);
+            if (!interrupted || handle.record.active !== interrupted.turn + 1) return;
+            const unknown = handle.jobs.receipts().filter(job => job.status === "interrupted").length;
+            return { systemPrompt: event.systemPrompt + `\nHost restart interrupted the preceding turn. ${unknown} background command(s) have unknown outcomes. Check current files and results before continuing; do not replay uncertain actions.` };
+          });
+        }],
     });
     await resources.reload();
     if (external) this.piExtensions.observe(external, resources);
@@ -651,14 +690,7 @@ export class CodingSessions implements CodingSessionsPort {
     if (error) throw new Error(`coding extension initialization failed: ${error.error}`);
     const tools = allowlist ?? ["+codemode", "+coding_job", ...offered.map(name => `+${name}`)];
     const git = worktreeGit(handle.record.session);
-    const job = handle.jobs.tool(backgroundRunner(this.root, files.cwd, git, this.hostPorts, direct), () => {
-      if (this.stopping || handle.aborting || handle.record.active === null) return null;
-      const live = this.piConfig.toolAllowlist(id);
-      if (live && (!live.includes("bash") || !live.includes("coding_job"))) return null;
-      const { requester, active } = handle.record;
-      if (requester.kind === "ghost" && !this.options.allowGhostJob?.(requester, id, active)) return null;
-      return active;
-    });
+    const job = handle.jobs.tool(backgroundRunner(this.root, files.cwd, git, this.hostPorts, direct), jobTurn);
     const { session } = await createAgentSession({ cwd: files.cwd, agentDir: anchor,
       model: selected.model, modelRuntime: selected.runtime, thinkingLevel: selected.thinking,
       resourceLoader: resources, settingsManager: settings,

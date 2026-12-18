@@ -705,7 +705,7 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
       } catch (caught) { return failure(caught); }
     }
 
-    const codingRoute = /^\/api\/coding\/sessions\/([^/]+)(?:\/(items|events|prompt|abort|close|changes|file|dialogs)(?:\/([^/]+))?)?$/.exec(pathname);
+    const codingRoute = /^\/api\/coding\/sessions\/([^/]+)(?:\/(items|events|prompt|abort|close|changes|file|dialogs|stats)(?:\/([^/]+))?)?$/.exec(pathname);
     if (codingRoute || pathname === "/api/coding/sessions" || pathname === "/api/coding/models") {
       if (fetchSite === "cross-site" || (viaEdge && fetchSite === "same-site")) return error("forbidden", "다른 사이트에서는 코딩 세션을 열 수 없습니다.", 403);
       try {
@@ -747,6 +747,7 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
           return json({ ok: true });
         }
         if (rawDialog) throw notFound("coding route not found");
+        if (action === "stats" && method === "GET" && sessions instanceof CodingSessions) return json(sessions.stats(id));
         if (action === "items" && method === "GET") {
           const after = url.searchParams.get("after") ?? undefined;
           const rawLimit = url.searchParams.get("limit") ?? "100";

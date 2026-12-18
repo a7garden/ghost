@@ -67,6 +67,7 @@ export function createCodingTools(core: Core): Extension {
           const claim = items.findLast((item) => item.kind === "assistant" && !item.streaming && item.text.trim());
           report.detail = {
             session: summarize(current, canSee),
+            recentJobs: core.ledger.findCodingSession(current.id)?.jobs ?? [],
             untrusted: true,
             items: items.filter(({ kind }) => kind !== "thinking").map((item) => {
               const base = { id: item.id, kind: item.kind, at: item.at };

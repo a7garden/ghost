@@ -30,6 +30,7 @@ import type {
   ArtifactRef,
   Verdict,
 } from "@ghost/contract";
+import type { JobReceipt } from "../coding/jobs.ts";
 import type { CodingRequester, CodingSettled } from "../coding/ports.ts";
 import { idFor } from "../core/ids.ts";
 import { approvalRules } from "../core/policy.ts";
@@ -52,6 +53,7 @@ const RECEIPT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 /** The Pi JSONL owns the transcript. This record owns admissions and durable settlement. */
 export interface CodingSessionRecord {
   ownerNamed?: boolean;
+  jobs?: JobReceipt[];
   session: CodingSession;
   requester: CodingRequester;
   /** Turns accepted but not yet settled, including queued follow-ups. */
