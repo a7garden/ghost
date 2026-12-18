@@ -46,6 +46,7 @@ export interface LoginObserver {
   soleTarget?(): { id:string; url:string } | null;
   canvas?(targetId: string, url: string, request: CanvasRead | CanvasAction, check: () => void): Promise<unknown>;
   mouse?(targetId: string, input: Extract<BrowserLiveInput, { type:"mouse" }>): Promise<void>;
+  insertText?(page: LoginPage, text: string): Promise<void>;
   fillLogin?(page: LoginPage, destination: LoginDestination, value: string): Promise<void>;
   watchText?(watch: TextWatch): Promise<PlanResult>;
   observePage?(kind: "url" | "title" | "text" | "wait", text?: string): Promise<string | boolean | null>;
@@ -432,6 +433,33 @@ export class ChromeLoginObserver implements LoginObserver {
       clickCount:event === "down" || event === "up" ? input.clickCount ?? 1 : 0,
       ...(event === "wheel" ? { deltaX:deltaX ?? 0, deltaY:deltaY ?? 0 } : {}),
     },page.sessionId);
+  }
+
+  // Chromium's Input.insertText can restore a *previous* editor's selection even
+  // after focus moved to a canvas. Check the focused frame without reading values.
+  async insertText(before: LoginPage, text: string) {
+    const expected = this.privacyScope;
+    const page = await this.active(before.targetId);
+    const conflict = () => new CommandError("conflict","입력할 칸을 다시 선택해 주세요.");
+    if (!page || page.context === undefined || page.documentId !== before.documentId || !expected) throw conflict();
+    const probe = async (target: PageAttachment, contextId: number, focus?: string) =>
+      evaluation(await this.cdp.request("Runtime.evaluate", {
+        expression:`globalThis[${JSON.stringify(this.controller)}]?.textTarget(${JSON.stringify(focus ?? null)})`,
+        contextId, returnByValue:true,
+      },target.sessionId));
+    let ready = await probe(page,page.context,expected);
+    if (ready === "frame") {
+      const children: Promise<unknown>[] = [];
+      for (const target of this.pages.values()) {
+        if (this.rootPage(target) !== page) continue;
+        for (const [contextId,frame] of target.contexts) {
+          if (frame !== page.frameId && target.frames.has(frame)) children.push(probe(target,contextId));
+        }
+      }
+      ready = (await Promise.all(children)).some(value => value === true);
+    }
+    if (ready !== true || page.documentId !== before.documentId) throw conflict();
+    await this.cdp.request("Input.insertText",{text},page.sessionId);
   }
 
   async fillLogin(before: LoginPage, destination: LoginDestination, value: string) {

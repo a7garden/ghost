@@ -632,8 +632,10 @@ test('live browser preserves the focused touch draft until matching viewport pix
   const initial = await screen.evaluate(element => ({ width: element.clientWidth, height: element.clientHeight }));
   await releaseBrowserFrame(page, initial);
   await expect(send).toBeEnabled();
+  await screen.locator('canvas').tap();
+  await expect(field).toBeFocused();
   const draft = '계속 입력한 초안';
-  await field.fill(draft);
+  await page.keyboard.insertText(draft);
   await expect(field).toBeFocused();
 
   // The app sizes its phone shell from visualViewport, just as an iPhone keyboard does.

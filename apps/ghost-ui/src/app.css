@@ -274,7 +274,7 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 .browser-live__screen canvas { display: block; width: 100%; height: 100%; object-fit: contain; touch-action: none; -webkit-user-select: none; user-select: none; }
 .browser-live__placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ghost-ink3); font-size: var(--text-ui); background: var(--ghost-surface); }
 /* The hidden field takes hardware typing, Korean composition and paste; touch uses the visible row. */
-.browser-live__field { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; background: transparent; color: transparent; }
+.browser-live__field { position: absolute; pointer-events: none; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none; background: transparent; color: transparent; }
 .browser-live__screen:focus-within { outline: 2px solid var(--ghost-signal-ink); outline-offset: -2px; }
 .browser-live__type { display: flex; align-items: center; gap: 6px; }
 .browser-live__type > input { flex: 1; min-width: 0; }

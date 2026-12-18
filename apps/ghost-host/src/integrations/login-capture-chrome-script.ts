@@ -120,6 +120,21 @@ export function chromeLoginScript(controller: string, binding: string) {
     }, true);
     Object.defineProperty(globalThis, ${JSON.stringify(controller)}, { configurable:false, writable:false, value:Object.freeze({
       metadata,
+      textTarget(expected) {
+        let e = document.activeElement;
+        // A headed root can be in the background and still own an editor.
+        // Only a child needs hasFocus() to distinguish it from sibling frames.
+        if (!e || (expected ? id(e) !== expected : !document.hasFocus())) return false;
+        while (e.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
+        if (e.matches("iframe,frame")) return "frame";
+        if (e.matches(":read-write") || e.editContext) return true;
+        // A caret inside a closed shadow editor is remapped to its host.
+        // A stale selection in a different editor must never authorize insertion.
+        if (!document.queryCommandEnabled("insertText")) return false;
+        const range = document.getSelection()?.getComposedRanges?.()[0];
+        return !!range && range.startContainer === range.endContainer &&
+          range.endOffset === range.startOffset + 1 && range.startContainer.childNodes[range.startOffset] === e;
+      },
       native(value, api, initialNative, initialApi) {
         if (!modeKnown) {
           modeKnown = true;

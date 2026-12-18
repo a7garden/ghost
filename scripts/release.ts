@@ -212,13 +212,13 @@ run("bash", ["apps/ghost-host/scripts/stage-agent-browser.sh", stage]);
 run("codesign", ["--force", "--sign", identity, "--timestamp", "--identifier", "dev.projectoxi.ghost.agent-browser", browser]);
 run("codesign", ["--verify", "--strict", browser]);
 
-step("browser observations with the packaged Chromium and agent-browser");
+step("browser observations and keyboard input with the packaged Chromium and agent-browser");
 const checkBrowser = join(out, "check-browser");
 mkdirSync(checkBrowser);
 try {
   const chrome = bundledChromium(checkBrowser, stage);
   if (!chrome) throw new Error("Bundled Chromium missing for browser checks");
-  run("bun", ["test", "apps/ghost-host/test/browser-plan.test.ts"], {
+  run("bun", ["test", "apps/ghost-host/test/browser-plan.test.ts", "apps/ghost-host/test/browser-keyboard.test.ts"], {
     env: { GHOST_TEST_AGENT_BROWSER: browser, GHOST_TEST_CHROME: chrome },
   });
 } finally {

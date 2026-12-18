@@ -101,12 +101,20 @@ describe('keyInputOf', () => {
     expect(keyInputOf('PageDown', 'PageDown', 0, 'down')).toEqual({ type: 'key', event: 'down', key: 'PageDown', code: 'PageDown', modifiers: 0 });
   });
 
-  it('forwards special-key modifiers and leaves printables for the text field', () => {
+  it('leaves local paste shortcuts to the keyboard field, even with a Korean layout', () => {
+    expect(keyInputOf('v', 'KeyV', 4, 'down')).toBeNull();
+    expect(keyInputOf('ㅍ', 'KeyV', 2, 'up')).toBeNull();
+    expect(keyInputOf('V', 'KeyV', 10, 'down')).toBeNull();
+    expect(keyInputOf('V', 'KeyV', 8, 'down')).toMatchObject({ type: 'key', text: 'V' });
+  });
+
+  it('forwards physical keys and their modifiers, leaving composition for the text field', () => {
     expect(keyInputOf('Enter', 'Enter', 2, 'down')).toEqual({ type: 'key', event: 'down', key: 'Enter', code: 'Enter', modifiers: 2 });
     expect(keyInputOf('Escape', 'Escape', 4, 'up')).toEqual({ type: 'key', event: 'up', key: 'Escape', code: 'Escape', modifiers: 4 });
     expect(keyInputOf('A', 'KeyA', 8, 'down')).toEqual({ type: 'key', event: 'down', key: 'A', code: 'KeyA', text: 'A', modifiers: 8 });
     expect(keyInputOf('a', 'KeyA', 2, 'down')).toEqual({ type: 'key', event: 'down', key: 'a', code: 'KeyA', modifiers: 2 });
-    expect(keyInputOf('a', 'KeyA', 0, 'down')).toBeNull(); // printable text goes through the field
+    expect(keyInputOf('a', 'KeyA', 0, 'down', 65)).toEqual({ type: 'key', event: 'down', key: 'a', code: 'KeyA', text: 'a', modifiers: 0, keyCode: 65 });
+    expect(keyInputOf(' ', 'Space', 0, 'up', 32)).toEqual({ type: 'key', event: 'up', key: ' ', code: 'Space', modifiers: 0, keyCode: 32 });
     expect(keyInputOf('ㅇ', 'KeyD', 0, 'down')).toBeNull(); // Hangul goes through the IME field
   });
 });

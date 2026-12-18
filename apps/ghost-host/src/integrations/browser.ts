@@ -1489,9 +1489,11 @@ export class AgentBrowser implements BrowserPort {
             await session.loginObserver.mouse(targetId,{
               ...input, x:Math.max(0, Math.min(width-1,input.x)), y:Math.max(0, Math.min(height-1,input.y)),
             });
-          } else if (input.type === "navigate" || input.type === "text") {
-            const result = input.type === "navigate" ? await this.invoke(session, [input.action])
-              : await this.invoke(session, ["batch", "--bail", "--omit-command"], { stdin: JSON.stringify([["keyboard", "inserttext", input.text]]), batch: true });
+          } else if (input.type === "text") {
+            if (!before || !session.loginObserver?.insertText) throw new CommandError("unavailable","입력할 칸을 확인할 수 없습니다.");
+            await session.loginObserver.insertText(before,input.text);
+          } else if (input.type === "navigate") {
+            const result = await this.invoke(session, [input.action]);
             if (!result.ok) throw new CommandError("unavailable", "Browser input failed");
           } else if (input.type === "key" && input.event === "down" && input.key.toLowerCase() === "a" && ((input.modifiers ?? 0) & 6) !== 0 && ((input.modifiers ?? 0) & 9) === 0) {
             const selected = session.engine === "chrome" && session.loginObserver ? await session.loginObserver.selectAll?.(session.bridge?.targetId) : (await this.invoke(session,["eval","--stdin"],{stdin:SELECT_ALL_SCRIPT})).ok;

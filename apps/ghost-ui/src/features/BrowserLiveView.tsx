@@ -56,7 +56,7 @@ const TAP_SLOP_PX = 10;
 const MULTI_CLICK_MS = 500;
 const MULTI_CLICK_SLOP_PX = 8;
 
-/** The keys a page needs whole; a printable character instead flows through the text field (IME and paste included). */
+/** Non-printing keys that the page needs in both phases. */
 export const SPECIAL_KEYS: Record<string, true> = {
   Enter: true, Tab: true, Backspace: true, Delete: true, Escape: true,
   ArrowUp: true, ArrowDown: true, ArrowLeft: true, ArrowRight: true,
@@ -68,15 +68,14 @@ export function modifierBitsOf(event: { altKey: boolean; ctrlKey: boolean; metaK
   return (event.altKey ? 1 : 0) | (event.ctrlKey ? 2 : 0) | (event.metaKey ? 4 : 0) | (event.shiftKey ? 8 : 0);
 }
 
-/**
- * Special keys forward in both phases. Ordinary printables flow through the text field for IME;
- * modified printables use key events so shortcuts reach the page without the field intercepting them.
- * Pure; tests pin it.
- */
-export function keyInputOf(key: string, code: string, modifiers: number, event: 'down' | 'up'): BrowserInput | null {
+/** Physical keys must reach page listeners (including Canvas). Leave composition to the IME field. */
+export function keyInputOf(key: string, code: string, modifiers: number, event: 'down' | 'up', keyCode?: number): BrowserInput | null {
   if (SPECIAL_KEYS[key]) return { type: 'key', event, key, code, modifiers };
-  if (key.length !== 1 || modifiers === 0) return null;
-  return { type: 'key', event, key, code, ...(event === 'down' && (modifiers & 7) === 0 ? { text: key } : {}), modifiers };
+  if (key.length !== 1 || (!modifiers && !/^[ -~]$/.test(key))) return null;
+  // Let the local paste event supply text instead of sending a shortcut to the Mac's clipboard.
+  if ((modifiers & 6) && !(modifiers & 1) && (code === 'KeyV' || key.toLowerCase() === 'v')) return null;
+  return { type: 'key', event, key, code, ...(keyCode && keyCode <= 255 ? { keyCode } : {}),
+    ...(event === 'down' && (modifiers & 7) === 0 ? { text: key } : {}), modifiers };
 }
 
 /** A fixed-width site can use its desktop layout without navigating away. */
@@ -441,7 +440,8 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
       }
       try {
         await client.browserInput(conversationId, input, handoff);
-        if (generation === inputGenerationRef.current && input.type !== 'viewport') setInputError(null);
+        // Clearing an alert resizes the viewport. Hover alone must not invalidate an upcoming click.
+        if (generation === inputGenerationRef.current && input.type !== 'viewport' && !(input.type === 'mouse' && input.event === 'move')) setInputError(null);
       } catch (caught) {
         if (generation !== inputGenerationRef.current) return;
         pendingViewportRef.current = null;
@@ -511,12 +511,17 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
     if (!gate.frame) gate.frame = requestAnimationFrame(flushMove);
   };
 
+  // A device can have both touch and a mouse. Focus whichever input is mounted.
+  const focusKeyboard = () => (fieldRef.current ?? touchFieldRef.current)?.focus({ preventScroll: true });
+
   const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const point = pointAt(event.clientX, event.clientY);
     if (!point || statusRef.current !== 'live' || pointerRef.current.id !== null || !event.isPrimary) return;
+    // The compatibility mousedown on the canvas would immediately blur the keyboard field.
+    event.preventDefault();
     flushMove();
     event.currentTarget.setPointerCapture(event.pointerId);
-    if (event.pointerType !== 'touch') fieldRef.current?.focus({ preventScroll: true });
+    if (event.pointerType !== 'touch') focusKeyboard();
     const last = lastClickRef.current;
     const now = performance.now();
     last.count = now - last.at < MULTI_CLICK_MS && Math.hypot(point.x - last.x, point.y - last.y) < MULTI_CLICK_SLOP_PX ? Math.min(3, last.count + 1) : 1;
@@ -578,7 +583,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
     if (!point || statusRef.current !== 'live') return;
     if (pointer.scroll) {
       if (cancel || pointer.moved) return;
-      touchFieldRef.current?.focus({ preventScroll: true });
+      focusKeyboard();
       void send({ type: 'mouse', event: 'down', ...point, button: 'left', clickCount: 1 });
       void send({ type: 'mouse', event: 'up', ...point, button: 'left', clickCount: 1 });
     } else {
@@ -606,19 +611,11 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
     return () => canvas.removeEventListener('wheel', onWheel);
   }, [send, observe]);
 
-  // Keys from the text field bubble here: special keys forward, printables fall through to the field.
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.nativeEvent.isComposing) return; // the composition's text arrives at compositionend
-    const input = keyInputOf(event.key, event.code, modifierBitsOf(event.nativeEvent), 'down');
-    if (!input) return;
-    event.preventDefault();
-    event.stopPropagation();
-    void send(input);
-  };
-
-  const onKeyUp = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.nativeEvent.isComposing) return;
-    const input = keyInputOf(event.key, event.code, modifierBitsOf(event.nativeEvent), 'up');
+  const forwardKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const native = event.nativeEvent;
+    // Some IMEs use 229 on the first keydown, before compositionstart.
+    if (native.isComposing || native.keyCode === 229) return;
+    const input = keyInputOf(event.key, event.code, modifierBitsOf(native), event.type === 'keydown' ? 'down' : 'up', native.keyCode);
     if (!input) return;
     event.preventDefault();
     event.stopPropagation();
@@ -704,7 +701,7 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
         return <Tag key={index}>{tag === 'li' ? '• ' : ''}{text}</Tag>;
       })}
     </article>}
-    <div ref={screenRef} hidden={!!article} className="browser-live__screen" aria-busy={busy || undefined} onKeyDown={onKeyDown} onKeyUp={onKeyUp}>
+    <div ref={screenRef} hidden={!!article} className="browser-live__screen" aria-busy={busy || undefined} onKeyDown={forwardKey} onKeyUp={forwardKey}>
       <canvas ref={canvasRef} role="img" aria-label={observe ? label + ' — 보기 전용' : `${label} — 클릭해 조작할 수 있습니다`}
         {...(!observe && { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onLostPointerCapture: onPointerCancel })}
         onContextMenu={event => event.preventDefault()}/>
@@ -712,8 +709,9 @@ export function BrowserLiveView({ conversationId, compact = false, onUrl, observ
       {(!dims || status === 'ended') && <div className="browser-live__placeholder">
         {status === 'ended' ? endReason || '브라우저 세션이 종료되었습니다.' : busy ? '화면을 연결하는 중…' : ''}
       </div>}
-      {/* The keyboard lands here: printable text, Korean composition and paste go out as text. */}
-      {!observe && !touch && <textarea ref={fieldRef} className="browser-live__field" aria-label="브라우저에 입력" rows={1} maxLength={2000} disabled={!ready}
+      {/* Stay focused but read-only during a live resize. Never stage text for a later frame. */}
+      {!observe && !touch && <textarea ref={fieldRef} className="browser-live__field" aria-label="브라우저에 입력" rows={1} maxLength={2000}
+        disabled={status !== 'live'} readOnly={!ready} tabIndex={ready ? 0 : -1}
         autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
         onInput={onFieldInput} onCompositionEnd={onCompositionEnd} onPaste={onFieldPaste}/>}
     </div>
