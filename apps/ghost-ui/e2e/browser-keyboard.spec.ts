@@ -25,6 +25,7 @@ test('a remote Mac tab keeps its source size and search returns to the same inte
   const canvas = page.getByRole('img', { name: /클릭해 조작/ });
   await expect(page.getByRole('button', { name: '새로고침', exact: true })).toBeEnabled();
   await expect(page.getByRole('button', { name: '넓은 화면' })).toHaveCount(0);
+  await expect(page.locator('.browser-dock > header').getByRole('button', { name: '새로고침' })).toBeEnabled();
   await canvas.click();
   await page.keyboard.press('Meta+l');
   await expect(address).toBeFocused();

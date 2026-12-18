@@ -293,6 +293,10 @@ details[open] > summary::before, [aria-expanded="true"] > .fold-mark { --fold-st
 .browser-dock__notice { margin: 0; font-size: 13px; color: var(--ghost-ink2); }
 .browser-dock__title { flex: 1; min-width: 0; }
 .browser-dock__title strong { font-weight: 600; white-space: nowrap; }
+.browser-dock__title:has(.browser-live__bar) > strong { display: none; }
+.browser-dock__title .browser-live__bar { flex-wrap: nowrap; }
+.browser-dock__title .browser-live__url { flex-basis: 0; order: 0; }
+.browser-dock__title .preview-links { flex: none; }
 .browser-dock__switch { padding: 7px 9px; border-radius: var(--radius-control); color: var(--ghost-ink2); font-size: 13px; }
 .browser-dock__switch:hover { background: var(--ghost-hover2); color: var(--ghost-ink); }
 .browser-dock__switch:focus-visible { outline: 2px solid currentColor; }

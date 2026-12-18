@@ -627,7 +627,8 @@ test('live browser preserves the focused touch draft until matching viewport pix
   const screen = live.locator('.browser-live__screen');
   const field = live.getByRole('textbox', { name: '브라우저에 입력할 내용', exact: true });
   const send = live.getByRole('button', { name: '글자 보내기', exact: true });
-  const macWindow = live.getByRole('button', { name: 'Mac 창으로 열기', exact: true });
+  const toolbar = page.getByRole('complementary', { name: '작업 화면' }).locator('.browser-live__bar');
+  const macWindow = toolbar.getByRole('button', { name: 'Mac 창으로 열기', exact: true });
   await expect.poll(() => page.evaluate(() => '__releaseBrowserFrame' in window)).toBe(true);
   const initial = await screen.evaluate(element => ({ width: element.clientWidth, height: element.clientHeight }));
   await releaseBrowserFrame(page, initial);
@@ -672,7 +673,7 @@ test('live browser preserves the focused touch draft until matching viewport pix
   })).toMatchObject({ width: pending.width, height: pending.height, right: 255 });
   // A late promotion/input rejection revokes readiness even if this stream already painted.
   // No new damage is forthcoming: only a fresh subscription can recover the invalidated frame.
-  await live.getByRole('button', { name: '뒤로', exact: true }).dispatchEvent('click');
+  await toolbar.getByRole('button', { name: '뒤로', exact: true }).dispatchEvent('click');
   await expect.poll(() => page.evaluate(() =>
     '__browserStreamCount' in window ? window.__browserStreamCount : 0)).toBe(2);
   await expect(field).toBeEnabled();

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useBrowserLogins } from './BrowserLogins';
 import { AgentCursor, type Gesture } from './AgentCursor';
 import { browserTransport } from './browserTransport';
@@ -125,7 +126,7 @@ type Status = 'connecting' | 'live' | 'reconnecting' | 'ended';
  * as JPEG frames and replays pointers, keys, text and IME into the same session. Nothing here
  * reaches a model. The stream pauses while the document is hidden and reconnects with backoff.
  */
-export function BrowserWorkspace({ conversationId, live, paused, onClosed }: { conversationId: string; live?: boolean; paused?: boolean; onClosed?(): void }) {
+export function BrowserWorkspace({ conversationId, live, paused, onClosed, toolbar }: { toolbar?: HTMLElement | null; conversationId: string; live?: boolean; paused?: boolean; onClosed?(): void }) {
   const { client } = useHost();
   const [address, setAddress] = useState<string | null>(null);
   const [pageUrl, setPageUrl] = useState('');
@@ -205,21 +206,23 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed }: { c
       </button>
     </form>
     {error && <p role="alert">{error}</p>}
-    {preview ? <div className="preview-links">개발 서버 · {preview}<button disabled={busy} onClick={closePreview}>보기 종료</button></div>
-      : !started && !hits && ports.length > 0 && <div className="preview-links">개발 서버
+    {!preview && !started && !hits && ports.length > 0 && <div className="preview-links">개발 서버
         {ports.map(port => <button key={port} disabled={busy} onClick={() => void open('http://127.0.0.1:' + port)}>localhost:{port}</button>)}
       </div>}
     {hits && <BrowserSearch hits={hits} busy={busy} open={open} close={dismiss}/>}
     {/* Search covers the current page without disconnecting the live stream or losing the reader's position. */}
-    {!paused && (live || started) && <BrowserLiveView key={preview} hidden={!!hits} embedded={embedded} conversationId={conversationId} onUrl={setPageUrl} preview={!!preview}/>}
+    {!paused && (live || started) && <BrowserLiveView key={preview} hidden={!!hits} toolbar={toolbar} embedded={embedded}
+      conversationId={conversationId} onUrl={setPageUrl} preview={preview ? { port: preview, busy, close: closePreview } : undefined}/>}
   </div>;
 }
 
 export type LiveInputQueue = { drain(): Promise<void> };
 
-export function BrowserLiveView({ conversationId, hidden, embedded, compact = false, onUrl, observe = false, gesture, preview = false, handoff, queue }: {
+export function BrowserLiveView({ conversationId, hidden, toolbar, embedded, compact = false, onUrl, observe = false, gesture, preview, handoff, queue }: {
+  toolbar?: HTMLElement | null;
   hidden?: boolean; embedded?: boolean; handoff?: string; queue?: Ref<LiveInputQueue>;
-  conversationId: string; compact?: boolean; onUrl?(url: string): void; observe?: boolean; gesture?: Gesture; preview?: boolean;
+  conversationId: string; compact?: boolean; onUrl?(url: string): void; observe?: boolean; gesture?: Gesture;
+  preview?: { port: number; busy: boolean; close(): void };
 }) {
   const { client } = useHost();
   const touch = useTouch();
@@ -719,10 +722,10 @@ export function BrowserLiveView({ conversationId, hidden, embedded, compact = fa
   const label = pageOrigin || page?.title || (status === 'ended' ? '세션 종료' : '연결 중…');
   const statusText = { connecting: '연결 중', live: '연결됨', reconnecting: '재연결 중…', ended: '세션 종료' }[displayStatus];
 
-  return <div className="browser-live" hidden={hidden} data-compact={compact || undefined} data-touch={touch || undefined}>
-    <header className="browser-live__bar">
+  const controls = <header className="browser-live__bar">
       <span className="browser-live__state" data-state={displayStatus} title={statusText} aria-label={statusText} role="img"/>
-      <span className="browser-live__url" title={page?.url ?? undefined}>{label}</span>
+      <span className="browser-live__url" title={page?.url ?? undefined}>{preview ? `포트 ${preview.port}` : label}</span>
+      {preview && <span className="preview-links"><button type="button" disabled={preview.busy} onClick={preview.close}>보기 종료</button></span>}
       {!observe && <>
       {!compact && !preview && !handoff && (article || !automatic) && <button type="button" className="browser-live__mac" onClick={() => setAutomatic(!automatic)}>
         {automatic ? '원본 보기' : '자동 보기'}
@@ -738,7 +741,9 @@ export function BrowserLiveView({ conversationId, hidden, embedded, compact = fa
         <Monitor size={15} aria-hidden="true"/>
       </button>}
       </>}
-    </header>
+    </header>;
+  return <div className="browser-live" hidden={hidden} data-compact={compact || undefined} data-touch={touch || undefined}>
+    {toolbar && !hidden ? createPortal(controls, toolbar) : controls}
     {logins.panel}
     {article && <article key={article.url} className="browser-article" aria-label="읽기 전용 본문" tabIndex={0}>
       {article.blocks.map(({ tag, text }, index) => {

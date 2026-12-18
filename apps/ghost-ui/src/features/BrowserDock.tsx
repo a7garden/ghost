@@ -78,7 +78,7 @@ export function BrowserDock({ conversation, coding, workActivity, visible, manua
     if (remote && !watching && id) panel.current?.querySelector<HTMLInputElement>('.browser-workspace input')?.focus({ preventScroll: true });
   }, [remote, id, watching]);
   const claim = (event: { target: EventTarget }) => {
-    if (!watching && event.target instanceof Element && event.target.closest('.native-browser, .native-tabs, .browser-workspace')) setOwner(true);
+    if (!watching && event.target instanceof Element && event.target.closest('.native-browser, .native-tabs, .browser-workspace, .browser-live__bar')) setOwner(true);
   };
   if (!visible && !native) return null;
   return <aside ref={panel} hidden={!visible} className="browser-dock" aria-label={label} data-wide={wide || undefined}
@@ -101,6 +101,6 @@ export function BrowserDock({ conversation, coding, workActivity, visible, manua
     {scope && !watching && activity.connection && activity.connection !== '연결 중…' &&
       <p role="status" className="browser-dock__notice">Ghost 활동 · {activity.connection}</p>}
     {visible && error && <p role="alert">{error}</p>}
-    {remote && !error && (id ? <BrowserWorkspace paused={watching} key={id} conversationId={id} onClosed={() => setChecked({ id, remote: false })}/> : <p role="status">브라우저 연결 중…</p>)}
+    {remote && !error && (id ? <BrowserWorkspace toolbar={available ? null : tabBar} paused={watching} key={id} conversationId={id} onClosed={() => setChecked({ id, remote: false })}/> : <p role="status">브라우저 연결 중…</p>)}
   </aside>;
 }
