@@ -436,7 +436,7 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
             onClick={() => setAttentionOnly(value => !value)}><ListFilter aria-hidden="true"/></button>
         </div>
       </header>
-      <a className="ghost-row chat-dock__all-work" data-size="menu" href="#/work">전체 맡긴 일<ArrowRight size={13} className="ml-auto" aria-hidden="true"/></a>
+      <a className="ghost-row chat-dock__all-work" data-size="menu" href="#/work">전체 활동<ArrowRight size={13} className="ml-auto" aria-hidden="true"/></a>
       <div className="chat-dock__body">
         <ActivityIsland state={state} navigate={path => { setDockOpen(false); navigate(path); }} inline attentionOnly={attentionOnly}/>
         {activities.length > 0 && <h3 className="chat-dock__history">이 대화의 기록</h3>}
@@ -523,7 +523,7 @@ function Threads({ works, waiting, now, onOpenWork, onOpenAll }: {
         {settled.map(row)}
         {!live.length && !settled.length && <p className="m-0 px-2 py-3 text-caption text-ink-3">아직 스레드 없음</p>}
       </div>
-      <Row size="menu" className="mt-1 border-t border-line pt-1" onClick={go(onOpenAll)}>{uiTerms.work} 전체<ArrowRight size={13} className="ml-auto" aria-hidden="true"/></Row>
+      <Row size="menu" className="mt-1 border-t border-line pt-1" onClick={go(onOpenAll)}>전체 활동<ArrowRight size={13} className="ml-auto" aria-hidden="true"/></Row>
     </PopoverContent>
   </Popover>;
 }

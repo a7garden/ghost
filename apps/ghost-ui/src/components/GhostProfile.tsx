@@ -35,7 +35,7 @@ export function GhostProfile({ ghostID, name, summary, note, activity, onCall, o
   const rows = [
     onCall && { key: 'call', icon: Phone, label: '전화', action: go(() => { if (trigger.current) onCall(trigger.current); }) },
     design != null && { key: 'design', icon: Palette, label: '꾸미기', action: openDesign },
-    onOpenWork && { key: 'work', icon: ListTodo, label: '맡긴 일', action: go(onOpenWork) },
+    onOpenWork && { key: 'work', icon: ListTodo, label: '활동', action: go(onOpenWork) },
     onManage && { key: 'manage', icon: Settings2, label: uiTerms.ghostSettings, action: go(onManage) },
   ].filter(Boolean) as { key: string; icon: typeof ListTodo; label: string; action: () => void }[];
 

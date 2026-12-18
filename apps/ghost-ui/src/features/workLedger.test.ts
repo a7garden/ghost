@@ -29,7 +29,10 @@ it('never presents a superseded result while revising', () => {
 
 it('distinguishes blocked work, a request for the owner, ongoing execution and a settled record', () => {
   expect(ledgerGroup(work, new Set(['w']))).toBe('끝난 일');
-  expect(ledgerGroup({ ...work, state: 'blocked' }, new Set())).toBe('확인 필요');
-  expect(ledgerGroup({ ...work, state: 'running' }, new Set(['w']))).toBe('확인 필요');
+  expect(ledgerGroup({ ...work, state: 'blocked' }, new Set())).toBe('대기 중');
+  expect(ledgerGroup({ ...work, state: 'waiting' }, new Set())).toBe('대기 중');
+  expect(ledgerGroup({ ...work, state: 'queued' }, new Set())).toBe('대기 중');
+  expect(ledgerGroup({ ...work, state: 'blocked' }, new Set(['w']))).toBe('내 응답 대기');
+  expect(ledgerGroup({ ...work, state: 'running' }, new Set(['w']))).toBe('내 응답 대기');
   expect(ledgerGroup({ ...work, state: 'verifying' }, new Set())).toBe('진행 중');
 });

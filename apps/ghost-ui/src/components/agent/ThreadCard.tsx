@@ -70,7 +70,7 @@ export function ThreadCard({ work, ghostName, needsOwner, reviewing, now, delega
     </ContextMenuTrigger>
     <ContextMenuContent aria-label="스레드 메뉴">
       <ContextMenuItem icon={<PanelRight/>} onSelect={onOpen}>스레드 열기</ContextMenuItem>
-      {onOpenPage && <ContextMenuItem icon={<ExternalLink/>} onSelect={onOpenPage}>맡긴 일 페이지에서 보기</ContextMenuItem>}
+      {onOpenPage && <ContextMenuItem icon={<ExternalLink/>} onSelect={onOpenPage}>활동에서 보기</ContextMenuItem>}
     </ContextMenuContent>
   </ContextMenu>;
 }

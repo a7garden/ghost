@@ -24,6 +24,14 @@ const state = {
   ],
 } as unknown as State;
 
+it('gives the activity news shortcut a target even before the first notification', () => {
+  const markup = renderToStaticMarkup(createElement(HostProvider, null, createElement(InboxView, {
+    state, navigate() {}, focusDecisionId: null, focusNews: true,
+  })));
+  expect(markup).toContain('id="inbox-news"');
+  expect(markup).toContain('아직 소식이 없습니다.');
+});
+
 const render = (focus: string | null = null) => renderToStaticMarkup(createElement(HostProvider, null, createElement(InboxView, { state, navigate() {}, focusDecisionId: focus })));
 
 it('shows one actionable card and its progress without delegating owner decisions', () => {

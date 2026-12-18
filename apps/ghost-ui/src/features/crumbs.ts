@@ -35,7 +35,7 @@ export function crumbsFor(route: string, state: State | null): Crumb[] {
     case 'workspace':
       return [{ label: routeLabels.conversations, path: '/conversations' }, { label: '작업실', path: null }];
     case 'inbox':
-      return [{ label: uiTerms.inbox, path: null }];
+      return [{ label: uiTerms.activity, path: '/work' }, { label: uiTerms.inbox, path: null }];
     case 'mail':
       return [{ label: routeLabels.mail, path: null }];
     case 'coding':
@@ -47,12 +47,12 @@ export function crumbsFor(route: string, state: State | null): Crumb[] {
       return [{ label: uiTerms.goals, path: null }];
     case 'work': {
       if (!id) return params.get('view') === 'metrics'
-        ? [{ label: uiTerms.work, path: '/work' }, { label: uiTerms.metrics, path: null }]
-        : [{ label: uiTerms.work, path: null }];
+        ? [{ label: uiTerms.activity, path: '/work' }, { label: uiTerms.metrics, path: null }]
+        : [{ label: uiTerms.activity, path: null }];
       const chain = state ? lineage(state, id) : [];
-      if (!chain.length) return [{ label: uiTerms.work, path: null }];
+      if (!chain.length) return [{ label: uiTerms.activity, path: null }];
       return [
-        { label: uiTerms.work, path: '/work' },
+        { label: uiTerms.activity, path: '/work' },
         ...chain.map((work, index) => ({ label: work.title, path: index === chain.length - 1 ? null : `/work/${encodeURIComponent(work.id)}` })),
       ];
     }

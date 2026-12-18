@@ -61,7 +61,7 @@ export function ActivityIsland({ state, navigate, inline = false, attentionOnly 
     {attention.length > 0 && <IslandGroup title="확인 필요" entries={attention} now={now}
       more={{ label: uiTerms.inbox, go: go('/inbox') }}/>}
     {!attentionOnly && running.length > 0 && <IslandGroup title="진행 중" entries={running} now={now}
-      more={inline ? undefined : { label: uiTerms.work, go: go('/work') }}/>}
+      more={inline ? undefined : { label: uiTerms.activity, go: go('/work') }}/>}
   </>;
   if (inline) return <section className="chat-dock__workspace" aria-label="작업실 현황">{live}{groups}</section>;
   return <>{live}<Popover open={open} onOpenChange={setOpen}>

@@ -129,10 +129,10 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
   const batchOpen = batch !== null;
   useEffect(() => { if (batchOpen) batchHeading.current?.focus(); }, [batchOpen]);
   useEffect(() => {
-    if (!focusNews || notifications.length === 0) return;
+    if (!focusNews) return;
     newsHeading.current?.scrollIntoView({ block: 'start' });
     newsHeading.current?.focus({ preventScroll: true });
-  }, [focusNews, notifications.length > 0]);
+  }, [focusNews]);
 
   const select = (id?: string) => {
     focusHeading.current = true;
@@ -316,11 +316,12 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
 
     </div>
 
-    {notifications.length > 0 && <section className="inbox__group" aria-labelledby="inbox-news">
+    {(focusNews || notifications.length > 0) && <section className="inbox__group" aria-labelledby="inbox-news">
       <div className="inbox__group-head">
         <h2 ref={newsHeading} tabIndex={-1} id="inbox-news" className="section-title">소식</h2>
         {unread && <Button variant="ghost" size="sm" onClick={() => markRead(notifications.filter(item => item.readAt === null).map(item => item.id))}>모두 읽음</Button>}
       </div>
+      {!notifications.length && <p className="inbox__empty">{news.length ? '최근 7일 동안 새 소식이 없습니다.' : '아직 소식이 없습니다.'}</p>}
       <ul className="inbox__rows">{shownNotifications.map(item => {
         const message = item.kind === 'message';
         const ghost = item.ghostId ? ghostName(item.ghostId) : null;

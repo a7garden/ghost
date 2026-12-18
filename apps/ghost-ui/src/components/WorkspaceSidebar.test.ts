@@ -70,13 +70,18 @@ it('opens directly into the conversation and does not expose historical actors o
   expect(html).toContain('<span class="sr-only">확인 필요 </span>2');
 });
 
+it('only offers the decision shortcut when needed or already open', () => {
+  expect(render({ attentionCount: 0 })).not.toContain('>확인할 일<');
+  expect(render({ attentionCount: 0, section: 'inbox' })).toContain('>확인할 일<');
+});
+
 it('keeps the work ledger in primary navigation and marks it alone when open', () => {
   const html = render({ section: 'work' });
   const buttons = html.slice(html.indexOf('class="sidebar-primary"'), html.indexOf('class="sidebar-scroll-frame"')).split('</button>');
   expect(buttons[0]).toContain('>대화<');
   expect(html).not.toContain('>브라우저<');
   expect(buttons[1]).toContain('>확인할 일<');
-  expect(buttons[2]).toContain('>맡긴 일<');
+  expect(buttons[2]).toContain('>활동<');
   expect(buttons[2]).toContain('aria-current="page"');
   expect(html.match(/aria-current="page"/g)).toHaveLength(1);
 });

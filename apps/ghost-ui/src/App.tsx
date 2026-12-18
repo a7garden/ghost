@@ -302,7 +302,7 @@ function Shell() {
     { id: 'chat', label: routeLabels.conversations, group: '이동', onSelect: go('/') },
     { id: 'chat-history', label: '대화 기록', group: '이동', onSelect: go('/conversations') },
     { id: 'inbox', label: uiTerms.inbox, group: '이동', onSelect: go('/inbox') },
-    { id: 'work', label: uiTerms.work, group: '이동', onSelect: go('/work') },
+    { id: 'work', label: uiTerms.activity, group: '이동', onSelect: go('/work') },
     { id: 'mail', label: '메일', group: '이동', onSelect: go('/mail') },
     { id: 'goals', label: uiTerms.goals, group: '이동', onSelect: go('/goals') },
     { id: 'scopes', label: routeLabels.scopes, group: '이동', onSelect: go('/scopes') },
@@ -317,7 +317,7 @@ function Shell() {
       id, label: settingsPages[id].label, keywords: settingsPages[id].keywords ? [settingsPages[id].keywords] : undefined,
       group: uiTerms.settings, onSelect: go(settingsPath(id)),
     })),
-    { id: 'metrics', label: uiTerms.metrics, group: uiTerms.work, onSelect: go(workMetricsPath) },
+    { id: 'metrics', label: uiTerms.metrics, group: uiTerms.activity, onSelect: go(workMetricsPath) },
     { id: 'settings', label: uiTerms.settings, group: uiTerms.settings, onSelect: go('/settings') },
   ] : [];
 

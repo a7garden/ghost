@@ -6,7 +6,7 @@ import { LifecycleTrack, StateGlyph, glyphLabel, workGlyph } from '../components
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { uiTerms } from '../uiText';
 import { decisionChip } from './decisionText';
-import { liveWork, pendingDecisions, visibleGhosts } from './ghostState';
+import { isOlderRequest, liveWork, pendingDecisions, visibleGhosts } from './ghostState';
 import { absoluteTime, relativeTime, useNow } from './time';
 import { useHost } from '../host/context';
 import { useCompact } from '../ui/adaptive';
@@ -32,7 +32,7 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
 
   const archivedNames = new Map(ghosts.filter(ghost => !ghost.isDefault).map(ghost => [ghost.id, ghost.name]));
   const projects = new Map(scopes.map(scope => [scope.id, scope.name]));
-  const attention: Work[] = [], active: Work[] = [], finished: Work[] = [];
+  const attention: Work[] = [], active: Work[] = [], paused: Work[] = [], finished: Work[] = [];
   const previews = new Map<string, string>();
   let olderCount = 0;
   for (const work of works) {
@@ -41,12 +41,13 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
     const match = ledgerMatch(work, work.scopeId ? projects.get(work.scopeId) : undefined, term);
     if (!match) continue;
     if (match.preview) previews.set(work.id, match.preview);
-    if (group === '확인 필요') attention.push(work);
+    if (group === '내 응답 대기') attention.push(work);
     else if (group === '진행 중') active.push(work);
+    else if (group === '대기 중') paused.push(work);
     else if (term || filter !== '전체' || now - workTime(work) <= RECENT_FINISHED_MS) finished.push(work);
     else { olderCount++; if (older) finished.push(work); }
   }
-  const count = attention.length + active.length + finished.length;
+  const count = attention.length + active.length + paused.length + finished.length;
   const openWork = (work: Work) => {
     remember(work.id, { older, filter });
     navigate(`/work/${encodeURIComponent(work.id)}`);
@@ -80,7 +81,7 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
               <span className="work-row__title">{work.title}</span>
               {previews.has(work.id) && <span className="work-row__preview">{previews.get(work.id)}</span>}
               <span className="work-row__meta">
-                {[work.scopeId && (projects.get(work.scopeId) ?? '삭제된 프로젝트'), archivedNames.get(work.ghostId), status].filter(Boolean).join(' · ')}
+                {[work.scopeId && (projects.get(work.scopeId) ?? '삭제된 프로젝트'), archivedNames.get(work.ghostId), work.activityId && '자동 활동', status].filter(Boolean).join(' · ')}
               </span>
             </span>
             <time className="work-row__time" dateTime={new Date(at).toISOString()} title={absoluteTime(at)}>{relativeTime(at, now)}</time>
@@ -98,24 +99,28 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
   return <div className="work-groups">
     <div className="work-ledger__controls">
       <LedgerSearch label="제목, 요청, 결과, 파일이나 프로젝트 검색" value={query} onChange={setQuery}/>
-      <div className="work-filter" role="group" aria-label="맡긴 일 상태">
+      <div className="work-filter" role="group" aria-label="활동 상태">
         {workFilters.map(choice => <button key={choice} type="button" className="work-filter__choice" aria-pressed={choice === filter}
           onClick={() => setFilter(choice)}>{choice}</button>)}
       </div>
     </div>
     <div className="work-ledger__feedback" role="status">
       {count === 0 && !olderCount ? <>
-        <span>{term ? '검색어와 일치하는 일이 없습니다.' : `${filter}에 해당하는 일이 없습니다.`}</span>
+        <span>{term ? '검색어와 일치하는 일이 없습니다.' : `‘${filter}’ 상태인 일이 없습니다.`}</span>
         <Button variant="ghost" size="sm" onClick={() => { setFilter('전체'); setQuery(''); }}>전체 보기</Button>
       </> : (term || filter !== '전체') && <span className="sr-only">{count}건</span>}
     </div>
     {attention.length > 0 && <section aria-labelledby="work-group-attention">
-      <h2 id="work-group-attention" className="work-group__label" data-attention>확인 필요 <span>{attention.length}</span></h2>
+      <h2 id="work-group-attention" className="work-group__label" data-attention>내 응답 대기 <span>{attention.length}</span></h2>
       {tree(attention)}
     </section>}
     {active.length > 0 && <section aria-labelledby="work-group-active">
       <h2 id="work-group-active" className="work-group__label">진행 중 <span>{active.length}</span></h2>
       {tree(active)}
+    </section>}
+    {paused.length > 0 && <section aria-labelledby="work-group-waiting">
+      <h2 id="work-group-waiting" className="work-group__label">대기 중 <span>{paused.length}</span></h2>
+      {tree(paused)}
     </section>}
     {(finished.length > 0 || olderCount > 0) && <section className="work-group--history" aria-labelledby="work-group-finished">
       <h2 id="work-group-finished" className="work-group__label">끝난 일 <span>{finished.length || ''}</span></h2>
@@ -139,16 +144,16 @@ export function WorkView({ state, navigate, filterGhostId, createRequested = fal
   const { client } = useHost();
   const compact = useCompact();
   const now = useNow();
-  const [creator, setCreator] = useState<'open' | 'closed' | null>(createRequested ? 'open' : null);
+  const [creating, setCreating] = useState(createRequested);
   const [cancelling, setCancelling] = useState<Work | null>(null);
   const ghosts = visibleGhosts(state.ghosts);
   const scoped = filterGhostId ? state.works.filter(work => work.ghostId === filterGhostId) : state.works;
-  const offerBrief = creator === null && !filterGhostId && !state.works.length && ghosts.length > 0;
-  const creating = creator === 'open' || offerBrief;
   const createButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (createRequested || offerBrief) setCreator('open'); }, [createRequested, offerBrief]);
+  useEffect(() => { if (createRequested) setCreating(true); }, [createRequested]);
+  const requests = pendingDecisions(state);
+  const recent = requests.filter(item => !isOlderRequest(item, now)).length;
   const waiting = new Map<string, string[]>();
-  for (const decision of pendingDecisions(state)) {
+  for (const decision of requests) {
     if (!decision.workId) continue;
     const actions = waiting.get(decision.workId);
     const label = decisionChip(decision);
@@ -156,22 +161,29 @@ export function WorkView({ state, navigate, filterGhostId, createRequested = fal
     else waiting.set(decision.workId, [label]);
   }
   const closeCreator = () => {
-    setCreator('closed');
+    setCreating(false);
     if (createRequested) onCreateClosed?.();
   };
-  const createAction = !creating && <Button ref={createButton} aria-label="일 맡기기" onClick={() => setCreator('open')} disabled={!ghosts.length}>
+  const createAction = !creating && <Button ref={createButton} aria-label="일 맡기기" onClick={() => setCreating(true)} disabled={!ghosts.length}>
     <Plus/><span>일 맡기기</span>
   </Button>;
   return <Page className="work-board">
     <header className="work-board__toolbar">
-      {!compact && <h1 className="work-board__title">{uiTerms.work}</h1>}
+      {!compact && <h1 className="work-board__title">{uiTerms.activity}</h1>}
       <div className="work-board__actions">
-        <Button asChild variant="ghost" size="sm"><a href={`#${workMetricsPath}`}>{uiTerms.metrics}</a></Button>
         {createAction}
       </div>
     </header>
-    {filterGhostId && <Button variant="ghost" size="sm" onClick={() => navigate('/work')}>전체 맡긴 일</Button>}
-    {!scoped.length && !creating && <div className="work-board__empty"><p>맡긴 일이 없습니다.</p></div>}
+    <nav className="work-board__links" aria-label="활동 바로가기">
+      {!filterGhostId && requests.length > 0 && <a href="#/inbox" className="work-filter__choice" data-attention={recent > 0 || undefined}>
+        {recent ? `확인할 일 ${recent}건` : `이전 요청 ${requests.length}건`}
+      </a>}
+      <a className="work-filter__choice" href="#/inbox?news=1">소식</a>
+      <a className="work-filter__choice" href="#/settings?tab=activities">자동화</a>
+      <a className="work-filter__choice" href={`#${workMetricsPath}`}>{uiTerms.metrics}</a>
+    </nav>
+    {filterGhostId && <Button variant="ghost" size="sm" onClick={() => navigate('/work')}>전체 활동</Button>}
+    {!scoped.length && !creating && <div className="work-board__empty"><p>{filterGhostId ? '맡긴 일이 없습니다.' : '대화에서 맡긴 일과 자동 활동의 실행 기록이 여기에 표시됩니다.'}</p></div>}
     {creating && <WorkDispatch ghosts={ghosts} hasProjects={state.scopes.length > 0}
       defaultGhostId={ghosts.find(ghost => ghost.isDefault)?.id ?? ''}
       onClose={() => { closeCreator(); requestAnimationFrame(() => createButton.current?.focus()); }}

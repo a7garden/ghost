@@ -22,6 +22,7 @@ export const OAUTH_KINDS: ReadonlySet<Provider['kind']> = new Set(['openai', 'an
 export const uiTerms = {
   inbox: '확인할 일',
   work: '맡긴 일',
+  activity: '활동',
   goals: '목표',
   milestone: '이정표',
   workResults: '작업 결과',
@@ -48,7 +49,7 @@ export const routeLabels = {
   conversations: '대화',
   settings: uiTerms.settings,
   inbox: uiTerms.inbox,
-  work: uiTerms.work,
+  work: uiTerms.activity,
   coding: '코딩',
   unscopedCoding: '프로젝트 없이 코딩',
   mail: '메일',

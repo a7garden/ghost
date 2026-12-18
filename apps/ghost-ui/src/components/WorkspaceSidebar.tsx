@@ -40,12 +40,12 @@ export function WorkspaceSidebar({ state, section, currentConversationId, select
         <NavigationItem current={section === 'ghosts' && currentIndex < 0} onClick={() => navigate('/')}>
           <span className="sidebar-row-icon"><MessageCircle aria-hidden="true"/></span><span className="sidebar-row-label">{routeLabels.conversations}</span>
         </NavigationItem>
-        <NavigationItem current={section === 'inbox'} onClick={() => navigate('/inbox')}>
+        {(attentionCount > 0 || section === 'inbox') && <NavigationItem current={section === 'inbox'} onClick={() => navigate('/inbox')}>
           <span className="sidebar-row-icon"><Inbox aria-hidden="true"/></span><span className="sidebar-row-label">{uiTerms.inbox}</span>
           {attentionCount > 0 && <span className="sidebar-count" data-tone="amber"><span className="sr-only">확인 필요 </span>{attentionCount}</span>}
-        </NavigationItem>
+        </NavigationItem>}
         <NavigationItem current={section === 'work'} onClick={() => navigate('/work')}>
-          <span className="sidebar-row-icon"><BriefcaseBusiness aria-hidden="true"/></span><span className="sidebar-row-label">{uiTerms.work}</span>
+          <span className="sidebar-row-icon"><BriefcaseBusiness aria-hidden="true"/></span><span className="sidebar-row-label">{uiTerms.activity}</span>
         </NavigationItem>
       </div>
       <div className="sidebar-scroll-frame">

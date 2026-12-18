@@ -19,10 +19,23 @@ it('preserves an old filtered link without offering an assignee picker', () => {
     state, filterGhostId: 'research', navigate() {},
   })));
   expect(markup).toContain('맡긴 일이 없습니다.');
-  expect(markup).toContain('전체 맡긴 일');
+  expect(markup).toContain('전체 활동');
   expect(markup).not.toContain('담당 Ghost');
   expect(markup).not.toContain('지난 기록 확인');
   expect(markup).not.toMatch(/<form[^>]+aria-label="일 맡기기"/);
+});
+
+it('keeps standalone requests reachable without opening a new brief or counting old requests as new', () => {
+  const show = (createdAt: number) => renderToStaticMarkup(createElement(HostProvider, null, createElement(WorkView, {
+    state: { ghosts: [{ id: 'g', isDefault: true, deletedAt: null }], scopes: [], works: [],
+      decisions: [{ state: 'pending', createdAt }] } as unknown as State, filterGhostId: null, navigate() {},
+  })));
+  const html = show(Date.now());
+  expect(html).toContain('확인할 일 1건');
+  expect(html).toContain('href="#/inbox?news=1"');
+  expect(html).toContain('href="#/settings?tab=activities"');
+  expect(html).not.toContain('<form');
+  expect(show(1)).toContain('이전 요청 1건');
 });
 
 it('shows the decision needed on live work and counts only pending owner requests', () => {

@@ -1,7 +1,7 @@
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePanelWidths } from './PanelWidths';
 import { BrowserDock, BrowserDockContext } from '../features/BrowserDock';
-import { Ellipsis, Inbox, Menu, MessageCircle, Monitor, PanelLeft, PanelsTopLeft, Search, Settings } from 'lucide-react';
+import { BriefcaseBusiness, Ellipsis, Menu, MessageCircle, Monitor, PanelLeft, PanelsTopLeft, Search, Settings } from 'lucide-react';
 import { CommandPalette, Dialog, DialogContent, DialogTitle, Popover, PopoverContent, PopoverTrigger, TitleBar, type CommandItem } from '../ui';
 import { useCompact, useNarrowPhone } from '../ui/adaptive';
 import { routeLabels } from '../uiText';
@@ -84,8 +84,8 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
   </button>;
   const destinations = [
     { id: 'conversations', path: '/', label: routeLabels.conversations, icon: MessageCircle, sections: ['ghosts'] },
-    { id: 'workspace', path: '/conversations', label: '작업실', icon: PanelsTopLeft, sections: ['conversations', 'workspace', 'scopes', 'coding', 'work', 'goals', 'mail'] },
-    { id: 'inbox', path: '/inbox', label: routeLabels.inbox, icon: Inbox, sections: ['inbox'] },
+    { id: 'workspace', path: '/conversations', label: '작업실', icon: PanelsTopLeft, sections: ['conversations', 'workspace', 'scopes', 'coding', 'goals', 'mail'] },
+    { id: 'work', path: '/work', label: routeLabels.work, icon: BriefcaseBusiness, sections: ['work', 'inbox'] },
   ];
   const settings = !desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label={routeLabels.settings} title={routeLabels.settings}
     aria-current={section === 'settings' ? 'page' : undefined} onClick={() => navigate('/settings')}><Settings aria-hidden="true"/></button>;
@@ -165,7 +165,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
       {destinations.map(item => <button key={item.id} type="button" aria-current={item.sections.includes(section) ? 'page' : undefined} onClick={() => navigate(item.id === 'conversations' && chatPath ? chatPath : item.path)}>
         <span className="compact-dock__icon">
           <item.icon size={21} aria-hidden="true"/>
-          {item.id === 'inbox' && attentionCount > 0 && <span className="compact-dock__badge">{attentionCount}<span className="sr-only">개 확인 요청</span></span>}
+          {item.id === 'work' && attentionCount > 0 && <span className="compact-dock__badge">{attentionCount}<span className="sr-only">개 확인 요청</span></span>}
         </span>
         <span>{item.label}</span>
       </button>)}

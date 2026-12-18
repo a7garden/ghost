@@ -79,7 +79,7 @@ test('keeps a handoff draft in its own chat and restores the mobile history sear
   await expect(page.getByRole('button', { name: '프로필 닫기' })).toBeVisible();
   await page.getByRole('button', { name: '프로필 닫기' }).tap();
   await header.getByRole('button', { name: /^스레드/ }).tap();
-  await expect(page.getByRole('button', { name: '맡긴 일 전체' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '전체 활동' })).toBeVisible();
   await page.keyboard.press('Escape');
   const transcript = page.locator('.ghost-conversation__transcript');
   const bounds = (await header.boundingBox())!;
@@ -112,21 +112,21 @@ test('keeps a handoff draft in its own chat and restores the mobile history sear
   await expect(criteria).toHaveValue('준비물과 금액');
 
   const hitWidths = await dock.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().width));
-  await expect(dock.getByRole('button', { name: /확인할 일$/ })).toBeVisible();
+  await expect(dock.getByRole('button', { name: /활동$/ })).toBeVisible();
   expect(hitWidths.every(width => width >= 44)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
-test('work, goals and mail stay under the workspace tab and return focus to their entry', async ({ page }) => {
+test('activity, goals and mail highlight their own tabs and return focus to their entry', async ({ page }) => {
   const state = await openScreen(page, { name: 'mobile conversations', route: () => '/conversations', waits: () => ['비행 기록'] }, 'light');
   const dock = page.getByRole('navigation', { name: '주요 화면' });
   const roster = page.getByRole('navigation', { name: '작업실 바로가기' });
   const back = page.getByRole('navigation', { name: '위치' }).getByRole('button', { name: '뒤로', exact: true });
-  for (const [label, path] of [['맡긴 일', 'work'], ['목표', 'goals'], ['메일', 'mail']]) {
+  for (const [label, path] of [['활동', 'work'], ['목표', 'goals'], ['메일', 'mail']]) {
     const entry = roster.getByRole('link', { name: label, exact: true });
     await entry.tap();
     await expect(page).toHaveURL(`${state.baseUrl}/#/${path}`);
-    await expect(dock.getByRole('button', { name: '작업실', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(dock.getByRole('button', { name: path === 'work' ? /활동$/ : /^작업실$/ })).toHaveAttribute('aria-current', 'page');
     await back.tap();
     await expect(page).toHaveURL(`${state.baseUrl}/#/conversations`);
     await expect(entry).toBeFocused();
@@ -320,7 +320,7 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(page.locator('.work-board__header')).toHaveCount(0);
         const assign = page.getByRole('button', { name: '일 맡기기', exact: true });
         await expect(assign).toBeVisible();
-        const filter = page.getByRole('group', { name: '맡긴 일 상태' });
+        const filter = page.getByRole('group', { name: '활동 상태' });
         const finished = filter.getByRole('button', { name: '끝난 일' });
         await finished.tap();
         await expect(finished).toHaveAttribute('aria-pressed', 'true');

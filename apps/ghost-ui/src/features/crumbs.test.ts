@@ -31,7 +31,7 @@ it('trails an open thread through the threads it was delegated from, each step r
 
 it('walks a Work page up to its parents and the board, and degrades for unknown targets', () => {
   expect(crumbsFor('/work/w-child', state).map(crumb => crumb.path)).toEqual(['/work', '/work/w-root', null]);
-  expect(crumbsFor('/work/missing', state)).toEqual([{ label: '맡긴 일', path: null }]);
+  expect(crumbsFor('/work/missing', state)).toEqual([{ label: '활동', path: null }]);
   expect(crumbsFor('/settings?tab=team&ghost=g1', state)).toEqual([
     { label: '설정', path: '/settings' }, { label: 'Ghost', path: null },
   ]);
@@ -48,6 +48,6 @@ it('names every owner settings destination in the compact title bar', () => {
 
 it('places performance and cost under the work board', () => {
   expect(crumbsFor('/work?view=metrics', state)).toEqual([
-    { label: '맡긴 일', path: '/work' }, { label: '성과와 비용', path: null },
+    { label: '활동', path: '/work' }, { label: '성과와 비용', path: null },
   ]);
 });

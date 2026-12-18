@@ -158,7 +158,7 @@ test('a narrow Tauri Mac window retains desktop chrome and the original menu', a
   const titleBar = page.locator('header[data-tauri-drag-region]');
   await expect(titleBar).toHaveCSS('height', '48px');
   expect(await titleBar.evaluate(element => getComputedStyle(element).getPropertyValue('--ghost-titlebar-macos-inset').trim())).toBe('80px');
-  await expect(page.getByRole('heading', { name: '맡긴 일', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '활동', level: 1 })).toBeVisible();
   await page.getByRole('button', { name: '전체 메뉴', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '전체 메뉴' })).toBeVisible();
   await expect(page.locator('.ghost-sheet-handle')).toHaveCount(0);

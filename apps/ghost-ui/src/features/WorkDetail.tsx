@@ -62,7 +62,7 @@ function WorkDetailPage({ state, workId, navigate }: WorkDetailProps) {
 
   if (notFound) return <Page className="grid content-start gap-4">
     <div className="calm"><p>맡긴 일을 찾을 수 없습니다.</p></div>
-    <Button variant="outline" className="justify-self-start" onClick={() => navigate('/work')}>{uiTerms.work} 목록</Button>
+    <Button variant="outline" className="justify-self-start" onClick={() => navigate('/work')}>{uiTerms.activity} 목록</Button>
   </Page>;
   const loadAlert = loadError && <InlineError onRetry={reload} retryLabel="다시 시도" pending={reloading}>맡긴 일을 새로 읽지 못했습니다 · {loadError}</InlineError>;
   if (!detail && loadAlert) return <Page className="grid content-start gap-4">{loadAlert}</Page>;

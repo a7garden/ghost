@@ -9,7 +9,7 @@ import { routeLabels, uiTerms } from '../uiText';
 import './Roster.css';
 
 const destinations = [
-  ['/scopes', routeLabels.scopes, Folder], ['/work', uiTerms.work, BriefcaseBusiness],
+  ['/scopes', routeLabels.scopes, Folder], ['/work', uiTerms.activity, BriefcaseBusiness],
   ['/goals', uiTerms.goals, Target], ['/mail', routeLabels.mail, Mail],
 ] as const;
 

@@ -3,12 +3,14 @@ import { searchKey } from '../components/LedgerSearch';
 import { liveWork } from './ghostState';
 import { workReason } from './workText';
 
-export const workFilters = ['전체', '확인 필요', '진행 중', '끝난 일'] as const;
+export const workFilters = ['전체', '내 응답 대기', '진행 중', '대기 중', '끝난 일'] as const;
 export type WorkFilter = typeof workFilters[number];
 
 export function ledgerGroup(work: Work, waiting: Pick<ReadonlySet<string>, 'has'>): Exclude<WorkFilter, '전체'> {
   if (!liveWork(work)) return '끝난 일';
-  return waiting.has(work.id) || work.state === 'blocked' ? '확인 필요' : '진행 중';
+  if (waiting.has(work.id)) return '내 응답 대기';
+  if (work.state === 'blocked' || work.state === 'waiting' || work.state === 'queued') return '대기 중';
+  return '진행 중';
 }
 
 /** Show the matching evidence even for a file or instruction not in the visible summary. */
