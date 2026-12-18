@@ -1,7 +1,19 @@
 /* Ghost shell, navigation, pages, settings, composer, conversation and command search. */
 
 /* Shell ---------------------------------------------------------------- */
-.shell { --shell-rail-width: 224px; display: flex; height: 100%; min-height: 0; flex-direction: column; color: var(--ghost-ink); background: var(--ghost-page); }
+.shell { --browser-dock-width: clamp(380px, 43vw, 880px); --shell-rail-width: 224px; display: flex; height: 100%; min-height: 0; flex-direction: column; color: var(--ghost-ink); background: var(--ghost-page); }
+.shell-browser-action { display: contents; }
+@media (width > 960px) {
+  .shell:has(> .shell-body > .browser-dock:not([hidden], [data-wide])) {
+    --title-dock: var(--browser-dock-width);
+    /* Let the breadcrumb yield to the project name before either reaches the portrait. */
+    .ghost-titlebar__slot--right { min-width: calc(100vw - var(--title-center) + 6px); }
+    .ghost-titlebar__slot--left { min-width: 91px; }
+    .ghost-titlebar__slot--center > .chat-title-identity:has(.project-title) { max-width: 19rem; flex-shrink: 0.5; }
+    .shell-actions { position: relative; margin-inline-end: var(--title-dock); }
+    .shell-browser-action { display: flex; position: absolute; inset-inline-end: calc(-1 * var(--title-dock)); }
+  }
+}
 .shell-body { display: flex; min-height: 0; flex: 1; }
 .shell-sidebar { display: none; flex: 1; min-height: 0; flex-direction: column; padding: 2px 10px 8px; }
 .shell-rail-tools { display: contents; }
@@ -18,19 +30,19 @@
 .shell-sheet[data-fill] > :last-child { flex: 1; }
 @media (min-width: 56rem) {
   .shell { position: relative; background: var(--ghost-canvas); }
-  .shell .ghost-titlebar { display: flex; background: transparent; }
-  .shell .ghost-titlebar__slot--left { max-width: calc(50vw - 54px - var(--ghost-titlebar-macos-inset, 0px)); }
+  .shell .ghost-titlebar { --title-center: calc((100vw - var(--title-dock, 0px)) / 2); display: flex; background: transparent; }
+  .shell .ghost-titlebar__slot--left { max-width: calc(var(--title-center) - 54px - var(--ghost-titlebar-macos-inset, 0px)); }
   .shell .ghost-titlebar__slot--right { margin-inline-start: auto; }
   .shell .ghost-titlebar__slot--center { display: contents; }
   .shell-portrait {
-    position: absolute; inset: 0 auto 0 50%; transform: translateX(-50%);
+    position: absolute; inset: 0 auto 0 var(--title-center); transform: translateX(-50%);
     display: grid; place-items: center;
   }
   .shell-portrait > span { display: flex; }
   .shell-portrait .chat-title-identity:not(:empty) + span { display: none; }
   .shell-portrait .chat-title-identity:empty { display: none; }
   .shell .ghost-titlebar__slot--center > .chat-title-identity:has(.project-title) {
-    max-width: min(19rem, calc(50vw - 236px - var(--ghost-titlebar-macos-inset, 0px)));
+    max-width: min(19rem, calc(var(--title-center) - 236px - var(--ghost-titlebar-macos-inset, 0px)));
   }
   /* Only the body yields space. Reveal a fixed-width list behind the moving divider. */
   .shell { --shell-rail-width: 248px; --rail-motion: 230ms cubic-bezier(.22, .75, .25, 1); }
@@ -61,7 +73,7 @@
     .shell-body, .shell-navigation, .shell .shell-navigation .shell-sidebar { transition: none; }
   }
   .shell-sidebar :is(.ghost-navigation-item, .presence-row__main) { border-radius: var(--radius-control); }
-  .shell .shell-actions {
+  .shell :is(.shell-actions, .shell-browser-action) {
     gap: 2px; padding-inline: 3px; border-radius: var(--radius-pill);
     background: var(--ghost-raised);
   }
@@ -73,7 +85,7 @@
 }
 @supports (corner-shape: superellipse(1.2)) { .ghost-glass-panel { corner-shape: superellipse(1.2); } }
 .ghost-command-palette { box-shadow: var(--ghost-material-shadow); }
-@media (min-width: 56rem) { .shell .shell-actions { box-shadow: var(--ghost-material-shadow); } }
+@media (min-width: 56rem) { .shell :is(.shell-actions, .shell-browser-action) { box-shadow: var(--ghost-material-shadow); } }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :is(.ghost-command-palette, .ghost-glass-panel, .ghost-composer__surface) {
     -webkit-backdrop-filter: var(--ghost-material-blur);
@@ -83,7 +95,7 @@
   .ghost-glass-panel { background: color-mix(in srgb, var(--ghost-panel-fill, var(--ghost-raised)) var(--ghost-material-opacity), transparent); }
   .ghost-composer__surface { background: color-mix(in srgb, var(--ghost-composer-fill) var(--ghost-composer-opacity), transparent); }
   @media (min-width: 56rem) {
-    .shell .shell-actions {
+    .shell :is(.shell-actions, .shell-browser-action) {
       background: color-mix(in srgb, var(--ghost-raised) var(--ghost-material-opacity), transparent);
       -webkit-backdrop-filter: var(--ghost-material-blur);
       backdrop-filter: var(--ghost-material-blur);

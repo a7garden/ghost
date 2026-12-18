@@ -102,7 +102,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
     onClick={() => dock ? close() : open()}><Globe aria-hidden="true"/></button>;
   const right = <div className="shell-actions" data-chat-actions={!compact && section === 'ghosts' || undefined}>
     {section !== 'ghosts' && island}{!compact && section === 'ghosts' && <div className="chat-wide-tools" ref={setTitleSlot}/>}
-    {settings}{duty}{search}{!compact && themeToggle}{browserButton}
+    {settings}{duty}{search}{!compact && themeToggle}<div className="shell-browser-action">{browserButton}</div>
   </div>;
   const sidebarToggle = <button type="button" className="shell-icon-button max-[56rem]:hidden" aria-label={sidebarHidden ? '사이드바 펼치기' : '사이드바 접기'}
     aria-expanded={!sidebarHidden} title={`${sidebarHidden ? '사이드바 펼치기' : '사이드바 접기'} · ${shortcut('\\')}`} onClick={toggleSidebar}><PanelLeft aria-hidden="true"/></button>;

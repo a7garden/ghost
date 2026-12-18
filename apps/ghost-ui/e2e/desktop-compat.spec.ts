@@ -26,9 +26,32 @@ test('a cold start replaces the loading surface with recovery, then the actual c
 
 test('workspace route does not duplicate the desktop sidebar', async ({ page }) => {
   const state = await openScreen(page, { name: 'workspace', route: () => '/workspace', waits: () => [] }, 'light');
-  await expect(page).toHaveURL(`${state.baseUrl}/#/ghosts/${state.defaultGhostId}`);
+  await expect(page).toHaveURL(`${state.baseUrl}/#/conversations`);
   await expect(page.locator('.workspace-page')).toHaveCount(0);
   await expect(page.locator('.shell-sidebar')).toBeVisible();
+});
+
+test('the dock keeps its toggle at the window edge and shares the title bar canvas', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await openScreen(page, { name: 'work', route: () => '/work', waits: () => ['회의 메모 요약'] }, 'light');
+  const toggle = page.getByRole('button', { name: '브라우저 화면', exact: true });
+  const original = (await toggle.boundingBox())!;
+  const portrait = page.locator('.shell-portrait');
+  const actions = page.locator('.shell-actions');
+  const before = (await actions.boundingBox())!;
+  await toggle.click();
+  const dock = page.locator('.browser-dock');
+  await expect(dock).toBeVisible();
+  const edge = (await dock.boundingBox())!.x;
+  const group = (await actions.boundingBox())!;
+  const icon = (await portrait.boundingBox())!;
+  expect((await toggle.boundingBox())!.x).toBeCloseTo(original.x, 0);
+  expect(edge - group.x - group.width).toBeCloseTo(1280 - before.x - before.width, 0);
+  expect(icon.x + icon.width / 2).toBeCloseTo(edge / 2, 0);
+  await expect(dock).toHaveCSS('background-color', await page.locator('.shell').evaluate(el => getComputedStyle(el).backgroundColor));
+  await toggle.click();
+  await expect(dock).toBeHidden();
+  expect(await actions.boundingBox()).toEqual(before);
 });
 
 test('a narrow Tauri Mac window retains desktop chrome and the original menu', async ({ page }) => {
@@ -50,7 +73,7 @@ test('a narrow Tauri Mac window retains desktop chrome and the original menu', a
   expect((await page.getByRole('dialog').boundingBox())!.width).toBeLessThan(400);
   await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).click();
   await page.evaluate(() => { location.hash = '/workspace'; });
-  await expect(page).toHaveURL(/#\/ghosts\/[^/?]+$/);
+  await expect(page).toHaveURL(/#\/conversations$/);
   await expect(page.locator('.workspace-page')).toHaveCount(0);
 });
 
