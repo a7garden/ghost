@@ -71,7 +71,7 @@ async function openableUrl(url: string, what: string): Promise<URL> {
     return await assertFetchableUrl(url, what);
   } catch (error) {
     if (error instanceof CommandError && error.code === "forbidden") {
-      throw forbidden(`${error.message}. Local files: read them with host_read or this Work's workspace instead; local services are not reachable by design except configured browser_open previews`);
+      throw forbidden(`${error.message}. Local files: read them with host_read or this Work's workspace instead; local services are not reachable by design except isolated browser_open previews. For a development server, use a fresh session and http://localhost:PORT or http://127.0.0.1:PORT with a port the owner configured in browser.previewPorts`);
     }
     throw error;
   }

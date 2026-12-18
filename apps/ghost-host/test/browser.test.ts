@@ -712,6 +712,7 @@ describe("browser tools", () => {
       const localService = await f.call("browser_open", { url: "http://127.0.0.1" });
       expect(localService.isError).toBe(true);
       expect(JSON.stringify(localService)).toContain("local services are not reachable by design");
+      expect(JSON.stringify(localService)).toContain("browser.previewPorts");
       const localFile = await f.call("browser_tabs", { action: "new", url: "file:///etc/passwd" });
       expect(localFile.isError).toBe(true);
       expect(JSON.stringify(localFile)).toContain("host_read");

@@ -125,9 +125,12 @@ test('single Ghost keeps only unfinished roots in this chat and loads procedures
     ledger.tx(() => ledger.putScope({ id: 'another', name: 'Other', paths: [], vaultPath: null, state: 'active', attachments: [], limits: {}, createdAt: 1, updatedAt: 1 }));
     expect(await context({ ...chat, scopeId: 'another' })).not.toContain(work.title);
     expect(await context(execution)).not.toContain(work.title);
-    expect(tools.instructionsFor(chat, ghost, null)).toContain(JUDGMENT);
+    const direct = tools.instructionsFor(chat, ghost, null);
+    expect(direct).toContain(JUDGMENT);
     const base = tools.instructionsFor(execution, ghost, work);
     expect(base).toContain(JUDGMENT);
+    // Browser selection must be possible before tool_search loads plugin instructions.
+    for (const prompt of [direct, base]) expect(prompt).toMatch(/default to Ghost.*browser_open/);
     expect(base).not.toMatch(/installed Ghost|teammate|assignee/);
     expect(base).not.toContain(DESIGN_CONDUCT);
     expect(base).not.toContain(CODING_CONDUCT);
