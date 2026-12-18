@@ -34,9 +34,38 @@ test("only bounded literal tests compile; no action, selector, regex or empty st
   expect(read("--help", 5)).toEqual({ status: "matched", completed: 1, choices: { 1: 2 } });
 });
 
+const chromiumTest = process.env.GHOST_TEST_AGENT_BROWSER ? test : test.skip;
+
+chromiumTest("Chromium: only internal new-tab surfaces are ignored, never a second site tab", async () => {
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () =>
+    new Response('<!doctype html><a href="/second" target="_blank">Ready</a>', { headers: { "Content-Type": "text/html" } }) });
+  const browser = new AgentBrowser({ executable: process.env.GHOST_TEST_AGENT_BROWSER!, chrome: process.env.GHOST_TEST_CHROME,
+    previewPorts: [server.port!] }, tempDir(), () => {});
+  const ref = { ghostId: "smoke", conversationId: "targets" };
+  const authorize = () => {};
+  const verify = () => browser.verifyText(ref, { authorize, origin: server.url.origin,
+    program: compileReadPlan({ steps: [{ all: ["Ready"] }] }) });
+  try {
+    await browser.run(ref, ["open", server.url.href], { authorize });
+    expect((await verify()).status).toBe("matched");
+    await browser.run(ref, ["click", "a"], { authorize });
+    const deadline = performance.now() + 5000;
+    for (;;) {
+      const { tabs } = (await browser.run(ref, ["tab", "list"])).data as { tabs: { url: string }[] };
+      if (tabs.some(t => t.url === server.url.href + "second")) break;
+      if (performance.now() >= deadline) throw Error("Second fixture tab did not open");
+      await Bun.sleep(30);
+    }
+    await expect(verify()).rejects.toThrow("one visible Chrome tab");
+  } finally {
+    await browser.shutdown();
+    server.stop(true);
+  }
+}, 35_000);
+
 // The fixture advances only after each observed sample. No timing assumption
 // about startup, local networking or the first loaded frame.
-(process.env.GHOST_TEST_AGENT_BROWSER ? test : test.skip)("Chromium: ordered page events, privacy, cancellation, navigation and owner preemption", async () => {
+chromiumTest("Chromium: ordered page events, privacy, cancellation, navigation and owner preemption", async () => {
   const steps = [Promise.withResolvers<string>(), Promise.withResolvers<string>()];
   const html = `<!doctype html><body><div id=status>Preparing</div><input type=password id=message>
     <script>(async () => {

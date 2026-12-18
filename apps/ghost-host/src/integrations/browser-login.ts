@@ -108,7 +108,7 @@ export class ChromeLoginObserver implements LoginObserver {
       if (info.type === "iframe" && !parent) return;
       const page: PageAttachment = { targetId:info.targetId, sessionId:event.params.sessionId, frameId:"", url:"about:blank", ready:Promise.resolve(), frames:new Map(), contexts:new Map(), initialModes:new Map(), ...(parent ? {parent} : {}) };
       this.pages.set(page.sessionId, page);
-      page.ready = this.setup(page);
+      page.ready = this.setup(page, info.type === "page" && "openerId" in info && event.params.waitingForDebugger === true);
       void page.ready.catch(() => { this.capture.clear(); });
       return;
     }
@@ -225,11 +225,24 @@ export class ChromeLoginObserver implements LoginObserver {
     this.capture.edit(observed,descriptor,operation,allowed);
     if (descriptor.kind === "sensitive" || descriptor.kind === "password" && operation.type !== "unknown") this.options.secret(observed,descriptor.kind);
   }
-  private async setup(page: PageAttachment) {
+  private async setup(page: PageAttachment, popup: boolean) {
     let stage = "Page.enable";
     let resumeSent = false;
     try {
-      await this.cdp.request("Page.enable",{},page.sessionId);
+      const attach = () => this.cdp.request("Target.setAutoAttach",{autoAttach:true,waitForDebuggerOnStart:true,flatten:true,filter:[{type:"iframe",exclude:false},{exclude:true}]},page.sessionId);
+      const bind = () => this.cdp.request("Runtime.addBinding",{name:this.binding,executionContextName:this.world},page.sessionId);
+      const source = chromeLoginScript(this.controller,this.binding);
+      const preload = () => this.cdp.request("Page.addScriptToEvaluateOnNewDocument",{source,worldName:this.world},page.sessionId);
+      const resume = () => { resumeSent = true; return this.cdp.request("Runtime.runIfWaitingForDebugger",{},page.sessionId); };
+      const enable = () => this.cdp.request("Page.enable",{},page.sessionId);
+      const runtime = () => this.cdp.request("Runtime.enable",{},page.sessionId);
+      if (popup) {
+        // A paused window.open target can withhold Page.enable until resume.
+        // Queue the binding, preload and child interception ahead of resume on
+        // this session, then require every acknowledgement before admitting I/O.
+        stage = "popup preload";
+        await Promise.all([enable(), runtime(), bind(), preload(), attach(), resume()]);
+      } else await enable();
       stage = "Page.getFrameTree";
       const tree = await this.cdp.request("Page.getFrameTree",{},page.sessionId);
       const frameTree = tree.frameTree;
@@ -241,20 +254,18 @@ export class ChromeLoginObserver implements LoginObserver {
         if ("childFrames" in value && Array.isArray(value.childFrames)) value.childFrames.forEach(visit);
       };
       visit(frameTree);
-      stage = "Runtime.enable";
-      await this.cdp.request("Runtime.enable",{},page.sessionId);
-      stage = "Runtime.addBinding";
-      await this.cdp.request("Runtime.addBinding",{name:this.binding,executionContextName:this.world},page.sessionId);
-      const source = chromeLoginScript(this.controller,this.binding);
-      stage = "Page.addScriptToEvaluateOnNewDocument";
-      await this.cdp.request("Page.addScriptToEvaluateOnNewDocument",{source,worldName:this.world},page.sessionId);
-      // Register child preloads and descendant interception while paused. Chrome
-      // cannot complete createIsolatedWorld for this OOPIF until it is resumed.
-      stage = "Target.setAutoAttach";
-      await this.cdp.request("Target.setAutoAttach",{autoAttach:true,waitForDebuggerOnStart:true,flatten:true,filter:[{type:"iframe",exclude:false},{exclude:true}]},page.sessionId);
-      stage = "Runtime.runIfWaitingForDebugger";
-      resumeSent = true;
-      await this.cdp.request("Runtime.runIfWaitingForDebugger",{},page.sessionId);
+      if (!popup) {
+        stage = "Runtime.enable";
+        await runtime();
+        stage = "Runtime.addBinding";
+        await bind();
+        stage = "Page.addScriptToEvaluateOnNewDocument";
+        await preload();
+        stage = "Target.setAutoAttach";
+        await attach();
+        stage = "Runtime.runIfWaitingForDebugger";
+        await resume();
+      }
       for (const frameId of frames) {
         stage = "Page.createIsolatedWorld";
         const world = await this.cdp.request("Page.createIsolatedWorld",{frameId,worldName:this.world},page.sessionId);
@@ -384,7 +395,10 @@ export class ChromeLoginObserver implements LoginObserver {
     }, watch);
   }
   private webRoots() {
-    return [...this.pages.values()].filter(page => !page.parent && page.url !== "chrome://new-tab-page/");
+    // Stock Chrome and the bundled Chromium keep different internal new-tab
+    // surfaces attached. Do not drop blank, hidden or duplicate real tabs.
+    return [...this.pages.values()].filter(page => !page.parent &&
+      page.url !== "chrome://new-tab-page/" && page.url !== "chrome://new-tab-page-third-party/");
   }
   soleTarget() {
     const pages = this.webRoots(), current = pages[0];

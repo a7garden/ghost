@@ -15,6 +15,7 @@ import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 // The same checks an installed Host runs before it installs a release.
 import { validateTarball, verifyReleaseDirectory } from "../apps/ghost-host/src/update/archive.ts";
+import { bundledChromium } from "../apps/ghost-host/src/integrations/chromium.ts";
 import { HOST_BUNDLE, HOST_EXECUTABLE } from "../apps/ghost-host/src/update/storage.ts";
 import { parseManifest } from "../apps/ghost-host/src/update/github.ts";
 import { verifyMinisign } from "../apps/ghost-host/src/update/signature.ts";
@@ -211,7 +212,18 @@ run("bash", ["apps/ghost-host/scripts/stage-agent-browser.sh", stage]);
 run("codesign", ["--force", "--sign", identity, "--timestamp", "--identifier", "dev.projectoxi.ghost.agent-browser", browser]);
 run("codesign", ["--verify", "--strict", browser]);
 
-
+step("browser observations with the packaged Chromium and agent-browser");
+const checkBrowser = join(out, "check-browser");
+mkdirSync(checkBrowser);
+try {
+  const chrome = bundledChromium(checkBrowser, stage);
+  if (!chrome) throw new Error("Bundled Chromium missing for browser checks");
+  run("bun", ["test", "apps/ghost-host/test/browser-plan.test.ts"], {
+    env: { GHOST_TEST_AGENT_BROWSER: browser, GHOST_TEST_CHROME: chrome },
+  });
+} finally {
+  rmSync(checkBrowser, { recursive: true, force: true });
+}
 
 step("pc control");
 run("bash", ["apps/ghost-host/scripts/stage-desktop.sh", stage, version, identity]);
