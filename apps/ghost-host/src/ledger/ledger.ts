@@ -51,6 +51,7 @@ const RECEIPT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** The Pi JSONL owns the transcript. This record owns admissions and durable settlement. */
 export interface CodingSessionRecord {
+  ownerNamed?: boolean;
   session: CodingSession;
   requester: CodingRequester;
   /** Turns accepted but not yet settled, including queued follow-ups. */

@@ -229,7 +229,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
           <div ref={setWorkspacePickerHost}/><div className="project-conversation-tools__chat" ref={setToolsHost}/>
         </div>}
         {codingByDefault && projectConversation && <ProjectWorkspace scopeId={`coding:${scope.id}`} active={active === 'conversation'}
-          conversations={[]} routeConversationId={null} requestDraft={false} pickerHost={null} allowWindows={false} emptyPaneLabel="새 에이전트"
+          conversations={[]} routeConversationId={null} requestDraft={false} pickerHost={null} allowWindows={false} emptyPaneLabel="새 에이전트" paneHeadings={false}
           onActivate={action => leaveEditor(action)} onConversationChange={() => {}} focusedConversationRef={focusedCodingSession}
           renderPane={(pane, focused, visible, bind, paneMenu) => projectConversation(pane.conversationId, bind, focused && visible ? launchFolderHost : null, paneMenu)}/>}
         {active === 'conversation' && routeError && <div className="project__page project-empty project-empty--action">

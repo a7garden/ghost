@@ -23,6 +23,8 @@ export interface ConversationProps {
   navigationEnabled: boolean
   /** Archived conversations have no editable composer to host navigation. */
   standaloneNavigation?: boolean
+  /** Off when the pane leaves search to its keyboard shortcut, as a coding session does. Default on. */
+  searchButton?: boolean
 }
 
 /** Extra article props (ref, handlers) let a context menu trigger wrap the message with `asChild`. */
@@ -57,6 +59,7 @@ export function Conversation({
   jumpToLatestLabel,
   navigationEnabled,
   standaloneNavigation,
+  searchButton = true,
 }: ConversationProps) {
   const viewportRef = React.useRef<HTMLDivElement>(null)
   const contentRef = React.useRef<HTMLDivElement>(null)
@@ -275,7 +278,7 @@ export function Conversation({
     }
   }
 
-  const navigation = navigationEnabled && (
+  const navigation = navigationEnabled && searchButton && (
     <div className="transcript-navigation" role="group" aria-label="대화 탐색">
       <button type="button" aria-label="대화에서 찾기" aria-expanded={finding} title="대화에서 찾기 (Ctrl + Shift + F)"
         aria-keyshortcuts="Control+Shift+F" onClick={finding ? closeFind : openFind}><TextSearch aria-hidden="true"/></button>

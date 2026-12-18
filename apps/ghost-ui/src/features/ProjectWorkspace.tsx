@@ -17,6 +17,8 @@ type Props = {
   pickerHost: HTMLElement | null;
   allowWindows?: boolean;
   emptyPaneLabel?: string;
+  /** Off when each pane renders its own head, as coding panes do: the row would only repeat it. */
+  paneHeadings?: boolean;
   /** Set only inside a detached tab window: this shell owns exactly that tab. */
   windowTabId?: string;
   onActivate(action: () => void): void;
@@ -176,7 +178,7 @@ export function ProjectWorkspace(props: Props) {
   return <ScopeWorkspace key={props.scopeId} {...props}/>;
 }
 
-function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDraft, active, pickerHost, onActivate, onConversationChange, focusedConversationRef, renderPane, windowTabId, allowWindows = true, emptyPaneLabel = '새 대화' }: Props) {
+function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDraft, active, pickerHost, onActivate, onConversationChange, focusedConversationRef, renderPane, windowTabId, allowWindows = true, emptyPaneLabel = '새 대화', paneHeadings = true }: Props) {
   const [workspace, setWorkspace] = useState(() => readWorkspace(scopeId, requestDraft ? null : routeConversationId ?? conversations[0]?.id));
   const current = useRef(workspace);
   const savedRaw = useRef<string | null | undefined>(undefined);
@@ -366,7 +368,7 @@ function ScopeWorkspace({ scopeId, conversations, routeConversationId, requestDr
         const name = nameFor(pane);
         const allowSplit = canSplit(layout.root, pane.id);
         return <PaneView key={pane.id} pane={pane} visible={visible} focused={isFocused}
-          name={leaves.length > 1 ? `${name} · 패널 ${index + 1}` : name} heading={leaves.length > 1 ? name : undefined}
+          name={leaves.length > 1 ? `${name} · 패널 ${index + 1}` : name} heading={leaves.length > 1 && paneHeadings ? name : undefined}
           box={geometry?.boxes.get(pane.id)} renderPane={renderPane}
           onSelect={() => { if (!isFocused) selectPane(pane.id); }}
           bindConversation={id => {

@@ -119,7 +119,8 @@ test('a project opens a coding agent prompt without choosing a Ghost', async ({ 
   await page.getByRole('menuitem', { name: /^아래쪽에 패널 열기/ }).click();
   await expect(page.getByRole('separator', { name: '패널 높이' })).toBeVisible();
   await expect(page.getByPlaceholder('새 에이전트에게 지시')).toHaveCount(2);
-  await expect(page.locator('.project-workspace__pane-head')).toHaveCount(2);
+  // Each coding pane names its session in its own head; the workspace adds no title row above it.
+  await expect(page.locator('.project-workspace__pane-head')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '새 에이전트', exact: true })).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const folders = page.getByRole('region', { name: '기본 정보' });
@@ -134,9 +135,9 @@ test('a project opens a coding agent prompt without choosing a Ghost', async ({ 
   const title = page.locator('.ghost-titlebar__slot--center').getByRole('button', { name: '비행 기록', exact: true });
   await title.press('Enter');
   const menu = projectMenu(page);
-  await menu.getByRole('button', { name: '샌드박스', exact: true }).click();
-  await expect(active.locator('.agent-launch__folder-caption')).toHaveText('샌드박스');
-  await expect(inactive.locator('.agent-launch__folder-caption')).not.toHaveText('샌드박스');
+  await menu.getByRole('button', { name: '빈 폴더', exact: true }).click();
+  await expect(active.locator('.agent-launch__folder-caption')).toHaveText('빈 폴더');
+  await expect(inactive.locator('.agent-launch__folder-caption')).not.toHaveText('빈 폴더');
   await menu.getByRole('button', { name: '폴더 추가', exact: true }).click();
   await expect(menu.getByRole('group', { name: '등록할 폴더 선택', exact: true })).toBeVisible();
   await menu.getByRole('button', { name: '폴더 선택 취소' }).click();
@@ -346,6 +347,9 @@ for (const width of [1664, 390]) {
       await expect(header.getByText(sampleSession.branch!)).toBeVisible();
 
       const changes = header.getByRole('button', { name: '작업 변경' });
+      await expect(changes).toHaveText('');
+      await expect(header.getByRole('button', { name: '터미널', exact: true })).toHaveText('');
+      await expect(page.locator('.ghost-composer').getByRole('button', { name: /^(브라우저 열기|대화에서 찾기)$/ })).toHaveCount(0);
       if (phone) {
         for (const control of [changes, header.getByRole('button', { name: '터미널', exact: true }), header.getByRole('button', { name: '에이전트 메뉴' })]) {
           await expect(control).toBeInViewport({ ratio: 1 });
@@ -388,6 +392,7 @@ for (const width of [1664, 390]) {
         await page.locator('[data-workspace-pane]').click({ button: 'right', position: { x: 12, y: 12 } });
         await page.getByRole('menu', { name: '패널 메뉴' }).getByRole('menuitem', { name: /^오른쪽에 패널 열기/ }).click();
         await expect(page.getByRole('separator', { name: '패널 너비' })).toBeVisible();
+        await expect(page.locator('.project-workspace__pane-head')).toHaveCount(0);
         await expect(name).toBeVisible();
         await expect(page.getByPlaceholder('새 에이전트에게 지시')).toBeVisible();
       }

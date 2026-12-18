@@ -386,16 +386,16 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
       return next;
     });
   }
-  const terminalToggle = (id: string, iconOnly = false, folderOverride?: string | null) => {
+  const terminalToggle = (id: string, folderOverride?: string | null) => {
     const cwd = folderOverride === undefined ? folderOf(id) : folderOverride;
     const slot = terminalSlot(id);
     const isOpen = terminalRequests.has(slot);
-    if (iconOnly && !cwd && !isOpen) return null;
-    return <Button variant="ghost" size={iconOnly ? 'icon' : 'sm'} type="button" aria-label="터미널" title="터미널"
-      className={iconOnly ? 'aria-pressed:bg-hover-2 aria-pressed:text-ink' : undefined}
+    if (folderOverride !== undefined && !cwd && !isOpen) return null;
+    return <Button variant="ghost" size="icon" type="button" aria-label="터미널" title="터미널"
+      className="aria-pressed:bg-hover-2 aria-pressed:text-ink"
       aria-pressed={isOpen} disabled={!cwd && !isOpen}
       onClick={event => toggleTerminal(slot, !isOpen && cwd ? { cwd, trigger: event.currentTarget } : undefined)}>
-      <SquareTerminal aria-hidden="true"/>{!iconOnly && <span>터미널</span>}
+      <SquareTerminal aria-hidden="true"/>
     </Button>;
   };
   const renderTerminal = (id: string) => {
@@ -486,7 +486,7 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   const paneBody = (id: string, index: number) => id === LAUNCH
     // A launch pad belongs to its project: folder and model picks never carry over to another one.
     ? <AgentLaunch key={selected ?? 'none'} folders={launchFolders} initialFolder={restart?.scope === selected ? restart.folder : undefined} busyFolders={busyFolders} earlier={earlier} disabled={!state} onLaunch={launch} onResume={resume}
-      terminal={inProject ? folder => terminalToggle(id, true, folder) : undefined}
+      terminal={inProject ? folder => terminalToggle(id, folder) : undefined}
       projectFolderHost={projectFolderHost} paneMenu={projectPaneMenu}
       onManageFolders={projectFolderHost === undefined && inProject && selected ? () => navigate(`/scopes/${encodeURIComponent(selected)}?view=settings`) : undefined}/>
     : <CodingSession id={id} onNew={previous => newAgent(false, previous)} onUpdate={observer} readingHeader={inProject ? paneHead(id, index) : undefined}

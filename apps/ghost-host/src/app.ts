@@ -5,6 +5,7 @@ import { startServer } from "./api/server.ts";
 import { CodingSessions } from "./coding/index.ts";
 import type { CodingSessionsPort } from "./coding/ports.ts";
 import { CodingUiAuthority } from "./coding/ui-authority.ts";
+import { modelSessionName } from "./coding/title.ts";
 import type { CodingUiRegistry } from "./tools/ui-call.ts";
 import type { Config } from "./config.ts";
 import { Core } from "./core/core.ts";
@@ -221,6 +222,7 @@ export async function openApp(config: Config, { persistentTerminals = false } = 
       authorizeGhost: (requester, id) => core.coding.authorizeEmbeddedCreate(requester, id),
       allowGhostJob: (requester, id, turn) => core.coding.uiAuthority(id, requester, turn) !== null,
       ui: { registry: codingUi, authority: new CodingUiAuthority(core, id => workbench?.projectForSession(id) ?? null) },
+      nameSession: modelSessionName,
     }));
     core.setCodingSessions(codingSessions);
     workbench = config.coding === false ? null : new Workbench(ledger, codingSessions, { createScope: ownerScopeCreator(core) });

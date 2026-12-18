@@ -16,6 +16,7 @@ import { ghostCodingSessionId, type CodingRequester, type CodingSessionsPort, ty
 import { CodingJobs } from "./jobs.ts";
 import { backgroundRunner, codingBash, codingFileTools, toolExtension, PI_TOOLS } from "./tools.ts";
 import { Transcript } from "./transcript.ts";
+import { SESSION_TITLE_MAX, type SessionNamer } from "./title.ts";
 import { codingUiTools, type CodingUi } from "./ui-tools.ts";
 import { changesFor, CodingFiles, prepareWorkspace, readRegular, safePath, worktreeGit } from "./workspace.ts";
 
@@ -33,7 +34,8 @@ const SANDBOX_TITLE = "빈 폴더";
 function promptTitle(text: string): string | null {
   const line = text.split("\n").map(part => part.replace(/^[\s#>*`\-]+/, "").replace(/\s+/g, " ").trim()).find(Boolean);
   if (!line) return null;
-  return line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line;
+  const chars = Array.from(line);
+  return chars.length > SESSION_TITLE_MAX ? `${chars.slice(0, SESSION_TITLE_MAX - 1).join("").trimEnd()}…` : line;
 }
 
 /** The names a session gets at create when the owner gives no title: the sandbox placeholder, or the folder it works in. */
@@ -48,6 +50,8 @@ interface CodingSessionOptions extends CodingModelSource {
   authorizeGhost(requester: GhostRequester, id: string): void;
   allowGhostJob?(requester: GhostRequester, id: string, turn: number): boolean;
   ui?: CodingUi;
+  /** Names a new session from its first instruction with the session's model. Without it the first line stays the name. */
+  nameSession?: SessionNamer;
   /** Where an owner session with no folder works; one empty directory per session. Default `~/Ghost`. */
   sandboxRoot?: string;
 }
@@ -72,6 +76,7 @@ interface SessionHandle {
   compacting?: boolean;
   lastAssistant?: AssistantMessage;
   lastWaiting?: number;
+  naming?: AbortController;
   aborting: boolean;
 }
 
@@ -173,7 +178,7 @@ export class CodingSessions implements CodingSessionsPort {
       ghostId: requester.kind === "ghost" ? requester.ghostId : null,
       state: "idle", turn: 0, pendingDialog: null, usage: { input: 0, output: 0, cost: 0 }, createdAt: at, updatedAt: at,
     };
-    const record: CodingSessionRecord = { session, requester, active: null, pending: [], reports: [], interrupted: [] };
+    const record: CodingSessionRecord = { session, requester, ownerNamed: !!input.title?.trim(), active: null, pending: [], reports: [], interrupted: [] };
     this.options.ledger.putCodingSession(record);
     // The session keeps the model it started on; the owner's last choice only seeds the next agent.
     this.piConfig.saveOverrides(id, { model: session.model, thinking });
@@ -248,10 +253,11 @@ export class CodingSessions implements CodingSessionsPort {
       authorize?.();
       // A session still carrying a default name is named by its first instruction; an explicit title is kept.
       // The name rides on the start's own save, so no idle event slips out between admission and work.
-      const named = handle.record.session.turn === 0 && defaultTitles(handle.record.session).includes(handle.record.session.title) ? promptTitle(input.text) : null;
+      const named = !handle.record.ownerNamed && handle.record.session.turn === 0 && defaultTitles(handle.record.session).includes(handle.record.session.title) ? promptTitle(input.text) : null;
       if (named) handle.record.session = { ...handle.record.session, title: named };
       handle.record.pending.push(turn);
       this.start(handle, agent, { ...prompt, turn });
+      if (named && handle.record.requester.kind === "owner" && this.options.nameSession) void this.nameFromModel(handle, named, prompt.text);
       return { disposition: "started" };
     });
   }
@@ -287,6 +293,7 @@ export class CodingSessions implements CodingSessionsPort {
       if (patch.title !== undefined) {
         if (!patch.title.trim()) throw invalid("coding session title cannot be empty");
         update.title = patch.title.trim();
+        handle.record.ownerNamed = true;
       }
       if (patch.model !== undefined || patch.thinking !== undefined) {
         const current = this.piConfig.overrides(id);
@@ -463,6 +470,7 @@ export class CodingSessions implements CodingSessionsPort {
   }
 
   private async stopHandle(handle: SessionHandle, shuttingDown: boolean): Promise<void> {
+    handle.naming?.abort();
     if (handle.compacting) {
       await handle.agent?.abort();
       await handle.run;
@@ -683,6 +691,22 @@ export class CodingSessions implements CodingSessionsPort {
   private account(handle: SessionHandle, input: number, output: number, cost: number): void {
     const usage = handle.record.session.usage;
     this.save(handle, { usage: { input: usage.input + input, output: usage.output + output, cost: usage.cost + cost } });
+  }
+
+  /** The agent's model gives a new session its short name. The first-line name stays when the request fails or the owner renamed meanwhile. */
+  private async nameFromModel(handle: SessionHandle, firstLine: string, text: string): Promise<void> {
+    const controller = new AbortController();
+    handle.naming = controller;
+    try {
+      const { title, usage } = await this.options.nameSession!(await this.piSelection(handle), text, controller.signal);
+      if (this.stopping || controller.signal.aborted) return;
+      this.account(handle, usage.input, usage.output, usage.cost);
+      if (title && !handle.record.ownerNamed && handle.record.session.title === firstLine) this.save(handle, { title });
+    } catch (error) {
+      if (!controller.signal.aborted) this.options.log("coding session naming failed", error);
+    } finally {
+      if (handle.naming === controller) handle.naming = undefined;
+    }
   }
 
   private require(id: string): SessionHandle {

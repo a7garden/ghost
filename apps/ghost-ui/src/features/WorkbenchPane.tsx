@@ -171,7 +171,7 @@ export function PaneHead({ session, ghost, attention, projects, currentScopeId, 
   </div>;
   const tools = <div className="workbench-pane__actions" role="group" aria-label="작업 도구">
     {children}
-    <Button variant="ghost" size="sm" type="button" onClick={event => actions.changes(event.currentTarget)} title="작업 변경" aria-label="작업 변경"><GitCompare aria-hidden="true"/><span>변경</span></Button>
+    <Button variant="ghost" size="icon" type="button" onClick={event => actions.changes(event.currentTarget)} title="작업 변경" aria-label="작업 변경"><GitCompare aria-hidden="true"/></Button>
   </div>;
   return <Header className="workbench-pane__head" data-reading-column={readingColumn || undefined} data-waiting={session?.state === 'waiting' || undefined}>
     <div className="workbench-pane__identity">

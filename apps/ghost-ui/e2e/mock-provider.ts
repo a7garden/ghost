@@ -34,6 +34,8 @@ const AFTER_QUESTION = '물어봐 주셔서 감사해요. 답변을 기다리는
 /** A model that quotes the Work id back, as real ones do: the transcript must show it as a mark, not characters. */
 const afterReport = (workId: string) => `보고 확인했어요. 결과(${workId})는 맡긴 일에서 볼 수 있어요.`;
 const THINKING = '요청을 한 문단으로 정리해 답하자. 확인 가능한 것만 말하고, 새로운 사실은 만들지 않는다.';
+/** A coding session asks its model for a short name; the mock answers as a model would. */
+const SESSION_TITLE = '예제 작업 요약';
 const REPLY = '이번 주에는 세 가지 요청이 들어왔어요. 보고서 초안과 메모 요약부터 진행하고, 나머지는 다음 주로 미뤘어요.';
 
 function textOf(content: unknown): string {
@@ -52,6 +54,9 @@ function replyFor(messages: ChatMessage[], seeding: boolean, tools: ReadonlySet<
   const last = messages[messages.length - 1];
   const lastText = textOf(last?.content);
   const ask = { kind: 'tool', name: 'ask_owner', args: { question: QUESTION, options: QUESTION_OPTIONS } } as const;
+  if (messages.some(message => message.role === 'system' && textOf(message.content).includes('<session-title>'))) {
+    return { kind: 'text', withThinking: false, text: SESSION_TITLE };
+  }
   if (last?.role === 'tool') {
     const called = (messages.at(-2) as { tool_calls?: { function?: { name?: string } }[] } | undefined)?.tool_calls?.[0]?.function?.name;
     if (called === 'tool_search' && tools.has('ask_owner')) return ask;

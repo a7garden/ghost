@@ -7,6 +7,7 @@ import { CodingEvent, CodingItem, CodingSession, parse } from "@ghost/contract";
 import { startServer } from "../src/api/server.ts";
 import { CodingSessions } from "../src/coding/index.ts";
 import type { CodingRequester, CodingSettled } from "../src/coding/ports.ts";
+import { modelSessionName, parseSessionTitle, type SessionName } from "../src/coding/title.ts";
 import { loadConfig } from "../src/config.ts";
 import { Core } from "../src/core/core.ts";
 import { Ledger } from "../src/ledger/ledger.ts";
@@ -60,9 +61,9 @@ function fixture() {
     ledger.putSetting("defaultModel", { provider: "faux", model: "faux-1" });
   });
   secrets.put("faux", "faux-key");
-  const create = (real = false) => new CodingSessions({ root, ledger, settings: () => ledger.settings(), secrets, catalog: core.catalog, log: console.error,
+  const create = (real = false, extra: Partial<Pick<ConstructorParameters<typeof CodingSessions>[0], "log" | "nameSession">> = {}) => new CodingSessions({ root, ledger, settings: () => ledger.settings(), secrets, catalog: core.catalog, log: console.error,
     authorizeGhost: () => {}, sandboxRoot: join(dir, "sandboxes"),
-    ...(real ? {} : { provider: () => faux.provider }),
+    ...(real ? {} : { provider: () => faux.provider }), ...extra,
   });
   const sessions = create();
   core.setCodingSessions(sessions);
@@ -81,7 +82,7 @@ test("an owner session with no folder works in its own empty sandbox; a Ghost st
     expect(b.cwd).not.toBe(a.cwd);
     // The first instruction names a sandbox session; a later one and an explicit title do not.
     await f.sessions.prompt(a.id, { text: "\n## 로그인 화면의 제목과 입력 순서를 정리해서 한 줄로 로그인할 수 있게 해 주세요" });
-    expect(f.sessions.get(a.id)?.title).toBe("로그인 화면의 제목과 입력 순서를 정리해서 한 줄로 로그인할 수 있게 해 주…".slice(0, 39).trimEnd() + "…");
+    expect(f.sessions.get(a.id)?.title).toBe("로그인 화면의 제목과 입력 순서를 정리".slice(0, 19).trimEnd() + "…");
     const named = await f.sessions.create({ title: "내 이름" }, owner);
     await f.sessions.prompt(named.id, { text: "다른 이름이 되면 안 됨" });
     expect(f.sessions.get(named.id)?.title).toBe("내 이름");
@@ -92,6 +93,93 @@ test("an owner session with no folder works in its own empty sandbox; a Ghost st
     expect(f.sessions.get(folder.id)?.title).toBe("버튼 정렬을 바로잡아 주세요");
     await expect(f.sessions.create({}, { kind: "ghost", ghostId: "g", workId: "w", callId: "c" })).rejects.toMatchObject({ code: "invalid" });
   } finally { await f.close(); }
+});
+
+test("the session's model shortens the first-line name; an owner's rename, a failed request or an explicit title keeps it", async () => {
+  const f = fixture();
+  const waiting = new Map<string, (name: SessionName | Error) => void>();
+  const logs: string[] = [];
+  const sessions = f.create(false, {
+    log: (message, detail) => { if (message === "coding session naming failed") logs.push(message); else console.error(message, detail); },
+    nameSession: (_selection, text) => new Promise<SessionName>((resolve, reject) =>
+      waiting.set(text.slice(0, 10), name => name instanceof Error ? reject(name) : resolve(name))),
+  });
+  const answer = (text: string, name: SessionName | Error) => waiting.get(text.slice(0, 10))!(name);
+  const settled = (id: string) => until(() => sessions.get(id)?.state === "idle");
+  const rename = "버튼 정렬을 바로잡아 주세요", paging = "검색 결과를 페이지로 나눠 줘";
+  try {
+    const long = "로그인 화면의 제목과 입력 순서를 정리해서 한 줄로 로그인할 수 있게 해 주세요";
+    const a = await sessions.create({ cwd: f.repo }, owner);
+    f.faux.setResponses([fauxAssistantMessage("done")]);
+    await sessions.prompt(a.id, { text: long });
+    // The first line names the session at once; the model's name replaces it once it arrives.
+    expect(sessions.get(a.id)?.title).toBe("로그인 화면의 제목과 입력 순서를 정리".slice(0, 19).trimEnd() + "…");
+    await settled(a.id);
+    const before = sessions.get(a.id)!.usage;
+    answer(long, { title: "로그인 화면 정리", usage: { input: 120, output: 6, cost: 0.0004 } });
+    await until(() => sessions.get(a.id)?.title === "로그인 화면 정리");
+    expect(sessions.get(a.id)?.usage).toEqual({ input: before.input + 120, output: before.output + 6, cost: before.cost + 0.0004 });
+    // A later instruction does not name it again.
+    f.faux.setResponses([fauxAssistantMessage("done")]);
+    await sessions.prompt(a.id, { text: "이어서 해 주세요" });
+    await settled(a.id);
+    expect([...waiting.keys()]).toEqual([long.slice(0, 10)]);
+    // The owner's rename while the model is still thinking wins.
+    const b = await sessions.create({ cwd: f.repo }, owner);
+    f.faux.setResponses([fauxAssistantMessage("done")]);
+    await sessions.prompt(b.id, { text: rename });
+    await sessions.rename(b.id, { title: "내 이름" });
+    await settled(b.id);
+    const kept = sessions.get(b.id)!.usage;
+    answer(rename, { title: "버튼 정렬", usage: { input: 10, output: 2, cost: 0 } });
+    await until(() => sessions.get(b.id)?.usage.input === kept.input + 10);
+    expect(sessions.get(b.id)?.title).toBe("내 이름");
+    // A failed request keeps the first line and is logged.
+    const c = await sessions.create({ cwd: f.repo }, owner);
+    f.faux.setResponses([fauxAssistantMessage("done")]);
+    await sessions.prompt(c.id, { text: paging });
+    await settled(c.id);
+    answer(paging, new Error("provider down"));
+    await until(() => logs.length === 1);
+    expect(sessions.get(c.id)?.title).toBe(paging);
+    // An explicit title is never sent to the model.
+    const explicit = await sessions.create({ title: "빈 폴더" }, owner);
+    f.faux.setResponses([fauxAssistantMessage("done")]);
+    await sessions.prompt(explicit.id, { text: "다른 이름이 되면 안 됨" });
+    await settled(explicit.id);
+    expect([...waiting.keys()]).toEqual([long.slice(0, 10), rename.slice(0, 10), paging.slice(0, 10)]);
+  } finally { await sessions.shutdown(); await f.close(); }
+});
+
+test("the session's model is asked for a name from the first instruction alone", async () => {
+  const f = fixture();
+  try {
+    const selection = await f.sessions.models.use();
+    let seen: Parameters<FauxResponseFactory>[0] | undefined;
+    f.faux.setResponses([context => { seen = context; return fauxAssistantMessage("제목: “로그인 화면 정리.”"); }]);
+    const instruction = "로그인 화면의 제목과 입력 순서를 정리해서 한 줄로 로그인할 수 있게 해 주세요";
+    const idle = new AbortController().signal;
+    const named = await modelSessionName(selection, instruction, idle);
+    expect(named.title).toBe("로그인 화면 정리");
+    expect(named.usage.input).toBeGreaterThan(0);
+    expect(seen!.messages).toEqual([expect.objectContaining({ role: "system", content: expect.stringContaining("<session-title>") }),
+      expect.objectContaining({ role: "user", content: instruction })]);
+    // A failed or empty reply leaves the name alone.
+    f.faux.setResponses([fauxAssistantMessage("", { stopReason: "error", errorMessage: "provider down" })]);
+    expect((await modelSessionName(selection, instruction, idle)).title).toBeNull();
+    f.faux.setResponses([fauxAssistantMessage("  ")]);
+    expect((await modelSessionName(selection, instruction, idle)).title).toBeNull();
+  } finally { await f.close(); }
+});
+
+test("a model's title loses its label, quotes and ending punctuation and stays within the ceiling", () => {
+  expect(parseSessionTitle("로그인 화면 정리")).toBe("로그인 화면 정리");
+  expect(parseSessionTitle("제목: “버튼 정렬”\n두 번째 줄은 쓰지 않는다")).toBe("버튼 정렬");
+  expect(parseSessionTitle("`Fix login flow.`")).toBe("Fix login flow");
+  expect(parseSessionTitle("로그인 화면 정리입니다…")).toBe("로그인 화면 정리입니다");
+  expect(parseSessionTitle("x".repeat(60))).toBeNull();
+  expect(parseSessionTitle(" \n\t ")).toBeNull();
+  expect(parseSessionTitle("")).toBeNull();
 });
 
 test("enabling only coding_job cannot grant shell access", async () => {

@@ -3,7 +3,6 @@ import type { CodingSession as Session } from '@ghost/contract';
 import type { CodingSessionPatch } from '../host/client';
 import { useHost } from '../host/context';
 import { Conversation, InlineError, SkeletonText } from '../ui';
-import { Globe } from 'lucide-react';
 import { useBrowserDock } from './BrowserDock';
 import { CodingModelChip } from './CodingModelChip';
 import { CodingSessionComposer } from './CodingSessionComposer';
@@ -61,7 +60,7 @@ export function CodingSession({ id, onUpdate, onNew, readingHeader, changesRevis
   const empty = ready && !items.length && !dialog;
 
   return <Conversation className="embedded-workspace" label="내장 코딩 세션" transcriptLabel="코딩 기록" jumpToLatestLabel="최신 기록"
-    standaloneNavigation={closed} navigationEnabled={items.length > 0}
+    standaloneNavigation={closed} navigationEnabled={items.length > 0} searchButton={false}
     header={readingHeader ? <>{readingHeader}{notices}</> : notices} followKey={follow}
     composer={session && !closed && <>
       {dialog && <CodingSessionDialog key={dialog.id} sessionId={id} dialog={dialog} disabled={!connected}
@@ -69,7 +68,7 @@ export function CodingSession({ id, onUpdate, onNew, readingHeader, changesRevis
       <CodingSessionComposer sessionId={id}
         onNew={onNew && !session.ghostId ? () => onNew(session) : undefined}
         onBrowser={!session.ghostId ? openBrowser : undefined}
-        leadingTools={!session.ghostId && <button type="button" aria-label="브라우저 열기" title="브라우저 열기" onClick={openBrowser}><Globe size={17}/></button>} state={session.state} disabled={!ready || !connected} stopping={pending}
+        state={session.state} disabled={!ready || !connected} stopping={pending}
         promptHistory={() => items.flatMap(item => item.kind === 'user' ? [item.text] : [])}
         start={empty && session.state === 'idle' && !error}
         model={<CodingModelChip value={{ model: session.model, thinking: session.thinking }} disabled={!connected || pending}

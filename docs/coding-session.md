@@ -7,6 +7,7 @@
 | 구성 | 책임 |
 | --- | --- |
 | `CodingSessions` (`apps/ghost-host/src/coding/`) | Pi `AgentSession` 생성·복원·프롬프트·중단, 이벤트를 `CodingItem`으로 정규화, 대화상자 대기, 도구 경계, 작업 폴더 관리 |
+| 세션 이름 (`coding/title.ts`) | 소유자가 직접 열고 이름을 지정하지 않은 새 세션에서 첫 지시의 앞 2,000자만 세션 모델에 한 번 더 보내 2~5단어(최대 20자) 제목을 받는다. 도구와 첨부 파일은 보내지 않는다. 첫 줄 이름이 먼저 붙고, 소유자가 먼저 바꾼 이름은 두며, 실패하면 첫 줄 이름이 남는다. 사용량은 그 세션에 계상한다 |
 | 원장 `coding_sessions` | 세션 메타(`CodingSession`), 소유 맡긴 일, 마지막 보고한 턴. 정본 기록은 Pi 세션 파일 `<root>/coding-sessions/<id>/session.jsonl` |
 | API `/api/coding/sessions…` | 앱의 유일한 접점. 이벤트는 SSE |
 | Ghost 도구 | `code_run`으로 내장 세션을 시작하거나 이어가고, `code_agents`로 조회한다. 완료 보고는 맡긴 일의 원래 대화로 결정적 id로 돌아온다 |
