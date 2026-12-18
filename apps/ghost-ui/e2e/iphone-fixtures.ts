@@ -72,6 +72,17 @@ export async function mockBrowserLiveStream(page: Page, conversationId: string, 
   }, { conversationId, initialPage });
 }
 
+/** Handoff input always carries the decision ID. Do not accept an unscoped request in its place. */
+export async function mockHandoffInput(page: Page, conversationId: string, decisionId: string) {
+  const path = `/api/browser/sessions/${encodeURIComponent(conversationId)}/input?handoff=${encodeURIComponent(decisionId)}`;
+  await page.route(`**${path}`, async route => {
+    const input = route.request().postDataJSON();
+    await route.fulfill({ json: { ok: true } });
+    if (input.type === 'viewport') await releaseBrowserFrame(page, input);
+  });
+  return path;
+}
+
 export async function releaseBrowserFrame(page: Page, size: { width: number; height: number }) {
   await page.evaluate(({ width, height }) => {
     const release = (window as Window & { __releaseBrowserFrame: (width: number, height: number) => void }).__releaseBrowserFrame;

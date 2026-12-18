@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import type { VaultItem } from '@ghost/contract';
 import { readRunState } from './run-state';
 import { mockStateDecisions, mockVaultApi, validateVaultWrite, visualDecisions, visualSecureDecisionId, visualHandoffDecisionId } from './mocks';
-import { mockBrowserLiveStream, releaseBrowserFrame } from './iphone-fixtures';
+import { mockBrowserLiveStream, mockHandoffInput, releaseBrowserFrame } from './iphone-fixtures';
 
 /**
  * Functional checks for the vault and secure-form surfaces. The host API they need
@@ -100,11 +100,7 @@ test('a live handoff without a native window keeps input available in Ghost', as
   await page.route(`${endpoint}/window`, route => route.fulfill({ status: 409, json: {
     ok: false, error: { code: 'conflict', message: 'Mac 창을 열 수 없습니다.' },
   } }));
-  await page.route(`${endpoint}/input`, async route => {
-    const input = route.request().postDataJSON();
-    await route.fulfill({ json: { ok: true } });
-    if (input.type === 'viewport') await releaseBrowserFrame(page, input);
-  });
+  const inputPath = await mockHandoffInput(page, conversationId, visualHandoffDecisionId);
   await page.goto(`${baseUrl}/#/inbox?decision=${visualHandoffDecisionId}`);
   await expect.poll(() => page.evaluate(() => '__releaseBrowserFrame' in window)).toBe(true);
   const live = page.locator('.browser-live');
@@ -115,7 +111,7 @@ test('a live handoff without a native window keeps input available in Ghost', as
   await expect(live.getByRole('alert')).toHaveText('Mac 창을 열 수 없습니다.');
   const field = live.getByRole('textbox', { name: '브라우저에 입력', exact: true });
   await expect(field).toBeEnabled();
-  const input = page.waitForRequest(request => request.url().endsWith('/input') && request.postDataJSON()?.type === 'text');
+  const input = page.waitForRequest(request => request.url().endsWith(inputPath) && request.postDataJSON()?.type === 'text');
   await field.fill('브라우저 입력 확인');
   expect((await input).postDataJSON()).toEqual({ type: 'text', text: '브라우저 입력 확인' });
 });

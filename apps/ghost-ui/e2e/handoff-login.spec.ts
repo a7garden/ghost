@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import type { BrowserLoginShelf, CommandBody, State } from '@ghost/contract';
 import { readRunState } from './run-state';
 import { mockShadeApi, mockStateDecisions, mockVaultApi, visualDecisions, visualHandoffDecisionId } from './mocks';
-import { mockBrowserLiveStream, releaseBrowserFrame } from './iphone-fixtures';
+import { mockBrowserLiveStream, mockHandoffInput, releaseBrowserFrame } from './iphone-fixtures';
 
 /**
  * The live handoff card with the login shelf. The Host's shelf, fill and Shade-import routes are stubbed
@@ -24,7 +24,7 @@ async function openLiveHandoff(page: Page, current: () => BrowserLoginShelf) {
   await mockBrowserLiveStream(page, conversationId(), { url: 'https://subscribe.example.com/join', title: 'Join' });
   const endpoint = `**/api/browser/sessions/${conversationId()}`;
   await page.route(`${endpoint}/login`, route => route.fulfill({ json: current() }));
-  await page.route(`${endpoint}/input`, route => route.fulfill({ json: { ok: true } }));
+  await mockHandoffInput(page, conversationId(), visualHandoffDecisionId);
   await page.goto(`${baseUrl}/#/inbox?decision=${visualHandoffDecisionId}`);
   await expect.poll(() => page.evaluate(() => '__releaseBrowserFrame' in window)).toBe(true);
   await releaseBrowserFrame(page, { width: 640, height: 400 });
@@ -110,7 +110,7 @@ test.describe('phone conversation', () => {
     await mockBrowserLiveStream(page, conversationA, { url: 'https://subscribe.example.com/join', title: 'Join' });
     const endpoint = `**/api/browser/sessions/${conversationA}`;
     await page.route(`${endpoint}/login`, route => route.fulfill({ json: shelf() }));
-    await page.route(`${endpoint}/input`, route => route.fulfill({ json: { ok: true } }));
+    const inputPath = await mockHandoffInput(page, conversationA, visualHandoffDecisionId);
     await page.route(`${endpoint}/fill`, route => route.fulfill({ json: { ok: true } }));
 
     await page.goto(`${baseUrl}/#/ghosts/${defaultGhostId}`);
@@ -131,7 +131,7 @@ test.describe('phone conversation', () => {
     await expect(page.getByRole('img', { name: /클릭해 조작/ })).toHaveCount(1);
     await pane.screenshot({ path: testInfo.outputPath('phone-handoff.png') });
 
-    const focused = page.waitForRequest(request => request.url().endsWith('/input') && request.postDataJSON()?.event === 'up');
+    const focused = page.waitForRequest(request => request.url().endsWith(inputPath) && request.postDataJSON()?.event === 'up');
     await canvas.tap();
     await focused;
     const filling = page.waitForRequest(request => request.url().endsWith('/fill'));
