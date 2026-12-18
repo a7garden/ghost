@@ -243,11 +243,10 @@
     .conversation-menu :is(button, a) { min-height: 44px; }
   }
   .shell .shell-actions[data-chat-actions] { gap: 0; }
-  .shell-actions[data-chat-actions] [data-duty] { order: 1; width: 28px; justify-content: center; padding-inline: 0; }
+  .shell-actions[data-chat-actions] [data-duty] { width: 28px; justify-content: center; padding-inline: 0; }
   .shell-actions[data-chat-actions] [data-duty] .shell-search__label { display: none; }
   .shell-actions[data-chat-actions] [data-duty] svg { width: 13px; height: 13px; }
-  .shell:has(.chat-layout[data-activity-space]) .shell-actions[data-chat-actions] [data-duty] { display: none; }
-  .chat-activity-toggle { order: 2; width: 30px; }
+  .chat-activity-toggle { width: 30px; }
   .chat-activity-toggle[aria-expanded="true"] { color: var(--ghost-ink); background: var(--ghost-hover); }
   .chat-dock {
     position: absolute; z-index: 2; inset-block-start: calc(var(--chat-head-height) + 8px); inset-inline-end: 8px;

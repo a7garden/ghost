@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, Contrast } from 'lucide-react';
 import { DutySwitch } from './components/DutySwitch';
 import { DutySettings } from './features/DutySettings';
 import { Banner, Button, EmptyState, ScrollRails, SkeletonChat, SkeletonRows, type CommandItem } from './ui';
@@ -389,6 +389,8 @@ function Shell() {
             onBack={historyNav.back} onForward={historyNav.forward} navigate={navigate}/>}
           island={state && <ActivityIsland state={state} navigate={navigate} countDecisions={!projectScopeId}/>}
           duty={state && <DutySwitch state={state}/>}
+          themeToggle={<button type="button" className="shell-icon-button" aria-label="다크 모드" aria-pressed={resolvedTheme === 'dark'}
+            title={resolvedTheme === 'dark' ? '라이트 모드로 전환' : '다크 모드로 전환'} onClick={() => updatePreferences({ theme: resolvedTheme === 'dark' ? 'light' : 'dark' })}><Contrast aria-hidden="true"/></button>}
           browserConversation={displayedChatId ?? defaultGhost?.directConversationId} workActivity={workActivity}
           callTray={callTray} sidebar={compact ? null : sidebar} fill={ownsGeometry} commands={commandItems}
           searchCommands={searchCompletedWork} paletteOpen={paletteOpen} onPaletteOpenChange={setPaletteOpen}>

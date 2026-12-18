@@ -12,9 +12,9 @@ export const ChatNavigationSlot = createContext<HTMLSpanElement | null>(null);
 const SIDEBAR_KEY = 'ghost.sidebar';
 
 /**
- * Wide windows group navigation and tools in a floating rail.
+ * The title bar stays in place while the sidebar opens below it.
  */
-export function AppFrame({ desktop, detached, macOSInset, location, island, duty, callTray, browserConversation, workActivity, sidebar, fill, commands, searchCommands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, chatPath, hideDock, children }: {
+export function AppFrame({ desktop, detached, macOSInset, location, island, duty, themeToggle, callTray, browserConversation, workActivity, sidebar, fill, commands, searchCommands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, chatPath, hideDock, children }: {
   /** Keep native window dragging and traffic-light clearance in the navigation controls. */
   desktop: boolean;
   detached?: boolean;
@@ -25,6 +25,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
   island: ReactNode;
   /** 출근 · 퇴근 원버튼. */
   duty?: ReactNode;
+  themeToggle: ReactNode;
   callTray?: ReactNode;
   browserConversation?: string;
   workActivity?: string | null;
@@ -57,11 +58,13 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
     try { const stored = localStorage.getItem(SIDEBAR_KEY); return stored === 'hidden' || stored === 'shown' ? stored : null; } catch { return null; }
   });
   const sidebarHidden = preference === 'hidden';
+  const [preview, setPreview] = useState(false);
   const hiddenNow = useRef(sidebarHidden);
   hiddenNow.current = sidebarHidden;
   const toggleSidebar = () => {
     const next = hiddenNow.current ? 'shown' : 'hidden';
     try { localStorage.setItem(SIDEBAR_KEY, next); } catch { /* The choice still holds for this visit. */ }
+    setPreview(false);
     setPreference(next);
   };
   useEffect(() => {
@@ -97,7 +100,8 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
   const browserButton = <button type="button" className="shell-icon-button" aria-label="브라우저 화면" title="브라우저" aria-expanded={!!dock}
     onClick={() => dock ? close() : open()}><Globe aria-hidden="true"/></button>;
   const right = <div className="shell-actions" data-chat-actions={!compact && section === 'ghosts' || undefined}>
-    {section !== 'ghosts' && island}{browserButton}{search}{settings}{duty}{!compact && section === 'ghosts' && <div className="chat-wide-tools" ref={setTitleSlot}/>}
+    {section !== 'ghosts' && island}{!compact && section === 'ghosts' && <div className="chat-wide-tools" ref={setTitleSlot}/>}
+    {settings}{duty}{search}{!compact && themeToggle}{browserButton}
   </div>;
   const sidebarToggle = <button type="button" className="shell-icon-button max-[56rem]:hidden" aria-label={sidebarHidden ? '사이드바 펼치기' : '사이드바 접기'}
     aria-expanded={!sidebarHidden} title={`${sidebarHidden ? '사이드바 펼치기' : '사이드바 접기'} · ${shortcut('\\')}`} onClick={toggleSidebar}><PanelLeft aria-hidden="true"/></button>;
@@ -107,7 +111,6 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
   </div>}{location}{section === 'ghosts' && <span className="chat-navigation-slot" ref={setChatNavigationSlot}/>}</>;
   const identity = section === 'scopes' || !compact && section === 'ghosts' ? <div ref={setIdentitySlot} className="chat-title-identity"/> : null;
   return <BrowserDockContext.Provider value={{ visible: !!dock, open, close, setCoding, setHandoff, watchingId }}><div className="shell" data-section={section} data-sidebar={detached || sidebarHidden ? 'hidden' : undefined} data-fill={fill || undefined}>
-    <div className="shell-navigation">
       {desktop
         ? <TitleBar aria-label="Ghost" macOSInset={macOSInset} left={left} center={identity} right={right}/>
         : <header className="ghost-titlebar shell-header" data-focused-coding={focusedCoding || undefined} data-focused-chat={focusedChat || undefined}>
@@ -129,8 +132,12 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, duty
               </PopoverContent>
             </Popover> : right}</div>
         </header>}
-      {!detached && <aside className="shell-sidebar" aria-label="작업실 탐색">{sidebar}</aside>}
-    </div>
+    {!detached && !compact && <div className="shell-rail" data-preview={preview || undefined} onPointerLeave={() => setPreview(false)}>
+      {sidebarHidden && !preview && <div className="shell-edge" onPointerEnter={() => setPreview(true)}/>}
+      <div className="shell-navigation">
+        <aside className="shell-sidebar" aria-label="작업실 탐색" inert={sidebarHidden && !preview}>{sidebar}</aside>
+      </div>
+    </div>}
     {callTray}
     <div className="shell-body">
       <main id="main-content" tabIndex={-1} className="shell-sheet" data-fill={fill || undefined}>
