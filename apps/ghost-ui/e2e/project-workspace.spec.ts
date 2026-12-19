@@ -143,29 +143,32 @@ test('project and Ghost links reopen one durable thread without changing its pro
   const projectName = '대화 귀속 검증';
   const { scopeId } = await command<{ scopeId: string }>(page, { type: 'scope.create', name: projectName, paths: [] });
   const projectPath = `${state.baseUrl}/#/scopes/${scopeId}`;
-  const ghostPath = `${state.baseUrl}/#/ghosts/${state.scribeGhostId}`;
+  const ghostPath = `${state.baseUrl}/#/`;
   const start = page.getByRole('button', { name: '대화 시작', exact: true });
   const receiver = page.getByRole('combobox', { name: '대화할 Ghost', exact: true });
-  const chat = page.getByRole('region', { name: '기록가와 대화', exact: true });
-  const draft = chat.getByLabel('기록가에게 메시지', { exact: true });
+  const chat = page.getByRole('region', { name: '도우미와 대화', exact: true });
+  const draft = chat.getByLabel('도우미에게 메시지', { exact: true });
   const currentId = () => new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('conversation');
   const creations: Command[] = [];
-  let removed = false;
+  let workId: string | undefined;
+  let first: string;
   page.on('request', request => {
     if (request.method() !== 'POST' || !request.url().endsWith('/api/commands')) return;
     const command = request.postDataJSON().command as Command;
     if (command.type === 'conversation.create') creations.push(command);
   });
   try {
-    await page.goto(`${projectPath}?newChat=1`);
-    await expect(receiver).toHaveValue(state.defaultGhostId);
+    await page.goto(projectPath);
+    await projectTitle(page).click();
+    await projectMenu(page).getByRole('button', { name: '새 대화', exact: true }).click();
+    await expect(page).toHaveURL(`${projectPath}?newChat=1`);
+    await expect(receiver).toHaveCount(0);
     expect(creations).toHaveLength(0);
     await expect(chat).toHaveCount(0);
-    await receiver.selectOption(state.scribeGhostId);
     await start.click();
     await expect(draft).toBeVisible();
-    const first = currentId()!;
-    expect(creations).toEqual([{ type: 'conversation.create', ghostId: state.scribeGhostId, scopeId }]);
+    first = currentId()!;
+    expect(creations).toEqual([{ type: 'conversation.create', scopeId }]);
     await draft.fill('MEDIC-QUESTION 첫 번째 대화의 검토 조건');
     const sending = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/commands')
       && request.postDataJSON().command.type === 'message.send');
@@ -190,12 +193,12 @@ test('project and Ghost links reopen one durable thread without changing its pro
     await conversationList(page).getByRole('button', { name: '새 대화', exact: true }).click();
     await expect(page.getByRole('button', { name: /어떤 항목부터 조사할까요/ })).toHaveCount(0);
     await page.getByRole('button', { name: '대화 목록', exact: true }).click();
-    await conversationList(page).getByRole('region', { name: '프로젝트 대화' }).getByRole('button', { name: /^기록가 · / }).click();
+    await conversationList(page).getByRole('region', { name: '프로젝트 대화' }).locator('button[data-choice]').click();
     await expect(chat.getByRole('button', { name: '속도 지표', exact: true })).toBeVisible();
     await expect(chat.getByText('어떤 항목부터 조사할까요?', { exact: true })).toHaveCount(1);
 
-    await command(page, { type: 'work.create', scopeId, originConversationId: first, ghostId: state.scribeGhostId,
-      title: '첫 대화의 맡긴 일', brief: 'MEDIC-COMPLETE 작업의 출처를 확인합니다.' });
+    ({ workId } = await command<{ workId: string }>(page, { type: 'work.create', scopeId, originConversationId: first,
+      title: '첫 대화의 맡긴 일', brief: 'MEDIC-COMPLETE 작업의 출처를 확인합니다.' }));
     await expect(chat.getByText('첫 대화의 맡긴 일', { exact: true }).first()).toBeVisible();
     await draft.fill('이 대화에서 이어 쓸 글');
     await page.getByRole('button', { name: '대화 도구', exact: true }).click();
@@ -209,15 +212,14 @@ test('project and Ghost links reopen one durable thread without changing its pro
     await page.goto(ghostPath);
     await expect(draft).toBeVisible();
     await expect(chat.getByText('MEDIC-QUESTION 첫 번째 대화의 검토 조건', { exact: true })).toBeHidden();
-    await page.getByRole('button', { name: '대화 목록', exact: true }).click();
-    const list = page.getByRole('dialog', { name: '대화 목록', exact: true });
-    await list.getByRole('button', { name: new RegExp(`^${projectName} · `) }).click();
+    await page.getByRole('button', { name: '전체 대화 기록', exact: true }).click();
+    await page.getByRole('list', { name: '대화 기록' }).locator(`a[href="#/?conversation=${first}"]`).click();
     await expect(page).toHaveURL(`${ghostPath}?conversation=${first}`);
     await expect(draft).toHaveValue('이 대화에서 이어 쓸 글');
     await page.getByRole('button', { name: '대화 목록', exact: true }).click();
-    await list.getByRole('button', { name: projectName, exact: true }).click();
-    await expect(page).toHaveURL(`${projectPath}?ghost=${state.scribeGhostId}&newChat=1`);
-    await expect(receiver).toHaveValue(state.scribeGhostId);
+    await conversationList(page).getByRole('button', { name: projectName, exact: true }).click();
+    await expect(page).toHaveURL(`${projectPath}?newChat=1`);
+    await expect(receiver).toHaveCount(0);
     expect(creations).toHaveLength(1);
     await start.click();
     await expect(draft).toBeVisible();
@@ -231,21 +233,21 @@ test('project and Ghost links reopen one durable thread without changing its pro
 
     await page.goto(`${state.baseUrl}/#/scopes/${state.scopeId}?conversation=${first}`);
     await expect(page.getByText('이 프로젝트에서 해당 대화를 찾을 수 없습니다.')).toBeVisible();
-    await page.goto(`${projectPath}?conversation=${first}&ghost=${state.defaultGhostId}`);
-    await expect(page.getByText('이 프로젝트에서 해당 대화를 찾을 수 없습니다.')).toBeVisible();
-    await page.goto(`${state.baseUrl}/#/ghosts/${state.defaultGhostId}?conversation=${first}`);
-    await expect(page.getByText('이 Ghost의 대화를 찾을 수 없습니다')).toBeVisible();
+    // An old actor URL must never expose another actor's thread. This fixture has just one live Ghost.
+    await page.goto(`${state.baseUrl}/#/ghosts/missing-actor?conversation=${first}`);
+    await expect(page.getByText('대화를 찾을 수 없습니다', { exact: true })).toBeVisible();
+    await expect(chat).toHaveCount(0);
 
     await page.goto(`${projectPath}?conversation=${first}`);
     await page.reload();
     await expect(chat.getByText('MEDIC-QUESTION 첫 번째 대화의 검토 조건', { exact: true })).toBeVisible();
-    await command(page, { type: 'scope.delete', scopeId });
-    removed = true;
-    await page.goto(`${ghostPath}?conversation=${first}`);
-    await expect(chat.getByText('MEDIC-QUESTION 첫 번째 대화의 검토 조건', { exact: true })).toBeVisible();
-    await expect(chat.getByText('삭제되었거나 열 수 없는 프로젝트의 대화입니다.')).toBeVisible();
-    await expect(draft).toHaveCount(0);
   } finally {
-    if (!removed) await command(page, { type: 'scope.delete', scopeId });
+    // A pending review keeps the project live. Release it before testing the deleted transcript.
+    if (workId) await command(page, { type: 'work.cancel', workId });
+    await command(page, { type: 'scope.delete', scopeId });
   }
+  await page.goto(`${ghostPath}?conversation=${first}`);
+  await expect(chat.getByText('MEDIC-QUESTION 첫 번째 대화의 검토 조건', { exact: true })).toBeVisible();
+  await expect(chat.getByText('삭제되었거나 열 수 없는 프로젝트의 대화입니다.')).toBeVisible();
+  await expect(draft).toHaveCount(0);
 });

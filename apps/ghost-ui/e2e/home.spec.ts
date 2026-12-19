@@ -12,8 +12,8 @@ for (const width of [1440, 390]) test(`opens Ghost conversation directly at ${wi
   await expect(page.getByRole('button', { name: 'Ghost 추가', exact: true })).toHaveCount(0);
   const input = chat.getByRole('combobox', { name: '도우미에게 메시지' });
   await expect(input).toBeEnabled();
-  await page.getByRole('button', { name: '대화 목록', exact: true }).click();
-  await page.getByRole('dialog', { name: '대화 목록' }).getByRole('link', { name: '전체 대화 기록', exact: true }).click();
+  await expect(page.getByRole('button', { name: '새 대화', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: width === 390 ? '모아보기' : '전체 대화 기록', exact: true }).click();
   await expect(page.getByRole('heading', { name: '대화 기록' })).toBeVisible();
   await page.getByRole('list', { name: '대화 기록' }).getByRole('link', { name: /방향 점검/ }).click();
   await expect(page).toHaveURL(new RegExp(`conversation=${run.conversationB}$`));

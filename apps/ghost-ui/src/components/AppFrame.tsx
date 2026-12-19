@@ -1,7 +1,8 @@
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePanelWidths } from './PanelWidths';
 import { BrowserDock, BrowserDockContext } from '../features/BrowserDock';
-import { BriefcaseBusiness, Ellipsis, Menu, MessageCircle, Monitor, PanelLeft, PanelsTopLeft, Search, Settings } from 'lucide-react';
+import { ObjectIcon, type ObjectName } from '../ui/ObjectIcon';
+import { Ellipsis, Menu, Monitor, PanelLeft, PanelsTopLeft, Search, Settings } from 'lucide-react';
 import { CommandPalette, Dialog, DialogContent, DialogTitle, Popover, PopoverContent, PopoverTrigger, TitleBar, type CommandItem } from '../ui';
 import { useCompact, useNarrowPhone } from '../ui/adaptive';
 import { routeLabels } from '../uiText';
@@ -15,7 +16,7 @@ const SIDEBAR_KEY = 'ghost.sidebar';
 /**
  * The title bar stays in place while the sidebar opens below it.
  */
-export function AppFrame({ desktop, detached, macOSInset, location, island, portrait, duty, themeToggle, callTray, browserConversation, workActivity, sidebar, fill, commands, searchCommands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, chatPath, hideDock, children }: {
+export function AppFrame({ desktop, detached, macOSInset, location, island, portrait, duty, themeToggle, callTray, browserConversation, workActivity, sidebar, fill, commands, searchCommands, paletteOpen, onPaletteOpenChange, section, attentionCount, navigate, hideDock, children }: {
   /** Keep native window dragging and traffic-light clearance in the navigation controls. */
   desktop: boolean;
   detached?: boolean;
@@ -41,7 +42,6 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
   section: string;
   attentionCount: number;
   navigate(path: string): void;
-  chatPath?: string;
   hideDock: boolean;
   children: ReactNode;
 }) {
@@ -82,10 +82,10 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
   const search = <button type="button" className="shell-search" aria-label="명령 검색" title={`명령 검색 · ${shortcut('K')}`} onClick={() => onPaletteOpenChange(true)}>
     <Search aria-hidden="true"/><span className="shell-search__label">검색</span><kbd>{shortcut('K')}</kbd>
   </button>;
-  const destinations = [
-    { id: 'conversations', path: '/', label: routeLabels.conversations, icon: MessageCircle, sections: ['ghosts'] },
-    { id: 'workspace', path: '/conversations', label: routeLabels.workspace, icon: PanelsTopLeft, sections: ['conversations', 'workspace', 'scopes', 'coding', 'goals', 'mail'] },
-    { id: 'work', path: '/work', label: routeLabels.work, icon: BriefcaseBusiness, sections: ['work', 'inbox'] },
+  const destinations: { id: string; path: string; label: string; icon: ObjectName; sections: string[] }[] = [
+    { id: 'conversations', path: '/', label: routeLabels.conversations, icon: 'chat', sections: ['ghosts'] },
+    { id: 'workspace', path: '/conversations', label: routeLabels.workspace, icon: 'workspace', sections: ['conversations', 'workspace', 'scopes', 'coding', 'goals', 'mail'] },
+    { id: 'work', path: '/work', label: routeLabels.work, icon: 'toolbox', sections: ['work', 'inbox'] },
   ];
   const settings = !desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label={routeLabels.settings} title={routeLabels.settings}
     aria-current={section === 'settings' ? 'page' : undefined} onClick={() => navigate('/settings')}><Settings aria-hidden="true"/></button>;
@@ -180,9 +180,9 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
         conversation={browserConversation} workActivity={workActivity} close={close} onWatch={setWatchingId}/>
     </div>
     {!desktop && <nav className="compact-dock" aria-label="주요 화면" data-hidden={hideDock || undefined}>
-      {destinations.map(item => <button key={item.id} type="button" aria-current={item.sections.includes(section) ? 'page' : undefined} onClick={() => navigate(item.id === 'conversations' && chatPath ? chatPath : item.path)}>
+      {destinations.map(item => <button key={item.id} type="button" aria-current={item.sections.includes(section) ? 'page' : undefined} onClick={() => navigate(item.path)}>
         <span className="compact-dock__icon">
-          <item.icon size={21} aria-hidden="true"/>
+          <ObjectIcon name={item.icon} size={24}/>
           {item.id === 'work' && !item.sections.includes(section) && attentionCount > 0 && <span className="compact-dock__badge">{attentionCount}<span className="sr-only">개 확인 요청</span></span>}
         </span>
         <span>{item.label}</span>

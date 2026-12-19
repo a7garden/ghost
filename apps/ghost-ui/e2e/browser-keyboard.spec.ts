@@ -138,8 +138,7 @@ test('an open work screen follows the selected chat without reusing an address d
   await page.getByRole('button', { name: '작업 화면', exact: true }).click();
   const address = page.getByRole('textbox', { name: '웹 주소' });
   await address.fill('이전 대화');
-  await page.getByRole('button', { name: '대화 목록', exact: true }).click();
-  await page.getByRole('dialog', { name: '대화 목록' }).getByRole('link', { name: '전체 대화 기록', exact: true }).click();
+  await page.getByRole('button', { name: '전체 대화 기록', exact: true }).click();
   await page.getByRole('list', { name: '대화 기록' }).getByRole('link', { name: /방향 점검/ }).click();
   await expect(page).toHaveURL(new RegExp('conversation=' + conversationB + '$'));
   await expect(address).toHaveValue('');

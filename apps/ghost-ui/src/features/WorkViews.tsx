@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { BriefcaseBusiness, ChevronRight, ListFilter, Plus, Search } from 'lucide-react';
+import { ObjectIcon } from '../ui/ObjectIcon';
+import { ChevronRight, ListFilter, Plus, Search } from 'lucide-react';
 import { Trigger as DialogTrigger } from '@radix-ui/react-dialog';
 import { SearchField } from '../ui/search-field';
 import { Button, Dialog, DialogContent, DialogTitle, EmptyState, Page, PageHeader } from '../ui';
@@ -134,7 +135,7 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
       <SearchField label="제목, 요청, 결과, 파일이나 프로젝트 검색" placeholder="활동 검색" inputRef={search} value={query} onValueChange={setQuery}/>
     </div>
     {count === 0 && !olderCount
-      ? <EmptyState page role="status" icon={term ? <Search/> : <BriefcaseBusiness/>}
+      ? <EmptyState page role="status" icon={term ? <Search/> : <ObjectIcon name="toolbox" size={56}/>}
           title={term ? '검색어와 일치하는 일이 없습니다.' : `‘${filter}’ 상태인 일이 없습니다.`}
           action={<Button variant="outline" size="sm" onClick={() => {
             setFilter('전체'); setQuery(''); search.current?.focus();
@@ -215,7 +216,7 @@ export function WorkView({ state, navigate, filterGhostId, createRequested = fal
       <ChevronRight size={16} aria-hidden="true"/>
     </a>}
     {filterGhostId && <Button variant="ghost" size="sm" onClick={() => navigate('/work')}>전체 활동</Button>}
-    {empty && <EmptyState page icon={<BriefcaseBusiness/>} title={filterGhostId ? '맡긴 일이 없습니다.' : '아직 활동이 없습니다'}
+    {empty && <EmptyState page icon={<ObjectIcon name="toolbox" size={56}/>} title={filterGhostId ? '맡긴 일이 없습니다.' : '아직 활동이 없습니다'}
       description={filterGhostId ? undefined : '대화에서 맡긴 일과 자동 활동의 실행 기록이 여기에 표시됩니다.'}
       action={ghosts.length > 0 ? createAction : undefined}/>}
     {creating && <WorkDispatch ghosts={ghosts} hasProjects={state.scopes.length > 0}

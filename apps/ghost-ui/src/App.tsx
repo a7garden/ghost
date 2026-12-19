@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CircleAlert, Contrast } from 'lucide-react';
 import { DutySwitch } from './components/DutySwitch';
 import { DutySettings } from './features/DutySettings';
@@ -11,6 +11,8 @@ import { useHistoryNav } from './features/historyNav';
 import { ActivityIsland, glyphLabel, workGlyph } from './components/agent';
 import { DotAvatar, PortraitAppearances } from './components/DotAvatar';
 import { Settings } from './pets/Settings';
+import { SettingsDialog } from './pets/SettingsDialog';
+import { useCompactSettings } from './ui/adaptive';
 import { connectionStatusPath, ghostSettingsDetail, ghostSettingsPath, legacySettingsDestination, settingsGroups, settingsPages, settingsPath, workMetricsPath } from './pets/settingsNavigation';
 import { AvatarProvider } from './pets/AvatarProvider';
 import { usePreferences } from './pets/preferences';
@@ -75,6 +77,7 @@ if (desktopShell) {
   installWindowDrag(command => tauri.invoke(command));
 }
 
+const isSettings = (path: string) => path.split('?')[0] === '/settings';
 const currentRoute = () => location.hash.replace(/^#/, '').replace(/^\/dots\//, '/ghosts/') || '/';
 
 export function App() {
@@ -90,7 +93,13 @@ function Shell() {
   const defaultGhost = ghosts.find(ghost => ghost.isDefault);
   useVisibleViewport();
   const compact = useCompact();
-  const [route, setRoute] = useState(currentRoute);
+  const [address, setRoute] = useState(currentRoute);
+  const settingsOpen = isSettings(address);
+  const compactSettings = useCompactSettings();
+  // Hash links remain shareable. Never replace the underlying workspace with a settings page.
+  const workspace = useRef('/');
+  useLayoutEffect(() => { if (!settingsOpen) workspace.current = address; }, [address, settingsOpen]);
+  const route = settingsOpen ? workspace.current : address;
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [projectSignals, setProjectSignals] = useState<ReadonlyMap<string | null, Attention | undefined>>();
   const [desktopError, setDesktopError] = useState('');
@@ -112,7 +121,7 @@ function Shell() {
   const historyNav = useHistoryNav();
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === ',') { e.preventDefault(); location.hash = '/settings'; }
+      if ((e.metaKey || e.ctrlKey) && e.key === ',') { e.preventDefault(); if (!isSettings(currentRoute())) navigateRef.current('/settings'); }
       // ⌘K/Ctrl+K belongs to the command palette, which binds it itself.
       // ⌘[ / ⌘] (Ctrl elsewhere) walk history, except where text editing owns them (indent in the document editor).
       // An open modal owns the page under it: walking history there would unmount what the dialog belongs to.
@@ -134,10 +143,13 @@ function Shell() {
   const navigate = (path: string, options?: { replace?: boolean }) => {
     const next = path === '/workspace' ? '/conversations' : path;
     const from = currentRoute();
-    resetScroll();
+    if (!isSettings(next) && next !== workspace.current) resetScroll();
     if (from !== next) {
-      if (options?.replace) history.replaceState(history.state, '', `#${next}`);
-      else historyNav.push(`#${next}`);
+      if (options?.replace || isSettings(from)) history.replaceState(history.state, '', `#${next}`);
+      else {
+        historyNav.push(`#${next}`);
+        if (isSettings(next)) history.replaceState({ ...history.state, settingsOrigin: from }, '');
+      }
     }
     setRoute(next);
   };
@@ -215,12 +227,17 @@ function Shell() {
   const [path, query = ''] = route.split('?');
   const params = new URLSearchParams(query);
   const section = path.split('/')[1] || 'ghosts';
-  const settingsTab = params.get('tab');
-  const legacySettings = path === '/settings' ? legacySettingsDestination(settingsTab) : undefined;
+  const settingsParams = new URLSearchParams(settingsOpen ? address.split('?')[1] : '');
+  const settingsTab = settingsParams.get('tab');
+  const legacySettings = settingsOpen ? legacySettingsDestination(settingsTab) : undefined;
+  const closeSettings = () => {
+    if (history.state?.settingsOrigin === workspace.current) historyNav.back();
+    else navigate(workspace.current, { replace: true });
+  };
   const workMetricsOpen = path === '/work' && params.get('view') === 'metrics';
   useEffect(() => {
-    if (legacySettings && currentRoute() === route) navigateRef.current(legacySettings, { replace: true });
-  }, [legacySettings, route]);
+    if (legacySettings && currentRoute() === address) navigateRef.current(legacySettings, { replace: true });
+  }, [legacySettings, address]);
   const attentionCount = state ? currentDecisions(state).length : 0;
   const status = hostStatus(connection, Boolean(state), offlineSince, Date.now());
 
@@ -240,17 +257,10 @@ function Shell() {
   const directConversation = state?.conversations.find(conversation => conversation.id === directConversationId
     && conversation.kind === 'direct' && conversation.ghostId === openGhost?.id
     && (routeConversationId !== null || conversation.scopeId == null));
-  // The phone has no sidebar: returning from another tab should reopen the same chat, not a fresh draft.
-  const [lastChatId, setLastChatId] = useState<string>();
   const displayedChatId = openGhost?.isDefault ? directConversation?.id : undefined;
   const workActivity = section === 'work' && path.split('/')[2]
     ? state?.works.find(work => work.id === decodeURIComponent(path.split('/')[2]))?.conversationId ?? null
     : undefined;
-  useEffect(() => { if (displayedChatId) setLastChatId(displayedChatId); }, [displayedChatId]);
-  const tabChatId = displayedChatId ?? lastChatId;
-  const tabChatPath = tabChatId && tabChatId !== defaultGhost?.directConversationId
-    && state?.conversations.some(row => row.id === tabChatId && row.kind === 'direct' && row.ghostId === defaultGhost?.id)
-    ? `/?conversation=${encodeURIComponent(tabChatId)}` : undefined;
   const openChat = () => navigate('/');
 
   const selectedScope = section === 'scopes' && path.split('/')[2] ? decodeURIComponent(path.split('/')[2]!) : undefined;
@@ -276,7 +286,7 @@ function Shell() {
       ...(compact ? [] : [{ label: '에이전트', path: null }])]
     : null;
   const projectOpen = section === 'scopes' && selectedScope !== undefined && !params.has('new') && Boolean(state?.scopes.some(scope => scope.id === selectedScope));
-  const ownsGeometry = section === 'settings' || section === 'ghosts' || section === 'mail' || section === 'coding' || projectOpen;
+  const ownsGeometry = section === 'ghosts' || section === 'mail' || section === 'coding' || projectOpen;
 
   const go = (target: string) => () => navigate(target);
   const ghostName = (id: string) => ghosts.find(ghost => ghost.id === id)?.name ?? 'Ghost';
@@ -325,13 +335,13 @@ function Shell() {
   const portraits = Object.fromEntries(ghosts.map(ghost => [ghost.id, { body: ghost.look.body, shape: ghost.look.shape, face: ghost.look.face, mark: ghost.look.mark }]));
 
   const settingsPagesContent: React.ComponentProps<typeof Settings>['pages'] = {
-    team: <GhostSettings onChat={openChat} navigate={navigate} selectedDetail={ghostSettingsDetail(params.get('detail'))}/>,
+    team: <GhostSettings onChat={openChat} navigate={navigate} selectedDetail={ghostSettingsDetail(settingsParams.get('detail'))}/>,
     duty: <DutySettings/>,
     vault: <VaultView/>,
     devices: <MobilePairing/>,
     schedules: <Schedules/>,
     activities: <Activities navigate={navigate}/>,
-    connections: <Connections navigate={navigate} connect={params.get('connect') === 'mail' ? 'mail' : undefined}/>,
+    connections: <Connections navigate={navigate} connect={settingsParams.get('connect') === 'mail' ? 'mail' : undefined}/>,
     slots: <SlotSettings/>,
     limits: <LimitSettings/>,
     mcp: <McpSettings/>,
@@ -371,16 +381,15 @@ function Shell() {
       <AvatarProvider animate={preferences.animate}>
         <CallProvider ghosts={ghosts} engine={state?.settings.voice?.engine} connection={connection}>{callTray =>
         <AppFrame desktop={desktopShell} macOSInset={desktopMac ? 80 : 0}
-          section={section} attentionCount={attentionCount} navigate={navigate} chatPath={tabChatPath}
+          section={section} attentionCount={attentionCount} navigate={navigate}
           detached={Boolean(workspaceWindow)}
-          hideDock={Boolean(workspaceWindow) || codingDetail || (section === 'ghosts' && path !== '/') || (section === 'work' && (workMetricsOpen || Boolean(path.split('/')[2]))) || (section === 'settings' && params.has('tab'))}
+          hideDock={Boolean(workspaceWindow) || codingDetail || (section === 'ghosts' && path !== '/') || (section === 'work' && (workMetricsOpen || Boolean(path.split('/')[2])))}
           location={workspaceWindow && (section !== 'scopes' || selectedScope !== workspaceWindow.scopeId || params.has('view'))
             ? <Button variant="ghost" size="sm" onClick={() => {
               void returnWorkspaceWindow(workspaceWindow.scopeId, workspaceWindow.tabId).catch(reason => setWindowError(String(reason)));
             }}>원래 창으로 합치기</Button>
             : <TitleNav crumbs={compactParent ? [{ label: compactParent, path: null }] : agentCrumbs ?? crumbsFor(route, state)} canBack={historyNav.canBack} canForward={historyNav.canForward}
-            compactBack={section === 'settings' && params.has('tab') ? (settingsTab === 'team' && ghostSettingsDetail(params.get('detail')) ? ghostSettingsPath() : '/settings')
-              : section === 'ghosts' ? (path !== '/' || routeConversationId ? '/conversations' : undefined)
+            compactBack={section === 'ghosts' ? (path !== '/' || routeConversationId ? '/conversations' : undefined)
               : section === 'work' ? (workMetricsOpen || path.split('/')[2] ? '/work' : '/conversations')
               : section === 'goals' || section === 'mail' ? '/conversations'
               : codingDetail ? codingBack
@@ -397,7 +406,7 @@ function Shell() {
           searchCommands={searchCompletedWork} paletteOpen={paletteOpen} onPaletteOpenChange={setPaletteOpen}>
           {windowError && <Banner variant="warning" className="shrink-0">{windowError}</Banner>}
           {/* Connection banners stay in view while the sheet scrolls (`.connection-banner`). */}
-          {!(section === 'settings' && settingsTab === 'host') && (status.state === 'offline' || (compact && status.state === 'reconnecting' && !status.quiet)) && <div className="connection-banner">
+          {(status.state === 'offline' || (compact && status.state === 'reconnecting' && !status.quiet)) && <div className="connection-banner">
             {status.state === 'offline' ? <Banner variant="danger" action={<Button variant="outline" onClick={() => store.refresh()}>다시 연결</Button>}>
               {state ? '호스트와 연결이 끊겼습니다.' : '호스트에 연결할 수 없습니다.'}{' '}
               <a className="underline" href={`#${connectionStatusPath}`}>{uiTerms.connectionStatus}</a>
@@ -407,14 +416,18 @@ function Shell() {
           </div>}
           <UpdatePrompt monitor={update} navigate={navigate}/>
           {state && !state.runtime.ready && !(setup && setupInChat) && section !== 'coding' &&
-            !(section === 'settings' && (settingsTab === 'models' || settingsTab === 'providers' || settingsTab === 'host')) &&
             <Banner variant={setup ? 'info' : 'warning'} className="mb-4" action={<Button variant="outline" onClick={() => setup === 'providers' ? navigate(settingsPath('providers')) : navigate('/settings?tab=models')}>{setup === 'providers' ? '제공자 설정' : '모델 설정'}</Button>}>
               {setup === 'providers' ? '대화하려면 먼저 모델 제공자를 연결해 주세요.' : setup === 'models' ? '대화에 쓸 기본 모델을 선택해 주세요.' : `Ghost가 지금 응답할 수 없습니다. ${state.runtime.detail}`}
             </Banner>}
-          {section === 'settings' && !legacySettings && (state || settingsTab === 'host') &&
-            <Settings tab={settingsTab} providerId={params.get('provider')} navigate={navigate} preferences={preferences} updatePreferences={updatePreferences}
-              storageError={storageError} pages={settingsPagesContent} monitor={update}/>}
-          {!state && !(section === 'settings' && settingsTab === 'host') && loadingView}
+          {settingsOpen && !legacySettings &&
+            <SettingsDialog compact={compactSettings} tab={settingsTab} onClose={closeSettings}
+              onBack={() => navigate(settingsTab === 'team' && ghostSettingsDetail(settingsParams.get('detail')) ? ghostSettingsPath() : '/settings')}>
+              {state || settingsTab === 'host'
+                ? <Settings compact={compactSettings} tab={settingsTab} providerId={settingsParams.get('provider')} navigate={navigate}
+                    preferences={preferences} updatePreferences={updatePreferences} storageError={storageError} pages={settingsPagesContent} monitor={update}/>
+                : <Button variant="outline" onClick={() => navigate(connectionStatusPath)}>연결 상태 확인</Button>}
+            </SettingsDialog>}
+          {!state && loadingView}
           {state && <>
             {section === 'conversations' && <Conversations state={state} navigate={navigate}/>}
             {section === 'inbox' && <InboxView state={state} navigate={navigate} focusDecisionId={params.get('decision')} focusNews={params.get('news') === '1'}/>}

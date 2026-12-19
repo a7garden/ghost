@@ -1,22 +1,24 @@
 import { useContext, useEffect, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { ChatIdentitySlot } from '../AppFrame';
-import { BriefcaseBusiness, ChevronDown, MessageSquare, Pencil, Settings2 } from 'lucide-react';
+import { ChevronDown, Pencil, SquarePen } from 'lucide-react';
+import { ObjectIcon } from '../../ui/ObjectIcon';
 import { Button, InlineError, Popover, PopoverContent, PopoverTrigger } from '../../ui';
 import { FolderList } from '../FolderPicker';
 import type { Scope } from '@ghost/contract';
 
 const views = [
-  { id: 'conversation', label: '대화', icon: MessageSquare },
-  { id: 'work', label: '맡긴 일', icon: BriefcaseBusiness },
-  { id: 'settings', label: '프로젝트 설정', icon: Settings2 },
+  { id: 'conversation', label: '대화', icon: 'chat' },
+  { id: 'work', label: '맡긴 일', icon: 'toolbox' },
+  { id: 'settings', label: '프로젝트 설정', icon: 'settings' },
 ] as const;
 
-export function ProjectTitle({ scope, active, detached, onView, launchFolderRef, onUpdate }: {
+export function ProjectTitle({ scope, active, detached, onView, onNewChat, launchFolderRef, onUpdate }: {
   scope: Scope;
   active: string;
   detached?: boolean;
   onView(id: string): void;
+  onNewChat(): void;
   launchFolderRef: Ref<HTMLDivElement>;
   onUpdate(patch: Partial<Pick<Scope, 'name' | 'paths'>>): Promise<void>;
 }) {
@@ -69,9 +71,12 @@ export function ProjectTitle({ scope, active, detached, onView, launchFolderRef,
         }}>
         <div className="project-title-menu__identity" dir="auto">{scope.name}</div>
         <nav className="project-title-menu__views" aria-label="프로젝트 화면">
-          {views.map(({ id, label, icon: Icon }) => <Button key={id} variant="ghost" aria-current={active === id ? 'page' : undefined}
-            onClick={() => { changeOpen(false); if (active !== id) onView(id); }}><Icon aria-hidden="true"/>{label}</Button>)}
+          {views.map(({ id, label, icon }) => <Button key={id} variant="ghost" aria-current={active === id ? 'page' : undefined}
+            onClick={() => { changeOpen(false); if (active !== id) onView(id); }}><ObjectIcon name={icon}/>{label}</Button>)}
         </nav>
+        {scope.state === 'active' && <Button className="mb-3" variant="outline" onClick={() => { changeOpen(false); onNewChat(); }}>
+          <SquarePen aria-hidden="true"/>새 대화
+        </Button>}
         <div ref={launchFolderRef} className="project-title-menu__launch"/>
         <section className="project-title-menu__folders" aria-label="등록된 프로젝트 폴더">
           <h2>프로젝트 폴더</h2>

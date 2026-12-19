@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type RefObject } from 'react';
-import { BriefcaseBusiness, Folder, Inbox, MessageCircle, Plus, Settings2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import { ObjectIcon } from '../ui/ObjectIcon';
 import { Navigation, NavigationGroup, NavigationItem, ScrollRail } from '../ui';
 import type { Scope, State } from '@ghost/contract';
 import type { Attention } from '../features/WorkbenchAttention';
@@ -8,8 +9,7 @@ import { scopeDigests, type ScopeDigest } from '../features/scopeState';
 import { RosterProjectMenu } from './RosterProjectMenu';
 import { routeLabels, uiTerms } from '../uiText';
 import type { HostStatus } from '../features/hostStatus';
-import { conversationDirectory } from '../features/conversationThreads';
-import { NewConversation } from '../features/NewConversation';
+
 import '../features/Roster.css';
 
 /** Primary destinations stay put while projects scroll. */
@@ -27,44 +27,32 @@ export function WorkspaceSidebar({ state, section, currentConversationId, select
   const hostStatusId = useId();
   const scopes = state?.scopes ?? [];
   const digests = state ? scopeDigests(state) : undefined;
-  const recent = state ? conversationDirectory(state).filter(({ archived, row, ghost }) => !archived && row.id !== ghost?.directConversationId) : [];
-  const currentIndex = recent.findIndex(item => item.row.id === currentConversationId);
-  const shown = currentIndex >= 6 ? [...recent.slice(0, 5), recent[currentIndex]!] : recent.slice(0, 6);
+  const personal = state?.ghosts.find(ghost => ghost.isDefault)?.directConversationId;
+  const inHistory = section === 'ghosts' && currentConversationId && currentConversationId !== personal;
   const hostTrouble = status.state !== 'connected' && !status.quiet;
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   useScrollEdges(scrollRef, contentRef);
   return <>
     <Navigation label="작업실" className="ghost-sidebar min-h-0 flex-1">
-      {state && <NewConversation navigate={navigate}/>}
       <div className="sidebar-primary">
-        <NavigationItem current={section === 'ghosts' && currentIndex < 0} onClick={() => navigate('/')}>
-          <span className="sidebar-row-icon"><MessageCircle aria-hidden="true"/></span><span className="sidebar-row-label">{routeLabels.conversations}</span>
+        <NavigationItem current={section === 'ghosts' && !inHistory} onClick={() => navigate('/')}>
+          <span className="sidebar-row-icon"><ObjectIcon name="chat"/></span><span className="sidebar-row-label">{routeLabels.conversations}</span>
         </NavigationItem>
         {(attentionCount > 0 || section === 'inbox') && <NavigationItem current={section === 'inbox'} onClick={() => navigate('/inbox')}>
-          <span className="sidebar-row-icon"><Inbox aria-hidden="true"/></span><span className="sidebar-row-label">{uiTerms.inbox}</span>
+          <span className="sidebar-row-icon"><ObjectIcon name="inbox"/></span><span className="sidebar-row-label">{uiTerms.inbox}</span>
           {attentionCount > 0 && <span className="sidebar-count" data-tone="amber">{attentionCount}<span className="sr-only">건</span></span>}
         </NavigationItem>}
         <NavigationItem current={section === 'work'} onClick={() => navigate('/work')}>
-          <span className="sidebar-row-icon"><BriefcaseBusiness aria-hidden="true"/></span><span className="sidebar-row-label">{uiTerms.activity}</span>
+          <span className="sidebar-row-icon"><ObjectIcon name="toolbox"/></span><span className="sidebar-row-label">{uiTerms.activity}</span>
+        </NavigationItem>
+        <NavigationItem current={section === 'conversations' || Boolean(inHistory)} onClick={() => navigate('/conversations')}>
+          <span className="sidebar-row-icon"><ObjectIcon name="history"/></span><span className="sidebar-row-label">전체 대화 기록</span>
         </NavigationItem>
       </div>
       <div className="sidebar-scroll-frame">
         <div ref={scrollRef} className="sidebar-scroll">
           <div ref={contentRef}>
-            {state && <NavigationGroup label="최근 대화" labelHref="#/conversations" className="sidebar-recents">
-              {shown.map(({ row, name, project, status, path }) => <NavigationItem key={row.id} current={row.id === currentConversationId}
-                className="sidebar-recent" title={[project, name].filter(Boolean).join(' · ')} onClick={() => navigate(path)}>
-                <span className="sidebar-recent__copy">
-                  <span className={status === '확인 필요' ? 'line-clamp-2 whitespace-normal break-keep wrap-anywhere' : 'truncate'}>{name}</span>
-                  {project && <small className="truncate">{project}</small>}
-                </span>
-                {status && <span className="conversation-status" data-waiting={status === '확인 필요' || undefined}>{status}</span>}
-              </NavigationItem>)}
-              <NavigationItem current={section === 'conversations'} className="sidebar-recent sidebar-recent--all" onClick={() => navigate('/conversations')}>
-                전체 대화 기록
-              </NavigationItem>
-            </NavigationGroup>}
             {state && <NavigationGroup label={routeLabels.scopes} labelHref="#/scopes"
               action={<button type="button" className="sidebar-group-action" data-empty={scopes.length === 0 ? '' : undefined} aria-label="새 프로젝트" title="새 프로젝트"
                 onClick={() => navigate('/scopes?new=1')}><Plus size={14} aria-hidden="true"/></button>}>
@@ -79,7 +67,7 @@ export function WorkspaceSidebar({ state, section, currentConversationId, select
     <div className="sidebar-foot">
       <NavigationItem className="w-full" current={section === 'settings'} aria-describedby={hostTrouble ? hostStatusId : undefined}
         onClick={() => navigate(hostTrouble ? '/settings?tab=host' : '/settings')}>
-        <span className="sidebar-row-icon"><Settings2 aria-hidden="true"/></span><span className="sidebar-row-label">설정</span>
+        <span className="sidebar-row-icon"><ObjectIcon name="settings"/></span><span className="sidebar-row-label">설정</span>
         {hostTrouble && <span className="sidebar-count" data-tone={status.state === 'offline' ? 'danger' : 'amber'} id={hostStatusId}>{status.label}</span>}
       </NavigationItem>
     </div>
@@ -106,7 +94,7 @@ function SidebarProjectList({ state, scopes, digests, selectedScope, signals, qu
       const open = () => navigate(`/scopes/${encodeURIComponent(scope.id)}`);
       return <RosterProjectMenu key={scope.id} scope={scope} digest={digest} state={state} onOpen={open} navigate={navigate} peek>
         <NavigationItem className="sidebar-project" current={current} onClick={open}>
-          <span className="sidebar-row-icon"><Folder aria-hidden="true"/></span>
+          <span className="sidebar-row-icon"><ObjectIcon name="folder"/></span>
           <span className="presence-row__copy">
             <span className="truncate">{scope.name}</span>
             {scope.state === 'paused' && <span className="presence-row__line">일시 중지</span>}

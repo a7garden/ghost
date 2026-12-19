@@ -12,6 +12,8 @@ function mediaStore(query: string) {
 }
 
 const compact = mediaStore('(max-width: 55.999rem)');
+const settings = mediaStore('(max-width: 660px)');
+export function useCompactSettings() { return useSyncExternalStore(settings.subscribe, settings.matches, () => false); }
 const narrow = mediaStore('(width < 27rem)');
 const touch = mediaStore('(pointer: coarse)');
 export function useCompact() { return useSyncExternalStore(compact.subscribe, () => !isDesktopShell() && compact.matches(), () => false); }

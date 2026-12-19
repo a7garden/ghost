@@ -1,18 +1,18 @@
-import { Archive, BriefcaseBusiness, Folder, Mail, MessageCircle, Search, Target } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { SearchField } from '../ui/search-field';
 import { useRef } from 'react';
 import { Button, EmptyState, Page } from '../ui';
 import type { State } from '@ghost/contract';
 import { searchKey, useLedgerVisit } from '../components/LedgerSearch';
 import { conversationDirectory } from './conversationThreads';
-import { NewConversation } from './NewConversation';
+import { ObjectIcon } from '../ui/ObjectIcon';
 import { relativeTime, useNow } from './time';
 import { routeLabels, uiTerms } from '../uiText';
 import './Roster.css';
 
 const destinations = [
-  ['/scopes', routeLabels.scopes, Folder], ['/work', uiTerms.activity, BriefcaseBusiness],
-  ['/goals', uiTerms.goals, Target], ['/mail', routeLabels.mail, Mail],
+  ['/scopes', routeLabels.scopes, 'projects'], ['/work', uiTerms.activity, 'toolbox'],
+  ['/goals', uiTerms.goals, 'target'], ['/mail', routeLabels.mail, 'mail'],
 ] as const;
 
 export function Conversations({ state, navigate }: { state: State; navigate(path: string): void }) {
@@ -25,14 +25,13 @@ export function Conversations({ state, navigate }: { state: State; navigate(path
   const matches = rows.filter(({ name, project, ghost }) => !key || [name, project, ghost?.name].some(value => value && searchKey(value).includes(key)));
   return <Page className="conversations" width="reading" role="region" aria-labelledby="conversations-heading">
     <nav className="roster-links" aria-label="모아보기 바로가기">
-      {destinations.map(([path, label, Icon]) => <a key={path} className="roster-link" ref={visit?.selectedId === path ? selectedRow : undefined} href={`#${path}`}
+      {destinations.map(([path, label, icon]) => <a key={path} className="roster-link" ref={visit?.selectedId === path ? selectedRow : undefined} href={`#${path}`}
         onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); remember(path); navigate(path); } }}>
-        <Icon size={17} aria-hidden="true"/>{label}
+        <ObjectIcon name={icon} size={24}/>{label}
       </a>)}
     </nav>
     <header className="roster-projects__head">
       <h1 id="conversations-heading">대화 기록</h1>
-      {rows.length > 0 && <NewConversation navigate={navigate}/>}
     </header>
     {rows.length > 0 && <SearchField label="대화 제목이나 프로젝트 검색" inputRef={search} value={query} onValueChange={setQuery}/>}
     {matches.length ? <ul className="roster-list" aria-label="대화 기록">
@@ -42,7 +41,7 @@ export function Conversations({ state, navigate }: { state: State; navigate(path
           ? `/scopes/${encodeURIComponent(row.scopeId)}?conversation=${encodeURIComponent(row.id)}` : null;
         return <li key={row.id}><a className="roster-row" href={`#${path}`} ref={visit?.selectedId === row.id ? selectedRow : undefined}
           onClick={() => remember(row.id)}>
-          <span className="roster-row__glyph">{archived ? <Archive size={18} aria-hidden="true"/> : <MessageCircle size={18} aria-hidden="true"/>}</span>
+          <span className="roster-row__glyph"><ObjectIcon name={archived ? 'archive' : project ? 'folder' : 'chat'}/></span>
           <span className="roster-row__copy">
             <span className="roster-row__name">{name}</span>
             {detail && <span className="roster-row__meta">{detail}</span>}
@@ -52,12 +51,12 @@ export function Conversations({ state, navigate }: { state: State; navigate(path
         </a>
         {inProject && <a className="conversation-project" href={`#${inProject}`} title="프로젝트에서 이 대화 열기"
           aria-label={`${project} 프로젝트에서 ‘${name}’ 열기`} ref={visit?.selectedId === inProject ? selectedRow : undefined}
-          onClick={() => remember(inProject)}><Folder size={17} aria-hidden="true"/></a>}
+          onClick={() => remember(inProject)}><ObjectIcon name="folder"/></a>}
         </li>;
       })}
-    </ul> : <EmptyState page role="status" icon={rows.length ? <Search/> : <MessageCircle/>}
+    </ul> : <EmptyState page role="status" icon={rows.length ? <Search/> : <ObjectIcon name="chat" size={56}/>}
       title={rows.length ? '검색어와 일치하는 대화가 없습니다.' : '아직 대화가 없습니다.'}
       action={rows.length ? <Button variant="outline" onClick={() => { setQuery(''); search.current?.focus(); }}>검색 초기화</Button>
-        : <NewConversation navigate={navigate}/>}/>}
+        : <Button onClick={() => navigate("/")}>대화로 돌아가기</Button>}/>}
   </Page>;
 }

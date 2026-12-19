@@ -18,7 +18,7 @@ import { quoteForReply } from '../components/MessageMenu';
 import { ChatComposer } from './ChatComposer';
 import { composerDrafts } from './composerDrafts';
 import { conversationName, conversationWorks } from './conversationThreads';
-import { NewConversation, RenameConversation, useNewConversation } from './NewConversation';
+import { RenameConversation } from './RenameConversation';
 export { conversationName } from './conversationThreads';
 import { lastReply, useNextSuggestions } from './nextSuggestions';
 import { chatDecisions, DecisionCard } from './Decision';
@@ -142,8 +142,7 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
     : project?.state === 'paused' ? '프로젝트를 재개하면 이 대화에 메시지를 보낼 수 있습니다.' : null;
   const { feed: page, loading, olderLoading, loadOlder, error: readError, reload } = useConversationFeed(conversationId);
   const [error, setError] = useState('');
-  const newChat = useNewConversation(navigate);
-  useEffect(() => { if (newChat.error) setError(newChat.error); }, [newChat.error]);
+
   const [savedDraft] = useState(() => conversationId ? composerDrafts(client).get(conversationId) : undefined);
   const [draft, setDraft] = useState(savedDraft?.text ?? '');
   const instanceId = useId();
@@ -348,8 +347,8 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
   const canOpenBrowser = Boolean(conversationId && (browserCapable || liveHandoff || paneOpen));
-  const history = !workspacePane && !(compact && (threadId || overlay)) && <DirectConversations ghost={ghost} state={state} conversations={conversations} currentId={conversationId} projectId={projectId} now={now}
-    navigate={navigate} onOpen={id => navigate(id === ghost.directConversationId ? ghostPath : `${ghostPath}?conversation=${encodeURIComponent(id)}`)}
+  const history = conversationId !== ghost.directConversationId && !workspacePane && !(compact && (threadId || overlay)) && <DirectConversations ghost={ghost} state={state} conversations={conversations} currentId={conversationId} projectId={projectId} now={now}
+    onOpen={id => navigate(id === ghost.directConversationId ? ghostPath : `${ghostPath}?conversation=${encodeURIComponent(id)}`)}
     onStart={id => navigate(`/scopes/${encodeURIComponent(id)}?newChat=1`)} />;
   const agenda = !readOnly && <GhostAgenda ghost={ghost} state={state} navigate={navigate} conversationId={projectId === null ? undefined : conversationId ?? undefined}/>;
   const tools = <div className="chat-tools" role="group" aria-label="대화 도구">
@@ -404,7 +403,7 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
             onOpenWork={openThread}/>
         </BrowserPaneContext.Provider>
         <ChatComposer ghost={ghost} conversationId={conversationId}
-          onNew={() => projectId ? navigate(`/scopes/${encodeURIComponent(projectId)}?newChat=1`) : void newChat.start()}
+          onNew={projectId ? () => navigate(`/scopes/${encodeURIComponent(projectId)}?newChat=1`) : undefined}
           onBrowser={canOpenBrowser ? openBrowser : undefined} running={running} busy={busy} draft={draft} setDraft={setDraft}
           promptHistory={() => page.messages.flatMap(message =>
             message.role === 'user' && (message.origin === null || message.origin === 'owner') ? [message.text] : [])}
@@ -547,7 +546,7 @@ function Threads({ works, waiting, now, onOpenWork, onOpenAll }: {
   </Popover>;
 }
 
-function DirectConversations({ ghost, state, conversations, currentId, projectId, now, navigate, onOpen, onStart }: {
+function DirectConversations({ ghost, state, conversations, currentId, projectId, now, onOpen, onStart }: {
   ghost: Ghost;
   state: State;
   conversations: ConversationRow[];
@@ -555,7 +554,6 @@ function DirectConversations({ ghost, state, conversations, currentId, projectId
   projectId: string | null;
   now: number;
   onOpen(id: string): void;
-  navigate(path: string): void;
   onStart(scopeId: string): void;
 }) {
   const [open, setOpen] = useState(false);
@@ -584,9 +582,8 @@ function DirectConversations({ ghost, state, conversations, currentId, projectId
     <PopoverContent side="bottom" align={compact ? 'start' : 'end'} aria-label="대화 목록" className="conversation-menu grid w-80 gap-0.5 p-1.5">
       {editing && canRename ? <RenameConversation row={current} ghost={ghost} onCancel={() => setEditing(false)} onSaved={() => setOpen(false)}/> :
       <div className="max-h-[60dvh] overflow-y-auto">
-        {ghost.isDefault && ghost.state === 'active' && <div className="conversation-menu__actions">
-          <NewConversation navigate={path => { setOpen(false); navigate(path); }}/>
-          {canRename && <Button variant="ghost" onClick={() => setEditing(true)}><PencilLine size={14} aria-hidden="true"/>대화 이름 변경</Button>}
+        {canRename && <div className="conversation-menu__actions">
+          <Button variant="ghost" onClick={() => setEditing(true)}><PencilLine size={14} aria-hidden="true"/>대화 이름 변경</Button>
         </div>}
         <Row size="menu" className="w-full" asChild><a href="#/conversations" onClick={() => setOpen(false)}>전체 대화 기록<ArrowRight size={13} className="ml-auto" aria-hidden="true"/></a></Row>
         {direct.length > 0 && <><p className="menu-heading">프로젝트 없는 대화</p>{direct.map(row)}</>}

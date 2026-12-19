@@ -1,32 +1,32 @@
-import { Bot, BriefcaseBusiness, Clock3, Cpu, Gauge, History, KeyRound, Layers, ListChecks, Mic, MonitorSmartphone, Palette, PlugZap, RefreshCw, Repeat2, ShieldCheck, Smartphone, Users, Wifi, Wrench, type LucideIcon } from 'lucide-react';
+import type { ObjectName } from '../ui/ObjectIcon';
 import { routeLabels, uiTerms } from '../uiText';
 
 export const workMetricsPath = '/work?view=metrics';
 export const connectionStatusPath = '/settings?tab=host';
 
-const page = (label: string, icon: LucideIcon, keywords?: string) => ({ label, icon, keywords });
+const page = (label: string, icon: ObjectName, keywords?: string) => ({ label, icon, keywords });
 export const settingsPages = {
-  team: page('Ghost', Users, `${uiTerms.ghostSettings} 사용자 지침 기억 도구 권한 스킬 PC 직접 실행 참고 자료`),
-  models: page('모델', Cpu, '기본 모델 대체 경로'),
-  providers: page('제공자', KeyRound, '프로바이더 모델 API 키 인증 로그인'),
-  slots: page(uiTerms.modelCombos, Layers),
-  approvals: page('승인', ShieldCheck, '자동 승인 직접 승인'),
-  rules: page(uiTerms.rules, ListChecks),
-  activities: page('자동화', Repeat2, uiTerms.activities),
-  schedules: page(uiTerms.schedules, Clock3, '예약 반복 작업 일회성'),
-  duty: page('근무 시간', BriefcaseBusiness, '근무 시간표 출근 퇴근'),
-  connections: page(uiTerms.connections, PlugZap),
-  vault: page('금고', KeyRound),
-  devices: page('기기', Smartphone, '페어링 알림'),
-  appearance: page('일반', Palette, '화면 테마 언어 Ghost 움직임 Mac 브라우저 세션 쿠키 로그인'),
-  desktop: page('데스크톱 아바타', MonitorSmartphone),
-  voice: page('음성', Mic, '통화 목소리'),
-  update: page('업데이트', RefreshCw),
-  coding: page(routeLabels.coding, Bot, '내장 코딩 Pi'),
-  limits: page(uiTerms.limits, Gauge),
-  mcp: page(uiTerms.mcp, Wrench, 'MCP'),
-  history: page(uiTerms.configHistory, History),
-  host: page(uiTerms.connectionStatus, Wifi, '호스트 진단 다시 연결'),
+  team: page('Ghost', 'agent', `${uiTerms.ghostSettings} 사용자 지침 기억 도구 권한 스킬 PC 직접 실행 참고 자료`),
+  models: page('모델', 'model', '기본 모델 대체 경로'),
+  providers: page('제공자', 'key', '프로바이더 모델 API 키 인증 로그인'),
+  slots: page(uiTerms.modelCombos, 'layers'),
+  approvals: page('승인', 'approval', '자동 승인 직접 승인'),
+  rules: page(uiTerms.rules, 'tasks'),
+  activities: page('자동화', 'timer', uiTerms.activities),
+  schedules: page(uiTerms.schedules, 'scheduled', '예약 반복 작업 일회성'),
+  duty: page('근무 시간', 'suitcase', '근무 시간표 출근 퇴근'),
+  connections: page(uiTerms.connections, 'integration'),
+  vault: page('금고', 'safe'),
+  devices: page('기기', 'pairing', '페어링 알림'),
+  appearance: page('일반', 'appearance', '화면 테마 언어 Ghost 움직임 Mac 브라우저 세션 쿠키 로그인'),
+  desktop: page('데스크톱 아바타', 'monitor'),
+  voice: page('음성', 'mic', '통화 목소리'),
+  update: page('업데이트', 'sync'),
+  coding: page(routeLabels.coding, 'terminal', '내장 코딩 Pi'),
+  limits: page(uiTerms.limits, 'usage'),
+  mcp: page(uiTerms.mcp, 'mcp', 'MCP'),
+  history: page(uiTerms.configHistory, 'history'),
+  host: page(uiTerms.connectionStatus, 'server', '호스트 진단 다시 연결'),
 };
 export type SettingsId = keyof typeof settingsPages;
 export const isSettingsId = (id: string | null): id is SettingsId => id !== null && Object.hasOwn(settingsPages, id);

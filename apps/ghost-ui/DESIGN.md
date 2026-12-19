@@ -6,7 +6,7 @@
 
 - [App.tsx](src/App.tsx) reads the URL hash. `#/` opens the live Ghost conversation. `#/conversations` lists conversations, including archived records. Names like `home`, `team` and `ghosts` survive in compatibility routes, settings keys and screenshots; they no longer imply a dashboard, a team or a picker.
 - [GhostChat](src/features/GhostChat.tsx) links an unconfigured first conversation to provider setup or default model selection. Otherwise the composer starts in chat mode. A new conversation does not inherit another conversation’s requests, even in the same project. [Thread membership](src/features/conversationThreads.ts) follows each Work to its root and that root’s original direct conversation.
-- On phones, tap the conversation title to open the switcher. 대화 returns to the last live conversation in this window. 모아보기 puts projects, Work, goals and mail above [searchable history](src/features/Conversations.tsx). On desktop recent conversations stay in the sidebar. The owner can rename a new conversation; Ghost never uses a private message as its title.
+- 대화 always returns to the one ongoing personal conversation, including after visiting an older transcript. 모아보기 puts projects, Work, goals and mail above [searchable history](src/features/Conversations.tsx). On desktop 전체 대화 기록 opens the same history, without a second conversation list in the sidebar. The owner can rename a project conversation; Ghost never uses a private message as its title.
 - [Inbox](src/features/Inbox.tsx) keeps a stable selection, separate from news, with a named index when multiple requests or deferred items exist. Opening evidence never approves anything. [Unsent answers and revisions](src/features/decisionDrafts.ts) follow the decision until resolution, not its position in the queue. Never carry over a secure form, handoff input or approval state.
 - [Work](src/features/WorkViews.tsx) filters by status and searches titles, instructions, result summaries, file names and projects. The default list folds results older than two weeks. [WorkReport](src/features/WorkReport.tsx) shows the same evidence in threads and detail pages. Both the work page and Inbox link to the original chat when available.
 - [Composer drafts](src/features/composerDrafts.ts), decision drafts and search terms live only in window memory. They do not survive reload. File objects are not cached. Back restores the selected row and scroll position; history carries a lookup key, never the search terms. The dated sections below describe previous designs.
@@ -38,7 +38,9 @@ and use A7 body text on body, not as the unit for responsive layouts.
 [Button](src/ui/button.tsx) and [Input](src/ui/input.tsx) use the bridge;
 Radix still owns selection and popup focus. Ghost owns draft recovery,
 approval actions and the distinction between running and waiting.
-New chat stays above the scrolling history. Suggested drafts focus the
+[SettingsDialog](src/pets/SettingsDialog.tsx) keeps the current page mounted under a modal. Its URL remains shareable; sections replace the settings address rather than filling the back stack. The title and close action stay fixed. A 190px directory and separate detail scroller share at most 740px; at 660px and below only one pane is visible. Escape clears search first, then returns to its tab, then closes the modal.
+[ObjectIcon](src/ui/ObjectIcon.tsx) renders selected A7 1.0.0-rc.1 object exports in [public/a7](public/a7). Export the corresponding Icon with variant="object" at 64px as standalone SVG with an SVG namespace, so gradient IDs remain local. Use 20px in navigation, 24px on the dock and 56px in page empty states. Commands and status marks keep their monochrome symbols.
+Only projects offer 새 대화. Suggested drafts focus the
 composer without sending. In the inbox, the original conversation link
 precedes the evidence and is separate from decisions.
 Use [SearchField](src/ui/search-field.tsx)

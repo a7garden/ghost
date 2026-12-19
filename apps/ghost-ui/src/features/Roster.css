@@ -7,7 +7,7 @@
     gap: var(--ghost-space-5);
     margin-inline: auto;
   }
-  .conversations .roster-projects__head, .sidebar-recents .ghost-navigation-group__head { flex-wrap: wrap; }
+  .conversations .roster-projects__head { flex-wrap: wrap; }
   .conversations h1 { margin: 0; font-size: var(--text-headingLg); font-weight: 650; letter-spacing: -.035em; }
   .conversations .roster-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .conversation-project { display: grid; place-items: center; width: 44px; height: 44px; color: var(--ghost-ink2); border-radius: var(--radius-control); }
@@ -22,27 +22,9 @@
     .conversations .roster-links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
     .conversations .roster-link { padding: 7px 0; justify-content: center; flex-direction: column; }
     .conversations .roster-link svg { width: 20px; height: 20px; }
-    .conversations .new-conversation { min-height: 44px; }
   }
-  .ghost-sidebar > .new-conversation {
-    flex: none; margin-block-end: var(--a7-space-12);
-    width: 100%;
-  }
-  .ghost-sidebar .sidebar-recent {
-    display: flex;
-    justify-content: space-between;
-    gap: 6px;
-    min-height: 36px;
-    padding: 6px 12px;
-    text-align: start;
-  }
-  .ghost-sidebar .sidebar-recent--all { color: var(--ghost-ink3); font-size: var(--text-caption); }
-  .ghost-sidebar .sidebar-recent--all:is(:hover, [aria-current]) { color: var(--ghost-ink); }
-  .sidebar-recent__copy { display: grid; min-width: 0; gap: 2px; }
-  .sidebar-recent__copy small { color: var(--ghost-ink3); font-size: var(--text-caption); font-weight: 450; }
   .conversation-status { flex: none; color: var(--ghost-signal-ink); font-size: var(--text-caption); font-weight: 550; }
   .conversation-status[data-waiting] { color: var(--ghost-amber-ink); }
-  .sidebar-recent:focus-visible { outline: 2px solid var(--ghost-signal-ink); outline-offset: -2px; }
   .roster-list { margin: 0; padding: 0; border-block-start: 1px solid var(--ghost-line); list-style: none; }
   .roster-list > li + li { border-block-start: 1px solid var(--ghost-line); }
   .roster-list .touch-context { align-items: stretch; gap: 0; }

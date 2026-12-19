@@ -48,30 +48,8 @@
   .settings-parts > a[aria-current="page"] { border-block-end-color: var(--ghost-ink); color: var(--ghost-ink); font-weight: 600; }
   .settings-parts > a:focus-visible { outline: 2px solid var(--ghost-ink3); outline-offset: -2px; border-radius: var(--radius-control); }
 
-  @container ghost-settings (max-width: 700px) {
-    .ghost-settings--frame .ghost-settings__navigation { padding: 4px 10px; }
-    .ghost-settings--frame .ghost-settings__section-list { gap: 2px; }
-    .ghost-settings--frame .ghost-settings__section { min-height: 40px; }
-    .ghost-settings--frame .ghost-settings__section-value { display: none; }
-  }
-
   @media (pointer: coarse) {
     .ghost-settings--frame :is(.ghost-settings__section, .ghost-settings__fold, .settings-parts > a) { min-height: var(--ghost-touch-target); }
-  }
-
-  @media (max-width: 55.999rem) {
-    :root:not([data-desktop-shell]) .ghost-settings--frame[data-compact-detail] .ghost-settings__content { padding-inline: 0; }
-    :root:not([data-desktop-shell]) .ghost-settings--frame[data-compact-detail] .ghost-settings__content-inner { padding-block-start: 12px; }
-  }
-
-  /* The page owns its title; the window keeps only the steps above it. */
-  .shell:has(.ghost-settings--frame) .title-nav__crumb:last-child:not(:only-child),
-  .shell:has(.ghost-settings--frame .ghost-settings-page) .title-nav__crumb:nth-child(2) { display: none; }
-  @media (max-width: 47.5rem) {
-    .shell:has(.ghost-settings--frame) .title-nav__crumb:first-child:not(:last-child) { display: flex; }
-  }
-  @media (max-width: 55.999rem) {
-    :root:not([data-desktop-shell]) .shell:has(.ghost-settings--frame) .title-nav__crumb:first-child:not(:last-child) { display: flex; }
   }
 
   .compact-settings-list .settings-index__groups { display: grid; gap: var(--ghost-space-4); margin-block-start: var(--ghost-space-4); }

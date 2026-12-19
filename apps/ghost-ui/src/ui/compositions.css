@@ -324,16 +324,7 @@
 .ghost-settings-row--stack { grid-template-columns: minmax(0, 1fr); row-gap: 10px; }
 .ghost-settings-row--stack > .ghost-settings-row__control { justify-content: stretch; }
 .ghost-settings-row--stack > .ghost-settings-row__control > * { flex: 1; min-width: 0; }
-@container ghost-settings (max-width: 700px) {
-  .ghost-settings__layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .ghost-settings__navigation { padding: 12px; }
-  .ghost-settings__title { display: none; }
-  .ghost-settings__section-list { flex-direction: row; overflow: auto; }
-  .ghost-settings__section { flex: 0 0 auto; white-space: nowrap; }
-  .ghost-settings__content { padding-inline: var(--ghost-layout-page-gutter-compact); }
-  .ghost-settings__content-inner { padding-top: 24px; padding-bottom: 32px; }
-}
-/* Horizontal strips (settings sections, the Ghost roster) fade at the edge where more follows, so a cut-off
+/* Horizontal strips (the Ghost roster) fade at the edge where more follows, so a cut-off
    item reads as "scroll" rather than as broken layout. Without scroll-driven animations they stay unfaded. */
 @property --strip-fade-start { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --strip-fade-end { syntax: '<length>'; inherits: false; initial-value: 0px; }
@@ -343,7 +334,7 @@
   to { --strip-fade-start: 32px; --strip-fade-end: 0px; }
 }
 @supports (animation-timeline: scroll()) {
-  :is(.ghost-settings__section-list, .roster) {
+  .roster {
     -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--strip-fade-start), #000 calc(100% - var(--strip-fade-end)), transparent);
     mask-image: linear-gradient(to right, transparent, #000 var(--strip-fade-start), #000 calc(100% - var(--strip-fade-end)), transparent);
     animation: strip-fade linear both; animation-timeline: scroll(self inline);

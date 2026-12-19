@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, CodeXml, Folder, FolderPlus, MessageSquarePlus } from 'lucide-react';
+import { ObjectIcon } from '../ui/ObjectIcon';
+import { ArrowRight, CodeXml, FolderPlus, MessageSquarePlus } from 'lucide-react';
 import { Button, InlineError, Page, PageHeader, SkeletonText } from '../ui';
 import { usePaneWidth } from '../ui/adaptive';
 import type { Ghost, PageSummary, Scope, State } from '@ghost/contract';
@@ -223,6 +224,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
     </Suspense>;
     return <div className="project" data-view={active} data-doc-detail={documentDetail || undefined}>
       {!agent && <ProjectTitle scope={scope} active={active} onView={changeSection} launchFolderRef={setLaunchFolderHost}
+        onNewChat={() => leaveEditor(() => navigate(`${scopePath}?newChat=1`))}
         detached={detached} onUpdate={async patch => { await client.send({ type: 'scope.update', scopeId: scope.id, ...patch }); }}/>}
       <div className="project__body" ref={body}>
         {hasChatTools && <div className="project-conversation-tools">
@@ -291,7 +293,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
   </>}/>
     {scopes.length ? <ul className="project-directory ghost-widget-grid">{ranked.map(({ item, mark, next }) => <li key={item.id} className="ghost-widget ghost-widget--compact">
       <button type="button" className="project-item" onClick={() => select(item.id)}>
-        <span className="project-item__mark" aria-hidden="true">{mark === 'idle' ? <Folder size={16}/> : <StateGlyph state={mark}/>}</span>
+        <span className="project-item__mark" aria-hidden="true">{mark === 'idle' ? <ObjectIcon name="folder"/> : <StateGlyph state={mark}/>}</span>
         <span className="project-item__copy"><span className="project-item__title">{item.name}</span>{item.state === 'paused' && <span className="project-item__meta">멈춤</span>}</span>
       </button>
       {next && <div className="project-directory__next">

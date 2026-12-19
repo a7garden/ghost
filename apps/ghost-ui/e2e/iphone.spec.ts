@@ -108,6 +108,10 @@ test('keeps a handoff draft in its own chat and restores the mobile history sear
   await expect(research).toBeFocused();
   expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('방향 점 검');
   await tab.tap();
+  await expect(page.getByText('이번 주에 들어온 요청을 정리해서 우선순위를 알려 줘.')).toBeVisible();
+  await expect(draft).toHaveCount(0);
+  await workspace.tap();
+  await research.tap();
   await expect(draft).toHaveValue('출발 전 장보기');
   await expect(criteria).toHaveValue('준비물과 금액');
 
@@ -319,7 +323,9 @@ for (const theme of ['light', 'dark'] as const) {
       await openScreen(page, screen, theme);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-      const back = page.getByRole('navigation', { name: '위치' }).getByRole('button', { name: '뒤로', exact: true });
+      const back = screen.name === 'devices' || screen.name === 'settings'
+        ? page.getByRole('button', { name: '설정 목록으로' })
+        : page.getByRole('navigation', { name: '위치' }).getByRole('button', { name: '뒤로', exact: true });
       if (screen.name === 'devices' || screen.name === 'work') {
         await expect(back).toBeEnabled();
         await expect(page.getByRole('button', { name: '‹ 설정', exact: true })).toHaveCount(0);
@@ -368,7 +374,7 @@ for (const theme of ['light', 'dark'] as const) {
         await page.getByRole('searchbox', { name: '설정 찾기' }).fill('승인 규칙');
         await expect(page.locator('.settings-index-row')).toHaveCount(1);
         await page.getByRole('button', { name: '승인 규칙', exact: true }).tap();
-        await expect(page.getByRole('heading', { level: 1, name: '승인', exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { level: 2, name: '승인', exact: true })).toBeVisible();
         await expect(page.getByRole('link', { name: '승인 규칙', exact: true })).toHaveAttribute('aria-current', 'page');
         await back.tap();
         const search = page.getByRole('searchbox', { name: '설정 찾기' });

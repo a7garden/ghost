@@ -15,7 +15,7 @@ import { ModelSettings } from './ModelSettings';
 import { modelDisplayName, modelShortName } from './ModelPicker';
 import { ApprovalSettings, OwnerLanguageSettings } from './ApprovalSettings';
 import { SearchField } from '../ui/search-field';
-import { useCompact } from '../ui/adaptive';
+import { ObjectIcon } from '../ui/ObjectIcon';
 import { isSettingsId, settingsFamily, settingsGroups, settingsPages, settingsParent, settingsPath, type SettingsId } from './settingsNavigation';
 import { uiTerms } from '../uiText';
 import '../ui/settings-frame.css';
@@ -60,7 +60,7 @@ function SettingsIndex({ items, select }: { items: SettingsItem[]; select(id: Se
         select(item.id);
       }}>
       <span className="settings-index-row__icon" aria-hidden="true">
-        {item.status ? <StateGlyph state={item.status.glyph} size={18}/> : <item.icon size={18}/>}
+        <ObjectIcon name={item.icon}/>
       </span>
       <span className="settings-index-row__copy">
         <span className="settings-index-row__title">{item.label}</span>
@@ -135,7 +135,8 @@ function GeneralSettings({ preferences, update, storageError, desktop }: { deskt
   </div>;
 }
 
-export function Settings({ tab: requested, providerId, navigate, preferences, updatePreferences, storageError, pages, monitor }: {
+export function Settings({ compact, tab: requested, providerId, navigate, preferences, updatePreferences, storageError, pages, monitor }: {
+  compact: boolean;
   tab: string | null;
   providerId: string | null;
   navigate: (path: string) => void;
@@ -145,7 +146,6 @@ export function Settings({ tab: requested, providerId, navigate, preferences, up
   pages: Partial<Record<SettingsId, ReactNode>>;
   monitor: UpdateMonitor;
 }) {
-  const compact = useCompact();
   const { store } = useHost();
   const { state, connection, offlineSince } = useHostState(store);
   const host = hostStatus(connection, Boolean(state), offlineSince, Date.now());
@@ -196,13 +196,13 @@ export function Settings({ tab: requested, providerId, navigate, preferences, up
   const orderedItems = settingsGroups.flatMap(group => group.ids.flatMap(id => indexItems.filter(item => item.id === id)));
   const select = (id: SettingsId) => navigate(settingsPath(id));
   if (compact && !requested) return <SettingsIndex items={[...orderedItems, ...indexItems.filter(item => item.searchOnly)]} select={select}/>;
-  return <SettingsLayout className="ghost-settings--frame" pageTitle={settingsPages[parent].label}
+  return <SettingsLayout className="ghost-settings--frame" pageTitle={compact ? undefined : settingsPages[parent].label}
     compactDetail={compact} wide={tab === 'team'} strings={{ navigationLabel: '설정 항목', contentLabel: '설정 내용' }}
     searchLabel="설정 찾기" searchEmptyLabel="일치하는 설정이 없습니다."
     sections={[...orderedItems, ...indexItems.filter(item => item.searchOnly)].map(item => {
       const group = settingsGroups.find(entry => entry.ids.includes(item.id));
       const groupParent = settingsParent(item.id);
-      return { id: item.id, label: item.label, keywords: item.keywords, searchOnly: item.searchOnly, icon: <item.icon aria-hidden="true"/>, group: group?.label, folded: group?.folded,
+      return { id: item.id, label: item.label, keywords: item.keywords, searchOnly: item.searchOnly, icon: <ObjectIcon name={item.icon}/>, group: group?.label, folded: group?.folded,
         status: item.status && <SettingsStatusMark status={item.status}/>, value: item.value ?? (groupParent !== item.id ? settingsPages[groupParent].label : undefined) };
     })} foldedLabel={uiTerms.advanced} activeSection={parent} detailSection={tab} onSectionChange={id => { if (isSettingsId(id)) select(id); }}>
     {parts.length > 1 && <nav className="settings-parts" aria-label={`${settingsPages[parent].label} 세부 설정`}>

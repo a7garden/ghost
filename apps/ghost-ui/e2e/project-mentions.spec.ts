@@ -152,8 +152,7 @@ for (const viewport of [
       await expect(page.getByRole('button', { name: '비행 기록 프로젝트 빼기' })).toBeVisible();
       await input.fill('계획을 세워줘');
       await page.getByRole('button', { name: '일로 맡기기', exact: true }).click();
-      await page.getByRole('button', { name: '대화 목록', exact: true }).click();
-      await page.getByRole('dialog', { name: '대화 목록' }).getByRole('link', { name: '전체 대화 기록' }).click();
+      await page.getByRole('button', { name: viewport.isMobile ? '모아보기' : '전체 대화 기록', exact: true }).click();
       await page.getByRole('list', { name: '대화 기록' }).getByRole('link', { name: /기본 대화/ }).click();
       await expect(input).toHaveValue('계획을 세워줘');
       const resumedProject = page.getByRole('button', { name: '비행 기록 프로젝트 빼기' });
@@ -191,7 +190,8 @@ for (const viewport of [
       await dispatch.getByRole('button', { name: '일 맡기기', exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`/work/${state.workDoneId}`));
       expect(sent).toMatchObject({ type: 'work.create', title: '비행 기록 검토', brief: '계획을 검토해 줘',
-        ghostId: state.defaultGhostId, scopeId: state.scopeId, acceptance: { criteria: '빠진 항목 목록', checks: [], reviewer: null } });
+        originConversationId: expect.any(String), scopeId: state.scopeId, acceptance: { criteria: '빠진 항목 목록', checks: [], reviewer: null } });
+      expect(sent).not.toHaveProperty('ghostId');
     });
 
     test('Work edits stay in the brief and keep structured references and review settings', async ({ page }, info) => {

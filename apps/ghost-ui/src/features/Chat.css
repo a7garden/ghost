@@ -215,7 +215,6 @@
     .shell[data-section="ghosts"] .title-nav__crumb:last-child::before { display: none; }
   }
   .conversation-menu__actions { display: flex; align-items: center; gap: 4px; padding: 4px; }
-  .conversation-menu__actions .new-conversation { margin-inline-end: auto; }
   .conversation-menu__edit { display: grid; gap: 12px; padding: 10px; }
   .conversation-menu__edit label { display: grid; gap: 8px; font-weight: 600; }
   .conversation-menu__edit input { font-weight: 400; }

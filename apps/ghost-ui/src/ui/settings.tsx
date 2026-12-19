@@ -81,24 +81,11 @@ export function SettingsLayout({
 }: SettingsLayoutProps) {
   const instanceId = useId()
   const panelId = `${instanceId}-panel`
-  const settingsRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLElement>(null)
   const previousSection = useRef(detailSection)
   const tabRefs = useRef(new Map<string, HTMLButtonElement>())
-  const [horizontalNavigation, setHorizontalNavigation] = useState(false)
   const [foldedOpen, setFoldedOpen] = useState(false)
   const [query, setQuery] = useState("")
-
-  useEffect(() => {
-    const settings = settingsRef.current
-    if (!settings || typeof ResizeObserver === "undefined") return
-
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setHorizontalNavigation(entry.contentRect.width <= 700)
-    })
-    observer.observe(settings)
-    return () => observer.disconnect()
-  }, [])
 
   // Keyboard and deep-link selection can land outside the visible rail; bring it back.
   useEffect(() => {
@@ -115,8 +102,7 @@ export function SettingsLayout({
   const foldedActive = Boolean(sections.find((section) => section.id === activeSection)?.folded)
   const foldedVisible = foldedOpen || foldedActive
   const needle = query.trim().toLocaleLowerCase()
-  // The horizontal strip has no room to type in; filtering only runs in the vertical rail.
-  const searching = Boolean(searchLabel) && !horizontalNavigation && needle.length > 0
+  const searching = Boolean(searchLabel) && needle.length > 0
   // Typing never moves the selection: the visible content follows the tab, not the query.
   const shown = searching
     ? sections.filter((section) => `${section.label} ${section.keywords ?? ''}`.toLocaleLowerCase().includes(needle))
@@ -125,8 +111,8 @@ export function SettingsLayout({
   const activeVisible = shown.some((section) => section.id === selectedId)
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, sectionId: string) => {
-    const previousKey = horizontalNavigation ? "ArrowLeft" : "ArrowUp"
-    const nextKey = horizontalNavigation ? "ArrowRight" : "ArrowDown"
+    const previousKey = "ArrowUp"
+    const nextKey = "ArrowDown"
     const currentIndex = shown.findIndex((section) => section.id === sectionId)
     let nextSection: SettingsLayoutSection | undefined
 
@@ -160,11 +146,11 @@ export function SettingsLayout({
   }
 
   return (
-    <div ref={settingsRef} className={["ghost-settings", className].filter(Boolean).join(" ")} data-compact-detail={compactDetail || undefined} data-wide={wide || undefined}>
+    <div className={["ghost-settings", className].filter(Boolean).join(" ")} data-compact-detail={compactDetail || undefined} data-wide={wide || undefined}>
       <div className="ghost-settings__layout">
         <nav className="ghost-settings__navigation" aria-label={strings.navigationLabel}>
           {title && <h1 className="ghost-settings__title">{title}</h1>}
-          {searchLabel && !horizontalNavigation && (
+          {searchLabel && (
             <SearchField className="ghost-settings__search" label={searchLabel} value={query}
               onValueChange={setQuery} onKeyDown={onSearchKeyDown}/>
           )}
@@ -172,7 +158,7 @@ export function SettingsLayout({
             className="ghost-settings__section-list"
             role="tablist"
             aria-label={strings.navigationLabel}
-            aria-orientation={horizontalNavigation ? "horizontal" : "vertical"}
+            aria-orientation="vertical"
           >
             {shown.map((section, index) => {
               const isSelected = selectedId === section.id

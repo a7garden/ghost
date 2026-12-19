@@ -171,7 +171,7 @@ test('settings group automation, approvals and model combinations without losing
   await parts.getByRole('link', { name: '근무 시간', exact: true }).click();
   await expect(page.getByRole('switch', { name: '시간표 사용' })).toBeVisible();
   await expect(page.getByRole('button', { name: '퇴근하기', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: '뒤로', exact: true }).click();
+  await parts.getByRole('link', { name: '대화 예약', exact: true }).click();
   await expect(parts.getByRole('link', { name: '대화 예약', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.goto(`${baseUrl}/#/settings?tab=appearance`);
   await expect(page.getByRole('radiogroup', { name: '테마' })).toBeVisible();
