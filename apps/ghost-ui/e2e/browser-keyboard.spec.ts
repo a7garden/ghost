@@ -21,6 +21,13 @@ test('a remote Mac tab keeps its source size and search returns to the same inte
   await page.getByRole('button', { name: '작업 화면', exact: true }).click();
   const address = page.getByRole('textbox', { name: '웹 주소' });
   await expect(address).toHaveValue('https://example.test/');
+  const header = page.locator('.browser-dock > header');
+  await expect(header.getByRole('textbox', { name: '웹 주소' })).toHaveCount(1);
+  await expect(header.locator('.browser-live__url')).toHaveCount(0);
+  await header.getByLabel('브라우저 도구').click();
+  await expect(header.getByRole('button', { name: 'Mac 창으로 열기' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(address).toBeVisible();
   await releaseBrowserFrame(page, { width: 1200, height: 800 });
   const canvas = page.getByRole('img', { name: /클릭해 조작/ });
   await expect(page.getByRole('button', { name: '새로고침', exact: true })).toBeEnabled();
@@ -66,6 +73,7 @@ test('inspecting a scaled page adds a note to the active draft without a click o
   await page.getByRole('button', { name:'작업 화면', exact:true }).click();
   await expect(page.getByRole('textbox',{name:'웹 주소'})).toHaveValue('https://example.test/');
   await releaseBrowserFrame(page, {width:1200,height:800});
+  await page.getByLabel('브라우저 도구').click();
   await page.getByRole('button',{name:'요소 선택',exact:true}).click();
   const request = page.waitForRequest('**/api/browser/sessions/*/inspect');
   await page.locator('.browser-inspector__pick').click();

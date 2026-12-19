@@ -41,6 +41,8 @@ function protocol(options: { handshake?: Promise<void>; motion?: boolean; physic
         else waiting.splice(waiter, 1)[0]!.resolve(received);
         switch (command.method) {
           case "Target.attachToTarget": received.reply({ sessionId: `session-${command.params.targetId}` }); break;
+          case "Emulation.setDeviceMetricsOverride":
+          case "Emulation.clearDeviceMetricsOverride":
           case "Target.detachFromTarget": received.reply({}); break;
           case "Page.getLayoutMetrics": received.reply({ cssVisualViewport: visual, cssContentSize: { x: 0, y: 0, width: 4000, height: 9000 } }); break;
           case "Page.getFrameTree": received.reply({ frameTree: { frame: { id: "main" } } }); break;
@@ -138,6 +140,8 @@ test("Chrome captures the full requested CSS viewport at native scroll offsets, 
     const shot = await cdp.next();
     expect(cdp.requests.find(command => command.method === "Target.attachToTarget")?.params).toEqual({ targetId: "owner-tab", flatten: true });
     expect(shot.sessionId).toBe("session-owner-tab");
+    expect(cdp.requests.find(command => command.method === "Emulation.setDeviceMetricsOverride"))
+      .toMatchObject({ sessionId: shot.sessionId, params: { width: 356, height: 700, deviceScaleFactor: 1, mobile: false } });
     expect(shot.params).toEqual({ format: "jpeg", quality: 65, fromSurface: true, captureBeyondViewport: false, clip: { x: 19, y: 820, width: 356, height: 700, scale: 1 } });
     shot.reply({ data: jpegHeader(356, 700) });
     expect(await frame.promise).toEqual({ type: "frame", data: jpegHeader(356, 700), width: 356, height: 700 });
@@ -151,6 +155,7 @@ test("omitted size uses the CSS visual viewport, not cssContentSize", async () =
   try {
     renderer.request({ targetId: "owner-tab", maxFps: 8 });
     const shot = await cdp.next();
+    expect(cdp.requests.some(command => command.method.startsWith("Emulation."))).toBe(false);
     expect(shot.params.clip).toEqual({ x: 0, y: 1400, width: 980, height: 520, scale: 1 });
     shot.reply({ data: jpegHeader(980, 520) });
     expect(await frame.promise).toMatchObject({ width: 980, height: 520 });

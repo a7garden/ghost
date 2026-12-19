@@ -254,6 +254,7 @@ test('an inspected browser element is staged in the bound coding session, not se
   await page.keyboard.press('Enter');
   await expect(page.getByRole('textbox',{name:'웹 주소'})).toHaveValue('https://example.test/');
   await releaseBrowserFrame(page,{width:1200,height:800});
+  await page.getByLabel('브라우저 도구').click();
   await page.getByRole('button',{name:'요소 선택',exact:true}).click();
   await page.locator('.browser-inspector__pick').click();
   await page.getByRole('textbox',{name:'요소 주석'}).fill('여백 줄이기');

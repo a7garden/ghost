@@ -4,8 +4,8 @@ import { createPortal } from 'react-dom';
 import { useBrowserLogins } from './BrowserLogins';
 import { AgentCursor, type Gesture } from './AgentCursor';
 import { browserTransport } from './browserTransport';
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, type Ref, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type CompositionEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowLeft, ArrowRight, CornerDownLeft, Hand, LoaderCircle, Monitor, MousePointerSquareDashed, MoveHorizontal, RotateCw, Search, Send } from 'lucide-react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, type ReactNode, type Ref, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type CompositionEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { ArrowLeft, ArrowRight, CornerDownLeft, Ellipsis, Hand, LoaderCircle, Monitor, MousePointerSquareDashed, MoveHorizontal, RotateCw, Search, Send } from 'lucide-react';
 import { Button, InlineError, Input } from '../ui';
 import { HostError, type BrowserInput, type BrowserLiveEvent } from '../host/client';
 import { useHost } from '../host/context';
@@ -74,7 +74,7 @@ export function modifierBitsOf(event: { altKey: boolean; ctrlKey: boolean; metaK
 /** Physical keys must reach page listeners (including Canvas). Leave composition to the IME field. */
 export function keyInputOf(key: string, code: string, modifiers: number, event: 'down' | 'up', keyCode?: number): BrowserInput | null {
   if (SPECIAL_KEYS[key]) return { type: 'key', event, key, code, modifiers };
-  if (key.length !== 1 || (!modifiers && !/^[ -~]$/.test(key))) return null;
+  if (key.length !== 1 || (!(modifiers & 6) && !/^[ -~]$/.test(key))) return null;
   // Let the local paste event supply text instead of sending a shortcut to the Mac's clipboard.
   if ((modifiers & 6) && !(modifiers & 1) && (code === 'KeyV' || key.toLowerCase() === 'v')) return null;
   return { type: 'key', event, key, code, ...(keyCode && keyCode <= 255 ? { keyCode } : {}),
@@ -199,6 +199,18 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed, toolb
     setError('');
     field.current?.focus({ preventScroll: true });
   };
+  const showLive = !paused && (live || started);
+  const addressBar = (
+    <form onSubmit={event => { event.preventDefault(); void open(value.trim()); }} className="browser-address" aria-busy={busy || undefined}>
+      <label>
+        <Search size={16} aria-hidden="true"/>
+        <input ref={field} aria-label="웹 주소" autoComplete="off" inputMode="url" enterKeyHint="go" autoCapitalize="none" spellCheck={false} placeholder="웹 검색 또는 주소 입력" value={value} onFocus={event => event.currentTarget.select()} onChange={event => setAddress(event.target.value)}/>
+      </label>
+      <button type="submit" disabled={busy || !value.trim()} aria-label={busy ? '여는 중…' : '이동'} title="이동">
+        {busy ? <LoaderCircle size={18} aria-hidden="true"/> : <ArrowRight size={18} aria-hidden="true"/>}
+      </button>
+    </form>
+  );
   return <div className="browser-workspace" hidden={paused} onKeyDownCapture={event => {
     if (event.nativeEvent.isComposing) return;
     if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.code === 'KeyL') {
@@ -211,15 +223,7 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed, toolb
       if (!busy) dismiss();
     }
   }}>
-    <form onSubmit={event => { event.preventDefault(); void open(value.trim()); }} className="browser-address" aria-busy={busy || undefined}>
-      <label>
-        <Search size={16} aria-hidden="true"/>
-        <input ref={field} aria-label="웹 주소" autoComplete="off" inputMode="url" enterKeyHint="go" autoCapitalize="none" spellCheck={false} placeholder="웹 검색 또는 주소 입력" value={value} onFocus={event => event.currentTarget.select()} onChange={event => setAddress(event.target.value)}/>
-      </label>
-      <button type="submit" disabled={busy || !value.trim()} aria-label={busy ? '여는 중…' : '이동'} title="이동">
-        {busy ? <LoaderCircle size={18} aria-hidden="true"/> : <ArrowRight size={18} aria-hidden="true"/>}
-      </button>
-    </form>
+    {(!showLive || !toolbar) && addressBar}
     {error && <p role="alert">{error}</p>}
     {!started && !live && !hits && nativeAvailable && <PreviousTabs conversationId={conversationId} open={open}/>}
     {!started && !live && !hits && nativeAvailable && <WindowChoice value={value} separate={separate}
@@ -230,17 +234,47 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed, toolb
       </div>}
     {hits && <BrowserSearch hits={hits} busy={busy} open={open} close={dismiss}/>}
     {/* Search covers the current page without disconnecting the live stream or losing the reader's position. */}
-    {!paused && (live || started) && <BrowserLiveView key={preview} hidden={!!hits} toolbar={toolbar} embedded={embedded} nativeWindow={nativeWindow} onWindowEnd={nativeWindow ? resetSession : undefined}
+    {showLive && <BrowserLiveView addressBar={toolbar ? addressBar : undefined} key={preview} hidden={!!hits} toolbar={toolbar} embedded={embedded} nativeWindow={nativeWindow} onWindowEnd={nativeWindow ? resetSession : undefined}
       conversationId={conversationId} onUrl={setPageUrl} preview={preview ? { port: preview, busy, close: closePreview } : undefined}/>}
   </div>;
 }
 
+function BrowserTools({ children, active }: { children: ReactNode; active: boolean }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const dismiss = (event: Event) => {
+      const menu = ref.current;
+      if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
+    };
+    document.addEventListener('pointerdown', dismiss, true);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, []);
+  return <details ref={ref} className="browser-tools" data-active={active || undefined}
+    onKeyDown={event => {
+      if (event.key === 'Escape' && event.currentTarget.open) {
+        event.stopPropagation();
+        event.currentTarget.open = false;
+        event.currentTarget.querySelector('summary')?.focus();
+      }
+    }}>
+    <summary aria-label="브라우저 도구" title="브라우저 도구"><Ellipsis size={18}/></summary>
+    <div onClick={event => {
+      if ((event.target as Element).closest('button')) ref.current!.open = false;
+    }}>{children}</div>
+  </details>;
+}
+
 export type LiveInputQueue = { drain(): Promise<void> };
 
-export function BrowserLiveView({ conversationId, hidden, toolbar, embedded, compact = false, onUrl, observe = false, gesture, preview, handoff, queue, nativeWindow, onInspectEnd, onWindowEnd }: {
+export function BrowserLiveView({ conversationId, hidden, toolbar, addressBar, embedded, compact = false, onUrl, observe = false, gesture, preview, handoff, queue, nativeWindow, onInspectEnd, onWindowEnd }: {
   onWindowEnd?(): void;
   nativeWindow?: boolean; onInspectEnd?(): void;
   toolbar?: HTMLElement | null;
+  addressBar?: ReactNode;
   hidden?: boolean; embedded?: boolean; handoff?: string; queue?: Ref<LiveInputQueue>;
   conversationId: string; compact?: boolean; onUrl?(url: string): void; observe?: boolean; gesture?: Gesture;
   preview?: { port: number; busy: boolean; close(): void };
@@ -545,7 +579,8 @@ export function BrowserLiveView({ conversationId, hidden, toolbar, embedded, com
       if (width === sentWidth && height === sentHeight) return;
       timer = setTimeout(() => {
         if (document.visibilityState !== 'visible' || statusRef.current !== 'live') return;
-        if (pointerRef.current.id !== null) { resize(); return; }
+        // Don't invalidate down/up or keystrokes still queued behind another request.
+        if (pointerRef.current.id !== null || waitingRef.current) { resize(); return; }
         sentWidth = width; sentHeight = height;
         if (dimsRef.current?.width === width && dimsRef.current.height === height) return;
         const input = { type: 'viewport' as const, width, height };
@@ -553,7 +588,7 @@ export function BrowserLiveView({ conversationId, hidden, toolbar, embedded, com
         dimsRef.current = null;
         setDims(null);
         void send(input);
-      }, 150);
+      }, 60);
     };
     const observer = new ResizeObserver(resize);
     observer.observe(screen);
@@ -699,8 +734,13 @@ export function BrowserLiveView({ conversationId, hidden, toolbar, embedded, com
 
   /** Desktop typing lands here: plain text goes out at once, the IME's committed text at compositionend. */
   const onFieldInput = (event: FormEvent<HTMLTextAreaElement>) => {
-    if (touch || (event.nativeEvent as InputEvent).isComposing || compositionGuardRef.current) return;
+    if (touch || (event.nativeEvent as InputEvent).isComposing) return;
     const field = event.currentTarget;
+    if (compositionGuardRef.current) {
+      field.value = '';
+      compositionGuardRef.current = false;
+      return;
+    }
     const text = field.value.slice(0, 2000);
     if (!text) return;
     field.value = '';
@@ -710,7 +750,7 @@ export function BrowserLiveView({ conversationId, hidden, toolbar, embedded, com
   const onCompositionEnd = (event: CompositionEvent<HTMLTextAreaElement>) => {
     if (touch) return;
     const field = event.currentTarget;
-    const text = field.value.slice(0, 2000);
+    const text = (event.data || field.value).slice(0, 2000);
     field.value = '';
     compositionGuardRef.current = true;
     setTimeout(() => { compositionGuardRef.current = false; }, 0);
@@ -749,20 +789,13 @@ export function BrowserLiveView({ conversationId, hidden, toolbar, embedded, com
   const label = pageOrigin || page?.title || (status === 'ended' ? '세션 종료' : '연결 중…');
   const statusText = { connecting: '연결 중', live: '연결됨', reconnecting: '재연결 중…', ended: '세션 종료' }[displayStatus];
 
-  const controls = <header className="browser-live__bar">
-      <span className="browser-live__state" data-state={displayStatus} title={statusText} aria-label={statusText} role="img"/>
-      <span className="browser-live__url" title={page?.url ?? undefined}>{preview ? `포트 ${preview.port}` : label}</span>
+  const tools = <>
       {preview && <span className="preview-links"><button type="button" disabled={preview.busy} onClick={preview.close}>보기 종료</button></span>}
       {!observe && <>
       {!compact && !preview && !handoff && (article || !automatic) && <button type="button" className="browser-live__mac" onClick={() => setAutomatic(!automatic)}>
         {automatic ? '원본 보기' : '자동 보기'}
       </button>}
-      {!article && <>
-      <button type="button" className="browser-live__icon" aria-label="뒤로" title="뒤로" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'back' })}><ArrowLeft size={15}/></button>
-      <button type="button" className="browser-live__icon" aria-label="앞으로" title="앞으로" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'forward' })}><ArrowRight size={15}/></button>
-      {fixed === false && <button type="button" className="browser-live__icon" aria-label="넓은 화면" title={wide ? '화면 폭에 맞추기' : '넓은 화면으로 보기'} aria-pressed={wide} disabled={!ready} onClick={() => setWide(v => !v)}><MoveHorizontal size={15}/></button>}
-      <button type="button" className="browser-live__icon" aria-label="새로고침" title="새로고침" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'reload' })}><RotateCw size={15}/></button>
-      </>}
+      {!article && fixed === false && <button type="button" className="browser-live__icon" aria-label="넓은 화면" title={wide ? '화면 폭에 맞추기' : '넓은 화면으로 보기'} aria-pressed={wide} disabled={!ready} onClick={() => setWide(v => !v)}><MoveHorizontal size={15}/></button>}
       {logins.button}
       {!article && !handoff && !compact && <button type="button" className="browser-live__icon" aria-label="요소 선택" title="요소 선택" aria-pressed={inspecting} disabled={!ready}
         onClick={()=>setPicking(v=>!v)}><MousePointerSquareDashed size={16}/></button>}
@@ -770,9 +803,20 @@ export function BrowserLiveView({ conversationId, hidden, toolbar, embedded, com
         <Monitor size={15} aria-hidden="true"/>
       </button>}
       </>}
+    </>;
+  const controls = <header className="browser-live__bar" data-address={addressBar ? true : undefined}>
+      <span className="browser-live__state" data-state={displayStatus} title={statusText} aria-label={statusText} role="img"/>
+      {!addressBar && <span className="browser-live__url" title={page?.url ?? undefined}>{preview ? `포트 ${preview.port}` : label}</span>}
+      {!observe && !article && !hidden && <>
+      <button type="button" className="browser-live__icon" aria-label="뒤로" title="뒤로" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'back' })}><ArrowLeft size={15}/></button>
+      <button type="button" className="browser-live__icon" aria-label="앞으로" title="앞으로" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'forward' })}><ArrowRight size={15}/></button>
+      <button type="button" className="browser-live__icon" aria-label="새로고침" title="새로고침" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'reload' })}><RotateCw size={15}/></button>
+      </>}
+      {addressBar}
+      {!hidden && (addressBar ? <BrowserTools active={inspecting || wide}>{tools}</BrowserTools> : tools)}
     </header>;
   return <div className="browser-live" hidden={hidden} data-compact={compact || undefined} data-touch={touch || undefined}>
-    {!onInspectEnd && (toolbar && !hidden ? createPortal(controls, toolbar) : controls)}
+    {!onInspectEnd && (toolbar ? createPortal(controls, toolbar) : controls)}
     {logins.panel}
     {article && <article key={article.url} className="browser-article" aria-label="읽기 전용 본문" tabIndex={0}>
       {article.blocks.map(({ tag, text }, index) => {

@@ -22,6 +22,43 @@
 
 /* The streamed browser uses the same address affordance as a native tab.
    Leave the live viewport its full measure, especially over a phone keyboard. */
+.browser-live__bar[data-address] { gap: 2px; }
+.browser-live__bar[data-address] > .browser-live__icon, .browser-tools summary {
+  display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: none;
+  border-radius: var(--radius-control); color: var(--ghost-ink2); cursor: pointer;
+}
+.browser-live__bar[data-address] > button:enabled:hover,
+.browser-tools :is(summary, button):hover, .browser-tools[open] summary { background: var(--ghost-hover2); }
+.browser-tools { position: relative; flex: none; }
+.browser-tools summary::before { content: none; }
+.browser-tools summary::-webkit-details-marker { display: none; }
+.browser-tools .preview-links { display: block; margin: 0; }
+.browser-tools .preview-links button { text-decoration: none; }
+.browser-tools[data-active] summary { color: var(--ghost-signal-ink); }
+.browser-tools > div {
+  position: absolute; z-index: 6; top: calc(100% + 5px); right: 0; min-width: 174px;
+  padding: 4px; border: 1px solid var(--ghost-line); border-radius: var(--radius-control);
+  background: var(--ghost-surface); box-shadow: var(--shadow-card); max-height: 65dvh; overflow: auto;
+}
+.browser-tools > div button {
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%;
+  padding: 0 10px; height: 36px; font-size: 14px; border: 0; border-radius: var(--radius-control);
+}
+.browser-tools button[title]::after { content: attr(title); }
+.browser-live__bar > .browser-address {
+  display: flex; align-items: center; flex: 1; min-width: 0; margin-inline: 4px;
+  padding: 0 3px 0 10px; background: var(--ghost-inset); border-radius: var(--radius-control);
+  border: 1px solid transparent;
+}
+.browser-live__bar .browser-address:focus-within { border-color: var(--ghost-ink3); }
+.browser-live__bar .browser-address input { min-width: 0; width: 100%; font-size: 14px; outline: none; }
+.browser-live__bar .browser-address label svg,
+.browser-live__bar .browser-address:not(:focus-within, [aria-busy]) button { display: none; }
+.browser-live__bar .browser-address button { width: 28px; height: 28px; background: none; color: var(--ghost-ink); }
+@media (max-width: 56rem) {
+  .browser-live__bar .browser-address input { font-size: 16px; }
+  .browser-tools > div button { height: 44px; }
+}
 .browser-workspace > .browser-address {
   padding: 3px 4px 3px 15px; gap: 8px; min-width: 0; color: var(--ghost-ink2);
   border: 1px solid transparent; border-radius: var(--radius-pill); background: var(--ghost-inset);

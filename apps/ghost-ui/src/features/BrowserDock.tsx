@@ -104,6 +104,6 @@ export function BrowserDock({ conversation, coding, workActivity, visible, manua
     {scope && !watching && activity.connection && activity.connection !== '연결 중…' &&
       <p role="status" className="browser-dock__notice">Ghost 활동 · {activity.connection}</p>}
     {visible && error && <p role="alert">{error}</p>}
-    {remote && !error && (id ? <BrowserWorkspace nativeAvailable={isDesktopShell()} toolbar={available ? null : tabBar} paused={watching} key={id} conversationId={id} onClosed={() => setChecked({ id, remote: false })}/> : <p role="status">브라우저 연결 중…</p>)}
+    {remote && !error && (id ? <BrowserWorkspace nativeAvailable={isDesktopShell()} toolbar={tabBar} paused={watching} key={id} conversationId={id} onClosed={() => setChecked({ id, remote: false })}/> : <p role="status">브라우저 연결 중…</p>)}
   </aside></InspectionCoding.Provider>;
 }

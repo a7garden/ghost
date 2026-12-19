@@ -125,6 +125,7 @@ describe('keyInputOf', () => {
     expect(keyInputOf('a', 'KeyA', 2, 'down')).toEqual({ type: 'key', event: 'down', key: 'a', code: 'KeyA', modifiers: 2 });
     expect(keyInputOf('a', 'KeyA', 0, 'down', 65)).toEqual({ type: 'key', event: 'down', key: 'a', code: 'KeyA', text: 'a', modifiers: 0, keyCode: 65 });
     expect(keyInputOf(' ', 'Space', 0, 'up', 32)).toEqual({ type: 'key', event: 'up', key: ' ', code: 'Space', modifiers: 0, keyCode: 32 });
+    expect(keyInputOf('ㄲ', 'KeyR', 8, 'down')).toBeNull();
     expect(keyInputOf('ㅇ', 'KeyD', 0, 'down')).toBeNull(); // Hangul goes through the IME field
   });
 });

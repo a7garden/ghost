@@ -18,7 +18,7 @@ export interface ChromeViewportFramesOptions {
 }
 
 type Capture = ChromeViewportFrameRequest & { epoch: number };
-type Attachment = { targetId: string; sessionId: string };
+type Attachment = { targetId: string; sessionId: string; viewport?: ChromeViewportFrameRequest["viewport"] };
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
 // Native windows can be taller than a remote viewer on a portrait display.
@@ -262,7 +262,18 @@ export class ChromeViewportFrames {
       const cdp = await this.connection();
       if (!cdp || !this.current(capture)) return;
       const sessionId = await this.attach(cdp, capture);
-      if (!sessionId || !this.current(capture)) return;
+      const attachment = this.attachment;
+      if (!sessionId || !this.current(capture) || attachment?.sessionId !== sessionId) return;
+      // A clipped screenshot restores this CDP session's metrics, not the
+      // daemon's. Without them Chromium can silently lay out a 359px page
+      // at the Mac window minimum (500px) after the very first frame.
+      const viewport = capture.viewport;
+      if (viewport?.width !== attachment.viewport?.width || viewport?.height !== attachment.viewport?.height) {
+        if (viewport) await cdp.request("Emulation.setDeviceMetricsOverride", { ...viewport, deviceScaleFactor: 1, mobile: false }, sessionId);
+        else await cdp.request("Emulation.clearDeviceMetricsOverride", {}, sessionId);
+        attachment.viewport = viewport;
+        if (!this.current(capture) || this.attachment !== attachment) return;
+      }
       if (capture.mirrorUrl && this.options.onMirror && !this.mirrorSkipped) {
         const article = await readArticle(cdp, sessionId, capture.mirrorUrl).catch(() => null);
         if (!this.current(capture)) return;

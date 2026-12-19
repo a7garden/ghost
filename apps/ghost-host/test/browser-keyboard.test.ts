@@ -20,6 +20,25 @@ chromiumTest("live keyboard: a canvas gets physical keys, not a paste into the p
       await browser.input(ref, { type: "key", event: "down", key, code, keyCode, text: key });
       await browser.input(ref, { type: "key", event: "up", key, code, keyCode });
     };
+    // A clipped JPEG can have the right dimensions while the actual page
+    // still uses the Mac window's minimum width. Check CSS before typing.
+    let stop: (() => void) | undefined;
+    try {
+      const height = 660;
+      let expected = 0, painted = Promise.withResolvers<void>();
+      for (const width of [530, 359, 720]) {
+        expected = width;
+        painted = Promise.withResolvers<void>();
+        await browser.input(ref, { type: "viewport", width, height });
+        stop ??= await browser.live(ref, { maxFps: 30 }, event => {
+          if (event.type === "frame" && event.width === expected && event.height === height) painted.resolve();
+          if (event.type === "end") painted.reject(new Error("Live viewer ended before resize"));
+        });
+        await painted.promise;
+        expect(await evaluate("[innerWidth, matchMedia('(max-width: 400px)').matches]"))
+          .toMatchObject({ result: [width, width <= 400] });
+      }
+    } finally { stop?.(); }
     await evaluate("q.focus()");
     await press("a", "KeyA", 65);
     await browser.input(ref, { type: "text", text: "한글" });
