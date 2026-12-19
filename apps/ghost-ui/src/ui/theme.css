@@ -5,21 +5,21 @@
  */
 :root {
   color-scheme: light;
-  --ghost-ink: #000;
-  --ghost-input: #888;
-  --ghost-focus: #486cad;
+  --ghost-ink: var(--a7-ink);
+  --ghost-input: var(--a7-input);
+  --ghost-focus: var(--a7-focus);
   /* Text tiers keep WCAG AA (4.5:1) on page, canvas and surface; ink4 is decoration only. */
   --ghost-ink2: color-mix(in srgb, var(--ghost-ink) 76%, transparent);
-  --ghost-ink3: #626262;
+  --ghost-ink3: var(--a7-muted);
   --ghost-ink4: color-mix(in srgb, var(--ghost-ink) 22%, transparent);
-  --ghost-page: #fff;
-  --ghost-canvas: #fff;
+  --ghost-page: var(--a7-bg);
+  --ghost-canvas: var(--a7-bg);
   --ghost-surface: #ffffff;
   --ghost-raised: #ffffff;
-  --ghost-inset: #f7f7f7;
-  --ghost-hover: #ededed;
-  --ghost-hover2: #ededed;
-  --ghost-line: #e3e3e3;
+  --ghost-inset: var(--a7-soft);
+  --ghost-hover: var(--a7-hover);
+  --ghost-hover2: var(--a7-hover);
+  --ghost-line: var(--a7-line);
   --ghost-line-strong: #cdcdcd;
   --ghost-field: #ffffff;
   --ghost-stripe: color-mix(in srgb, var(--ghost-ink) 7%, transparent);
@@ -30,21 +30,21 @@
   --ghost-signal-ink: #41433d;
   --ghost-signal-tint: color-mix(in srgb, #51534c 9%, transparent);
   --ghost-amber: #f0a020;
-  --ghost-amber-ink: #884700;
+  --ghost-amber-ink: var(--a7-warning);
   --ghost-amber-tint: color-mix(in srgb, #f0a020 14%, transparent);
   --ghost-success: #1f9d55;
-  --ghost-success-ink: #106d3e;
+  --ghost-success-ink: var(--a7-success);
   --ghost-success-tint: color-mix(in srgb, #1f9d55 11%, transparent);
   --ghost-danger: #e0372f;
-  --ghost-danger-ink: #c02a23;
+  --ghost-danger-ink: var(--a7-red);
   --ghost-danger-tint: color-mix(in srgb, #e0372f 10%, transparent);
   --ghost-warning: var(--ghost-amber-ink);
   --ghost-warning-tint: var(--ghost-amber-tint);
   --ghost-accent: var(--ghost-signal);
   --ghost-accent-ink: var(--ghost-signal-ink);
   --ghost-accent-tint: var(--ghost-signal-tint);
-  --ghost-primary: var(--ghost-ink);
-  --ghost-primary-ink: #ffffff;
+  --ghost-primary: var(--a7-accent);
+  --ghost-primary-ink: var(--a7-bg);
 
   --ghost-composer-fill: #ffffff;
   --ghost-material-edge: rgb(255 255 255 / .85);
@@ -53,24 +53,24 @@
   --ghost-material-blur: blur(18px);
   --ghost-material-opacity: 86%;
   --ghost-composer-opacity: 93%;
-  --ghost-panel-radius: 20px;
+  --ghost-panel-radius: var(--a7-overlay-radius);
   --ghost-window-corner: 16px;
   --ghost-conversation-measure: 45rem;
-  --ghost-owner-message: #f4f4f4;
+  --ghost-owner-message: var(--a7-tint);
 
-  --ghost-space-1: 4px;
-  --ghost-space-2: 8px;
-  --ghost-space-3: 12px;
-  --ghost-space-4: 16px;
-  --ghost-space-5: 20px;
-  --ghost-space-6: 24px;
-  --ghost-space-8: 32px;
-  --ghost-space-10: 40px;
-  --ghost-space-16: 64px;
+  --ghost-space-1: var(--a7-space-4);
+  --ghost-space-2: var(--a7-space-8);
+  --ghost-space-3: var(--a7-space-12);
+  --ghost-space-4: var(--a7-space-16);
+  --ghost-space-5: var(--a7-space-20);
+  --ghost-space-6: var(--a7-space-24);
+  --ghost-space-8: var(--a7-space-32);
+  --ghost-space-10: var(--a7-space-40);
+  --ghost-space-16: var(--a7-space-64);
   --ghost-layout-content-max: 880px;
   --ghost-layout-document-max: 720px;
   --ghost-layout-settings-max: 720px;
-  --ghost-layout-settings-nav: 220px;
+  --ghost-layout-settings-nav: var(--a7-sidebar-width);
   --ghost-layout-page-gutter: clamp(16px, 4vw, 48px);
   --ghost-layout-page-gutter-compact: 16px;
   --ghost-layout-section-gap: 40px;
@@ -79,7 +79,7 @@
   --ghost-layout-field-gap: 8px;
   --ghost-layout-settings-row-min-height: 60px;
   --ghost-layout-settings-top-padding: 56px;
-  --ghost-control-height: 32px;
+  --ghost-control-height: var(--a7-md);
   --ghost-touch-target: 44px;
   --ghost-toolbar-height: 48px;
 
@@ -96,40 +96,24 @@
 }
 .dark {
   color-scheme: dark;
-  --ghost-ink: #fff;
-  --ghost-input: #737373;
-  --ghost-focus: #96b3e4;
-  --ghost-hover: #222;
-  --ghost-hover2: #222;
   --ghost-ink2: color-mix(in srgb, var(--ghost-ink) 76%, transparent);
-  --ghost-ink3: #aaa;
-  --ghost-page: #000;
-  --ghost-canvas: #000;
   --ghost-surface: #121212;
   --ghost-raised: #191919;
-  --ghost-inset: #121212;
   --ghost-field: #121212;
   --ghost-stripe-bg: #212120;
   --ghost-composer-fill: #121212;
   --ghost-material-edge: rgb(255 255 255 / .12);
   --ghost-material-depth: 0 2px 8px rgb(0 0 0 / .12), 0 14px 36px -18px rgb(0 0 0 / .5);
-  --ghost-owner-message: #222;
-  --ghost-line: #303030;
   --ghost-line-strong: #454545;
   --ghost-signal: #c6c7bd;
   --ghost-signal-ink: #e1e2da;
   --ghost-signal-tint: color-mix(in srgb, #c6c7bd 15%, transparent);
   --ghost-amber: #f5b13d;
-  --ghost-amber-ink: #f7bd5c;
   --ghost-amber-tint: color-mix(in srgb, #f5b13d 14%, transparent);
   --ghost-success: #3fcf7f;
-  --ghost-success-ink: #5ad893;
   --ghost-success-tint: color-mix(in srgb, #3fcf7f 13%, transparent);
   --ghost-danger: #ff6a62;
-  --ghost-danger-ink: #ff8a83;
   --ghost-danger-tint: color-mix(in srgb, #ff6a62 14%, transparent);
-  --ghost-primary: var(--ghost-ink);
-  --ghost-primary-ink: #000;
   --ghost-shadow-btn: 0 0 0 1px var(--ghost-line-strong);
   --ghost-shadow-card: 0 0 0 1px var(--ghost-line);
   --ghost-shadow-raised: 0 0 0 1px var(--ghost-line-strong), 0 16px 40px -18px rgba(0, 0, 0, .7);
@@ -189,7 +173,7 @@
   --shadow-inset-field: var(--ghost-shadow-inset-field);
 }
 @theme static {
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Pretendard Variable', system-ui, sans-serif;
+  --font-sans: var(--a7-font);
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   --text-micro: 11px;
   --text-micro--line-height: 1.35;
@@ -211,25 +195,27 @@
   --text-display--line-height: 1.12;
   --text-mono: 12px;
   --text-mono--line-height: 1.6;
-  --radius-chip: 7px;
-  --radius-control: 10px;
-  --radius-card: 14px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
-  --radius-composer: 18px;
+  --radius-chip: var(--a7-radius);
+  --radius-control: var(--a7-radius);
+  --radius-card: var(--a7-panel-radius);
+  --radius-lg: var(--a7-panel-radius);
+  --radius-xl: var(--a7-overlay-radius);
+  --radius-composer: var(--a7-overlay-radius);
   --radius-pill: 9999px;
-  --duration-fast: 140ms;
-  --duration-base: 220ms;
-  --duration-slow: 420ms;
+  --duration-fast: var(--a7-fast);
+  --duration-base: var(--a7-normal);
+  --duration-slow: var(--a7-slow);
   --ease-enter: cubic-bezier(.2, .8, .2, 1);
   --ease-exit: cubic-bezier(.6, 0, .4, 1);
   /* 2026.11.09 : no overshoot. A supervision tool settles; it does not bounce. The name stays so every caller keeps working. */
   --ease-spring: cubic-bezier(.16, 1, .3, 1);
 }
+/* A7 body text is 14px; retain the browser rem for zoom, touch targets and breakpoints. */
+html[data-a7-scope] { font-size: 100%; line-height: normal; }
 body {
+  font: var(--a7-body);
   background: var(--ghost-page);
   color: var(--ghost-ink);
-  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }

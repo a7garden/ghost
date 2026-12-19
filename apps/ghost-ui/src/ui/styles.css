@@ -1,4 +1,5 @@
-@layer theme, base, components, utilities;
+@layer theme, base, a7, components, utilities;
+@import "./a7-bridge.css" layer(a7);
 @import "@fontsource-variable/inter";
 /* 2026.11.09 : Inter has no Hangul. Without this, Windows drew Korean in Malgun Gothic, whose two weights collapsed 450/550/650. */
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { PencilLine } from 'lucide-react';
+import { ArrowUpLeft } from 'lucide-react';
 import './ConversationStart.css';
 
 /** A first turn belongs to the same reading column as the conversation it will become. */
@@ -18,8 +18,8 @@ export function ConversationStart({ title, mark, drafts, locked, onChoose, child
     </div>
     {children}
     {onChoose && drafts?.length ? <div className="conversation-start__drafts" role="group" aria-label="대화 시작 제안">
-      {drafts.map(draft => <button type="button" key={draft} disabled={locked} onClick={() => onChoose(draft)}>
-        <span>{draft}</span><PencilLine size={15} aria-hidden="true"/>
+      {drafts.map(draft => <button type="button" data-a7-action="secondary" key={draft} disabled={locked} onClick={() => onChoose(draft)}>
+        <span>{draft}</span><ArrowUpLeft size={16} aria-hidden="true"/>
       </button>)}
     </div> : null}
   </div>;

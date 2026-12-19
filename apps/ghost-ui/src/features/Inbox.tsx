@@ -254,6 +254,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
         <h2 id="queue-now" className={clear ? 'inbox__empty' : 'section-title'} ref={queueHeading} tabIndex={-1}>
           {clear ? <><Inbox size={18} aria-hidden="true"/>지금은 확인 요청이 없습니다.</> : isDeferred ? '나중에' : viewingOlder ? '이전 요청' : '확인 필요'}
         </h2>
+        {originPath && !batch && <a className="inbox__origin" href={`#${originPath}`}>원래 대화<ArrowUpRight size={14} aria-hidden="true"/></a>}
         {selected && deck.length > 1 && <nav className="inbox__pager" aria-label="결정 넘기기">
           <Button variant="ghost" size="icon" aria-label="이전 결정" title="이전 결정" disabled={index <= 0 || Boolean(batch || acting)} onClick={() => flip(-1)}><ChevronLeft aria-hidden="true"/></Button>
           <span role="status"><span className="sr-only">{`${deck.length}건 중 ${index + 1}번째`}</span><span aria-hidden="true">{index + 1} / {deck.length}</span></span>
@@ -288,7 +289,6 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
           onResolved={outcome => complete([selected.id], `${resolvedText(selected.kind, outcome)} · ${decisionHeading(selected, state)}`)}/>
       </div>}
       <div className="inbox__deck-tools">
-        {originPath && !batch && <a className="inbox__origin" href={`#${originPath}`}>원래 대화<ArrowUpRight size={14} aria-hidden="true"/></a>}
         {quick.length > 0 && !isDeferred && !batch && !unavailable && <Button size="sm" variant="ghost" disabled={Boolean(acting)}
           onClick={() => setBatch(new Set(quick.map(decision => decision.id)))}>추천대로 처리 {quick.length}</Button>}
         {selected && !batch && <div className="inbox__deck-side">

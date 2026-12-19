@@ -13,7 +13,10 @@ import { companionActivity, WorkShelf } from './WorkShelf';
 import './companion.css';
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
-const applyTheme = () => document.documentElement.classList.toggle('dark', systemDark.matches);
+const applyTheme = () => {
+  document.documentElement.dataset.a7Scope = systemDark.matches ? 'dark' : 'light';
+  document.documentElement.classList.toggle('dark', systemDark.matches);
+};
 applyTheme();
 systemDark.addEventListener('change', applyTheme);
 

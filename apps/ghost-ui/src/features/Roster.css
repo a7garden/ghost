@@ -24,7 +24,10 @@
     .conversations .roster-link svg { width: 20px; height: 20px; }
     .conversations .new-conversation { min-height: 44px; }
   }
-  .sidebar-recents .new-conversation { color: var(--ghost-ink2); }
+  .ghost-sidebar > .new-conversation {
+    flex: none; margin-block-end: var(--a7-space-12);
+    width: 100%;
+  }
   .ghost-sidebar .sidebar-recent {
     display: flex;
     justify-content: space-between;

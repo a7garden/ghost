@@ -30,8 +30,18 @@ The [design system](../../design.md) describes today's implementation. Existing 
 
 ## Visual language
 
-Ghost implements the A7 interaction patterns locally; the public build does not
-depend on a private UI distribution. Use [SearchField](src/ui/search-field.tsx)
+Ghost uses the [A7 1.0.0-rc.1 web bridge](src/ui/a7-bridge.css) in
+[styles.css](src/ui/styles.css), not the private package archive. Regenerate
+with `a7-migrate/scripts/bridge.mjs` and review the token diff. The three HTML
+roots own `data-a7-scope` so portals share the theme. Keep the browser rem
+and use A7 body text on body, not as the unit for responsive layouts.
+[Button](src/ui/button.tsx) and [Input](src/ui/input.tsx) use the bridge;
+Radix still owns selection and popup focus. Ghost owns draft recovery,
+approval actions and the distinction between running and waiting.
+New chat stays above the scrolling history. Suggested drafts focus the
+composer without sending. In the inbox, the original conversation link
+precedes the evidence and is separate from decisions.
+Use [SearchField](src/ui/search-field.tsx)
 for activity, history and settings. Keep query and visit restoration in the caller.
 [WorkStatusPicker](src/features/WorkViews.tsx) shows counts within the search
 and replaces the row with a dialog at 53rem of available board width.

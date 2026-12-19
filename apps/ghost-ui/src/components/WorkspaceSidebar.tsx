@@ -36,6 +36,7 @@ export function WorkspaceSidebar({ state, section, currentConversationId, select
   useScrollEdges(scrollRef, contentRef);
   return <>
     <Navigation label="작업실" className="ghost-sidebar min-h-0 flex-1">
+      {state && <NewConversation navigate={navigate}/>}
       <div className="sidebar-primary">
         <NavigationItem current={section === 'ghosts' && currentIndex < 0} onClick={() => navigate('/')}>
           <span className="sidebar-row-icon"><MessageCircle aria-hidden="true"/></span><span className="sidebar-row-label">{routeLabels.conversations}</span>
@@ -51,8 +52,7 @@ export function WorkspaceSidebar({ state, section, currentConversationId, select
       <div className="sidebar-scroll-frame">
         <div ref={scrollRef} className="sidebar-scroll">
           <div ref={contentRef}>
-            {state && <NavigationGroup label="최근 대화" labelHref="#/conversations" className="sidebar-recents"
-              action={<NewConversation navigate={navigate} iconOnly/>}>
+            {state && <NavigationGroup label="최근 대화" labelHref="#/conversations" className="sidebar-recents">
               {shown.map(({ row, name, project, status, path }) => <NavigationItem key={row.id} current={row.id === currentConversationId}
                 className="sidebar-recent" title={[project, name].filter(Boolean).join(' · ')} onClick={() => navigate(path)}>
                 <span className="sidebar-recent__copy">

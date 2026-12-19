@@ -16,7 +16,7 @@ The [product contract](docs/concept.md) is continuity: the owner can find the sa
 
 - **Window:** one continuous title bar and navigation surface; one opaque reading surface. On desktop the rail is 248px and the toolbar is 46px. A hairline and the reading surface’s leading top corner mark the join. No double frame around the sidebar and content. Preserve the real macOS window controls and drag area.
 - **Entry:** the app opens one Ghost conversation. With no provider or default model, an empty chat links to the missing setup step. The conversation list leads to other live and archived conversations. There is no home dashboard or assignee picker.
-- **Navigation:** the desktop [sidebar](apps/ghost-ui/src/components/WorkspaceSidebar.tsx) leads to 대화, pending 확인 요청, 활동, recent conversations and projects. The compact dock returns to the current conversation, opens 모아보기 (shortcuts above searchable history) or goes to 활동. Pending decisions and completed news are distinct. [Project navigation](docs/project-design.md) separates delegated Work from a coding session started by the owner.
+- **Navigation:** the desktop [sidebar](apps/ghost-ui/src/components/WorkspaceSidebar.tsx) keeps 새 대화 visible above 대화, pending 확인 요청, 활동, recent conversations and projects. The compact dock returns to the current conversation, opens 모아보기 (shortcuts above searchable history) or goes to 활동. Pending decisions and completed news are distinct. [Project navigation](docs/project-design.md) separates delegated Work from a coding session started by the owner.
 - **Settings:** a searchable directory and a reading column, not two more floating sheets. Selection uses neutral fill and weight; state icons retain their meaning. On a phone the index and detail are separate screens.
 - **Sections:** group independent tasks on rounded, opaque widget surfaces. Place them side by side when their content fits and stack them when it does not. Keep individual rows light: selection fills the row and strengthens its title, never its leading edge. A connector can still express a timeline or parent–child relationship.
 - **Right panes:** a browser session or Work thread has a named header and its own scroll. Keep the conversation present while both fit. On narrower layouts show the selected detail and return the reader to its trigger. Separate working conversations belong to the existing project splits, each with its own draft; opening a tool receipt must not open a terminal or change the selected pane.
@@ -26,7 +26,7 @@ The [product contract](docs/concept.md) is continuity: the owner can find the sa
 
 ## Tokens
 
-[`apps/ghost-ui/src/ui/theme.css`](apps/ghost-ui/src/ui/theme.css) is the source of truth. Do not add a parallel feature palette.
+[`apps/ghost-ui/src/ui/theme.css`](apps/ghost-ui/src/ui/theme.css) maps the [A7 bridge](apps/ghost-ui/src/ui/a7-bridge.css) to Ghost roles. Do not add a parallel feature palette.
 
 | Role | Light | Dark |
 | --- | --- | --- |
@@ -37,18 +37,18 @@ The [product contract](docs/concept.md) is continuity: the owner can find the sa
 | Composer · `--ghost-composer-fill` | `#ffffff` | `#121212` |
 | Text · `--ghost-ink` | `#000` | `#fff` |
 | Inverse primary · `--ghost-primary` | `#000` | `#fff` |
-| Owner’s direct message, before blending with canvas · `--ghost-owner-message` | `#f4f4f4` | `#222` |
+| Owner’s direct message, before blending with canvas · `--ghost-owner-message` | `#f4f4f4` | `#191919` |
 
-- **Type:** platform sans first, Pretendard fallback, 13px controls, 12px supporting text, 15px prompts and 16px replies in the main conversation. Use 12px monospace for commands and output. Use size and weight before adding a container or another label.
-- **Shape:** 4px spacing step. Rows and tool receipts use the 10px control corner. The desktop reading join uses 16px. Review panels use 20px, the shared composer 18px. Use continuous corners where supported, with a regular radius as the fallback. Reserve full pills for compact markers and floating controls.
-- **Material:** translucent neutral fills and an 18px backdrop blur mark review panels, composers and floating controls. The composer has no lift or glow; focus uses an outline and a thin signal marks active generation. Other reading planes, logs and list rows are opaque or flat. Blur is progressive enhancement: unsupported browsers, reduced transparency, high contrast, and forced colors retain solid surfaces and visible boundaries. No gradients or colored glow on the window frame.
+- **Type:** Pretendard Variable first, platform sans fallback, 13px controls, 12px supporting text, 15px prompts and 16px replies in the main conversation. Use 12px monospace for commands and output. Use size and weight before adding a container or another label.
+- **Shape:** 4px spacing step. Rows and tool receipts use the 7px control corner. The desktop reading join uses 16px. Inline panels use 12px, overlays and the shared composer 18px. Use continuous corners where supported, with a regular radius as the fallback. Reserve full pills for compact markers and floating controls.
+- **Material:** translucent neutral fills and an 18px backdrop blur mark review panels, composers and floating controls. The composer has no lift; text focus uses an A7 border and 2px halo and a thin signal marks active generation. Other reading planes, logs and list rows are opaque or flat. Blur is progressive enhancement: unsupported browsers, reduced transparency, high contrast, and forced colors retain solid surfaces and visible boundaries. No gradients or colored glow on the window frame.
 - **State:** blue for activity, amber for owner attention, red for errors, green for accepted results. Distinguish states with words or glyphs as well as color. Selection uses neutral fill and weight; keyboard focus has its own outline. The primary button reverses with the theme rather than turning blue.
 
 ## Row density
 
 | Surface | Minimum | Contents |
 | --- | --- | --- |
-| Wide, fine-pointer navigation | 32px (`--ghost-control-height`) | Keep the name legible alongside any status or pending count. |
+| Wide, fine-pointer navigation | 36px (`--ghost-control-height`) | Keep the name legible alongside any status or pending count. |
 | Phone conversation list, settings and touch navigation | 44px (`--ghost-touch-target`) | Use the full row as the target. Recent conversations lead with their names. A project label and an owner attention or activity state distinguish otherwise similar conversations. |
 
 Use these as minimums, not fixed heights. Let a waiting title use a second line, keep the same alignment across a roster, and preserve the full accessible name when the visual name truncates. Add space between groups rather than padding every row. Keep identity and selection readable without turning rows into cards or shrinking the touch target.

@@ -1,16 +1,16 @@
 @layer components {
-  .ghost-settings--frame { --ghost-layout-settings-top-padding: 24px; --ghost-layout-settings-nav: 190px; }
+  .ghost-settings--frame { --ghost-layout-settings-top-padding: 24px; --ghost-layout-settings-nav: var(--a7-sidebar-width); }
   .ghost-settings--frame .ghost-settings__content { padding-inline: clamp(16px, 2.6vw, 36px); }
-  .ghost-settings--frame .ghost-settings__page-title { margin: 0 0 16px; font-weight: 620; }
+  .ghost-settings--frame .ghost-settings__page-title { margin: 0 0 var(--a7-space-24); font: var(--a7-title); }
 
   /* Keep the directory quiet and give each family one reading column. */
-  .ghost-settings--frame .ghost-settings__navigation { padding: 24px 12px; }
+  .ghost-settings--frame .ghost-settings__navigation { padding: 24px 12px; background: var(--a7-soft); }
   .ghost-settings--frame .ghost-settings__search { margin-block-end: 12px; padding-inline-start: 9px; gap: 6px; }
   .ghost-settings--frame .ghost-settings__search-empty { margin: 12px 8px 0; color: var(--ghost-ink3); font-size: 13px; }
   .ghost-settings--frame .ghost-settings__section-list { gap: 0; }
   .ghost-settings--frame .ghost-settings__group-label { margin: 18px 8px 6px; }
   .ghost-settings--frame .ghost-settings__section {
-    min-height: 34px;
+    min-height: max(var(--a7-target), var(--a7-md));
     gap: 6px;
     padding: 4px 8px 4px 6px;
     border-radius: var(--radius-control);

@@ -39,14 +39,11 @@
   :is(.chat-layout > .ghost-conversation, .embedded-workspace) .ghost-composer__surface {
     border: 1px solid var(--ghost-line-strong);
     outline: none;
-    transition: border-color var(--duration-fast) ease;
+    transition: border-color var(--a7-fast), box-shadow var(--a7-fast);
   }
-  .embedded-workspace .ghost-composer__surface:focus-within {
-    border-color: color-mix(in srgb, var(--ghost-ink3) 62%, var(--ghost-line-strong));
-  }
-  /* The draft gets focus on entry. Don't give it the weight of a selected action. */
-  .chat-layout > .ghost-conversation .ghost-composer__surface:focus-within {
-    border-color: color-mix(in srgb, var(--ghost-ink3) 22%, var(--ghost-line-strong));
+  :is(.chat-layout > .ghost-conversation, .embedded-workspace) .ghost-composer__surface:has(.ghost-composer__textarea:focus) {
+    border-color: var(--a7-focus);
+    box-shadow: 0 0 0 var(--a7-focus-spread) color-mix(in srgb, var(--a7-focus) 16%, transparent);
   }
   @media (prefers-contrast: more) {
     .chat-layout > .ghost-conversation .ghost-composer__surface { outline: 1px solid var(--ghost-ink2); }

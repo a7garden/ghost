@@ -27,7 +27,7 @@
   .conversation-start__drafts {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
-    column-gap: 16px;
+    gap: var(--a7-space-8);
   }
   .conversation-start__drafts button {
     display: flex;
@@ -36,10 +36,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 9px 4px;
-    border: 0;
-    border-block-start: 1px solid var(--ghost-line);
-    background: none;
+    padding: 12px;
+    white-space: normal;
     color: var(--ghost-ink2);
     font: 500 var(--text-ui)/1.5 var(--font-sans);
     text-align: start;
@@ -47,7 +45,7 @@
     cursor: pointer;
   }
   .conversation-start__drafts svg { flex: none; color: var(--ghost-ink3); }
-  .conversation-start__drafts button:disabled { color: var(--ghost-ink3); cursor: default; }
+  .conversation-start__drafts button:disabled { color: var(--ghost-ink3); cursor: default; opacity: 1; }
   @media (hover: hover) {
     .conversation-start__drafts button:enabled:hover { color: var(--ghost-ink); background: var(--ghost-hover); }
   }
@@ -57,7 +55,7 @@
     min-height: 100%;
     align-content: center;
   }
-  .chat-layout .conversation-start { gap: 30px; margin: 12px auto; width: min(100%, 32rem); }
+  .chat-layout .conversation-start { gap: 30px; margin: 12px auto; width: min(100%, 36rem); }
   .conversation-brief { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; }
   .conversation-brief a {
     display: inline-flex; gap: 6px; align-items: center; min-height: 44px; padding: 0 8px;
@@ -69,7 +67,7 @@
   .chat-layout .conversation-start:has(.conversation-brief) { gap: 16px; }
   .chat-layout .conversation-start__lead { flex-direction: column; gap: 16px; text-align: center; }
   .chat-layout .conversation-start__mark { width: 72px; height: 72px; animation: rise-in var(--duration-slow) var(--ease-enter); }
-  .chat-layout .conversation-start__lead h2 { font-size: clamp(22px, 3vw, 30px); text-wrap: balance; }
+  .chat-layout .conversation-start__lead h2 { font: var(--a7-title); text-wrap: balance; }
   .conversation-start__setup { display: grid; justify-items: center; gap: 22px; }
   .conversation-start__setup p {
     margin: -12px auto 0; max-width: 27em; color: var(--ghost-ink2); text-align: center;
@@ -77,10 +75,14 @@
   }
   .conversation-start__setup a { min-height: 44px; padding-inline: 18px; font-size: var(--text-body); }
   .chat-setup { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-block: 12px; color: var(--ghost-ink2); word-break: keep-all; }
-  .chat-layout .conversation-start__drafts { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .chat-layout .conversation-start__drafts button {
-    min-height: 48px; padding-inline: 12px; font-size: var(--text-body); word-break: keep-all;
-    border: 0; border-radius: var(--radius-control); transition: background-color var(--duration-fast) ease;
+    align-items: flex-start; padding: var(--a7-space-16); font: var(--a7-body); word-break: keep-all;
+    border-radius: var(--a7-panel-radius);
+  }
+  .chat-layout .conversation-start__drafts svg { margin-top: 3px; }
+  @container (max-width: 34rem) {
+    .chat-layout .conversation-start__lead h2 { font: var(--a7-section); }
+    .chat-layout .conversation-start__drafts button { padding: var(--a7-space-12); }
   }
   .chat-layout .conversation-start__drafts button:enabled svg { color: var(--ghost-ink2); }
   .chat-layout .conversation-start__drafts button:enabled:is(:focus-visible, :active) { background: var(--ghost-hover); }

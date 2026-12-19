@@ -10,7 +10,7 @@ export function usePreferences() {
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => { setSystemDark(media.matches); const theme = preferences.theme === 'system' ? (media.matches ? 'dark' : 'light') : preferences.theme; document.documentElement.dataset.theme = theme; document.documentElement.classList.toggle('dark', theme === 'dark'); };
+    const apply = () => { setSystemDark(media.matches); const theme = preferences.theme === 'system' ? (media.matches ? 'dark' : 'light') : preferences.theme; document.documentElement.dataset.theme = theme; document.documentElement.dataset.a7Scope = theme; document.documentElement.classList.toggle('dark', theme === 'dark'); };
     apply(); media.addEventListener('change', apply);
     try { localStorage.setItem('ghost-ui:preferences', JSON.stringify(preferences)); setStorageError(''); } catch { setStorageError('이 브라우저에 표시 설정을 저장하지 못했습니다.'); }
     return () => media.removeEventListener('change', apply);
