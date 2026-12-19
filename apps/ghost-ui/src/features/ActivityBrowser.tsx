@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { Decision } from '@ghost/contract';
 import { Hand, MousePointer2 } from 'lucide-react';
 import { useHost } from '../host/context';
+import { desktopInvoke, isDesktopShell } from '../host/desktop';
+import { NativeBrowser } from './NativeBrowser';
 import { Button, InlineError } from '../ui';
 import { BrowserLiveView, type LiveInputQueue } from './BrowserLiveView';
 import type { Gesture } from './AgentCursor';
@@ -21,6 +23,16 @@ export function ActivityBrowser({ conversationId, action, gesture, transfer }: {
   const driving = !!transfer && local === transfer.id;
   const pending = transfer?.id;
   const reason = transfer && browserHandoffProposal(transfer);
+  const [native, setNative] = useState<{panel:string; tab:string; decision:string} | null>();
+  useEffect(() => {
+    if (!pending || !isDesktopShell()) return;
+    let current = true;
+    void desktopInvoke<{id:string}>('browser_tab', {action:'panel',key:''}).then(async ({id}) => {
+      const state = await client.browserPanel(id);
+      if (current) setNative(state.conversationId === conversationId ? {panel:id, tab:state.tab, decision:pending} : null);
+    }).catch(() => { if (current) setNative(null); });
+    return () => { current = false; };
+  }, [pending, conversationId, client]);
   // The ledger owns control across reconnects. Another device's handoff never
   // silently turns this device's read-only surface into an input target.
   useEffect(() => {
@@ -75,7 +87,10 @@ export function ActivityBrowser({ conversationId, action, gesture, transfer }: {
     {reason && !reason.ownerInitiated && <p className="agent-view__reason">{reason.reason}</p>}
     {error && <InlineError>{error}</InlineError>}
     <div className="agent-view__live" data-driving={driving || undefined} inert={busy}>
-      <BrowserLiveView conversationId={conversationId} observe={!driving} gesture={gesture} handoff={driving ? pending : undefined} queue={queue}/>
+      {driving && native && native.decision === pending
+        ? <NativeBrowser handoff visible={!busy} panel={native.panel} existing={native.tab} conversationId={conversationId}
+            tabBar={null} previewPorts={[]} onAttach={()=>{}} onPreview={()=>{}} onRetire={()=>{}}/>
+        : <BrowserLiveView conversationId={conversationId} observe={!driving} gesture={gesture} handoff={driving ? pending : undefined} queue={queue}/>}
     </div>
     {driving && <div className="agent-view__return">
       <input type="text" aria-label="Ghost에게 남길 말" placeholder="다음 지시 (선택)" maxLength={500}

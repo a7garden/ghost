@@ -113,7 +113,8 @@ test('Mac browser remembers one opt-out across reloads without prompting at laun
   expect((await opened).postDataJSON()).toMatchObject({nativeWindow:true,resumeCookies:false});
 });
 
-test('Mac previous tabs are lazy and localhost starts an independent native window', async ({page}) => {
+test('Mac previous tabs are lazy and localhost defaults to a shared native tab', async ({page}) => {
+  await page.route('**/api/browser/panel/state', r=>r.fulfill({json:{tab:'blank'}}));
   const {baseUrl} = readRunState();
   await page.addInitScript(()=>{ Object.defineProperty(window, '__TAURI_INTERNALS__', {value:{invoke:async (command:string)=>
     command==='browser_tab'?{id:'panel'}:false}}); });
@@ -127,6 +128,7 @@ test('Mac previous tabs are lazy and localhost starts an independent native wind
   await page.goto(baseUrl);
   await page.getByRole('button',{name:'작업 화면',exact:true}).click();
   await page.getByRole('button',{name:'이전 탭 2개 복원'}).click();
+  await page.getByRole('button',{name:'탭 목록 2개'}).click();
   await page.getByRole('tab',{name:'https://example.test/b'}).click();
   const address = page.getByRole('textbox',{name:'웹 주소'});
   await expect(address).toHaveValue('https://example.test/b');
@@ -134,10 +136,10 @@ test('Mac previous tabs are lazy and localhost starts an independent native wind
   await page.getByRole('button',{name:'새 탭 열기'}).click();
   await expect(page.getByRole('checkbox',{name:/세션 쿠키/})).toHaveCount(0);
   await address.fill('localhost:5173');
-  await page.getByRole('checkbox',{name:'독립 창에 개발자 도구도 열기'}).check();
+  await expect(page.getByRole('checkbox',{name:'독립 Chromium 창에서 열기'})).not.toBeChecked();
   await address.press('Enter');
   await expect.poll(()=>opens.length).toBe(1);
-  expect(opens[0]).toMatchObject({nativeWindow:true,openDevTools:true,resumeCookies:false,url:expect.stringMatching(/^http:\/\/localhost:5173/)});
+  expect(opens[0]).toMatchObject({embedded:'panel',resumeCookies:false,url:expect.stringMatching(/^http:\/\/localhost:5173/)});
 });
 
 test('an open work screen follows the selected chat without reusing an address draft', async ({ page }) => {

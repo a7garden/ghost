@@ -35,18 +35,20 @@ async function find(title: string, role = 'AXButton') {
     if (node) return { node, snapshot: data.snapshot_id };
     await Bun.sleep(250);
   }
-  throw Error(`Missing ${title}`);
+  const { data } = await observe();
+  throw Error(`Missing ${title}: ${JSON.stringify(data?.nodes?.filter((n:any)=>['AXRadioButton','AXPopUpButton','AXTextField','AXStaticText'].includes(n.role)).map((n:any)=>[n.role,n.title,n.value?.slice(0,90)]).slice(-10))}`);
 }
 async function action(title: string, role = 'AXButton', value?: string) {
-  const { node, snapshot } = await find(title, role);
-  const args = value ? ['set-value', target, String(node.id), value] : ['click', target, '--element', String(node.id)];
-  await Bun.spawn(['geist', ...args, '--snapshot', snapshot, '--no-prompt'], { stdout: 'ignore' }).exited;
+  const { node, snapshot } = await find(title, title.startsWith('탭 목록 ') ? 'AXPopUpButton' : role);
+  const args = value ? ['set-value', target, String(node.id), value] : ['click', target, '--background', '--element', String(node.id)];
+  assert.equal(await Bun.spawn(['geist', ...args, '--snapshot', snapshot, '--no-prompt'], { stdout: 'ignore' }).exited, 0, title);
   await Bun.sleep(400);
 }
 async function open(domain: string, title: string) {
   await action('웹 주소', 'AXTextField', domain);
   await action('이동');
-  await find(title, 'AXRadioButton');
+  await find('요소 선택', 'AXCheckBox');
+  console.log('Navigated', title);
 }
 async function live(path: string, domain: string) {
   const r = await api(path + '/live');
@@ -76,7 +78,7 @@ async function live(path: string, domain: string) {
   }
 }
 try {
-  await action('브라우저');
+  await action('작업 화면');
   // Seed a single synthetic cookie for a reserved domain. The real CEF context
   // must restore and re-encrypt it; no real login or third-party cookie is used.
   const state = await (await fetch(`http://127.0.0.1:${host.port}/api/state`, {
@@ -110,17 +112,23 @@ try {
   await action('새 탭 열기');
   await open('www.wikipedia.org', 'Wikipedia');
   await live(path, 'www.wikipedia.org');
+  await action('탭 목록 2개');
   await action('Example Domain', 'AXRadioButton');
   await live(path, 'example.org');
+  await action('탭 목록 2개');
   await action('Example Domain 닫기');
   await live(path, 'www.wikipedia.org');
-  await action('브라우저 닫기');
-  await action('브라우저');
+  await action('작업 화면 닫기');
+  await action('작업 화면');
+  await action('탭 목록 1개');
   await find('Wikipedia', 'AXRadioButton');
+  await action('탭 목록 1개');
   const r = await api(path + '/open', { url: 'https://example.com/' });
   assert.equal(r.status, 200);
-  await find('Example Domain', 'AXRadioButton');
   await live(path, 'example.com');
+  await action('탭 목록 1개');
+  await find('Example Domain', 'AXRadioButton');
+  await action('탭 목록 1개');
   const shot = await observe(true);
   assert.equal(
     await Bun.spawn(['sips', '-Z', '850', shot.artifacts[0], '--out', join(run, '../shell.png')], { stdout: 'ignore' })

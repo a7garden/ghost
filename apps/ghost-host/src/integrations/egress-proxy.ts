@@ -10,6 +10,8 @@ export interface EgressProxy {
 export interface EgressProxyOptions {
   /** Exclusive destination for an isolated, explicitly configured dev session. */
   previewPort?: number;
+  /** A shell starts offline. Its single-use lease selects exactly one network. */
+  panelDestination?: () => number | "public" | undefined;
   resolve?: (host: string) => Promise<{ address: string; family: number }[]>;
   /** Test seam; production always uses the shared private-address guard. */
   blocked?: (address: string) => boolean;
@@ -21,7 +23,7 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
   const blocked = options.blocked ?? blockedAddress;
   const sockets = new Set<Socket>();
   // Reuse connections for a dev module graph. Public requests stay one-shot.
-  const pool = options.previewPort ? new Agent({ keepAlive: true, maxSockets: 12, maxFreeSockets: 6, timeout: 10_000 }) : null;
+  let pool: Agent | undefined;
   let closing = false;
   const track = (socket: Socket) => {
     sockets.add(socket);
@@ -32,9 +34,12 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
   };
   async function target(url: URL) {
     if (closing || url.username || url.password) throw new Error("refused");
-    if (options.previewPort !== undefined) {
-      if (url.hostname !== "127.0.0.1" || Number(url.port) !== options.previewPort) throw new Error("refused");
-      return { host: "127.0.0.1", family: 4, port: options.previewPort };
+    const destination = options.panelDestination ? options.panelDestination() : options.previewPort ?? "public";
+    if (destination === undefined) throw new Error("refused");
+    if (destination !== "public") {
+      if (url.hostname !== "127.0.0.1" || Number(url.port) !== destination) throw new Error("refused");
+      pool ??= new Agent({ keepAlive: true, maxSockets: 12, maxFreeSockets: 6, timeout: 10_000 });
+      return { host: "127.0.0.1", family: 4, port: destination };
     }
     const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
     if (!host || BLOCKED_HOSTNAMES[host] || BLOCKED_SUFFIXES.some((suffix) => host.endsWith(suffix))) throw new Error("refused");

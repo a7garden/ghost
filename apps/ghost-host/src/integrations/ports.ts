@@ -237,7 +237,9 @@ export interface BrowserRunOptions {
   waitForSnapshot?: boolean;
   /** Tool-only notification. No keyboard, element or page data. */
   onPointer?: (point: { x: number; y: number; width: number; height: number; moving?: boolean }) => void;
-  /** A local Mac can request attachment only on an owner-initiated first open. */
+  /** Set only by an authorized direct browser_open, never from the HTTP body. */
+  preferPanel?: boolean;
+  /** Explicit binding to a local Mac tab. */
   embedded?: string;
   embeddedTab?: string;
   /** Explicit local owner action. Never implied by browser_open or a paired device. */
@@ -266,6 +268,7 @@ export interface BrowserPort {
   canPreviewPort?(port: number): boolean;
   protectHostPort?(port: number): void;
   registerPanel?(): Promise<{path:string;id:string;proxy:string}>;
+  panelState?(id: string, ready?: string): { tab: string; conversationId?: string; previewPort?: number };
   /** One command in the conversation's session. Secret material may only travel through `stdin`. */
   run(session: BrowserSessionRef, argv: string[], options?: BrowserRunOptions): Promise<BrowserCommandResult>;
   /** Observation only. Never emulate a watch by dispatching commands to another page. */

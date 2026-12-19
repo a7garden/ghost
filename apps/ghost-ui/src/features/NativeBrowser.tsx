@@ -8,6 +8,7 @@ import { BrowserSearch, webDestination, type SearchHit } from './BrowserSearch';
 import { useBrowserLogins } from './BrowserLogins';
 import { browserStatus } from './browserStatus';
 import { createPortal } from 'react-dom';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui';
 import './NativeBrowser.css';
 
 type Status = { statusEvents?: boolean; url: string | null; title: string | null; loading: boolean; back: boolean; forward: boolean; error: string | null };
@@ -16,7 +17,9 @@ const fresh = (): Tab => ({ key: crypto.randomUUID() });
 const invoke = (key: string, action: string, args?: Record<string, unknown>) => desktopInvoke<Status | null>('browser_tab', { key, action, ...args });
 
 /** The main Mac panel uses a native CEF child. React draws only the browser chrome. */
-export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach, previewPorts, onPreview }: {
+export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach, previewPorts, onPreview,
+  standby, existing, previewPort, onRetire, handoff = false }: {
+  standby?: string; existing?: string; previewPort?: number; onRetire(): void; handoff?: boolean;
   tabBar: HTMLElement | null; visible: boolean; panel: string; conversationId: string; onAttach(id: string): void; previewPorts: number[]; onPreview(): void;
 }) {
   const {client}=useHost();
@@ -25,7 +28,10 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
   const [separate, setSeparate] = useState(false);
   const [tools, setTools] = useState(false);
   const [inspectKey, setInspectKey] = useState<string>();
-  const [tabs, setTabs] = useState<Tab[]>(() => [fresh()]);
+  const [preview, setPreview] = useState(!!previewPort);
+  const [tabs, setTabs] = useState<Tab[]>(() => existing ? [{
+    key: existing, page: { url:null, title:null, loading:true, back:false, forward:false, error:null },
+  }] : [standby ? { key: standby } : fresh()]);
   const [index, setIndex] = useState(0);
   const tab = tabs[index] ?? tabs[0];
   const { key, page } = tab;
@@ -34,8 +40,8 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
   const presenting = !inspecting && (preparing === key || (!!page && !tab.hits));
   const empty = !tabs.some(t=>t.page);
   useEffect(() => { setInspectKey(undefined); }, [key,visible]);
-  const logins = useBrowserLogins(conversationId, visible && presenting ? page?.url : null, key);
-  const strip = useRef<HTMLDivElement>(null);
+  const logins = useBrowserLogins(conversationId, visible && presenting && !preview && !handoff ? page?.url : null, key);
+  const [showTabs, setShowTabs] = useState(false);
   const canvas = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const active = useRef(key);
@@ -61,19 +67,24 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
         setBusy(true);
         try {
           setInspectKey(undefined);
-          if ((empty && separate) || developmentAddress(url)) {
-            const dev = developmentAddress(url);
+          const dev = developmentAddress(url);
+          if (empty && (separate || (dev && tools))) {
             await client.browserOpen(conversationId, url, { nativeWindow: true, openDevTools: dev && tools, resumeCookies: !dev && resumeSessionCookies() });
             onPreview();
             return;
           }
           if (!page) {
             await invoke(key, 'prepare');
-            // Mount the blank native view now so the first paint need not wait
-            // for navigation to finish. Only Host can navigate the prepared tab.
-            setPreparing(key);
+            // The standby may just have been claimed by another conversation.
+            // Do not show it until Host has verified the binding.
+            if (key !== standby) setPreparing(key);
           }
-          await client.browserOpen(conversationId, url, { embedded: panel, tab: key, resumeCookies: resumeSessionCookies() });
+          await client.browserOpen(conversationId, url, { embedded: panel, tab: key, resumeCookies: !dev && resumeSessionCookies() });
+          if (dev) {
+            setPreview(true);
+            setTabs(items => items.filter(item => item.key === key));
+            setIndex(0);
+          }
           onAttach(conversationId);
           const status = await invoke(key, 'status');
           if (status) patch(key, { page: status, previous: undefined, hits: undefined, draft: undefined, error: undefined });
@@ -96,7 +107,8 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
     finally {opening.current=false;setBusy(false);}
   }
   function add() {
-    if (tabs.length >= 12 || opening.current) return;
+    if (preview || tabs.length >= 12 || opening.current) return;
+    setShowTabs(false);
     setTabs([...tabs, fresh()]);
     setIndex(tabs.length);
   }
@@ -107,18 +119,23 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
     opening.current=true;
     setBusy(true);
     try {
+      if (preview) {
+        await client.closePreview(conversationId);
+        onRetire();
+        return;
+      }
       if(i===index&&rest[next]?.page)await client.browserSelect(conversationId,panel,rest[next].key);
       // A rejected first navigation may already have allocated a blank view.
       if(tabs[i].page) await invoke(tabs[i].key,'close');
-      else await invoke(tabs[i].key,'close').catch(()=>{});
+      else if (tabs[i].key !== standby) await invoke(tabs[i].key,'close').catch(()=>{});
       setTabs(rest.length ? rest : [fresh()]);
       setIndex(next);
     } catch(reason){patch(key,{error:String(reason)});}
     finally {opening.current=false;setBusy(false);}
   }
   const shortcut = useEffectEvent((key: string) => {
-    if (!visible) return;
-    if (key === 'l') { field.current?.focus(); field.current?.select(); }
+    if (!visible || handoff) return;
+    if (key === 'l') { setShowTabs(false); field.current?.focus(); field.current?.select(); }
     if (key === 't') add();
     if (key === 'w') close(index);
     if (key === 'r' && page) void command('reload');
@@ -143,7 +160,7 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
   useEffect(() => {
     const dispose = () => { void invoke('', 'dispose').catch(() => {}); };
     window.addEventListener('pagehide', dispose);
-    return () => { window.removeEventListener('pagehide', dispose); dispose(); };
+    return () => window.removeEventListener('pagehide', dispose);
   }, []);
   const pageReady = !!page;
   const watchReady = useRef<(() => void) | null>(null);
@@ -152,7 +169,7 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
   }, [pageReady]);
   useLayoutEffect(() => {
     if (!visible) return;
-    strip.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    setShowTabs(false);
     if (!presenting) {
       if (!tab.hits && !inspecting) field.current?.focus();
       return;
@@ -201,25 +218,33 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
       document.removeEventListener('visibilitychange', position);
       void invoke(key, 'hide').catch(() => {});
     };
-  }, [key, visible, presenting, Boolean(tab.hits)]);
+  }, [key, visible, presenting, Boolean(tab.hits), tabBar]);
   const error = tab.error || page?.error;
+  if (handoff) return <div className="native-browser">
+    {error && <p role="alert">{error}</p>}
+    <div className="native-viewport" ref={canvas}/>
+  </div>;
   return <div className="native-browser" hidden={!visible} onKeyDown={event => {
     if (event.key !== 'Escape' || event.nativeEvent.isComposing || (!tab.hits && (tab.draft === undefined || event.target !== field.current))) return;
     event.stopPropagation();
     if (!busy) patch(key, { draft: undefined, hits: undefined, error: undefined });
   }}>
     {visible && tabBar && createPortal(<div className="native-tabs">
-      <div ref={strip} role="tablist" aria-label="브라우저 탭">
+      <Popover open={showTabs} onOpenChange={setShowTabs}>
+        <PopoverTrigger asChild><button className="native-count" aria-label={`탭 목록 ${tabs.length}개`} title={page?.title || '탭 목록'}><span>{tabs.length}</span></button></PopoverTrigger>
+        <PopoverContent aria-label="브라우저 탭" className="native-tab-menu">
+      <div role="tablist" aria-label="브라우저 탭" aria-orientation="vertical">
         {tabs.map((item, i) => {
           const title = item.page?.title || item.page?.url || item.previous || '새 탭';
           return <div key={item.key} className="native-tab" data-selected={i === index || undefined}>
-            <button role="tab" aria-selected={i === index} title={title} disabled={busy} onClick={() => void select(i)}><Globe size={13}/><span>{title}</span></button>
-            <button aria-label={`${title} 닫기`} onClick={() => close(i)}><X size={13}/></button>
+            <button role="tab" aria-selected={i === index} title={title} disabled={busy} onClick={() => { setShowTabs(false); void select(i); }}><Globe size={13}/><span>{title}</span></button>
+            <button aria-label={preview ? '보기 종료' : `${title} 닫기`} title={preview ? '보기 종료' : undefined} onClick={() => close(i)}><X size={13}/></button>
           </div>;
         })}
       </div>
-      <button aria-label="새 탭 열기" title="새 탭 · ⌘T" disabled={tabs.length >= 12} onClick={add}><Plus size={17}/></button>
-    </div>, tabBar)}
+        </PopoverContent>
+      </Popover>
+      {!preview && <button aria-label="새 탭 열기" title="새 탭 · ⌘T" disabled={tabs.length >= 12} onClick={add}><Plus size={17}/></button>}
     <form className="native-address" aria-busy={busy} onSubmit={event => {
       event.preventDefault();
       const url = webDestination(field.current?.value ?? '');
@@ -238,6 +263,7 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
       {page && !tab.hits && <button type="button" aria-label="요소 선택" aria-pressed={inspecting} title="요소 선택"
         onClick={()=>setInspectKey(inspecting ? undefined : key)}><MousePointerSquareDashed size={16}/></button>}
     </form>
+    </div>, tabBar)}
     {logins.panel}
     {error && <p role="alert">{error}</p>}
     {tab.previous && !preparing && !tab.hits && <div className="preview-links">

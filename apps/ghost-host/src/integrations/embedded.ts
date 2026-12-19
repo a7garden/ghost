@@ -125,6 +125,16 @@ export class EmbeddedLease {
   private socket?: Socket;
   private bridge?: ReturnType<typeof relay>;
   private owner?: object;
+  readonly blank = crypto.randomUUID();
+  private prepared = false;
+  private network?: number | 'public';
+
+  ready(tab: string) {
+    if (!this.connected || tab !== this.blank) throw new CommandError('conflict', 'Mac 브라우저 탭이 변경되었습니다.');
+    if (!this.owner) this.prepared = true;
+  }
+  get available() { return this.connected && !this.owner && this.prepared; }
+  get destination() { return this.connected ? this.network : undefined; }
   private closed = false;
   private constructor(
     private readonly listener: ReturnType<typeof createServer>,
@@ -159,10 +169,11 @@ export class EmbeddedLease {
     });
     return lease;
   }
-  claim(owner: object) {
-    if (!this.socket || this.closed || (this.owner && this.owner !== owner))
+  claim(owner: object, destination: number | 'public' = 'public') {
+    if (!this.socket || this.closed || (this.owner && (this.owner !== owner || this.network !== destination)))
       throw new CommandError('conflict', '이 Mac 브라우저는 다른 대화에 연결되어 있습니다.');
     this.owner = owner;
+    this.network = destination;
     this.bridge ??= relay(this.socket);
   }
   get connected() {

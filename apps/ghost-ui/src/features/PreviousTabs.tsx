@@ -14,9 +14,13 @@ export function setResumeSessionCookies(enabled: boolean) {
 export function WindowChoice({ value, separate, setSeparate, tools, setTools }: {
   value: string; separate: boolean; setSeparate(value: boolean): void; tools: boolean; setTools(value: boolean): void;
 }) {
-  return developmentAddress(value)
-    ? <label className="browser-choice"><input type="checkbox" checked={tools} onChange={e=>setTools(e.target.checked)}/>독립 창에 개발자 도구도 열기</label>
-    : <label className="browser-choice"><input type="checkbox" checked={separate} onChange={e=>setSeparate(e.target.checked)}/>독립 Chromium 창에서 열기</label>;
+  return <>
+    <label className="browser-choice"><input type="checkbox" checked={separate} onChange={e=>{
+      setSeparate(e.target.checked);
+      if (!e.target.checked) setTools(false);
+    }}/>독립 Chromium 창에서 열기</label>
+    {separate && developmentAddress(value) && <label className="browser-choice"><input type="checkbox" checked={tools} onChange={e=>setTools(e.target.checked)}/>독립 창에 개발자 도구도 열기</label>}
+  </>;
 }
 
 /** Restoring a strip must not perform an unsolicited navigation. */

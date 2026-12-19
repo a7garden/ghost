@@ -524,7 +524,7 @@ export function createBrowserTools(core: Core, browser: BrowserPort, deps: { vau
       const origin = new URL(url).origin;
       const authorize = () => policyRead(core, s.conversation.id, { tool: "browser_open", target: { kind: "browser_origin", id: origin }, access: "read", reversible: true, external: false, amount: null }, api);
       authorize();
-      const data = await command(s, ["open", url], { authorize });
+      const data = await command(s, ["open", url], { authorize, preferPanel: s.conversation.kind === "direct" });
       const title = data && typeof data === "object" && "title" in data && typeof data.title === "string" ? data.title : "";
       const opened = data && typeof data === "object" && "url" in data && typeof data.url === "string" ? data.url : url;
       return pageText(`Opened ${opened}${title ? `, ${title}` : ""}`);

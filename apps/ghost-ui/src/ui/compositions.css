@@ -22,6 +22,17 @@
     .ghost-titlebar__slot--center > .chat-title-identity:has(.project-title) { max-width: 19rem; flex-shrink: 0.5; }
     .shell-actions { position: relative; margin-inline-end: var(--title-dock); }
     .shell-browser-action { display: flex; position: absolute; inset-inline-end: calc(-1 * var(--title-dock)); }
+    /* The dock already owns this part of the Mac title bar. Keep its
+       controls inside the aside for focus, shortcuts and resize handling. */
+    :root[data-desktop-shell] & {
+      .shell-browser-action { display: none; }
+      .browser-dock { padding-inline: 0; padding-bottom: 0; }
+      .browser-dock > header {
+        position: absolute; inset: auto 8px 100%; height: var(--ghost-toolbar-height, 48px);
+        z-index: 4; -webkit-app-region: no-drag;
+      }
+      .browser-dock > :not(header, .native-browser, .shell-splitter) { margin-inline: 12px; }
+    }
   }
 }
 .shell-body { display: flex; min-height: 0; flex: 1; }

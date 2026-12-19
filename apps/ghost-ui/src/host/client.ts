@@ -759,6 +759,13 @@ export class HostClient {
     return this.send<{ updated: number }>(command);
   }
 
+  /** Local shell only. A tab key is not a CDP endpoint or an input grant. */
+  browserPanel(panel: string, ready?: string) {
+    return this.json<{ tab: string; conversationId?: string; previewPort?: number }>('/api/browser/panel/state', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ panel, ready }),
+    });
+  }
+
   /** The browser sessions the host keeps, one per conversation, with any pending handoff question. */
   browserSessions(): Promise<{ sessions: BrowserSession[]; previewPorts?: number[] }> {
     return this.json('/api/browser/sessions');

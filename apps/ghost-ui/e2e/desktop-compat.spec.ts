@@ -126,7 +126,8 @@ test('panel widths follow the dividers and survive reopening and reload', async 
   await expect(page.locator('.browser-dock')).toBeHidden();
 });
 
-test('native tabs share the work screen header with panel controls', async ({ page }) => {
+test('native browser uses a single title row for tabs, navigation and panel controls', async ({ page }) => {
+  await page.route('**/api/browser/panel/state', r => r.fulfill({json:{tab:'blank'}}));
   await page.route('**/api/browser/sessions', route => route.fulfill({ json: { sessions: [] } }));
   await page.addInitScript(() => {
     Object.defineProperty(window, '__TAURI_INTERNALS__', { value: { invoke: async (command: string) =>
@@ -137,7 +138,12 @@ test('native tabs share the work screen header with panel controls', async ({ pa
   const dock = page.getByRole('complementary', { name: '작업 화면' });
   const add = dock.getByRole('button', { name: '새 탭 열기' });
   await add.click();
-  await expect(dock.getByRole('tab')).toHaveCount(2);
+  const menu = dock.getByRole('button', { name: '탭 목록 2개' });
+  await menu.click();
+  await expect(page.getByRole('tab')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  const field = (await dock.getByRole('textbox', {name:'웹 주소'}).boundingBox())!;
+  expect(field.y + field.height).toBeLessThanOrEqual(48);
   const close = dock.getByRole('button', { name: '작업 화면 닫기' });
   const a = (await add.boundingBox())!, b = (await close.boundingBox())!;
   expect(Math.abs(a.y + a.height / 2 - b.y - b.height / 2)).toBeLessThan(2);
@@ -148,6 +154,7 @@ test('native tabs share the work screen header with panel controls', async ({ pa
 
 test('the Mac browser shortcut opens a prepared tab without hiding it when navigation finishes', async ({ page }) => {
   await page.route('**/api/browser/sessions', route => route.fulfill({ json: { sessions: [] } }));
+  await page.route('**/api/browser/panel/state', r => r.fulfill({json:{tab:'blank'}}));
   await page.addInitScript(() => {
     const actions: string[] = [];
     Object.assign(window, { testBrowserActions: actions, __TAURI_INTERNALS__: {
@@ -176,11 +183,14 @@ test('the Mac browser shortcut opens a prepared tab without hiding it when navig
   await address.press('Enter');
   try {
     expect((await request).postDataJSON()).toMatchObject({ resumeCookies: true, embedded: 'panel' });
-    await expect.poll(events).toContain('show');
+    expect(await events()).toContain('prepare');
+    expect(await events()).not.toContain('show');
   }
   finally { finish(); }
   await expect(address).toHaveValue('https://example.test/');
-  await expect(page.getByRole('tab', { name: '테스트' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '탭 목록 1개' })).toHaveAttribute('title', '테스트');
+  await expect.poll(events).toContain('show');
+  expect((await page.locator('.native-viewport').boundingBox())!.y).toBe(48);
   expect(await events()).not.toContain('hide');
   await address.fill('바꾼 주소');
   await address.press('Escape');

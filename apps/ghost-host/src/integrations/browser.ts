@@ -67,7 +67,9 @@ interface LiveBridge {
 const expand = (path: string) => path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
 const nameFor = (id: string) => `ghost-${createHash("sha256").update(id).digest("hex").slice(0, 24)}`;
 interface Session {
-  preview?: { port: number; proxy: EgressProxy };
+  preview?: { port: number; proxy?: EgressProxy };
+  selectedTab?: string;
+  agentPanel?: boolean;
   onPointer?: BrowserRunOptions["onPointer"];
   embedded?: EmbeddedLease;
   /** Dedicated Chromium process, not a temporary headed handoff. */
@@ -140,11 +142,24 @@ export class AgentBrowser implements BrowserPort {
   private readonly key: string;
   private readonly sessionMap = new Map<string, Session>();
   private readonly panels = new Map<string, EmbeddedLease>();
+  panelState(id: string, ready?: string) {
+    const panel = this.panels.get(id);
+    if (!panel?.connected) throw new CommandError("conflict", "Mac 브라우저 연결이 종료되었습니다.");
+    if (ready) panel.ready(ready);
+    for (const session of this.sessionMap.values()) {
+      if (session.embedded === panel && session.selectedTab)
+        return { tab: session.selectedTab, conversationId: session.ref.conversationId, previewPort: session.preview?.port };
+    }
+    return { tab: panel.blank };
+  }
   async registerPanel(){
     if(this.stopping||this.panels.size>=3)throw new CommandError("conflict","Mac 브라우저를 연결할 수 없습니다.");
     this.ensureSocketDir();
-    const proxy=await (this.proxy??=createEgressProxy());
+    // CEF's proxy is process-wide. Never change a public context into a
+    // localhost context, or expose an unused panel to either network.
+    let proxy: EgressProxy | undefined;
     const panel=await EmbeddedLease.listen(this.socketDir,()=>{
+      void proxy?.close().catch(() => {});
       this.panels.delete(panel.id);
       if(this.stopping)return;
       for(const session of this.sessionMap.values()){
@@ -159,6 +174,8 @@ export class AgentBrowser implements BrowserPort {
         });
       }
     });
+    try { proxy = await createEgressProxy({ panelDestination: () => panel.destination }); }
+    catch (error) { panel.close(); throw error; }
     if(this.stopping||this.panels.size>=3){panel.close();throw new CommandError("conflict","Mac 브라우저가 종료되었습니다.");}
     this.panels.set(panel.id,panel);
     return {path:panel.path,id:panel.id,proxy:proxy.url};
@@ -652,6 +669,7 @@ export class AgentBrowser implements BrowserPort {
           if(!switched.ok||this.activeTab((await this.invoke(session,["tab","list"],{authorize})).data)?.id!==target.targetId)break;
           session.notice="The owner selected a different browser tab. Take a fresh snapshot before acting.";
         }
+        session.selectedTab = key;
         return;
       }
       await Bun.sleep(100);
@@ -666,14 +684,29 @@ export class AgentBrowser implements BrowserPort {
       options?.authorize?.();
       if (options?.nativeWindow && (!options.authorize || options.embedded || argv[0] !== "open" || (session.engine && !session.nativeWindow)))
         throw new CommandError("conflict", "독립 창은 브라우저를 처음 열 때 선택하세요.");
+      if (argv[0] === "open" && options?.preferPanel && options.authorize && !options.nativeWindow &&
+          !options.embedded && !session.engine && !session.embedded && !session.preview) {
+        const panel = [...this.panels.values()].find(candidate => candidate.available);
+        if (panel) options = { ...options, embedded: panel.id, embeddedTab: panel.blank };
+      }
       if (argv[0] === "open") {
         const preview = previewUrl(this, argv[1] ?? "");
         if (options?.openDevTools && (!options.nativeWindow || !preview || session.engine))
           throw new CommandError("conflict","개발자 도구는 새 개발 서버 창에서 열 수 있습니다.");
-        if (preview && (!options?.authorize || options.embedded || session.embedded || (session.engine && !session.preview)))
+        if (preview && (!options?.authorize || ((session.engine || session.embedded) && !session.preview)))
           throw new CommandError("conflict", "개발 서버는 별도 세션에서 엽니다. 새 대화에서 열어 주세요.");
         if (session.preview && session.preview.port !== Number(preview?.port))
           throw new CommandError("conflict", "현재 개발 서버를 닫은 뒤 다른 주소를 열어 주세요.");
+        if (options?.embedded && options.embeddedTab && options.authorize && !session.engine) {
+          const panel = this.panels.get(options.embedded);
+          if (!panel) throw new CommandError("conflict", "Mac 브라우저 연결이 종료되었습니다.");
+          panel.claim(session, preview ? Number(preview.port) : "public");
+          session.embedded = panel;
+          session.selectedTab = options.embeddedTab;
+          session.agentPanel = !!options.preferPanel;
+          session.headed = session.captureArmed = true;
+          if (preview) session.preview = { port: Number(preview.port) };
+        }
         if (preview && !session.preview) {
           const port = Number(preview.port);
           const proxy = await createEgressProxy({ previewPort: port });
@@ -692,16 +725,14 @@ export class AgentBrowser implements BrowserPort {
           // invoke() first bootstraps the daemon and trusted observer on a blank page.
         }
       }
-      if (session.preview && (options?.embedded || options?.sensitive || argv[0] === "tab" && argv[1] !== "list"))
+      if (session.preview && (options?.sensitive || argv[0] === "tab" && argv[1] !== "list"))
         throw new NoEffect("Use this development session only for its current server");
       if(options?.embedded){
         const panel=this.panels.get(options.embedded);
-        if(!panel||!options.embeddedTab||!options.authorize||(!session.embedded&&argv[0]!=="open")||session.engine&&session.embedded!==panel)
+        if(!panel || !options.embeddedTab || !options.authorize || session.embedded !== panel ||
+           (session.preview && session.selectedTab !== options.embeddedTab))
           throw new CommandError("conflict","이미 열린 브라우저를 사용하세요.");
-        panel.claim(session);
-        session.embedded=panel;
-        session.headed=true;
-        session.captureArmed=true;
+        session.captureArmed = true;
       }
       if(session.embedded && argv[0]==="tab" && argv[1]!=="list")throw new NoEffect("The owner selects and closes shared tabs in the Mac panel");
       // This decision is already authoritative and needs no live Chrome state.
@@ -726,7 +757,7 @@ export class AgentBrowser implements BrowserPort {
       }
       if(options?.embedded&&options.embeddedTab&&options.authorize){
         await this.selectPanelTab(session,options.embeddedTab,options.authorize);
-        if (session.embedded && !session.profile && argv[0] === "open") {
+        if (session.embedded && !session.agentPanel && !session.preview && !session.profile && argv[0] === "open") {
           await this.connectProfile(session, session.embedded.endpoint(session), session.panelTabs!.get(options.embeddedTab)!, options.authorize, options.resumeCookies);
         }
         if(argv[0]==="tab")return {ok:true,data:null,error:null};
@@ -1259,7 +1290,7 @@ export class AgentBrowser implements BrowserPort {
       }
     }
     if (reason && reason !== "engine_changed") {
-      void session.preview?.proxy.close().catch(() => {});
+      void session.preview?.proxy?.close().catch(() => {});
       session.profile?.close();
       clearTimeout(session.captureTimer); clearInterval(session.headedPoll);
       session.loginEpoch = (session.loginEpoch ?? 0) + 1; session.loginStarting = undefined;

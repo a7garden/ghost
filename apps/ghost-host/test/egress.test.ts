@@ -66,6 +66,21 @@ test("a preview admits only its exact HTTP and hot-reload destination and never 
   } finally { await proxy.close(); await local.stop(true); }
 });
 
+test("a standby panel has no network and a preview lease never reaches another origin", async () => {
+  const local = Bun.serve({hostname:"127.0.0.1",port:0,fetch:()=>new Response("preview")});
+  let destination: number | undefined;
+  const proxy = await createEgressProxy({panelDestination:()=>destination});
+  try {
+    expect((await through(proxy.url, local.url.href)).status).toBe(403);
+    destination = local.port!;
+    expect((await through(proxy.url, local.url.href)).body).toBe("preview");
+    expect((await through(proxy.url, "http://127.0.0.1:62062/")).status).toBe(403);
+    expect(await tunnel(proxy.url, "example.com:443")).toContain("403");
+    destination = undefined;
+    expect((await through(proxy.url, local.url.href)).status).toBe(403);
+  } finally { await proxy.close(); await local.stop(true); }
+});
+
 test("allowed HTTP and CONNECT use the checked literal without a second DNS lookup", async () => {
   const server = createServer((req, res) => { res.end(`proxied:${req.url}:${req.headers.host}`); });
   const listening = Promise.withResolvers<void>();

@@ -63,6 +63,14 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
     if (watch && request.method === "GET")
       return agentActivity(request, core, watch[1]!, !!browser?.sessions().some(s => s.conversationId === watch[1]), isAuthorized);
     if (!browser) throw new CommandError("unavailable", "the browser is not configured");
+    if (url.pathname === "/api/browser/panel/state" && request.method === "POST") {
+      if (!localOwner || !isAuthorized?.()) throw new CommandError("forbidden", "Mac 앱에서만 브라우저를 연결할 수 있습니다.");
+      const input = await body(request);
+      if (!input || typeof input !== "object" || !("panel" in input) || typeof input.panel !== "string" ||
+          ("ready" in input && typeof input.ready !== "string")) throw invalid("Invalid panel");
+      if (!browser.panelState) throw new CommandError("unavailable", "내장 브라우저에 연결할 수 없습니다.");
+      return json(browser.panelState(input.panel, "ready" in input ? input.ready as string : undefined));
+    }
     const open = /^\/api\/browser\/sessions\/([^/]{1,128})\/(open|select|search|inspect|previous)$/.exec(url.pathname);
     if (open && request.method === "POST") {
       const conversationId = decodeURIComponent(open[1]!);

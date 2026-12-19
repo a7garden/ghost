@@ -136,7 +136,7 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed, toolb
   const field = useRef<HTMLInputElement>(null);
   const [started, setStarted] = useState(false);
   const [nativeWindow, setNativeWindow] = useState(false);
-  const [separate, setSeparate] = useState(true);
+  const [separate, setSeparate] = useState(false);
   const [tools, setTools] = useState(false);
   const [embedded, setEmbedded] = useState<boolean>();
   const [ports, setPorts] = useState<number[]>([]);
@@ -168,7 +168,7 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed, toolb
         return;
       }
       const dev = developmentAddress(target);
-      const launch = nativeAvailable && (dev || separate) && !started && !live;
+      const launch = nativeAvailable && separate && !started && !live;
       await client.browserOpen(conversationId, target, launch ? {
         nativeWindow: true, openDevTools: dev && tools, resumeCookies: !dev && resumeSessionCookies(),
       } : {});
