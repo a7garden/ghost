@@ -20,13 +20,13 @@ export const oauthName = (kind: Provider['kind']) => OAUTH_ACCOUNT[kind];
 export const OAUTH_KINDS: ReadonlySet<Provider['kind']> = new Set(['openai', 'anthropic', 'zai', 'kimi', 'openrouter', 'xai', 'github_copilot']);
 
 export const uiTerms = {
-  inbox: '확인할 일',
+  inbox: '확인 요청',
   work: '맡긴 일',
   activity: '활동',
   goals: '목표',
   milestone: '이정표',
   workResults: '작업 결과',
-  schedules: '반복 작업',
+  schedules: '대화 예약',
   activities: '자동 활동',
   rules: '승인 규칙',
   metrics: '성과와 비용',
@@ -46,6 +46,7 @@ export const uiTerms = {
 
 export const routeLabels = {
   home: '홈',
+  workspace: '모아보기',
   conversations: '대화',
   settings: uiTerms.settings,
   inbox: uiTerms.inbox,

@@ -25,7 +25,7 @@ export function parseOutcome(text: string): Outcome | null {
 export interface WakeView { label: string; line: string; detail: string | null }
 
 const originLabel: Record<WakeOrigin, string> = {
-  work: '맡긴 일', child_result: '위임 결과', decision: '결정 전달', schedule: '반복 작업', verdict: '수정 요청', report: '보고',
+  work: '맡긴 일', child_result: '위임 결과', decision: '결정 전달', schedule: '대화 예약', verdict: '수정 요청', report: '보고',
 };
 
 const firstLine = (text: string) => text.split('\n').map(line => line.trim()).find(Boolean) ?? '';

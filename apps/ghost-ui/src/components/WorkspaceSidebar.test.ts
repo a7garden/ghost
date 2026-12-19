@@ -67,12 +67,12 @@ it('opens directly into the conversation and does not expose historical actors o
   const html = render({ section: 'ghosts' });
   expect(html).toMatch(/aria-current="page"[^>]*>[\s\S]*?>대화</);
   expect(html).not.toMatch(/>홈<|>메인<|>milo<|>sage<|Ghost 추가/);
-  expect(html).toContain('<span class="sr-only">확인 필요 </span>2');
+  expect(html).toContain('>확인 요청</span><span class="sidebar-count" data-tone="amber">2<span class="sr-only">건</span>');
 });
 
 it('only offers the decision shortcut when needed or already open', () => {
-  expect(render({ attentionCount: 0 })).not.toContain('>확인할 일<');
-  expect(render({ attentionCount: 0, section: 'inbox' })).toContain('>확인할 일<');
+  expect(render({ attentionCount: 0 })).not.toContain('>확인 요청<');
+  expect(render({ attentionCount: 0, section: 'inbox' })).toContain('>확인 요청<');
 });
 
 it('keeps the work ledger in primary navigation and marks it alone when open', () => {
@@ -80,7 +80,7 @@ it('keeps the work ledger in primary navigation and marks it alone when open', (
   const buttons = html.slice(html.indexOf('class="sidebar-primary"'), html.indexOf('class="sidebar-scroll-frame"')).split('</button>');
   expect(buttons[0]).toContain('>대화<');
   expect(html).not.toContain('>브라우저<');
-  expect(buttons[1]).toContain('>확인할 일<');
+  expect(buttons[1]).toContain('>확인 요청<');
   expect(buttons[2]).toContain('>활동<');
   expect(buttons[2]).toContain('aria-current="page"');
   expect(html.match(/aria-current="page"/g)).toHaveLength(1);
@@ -149,9 +149,9 @@ it('keeps owner attention on the inbox, not a Ghost roster', () => {
     createdAt: 1, startedAt: 1, endedAt: Date.now(), updatedAt: Date.now(),
   };
   const history = state({ works: [failed, { ...failed, id: 'failed-child', parentId: failed.id, ghostId: 'milo' }] });
-  expect(render({ state: history, attentionCount: 0 })).not.toContain('확인 필요 </span>');
+  expect(render({ state: history, attentionCount: 0 })).not.toContain('data-tone="amber"');
   const waiting = { ...history, decisions: [decision('d1', 'milo')] };
   const html = render({ state: waiting, attentionCount: 1 });
-  expect(html.match(/확인 필요 <\/span>1/g)).toHaveLength(1);
+  expect(html).toContain('>확인 요청</span><span class="sidebar-count" data-tone="amber">1<span class="sr-only">건</span>');
   expect(html).not.toContain('data-presence="attention"');
 });

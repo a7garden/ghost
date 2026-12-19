@@ -20,7 +20,7 @@ export function Conversations({ state, navigate }: { state: State; navigate(path
   const rows = conversationDirectory(state);
   const matches = rows.filter(({ name, project, ghost }) => !key || [name, project, ghost?.name].some(value => value && searchKey(value).includes(key)));
   return <Page className="conversations" width="reading" role="region" aria-labelledby="conversations-heading">
-    <nav className="roster-links" aria-label="작업실 바로가기">
+    <nav className="roster-links" aria-label="모아보기 바로가기">
       {destinations.map(([path, label, Icon]) => <a key={path} className="roster-link" ref={visit?.selectedId === path ? selectedRow : undefined} href={`#${path}`}
         onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); remember(path); navigate(path); } }}>
         <Icon size={17} aria-hidden="true"/>{label}

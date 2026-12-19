@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Plus } from 'lucide-react';
+import { ChevronRight, Plus } from 'lucide-react';
 import { Button, Page, PageHeader } from '../ui';
 import type { State, Work } from '@ghost/contract';
 import { LifecycleTrack, StateGlyph, glyphLabel, workGlyph } from '../components/agent';
@@ -111,7 +111,7 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
       </> : (term || filter !== '전체') && <span className="sr-only">{count}건</span>}
     </div>
     {attention.length > 0 && <section aria-labelledby="work-group-attention">
-      <h2 id="work-group-attention" className="work-group__label" data-attention>내 응답 대기 <span>{attention.length}</span></h2>
+      <h2 id="work-group-attention" className="work-group__label" data-attention>내 응답 대기 <span>작업 {attention.length}개</span></h2>
       {tree(attention)}
     </section>}
     {active.length > 0 && <section aria-labelledby="work-group-active">
@@ -151,7 +151,8 @@ export function WorkView({ state, navigate, filterGhostId, createRequested = fal
   const createButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (createRequested) setCreating(true); }, [createRequested]);
   const requests = pendingDecisions(state);
-  const recent = requests.filter(item => !isOlderRequest(item, now)).length;
+  const recent = requests.filter(item => !isOlderRequest(item, now));
+  const linked = recent.filter(item => item.workId).length;
   const waiting = new Map<string, string[]>();
   for (const decision of requests) {
     if (!decision.workId) continue;
@@ -170,18 +171,18 @@ export function WorkView({ state, navigate, filterGhostId, createRequested = fal
   return <Page className="work-board">
     <header className="work-board__toolbar">
       {!compact && <h1 className="work-board__title">{uiTerms.activity}</h1>}
-      <div className="work-board__actions">
-        {createAction}
-      </div>
+      <nav className="work-board__links" aria-label="활동 바로가기">
+        <a className="work-filter__choice" href="#/inbox?news=1">소식</a>
+        <a className="work-filter__choice" href="#/settings?tab=activities">자동화</a>
+        <a className="work-filter__choice" href={`#${workMetricsPath}`}>{uiTerms.metrics}</a>
+      </nav>
+      {createAction}
     </header>
-    <nav className="work-board__links" aria-label="활동 바로가기">
-      {!filterGhostId && requests.length > 0 && <a href="#/inbox" className="work-filter__choice" data-attention={recent > 0 || undefined}>
-        {recent ? `확인할 일 ${recent}건` : `이전 요청 ${requests.length}건`}
-      </a>}
-      <a className="work-filter__choice" href="#/inbox?news=1">소식</a>
-      <a className="work-filter__choice" href="#/settings?tab=activities">자동화</a>
-      <a className="work-filter__choice" href={`#${workMetricsPath}`}>{uiTerms.metrics}</a>
-    </nav>
+    {!filterGhostId && requests.length > 0 && <a href="#/inbox" className="work-board__requests" data-attention={recent.length > 0 || undefined}>
+      <strong>{recent.length ? `${uiTerms.inbox} ${recent.length}건` : `이전 요청 ${requests.length}건`}</strong>
+      {linked > 0 && linked < recent.length && <span>작업 관련 {linked}건 · 그 외 {recent.length - linked}건</span>}
+      <ChevronRight size={16} aria-hidden="true"/>
+    </a>}
     {filterGhostId && <Button variant="ghost" size="sm" onClick={() => navigate('/work')}>전체 활동</Button>}
     {!scoped.length && !creating && <div className="work-board__empty"><p>{filterGhostId ? '맡긴 일이 없습니다.' : '대화에서 맡긴 일과 자동 활동의 실행 기록이 여기에 표시됩니다.'}</p></div>}
     {creating && <WorkDispatch ghosts={ghosts} hasProjects={state.scopes.length > 0}

@@ -16,7 +16,7 @@ export function companionActivity(ghost: Ghost, state: State): CompanionActivity
   const decisions = pendingDecisions(state).filter(item => item.ghostId === ghost.id).sort((a, b) => a.createdAt - b.createdAt);
   const works = ghostLiveWork(state, ghost.id).sort((a, b) => Number(b.state === 'blocked') - Number(a.state === 'blocked'));
   const presence = ghostPresence(ghost, state);
-  return { decisions, works, summary: decisions.length ? `확인할 일 ${decisions.length}` : works.length ? `맡긴 일 ${works.length}` : presence.line, presence };
+  return { decisions, works, summary: decisions.length ? `확인 요청 ${decisions.length}` : works.length ? `맡긴 일 ${works.length}` : presence.line, presence };
 }
 
 export function WorkShelf({ ghost, state, activity, onOpen }: {
@@ -27,7 +27,7 @@ export function WorkShelf({ ghost, state, activity, onOpen }: {
     <div className="companion-work-scroll" tabIndex={0} aria-label="맡긴 일 목록">
       <h2 className="companion-work-heading">{ghost.name}</h2>
       {decisions.length > 0 && <div className="companion-work-group" data-attention="true">
-        <h3>확인할 일 <span>{decisions.length}</span></h3>
+        <h3>확인 요청 <span>{decisions.length}</span></h3>
         {decisions.map(decision => <button type="button" className="companion-work-row" key={decision.id} onClick={() => onOpen(`/inbox?decision=${encodeURIComponent(decision.id)}`)}>
           <span className="companion-work-title">{decisionHeading(decision, state)}</span><span className="companion-work-state">확인 필요</span>
         </button>)}

@@ -15,7 +15,27 @@
   }
   .work-board__links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ghost-space-1); }
   .work-board__links a { min-height: 36px; text-decoration: none; }
-  .work-board__links a[data-attention] { color: var(--ghost-amber-ink); font-weight: 600; }
+  .work-board__requests {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    min-height: 44px;
+    padding: 6px 7px;
+    border-block-end: 1px solid var(--ghost-line);
+    color: var(--ghost-ink2);
+    font-size: var(--text-ui);
+    text-decoration: none;
+  }
+  .work-board__requests:hover { background: var(--ghost-hover); }
+  .work-board__requests[data-attention] strong { color: var(--ghost-amber-ink); }
+  .work-board__requests span { font-size: var(--text-caption); }
+  .work-board__requests svg { margin-inline-start: auto; }
+  @container work-board (max-width: 25rem) {
+    .work-board__toolbar { column-gap: 4px; }
+    .work-board__links { gap: 0; }
+    .work-board__links a { padding-inline: 4px; min-width: 44px; justify-content: center; }
+  }
   @media (pointer: coarse) { .work-board__links a { min-height: 44px; } }
   .work-board__title {
     flex: 1 0 auto;
@@ -26,7 +46,6 @@
     letter-spacing: -.028em;
     font-weight: 600;
   }
-  .work-board__actions { display: flex; align-items: center; gap: var(--ghost-space-2); margin-inline-start: auto; }
   .work-board__scope { min-width: 0; padding-block: 2px var(--ghost-space-2); border-block-end: 1px solid var(--ghost-line); }
   .work-board__empty { display: grid; justify-items: start; gap: var(--ghost-space-2); padding-block: var(--ghost-space-3); color: var(--ghost-ink2); font-size: var(--text-ui); }
   .work-board__empty > p { margin: 0; }
@@ -284,7 +303,7 @@
     .work-detail .work-body:has(> .work-aside) { grid-template-columns: minmax(0, 1fr) clamp(11rem, 29%, 17.5rem); }
   }
   @media (pointer: coarse) {
-    .work-filter__choice, .work-board__actions > [data-slot="button"], .work-row__cancel, .work-row__open,
+    .work-filter__choice, .work-board__toolbar > [data-slot="button"], .work-row__cancel, .work-row__open,
     .work-detail .work-disclosure, .work-detail .work-fold > summary, .work-detail .work-bar__pending { min-height: 44px; }
   }
 }

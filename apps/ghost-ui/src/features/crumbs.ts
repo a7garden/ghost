@@ -33,7 +33,7 @@ export function crumbsFor(route: string, state: State | null): Crumb[] {
     case 'conversations':
       return [{ label: '대화 기록', path: null }];
     case 'workspace':
-      return [{ label: routeLabels.conversations, path: '/conversations' }, { label: '작업실', path: null }];
+      return [{ label: routeLabels.conversations, path: '/conversations' }, { label: routeLabels.workspace, path: null }];
     case 'inbox':
       return [{ label: uiTerms.activity, path: '/work' }, { label: uiTerms.inbox, path: null }];
     case 'mail':

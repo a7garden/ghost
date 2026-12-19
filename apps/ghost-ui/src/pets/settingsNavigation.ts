@@ -13,7 +13,7 @@ export const settingsPages = {
   approvals: page('승인', ShieldCheck, '자동 승인 직접 승인'),
   rules: page(uiTerms.rules, ListChecks),
   activities: page('자동화', Repeat2, uiTerms.activities),
-  schedules: page(uiTerms.schedules, Clock3, '예약'),
+  schedules: page(uiTerms.schedules, Clock3, '예약 반복 작업 일회성'),
   duty: page('근무 시간', BriefcaseBusiness, '근무 시간표 출근 퇴근'),
   connections: page(uiTerms.connections, PlugZap),
   vault: page('금고', KeyRound),

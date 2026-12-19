@@ -252,7 +252,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
       }}>
       <header className="inbox__deck-head">
         <h2 id="queue-now" className={clear ? 'inbox__empty' : 'section-title'} ref={queueHeading} tabIndex={-1}>
-          {clear ? <><Inbox size={18} aria-hidden="true"/>지금 확인할 일이 없습니다.</> : isDeferred ? '나중에' : viewingOlder ? '이전 요청' : '확인 필요'}
+          {clear ? <><Inbox size={18} aria-hidden="true"/>지금은 확인 요청이 없습니다.</> : isDeferred ? '나중에' : viewingOlder ? '이전 요청' : '확인 필요'}
         </h2>
         {selected && deck.length > 1 && <nav className="inbox__pager" aria-label="결정 넘기기">
           <Button variant="ghost" size="icon" aria-label="이전 결정" title="이전 결정" disabled={index <= 0 || Boolean(batch || acting)} onClick={() => flip(-1)}><ChevronLeft aria-hidden="true"/></Button>
@@ -264,7 +264,7 @@ export function InboxView({ state, navigate, focusDecisionId, focusNews = false 
       {error && <InlineError>{error}</InlineError>}
       {unavailable ? <div className="inbox__empty">
         <Banner variant="info">{unavailable}</Banner>
-        <Button variant="ghost" size="sm" onClick={() => select()}>확인할 일로 돌아가기</Button>
+        <Button variant="ghost" size="sm" onClick={() => select()}>확인 요청으로 돌아가기</Button>
       </div> : !selected && !clear && <p className="inbox__empty">{older.length ? '최근 7일 동안 새로 들어온 확인 요청이 없습니다.' : '미뤄 둔 결정만 남았습니다.'}</p>}
       {selected && <div key={selected.id} id={`queue-card-${selected.id}`} className="inbox__evidence" data-deck-card
         hidden={Boolean(batch)} inert={acting === selected.id}

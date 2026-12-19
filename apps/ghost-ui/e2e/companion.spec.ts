@@ -98,9 +98,9 @@ test('work disclosure supports keyboard, Escape, hover departure and idle', asyn
 
 test('owner decisions lead the roster and open their own destination', async ({ page }) => {
   await openPet(page, 2, true);
-  await expect(page.locator('.companion-summary')).toHaveText(/확인할 일/);
+  await expect(page.locator('.companion-summary')).toHaveText(/확인 요청/);
   await expandPet(page);
-  await expect(page.locator('.companion-work-group').first()).toContainText('확인할 일');
+  await expect(page.locator('.companion-work-group').first()).toContainText('확인 요청');
   await page.locator('.companion-work-group').first().getByRole('button').first().click();
   await expect.poll(() => page.evaluate(() => window.petCommands.find(item => item.command === 'focus_main')?.args?.route)).toMatch(/^\/inbox\?decision=/);
 });

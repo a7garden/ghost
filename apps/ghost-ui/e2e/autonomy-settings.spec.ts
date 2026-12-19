@@ -180,8 +180,8 @@ test.describe('Connection and activity edits', () => {
     const startAt = await page.evaluate(value => new Date(value).getTime(), starts);
     try {
       await page.goto(`${readRunState('activities').baseUrl}/#/settings?tab=schedules`);
-      await page.getByRole('button', { name: '반복 작업 예약', exact: true }).click();
-      const create = page.getByRole('form', { name: '반복 작업 예약', exact: true });
+      await page.getByRole('button', { name: '예약 추가', exact: true }).click();
+      const create = page.getByRole('form', { name: '예약 추가', exact: true });
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await create.getByRole('combobox', { name: '실행 방식', exact: true }).selectOption('every');
       await create.getByLabel('시작 시각', { exact: true }).fill(starts);
@@ -199,8 +199,8 @@ test.describe('Connection and activity edits', () => {
       const row = page.getByRole('article').filter({ hasText: original });
       await row.getByText('예약 시각', { exact: true }).click();
       await expect(row).toContainText('35분마다');
-      await row.getByRole('button', { name: '반복 작업 편집', exact: true }).click();
-      const edit = page.getByRole('form', { name: '반복 작업 편집', exact: true });
+      await row.getByRole('button', { name: '예약 편집', exact: true }).click();
+      const edit = page.getByRole('form', { name: '예약 편집', exact: true });
       await expect(edit.getByLabel('시작 시각', { exact: true })).toHaveValue(starts);
       await edit.getByRole('textbox', { name: '실행할 내용', exact: true }).fill(revised);
       await edit.getByRole('button', { name: '저장', exact: true }).click();

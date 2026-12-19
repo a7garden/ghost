@@ -31,7 +31,7 @@ it('names each host wake in a line and keeps the Ghost-facing text as the detail
 });
 
 it('falls back to the first line of an unknown wake under its origin', () => {
-  expect(describeWake('schedule', '아침 브리핑\n\n어제 일 정리')).toEqual({ label: '반복 작업', line: '아침 브리핑', detail: '아침 브리핑\n\n어제 일 정리' });
+  expect(describeWake('schedule', '아침 브리핑\n\n어제 일 정리')).toEqual({ label: '대화 예약', line: '아침 브리핑', detail: '아침 브리핑\n\n어제 일 정리' });
 });
 
 it('shows a self-directed wake as the Ghost\'s own plan, or the project that woke it early', () => {

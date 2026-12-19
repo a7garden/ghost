@@ -42,7 +42,7 @@ export function WorkspaceSidebar({ state, section, currentConversationId, select
         </NavigationItem>
         {(attentionCount > 0 || section === 'inbox') && <NavigationItem current={section === 'inbox'} onClick={() => navigate('/inbox')}>
           <span className="sidebar-row-icon"><Inbox aria-hidden="true"/></span><span className="sidebar-row-label">{uiTerms.inbox}</span>
-          {attentionCount > 0 && <span className="sidebar-count" data-tone="amber"><span className="sr-only">확인 필요 </span>{attentionCount}</span>}
+          {attentionCount > 0 && <span className="sidebar-count" data-tone="amber">{attentionCount}<span className="sr-only">건</span></span>}
         </NavigationItem>}
         <NavigationItem current={section === 'work'} onClick={() => navigate('/work')}>
           <span className="sidebar-row-icon"><BriefcaseBusiness aria-hidden="true"/></span><span className="sidebar-row-label">{uiTerms.activity}</span>

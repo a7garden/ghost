@@ -128,19 +128,19 @@ test('settings group automation, approvals and model combinations without losing
   const row = info.project.name === 'iphone' ? 'button' : 'tab';
   const automation = directory.getByRole(row, { name: '자동화', exact: true });
   await expect(automation).toBeVisible();
-  for (const name of ['근무 시간', '반복 작업', '승인 규칙', '모델 조합', '음성', '연결 상태', '성과와 비용', '하네스 가져오기']) {
+  for (const name of ['근무 시간', '대화 예약', '승인 규칙', '모델 조합', '음성', '연결 상태', '성과와 비용', '하네스 가져오기']) {
     await expect(directory.getByRole(row, { name, exact: true })).toHaveCount(0);
   }
   await automation.click();
   const parts = page.getByRole('navigation', { name: '자동화 세부 설정' });
   await expect(parts.getByRole('link', { name: '자동 활동', exact: true })).toHaveAttribute('aria-current', 'page');
-  await parts.getByRole('link', { name: '반복 작업', exact: true }).click();
-  await expect(page.getByRole('button', { name: '반복 작업 예약', exact: true })).toBeVisible();
+  await parts.getByRole('link', { name: '대화 예약', exact: true }).click();
+  await expect(page.getByRole('button', { name: '예약 추가', exact: true })).toBeVisible();
   await parts.getByRole('link', { name: '근무 시간', exact: true }).click();
   await expect(page.getByRole('switch', { name: '시간표 사용' })).toBeVisible();
   await expect(page.getByRole('button', { name: '퇴근하기', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '뒤로', exact: true }).click();
-  await expect(parts.getByRole('link', { name: '반복 작업', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(parts.getByRole('link', { name: '대화 예약', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.goto(`${baseUrl}/#/settings?tab=appearance`);
   await expect(page.getByRole('radiogroup', { name: '테마' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: '받아 볼 언어' })).toBeVisible();
@@ -270,7 +270,7 @@ for (const theme of ['light', 'dark'] as const) test(`project status stays align
   const sidebar = page.locator('.shell-sidebar .ghost-sidebar');
   const project = sidebar.locator('.sidebar-project').filter({ hasText: longName });
   const pending = project.locator('.sidebar-count[data-tone="amber"]');
-  const inbox = sidebar.getByRole('button', { name: /확인할 일/ }).locator('.sidebar-count');
+  const inbox = sidebar.getByRole('button', { name: /확인 요청/ }).locator('.sidebar-count');
   await expect(project.getByText('일시 중지')).toBeVisible();
   await expect(pending).toHaveText('확인 필요 1');
   await expect(project.locator('.sidebar-count:not([data-tone])')).toHaveText('맡긴 일 진행 중 1');
@@ -381,7 +381,7 @@ test('a wide reply exposes copy in the gutter without adding transcript height',
 test('command search opens the completed work result by title', async ({ page }) => {
   const state = await openScreen(page, { name: 'project', route: seed => `/scopes/${seed.scopeId}`, waits: () => ['비행 기록'] }, 'light');
   await page.getByRole('button', { name: '명령 검색', exact: true }).click();
-  const search = page.getByRole('combobox', { name: /맡긴 일, 확인할 일 검색/ });
+  const search = page.getByRole('combobox', { name: /맡긴 일, 확인 요청 검색/ });
   await search.fill('주간 보고 초안');
   await expect(page.getByRole('option', { name: '주간 보고 초안', exact: true })).toBeVisible();
   await search.press('Enter');
@@ -498,7 +498,7 @@ for (const theme of ['light', 'dark'] as const) {
           await capture(page, 'ghost-design-dialog', theme, info.project.name);
           await page.getByRole('dialog').getByRole('button', { name: '닫기', exact: true }).last().click();
         }
-        const trigger = { schedules: '반복 작업 예약', activities: '활동 만들기' }[tab];
+        const trigger = { schedules: '예약 추가', activities: '활동 만들기' }[tab];
         if (trigger) {
           if (tab === 'schedules') await page.clock.setFixedTime(new Date('2026-11-09T09:00:00.000Z'));
           await page.getByRole('button', { name: trigger, exact: true }).click();

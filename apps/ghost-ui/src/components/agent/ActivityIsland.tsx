@@ -53,7 +53,7 @@ export function ActivityIsland({ state, navigate, inline = false, attentionOnly 
     ...works.filter(work => work.state !== 'blocked').map(work => ({ id: work.id, glyph: work.state as GlyphState, title: work.title,
       meta: names.get(work.ghostId) ?? 'Ghost', at: work.updatedAt, go: go(`/work/${encodeURIComponent(work.id)}`) })),
   ];
-  // The amber count is decisions plus blocked work, wider than the sidebar's 확인할 일 (decisions only): say so.
+  // The amber count is decisions plus blocked work, wider than the sidebar's 확인 요청 (decisions only): say so.
   const asksDetail = blocked ? countDecisions ? `결정 ${decisions.length} · 막힌 일 ${blocked}` : `막힌 일 ${blocked}` : '';
   const summary = [asks ? `확인 필요 ${asks}${asksDetail ? ` (${asksDetail})` : ''}` : '', moving ? `진행 중 ${moving}` : ''].filter(Boolean).join(', ');
 
@@ -63,16 +63,16 @@ export function ActivityIsland({ state, navigate, inline = false, attentionOnly 
     {!attentionOnly && running.length > 0 && <IslandGroup title="진행 중" entries={running} now={now}
       more={inline ? undefined : { label: uiTerms.activity, go: go('/work') }}/>}
   </>;
-  if (inline) return <section className="chat-dock__workspace" aria-label="작업실 현황">{live}{groups}</section>;
+  if (inline) return <section className="chat-dock__workspace" aria-label="활동 요약">{live}{groups}</section>;
   return <>{live}<Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      <button type="button" className="island" data-attention={asks > 0 || undefined} aria-label={`작업실 현황: ${summary}`} title={`작업실 현황 · ${summary}`}>
+      <button type="button" className="island" data-attention={asks > 0 || undefined} aria-label={`활동 요약: ${summary}`} title={`활동 요약 · ${summary}`}>
         <Activity size={16} aria-hidden="true"/>
         {asks > 0 && <span className="island__count" data-tone="amber"><i aria-hidden="true"/>{asks}</span>}
         {moving > 0 && <span className="island__count" data-tone="signal"><i aria-hidden="true"/>{moving}</span>}
       </button>
     </PopoverTrigger>
-    <PopoverContent side="bottom" align="center" sideOffset={8} aria-label="작업실 현황" className="island-panel w-[min(380px,calc(100vw-16px))] p-1.5">
+    <PopoverContent side="bottom" align="center" sideOffset={8} aria-label="활동 요약" className="island-panel w-[min(380px,calc(100vw-16px))] p-1.5">
       {groups}
     </PopoverContent>
   </Popover></>;

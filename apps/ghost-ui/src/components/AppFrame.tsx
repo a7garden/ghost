@@ -84,7 +84,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
   </button>;
   const destinations = [
     { id: 'conversations', path: '/', label: routeLabels.conversations, icon: MessageCircle, sections: ['ghosts'] },
-    { id: 'workspace', path: '/conversations', label: '작업실', icon: PanelsTopLeft, sections: ['conversations', 'workspace', 'scopes', 'coding', 'goals', 'mail'] },
+    { id: 'workspace', path: '/conversations', label: routeLabels.workspace, icon: PanelsTopLeft, sections: ['conversations', 'workspace', 'scopes', 'coding', 'goals', 'mail'] },
     { id: 'work', path: '/work', label: routeLabels.work, icon: BriefcaseBusiness, sections: ['work', 'inbox'] },
   ];
   const settings = !desktop && <button type="button" className="shell-icon-button min-[56rem]:hidden" aria-label={routeLabels.settings} title={routeLabels.settings}
@@ -147,12 +147,12 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
             {(focusedCoding || focusedChat || overflow) && dockButtons}
             {overflow && <div className="shell-actions">{island}</div>}
             {focusedCoding || focusedChat || overflow ? <Popover open={toolsOpen} onOpenChange={setToolsOpen}>
-              <PopoverTrigger asChild><button type="button" className="shell-icon-button" aria-label="작업실 메뉴"><Ellipsis aria-hidden="true"/></button></PopoverTrigger>
-              <PopoverContent aria-label="작업실 메뉴">
+              <PopoverTrigger asChild><button type="button" className="shell-icon-button" aria-label="더보기 메뉴"><Ellipsis aria-hidden="true"/></button></PopoverTrigger>
+              <PopoverContent aria-label="더보기 메뉴">
                 {focusedChat && island}
                 <div className="workspace-menu__rows">
                   {duty}
-                  {focusedChat && <button type="button" onClick={() => { setToolsOpen(false); navigate('/workspace'); }}><PanelsTopLeft aria-hidden="true"/><span>작업실</span></button>}
+                  {focusedChat && <button type="button" onClick={() => { setToolsOpen(false); navigate('/workspace'); }}><PanelsTopLeft aria-hidden="true"/><span>{routeLabels.workspace}</span></button>}
                   <button type="button" onClick={() => { setToolsOpen(false); onPaletteOpenChange(true); }}><Search aria-hidden="true"/><span>명령 검색</span></button>
                   <button type="button" onClick={() => { setToolsOpen(false); navigate('/settings'); }}><Settings aria-hidden="true"/><span>설정</span></button>
                 </div>
@@ -183,7 +183,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
       {destinations.map(item => <button key={item.id} type="button" aria-current={item.sections.includes(section) ? 'page' : undefined} onClick={() => navigate(item.id === 'conversations' && chatPath ? chatPath : item.path)}>
         <span className="compact-dock__icon">
           <item.icon size={21} aria-hidden="true"/>
-          {item.id === 'work' && attentionCount > 0 && <span className="compact-dock__badge">{attentionCount}<span className="sr-only">개 확인 요청</span></span>}
+          {item.id === 'work' && !item.sections.includes(section) && attentionCount > 0 && <span className="compact-dock__badge">{attentionCount}<span className="sr-only">개 확인 요청</span></span>}
         </span>
         <span>{item.label}</span>
       </button>)}
@@ -196,7 +196,7 @@ export function AppFrame({ desktop, detached, macOSInset, location, island, port
       </DialogContent>
     </Dialog>}
     <CommandPalette items={commands} search={searchCommands} open={paletteOpen} onOpenChange={onPaletteOpenChange}
-      strings={{ ariaLabel: '명령', searchPlaceholder: 'Ghost, 화면, 맡긴 일, 확인할 일 검색…', emptyTitle: '일치하는 항목이 없습니다',
+      strings={{ ariaLabel: '명령', searchPlaceholder: 'Ghost, 화면, 맡긴 일, 확인 요청 검색…', emptyTitle: '일치하는 항목이 없습니다',
         emptyHint: '다른 이름이나 단어로 검색해 주세요.', closeLabel: '닫기',
         searching: '끝난 일 검색 중…', searchFailed: '끝난 일을 검색하지 못했습니다.' }}/>
   </div></BrowserDockContext.Provider>;

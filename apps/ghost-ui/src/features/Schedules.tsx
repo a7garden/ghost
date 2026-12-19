@@ -71,15 +71,15 @@ export function Schedules({ ghostId }: { ghostId?: string }) {
   };
   return <section className="settings-list-page" aria-label={uiTerms.schedules}>
     <div className="settings-list__lead">
-      {state && <p className="settings-list__verdict">{schedules.length ? `반복 작업 ${schedules.length}개` : '예약된 반복 작업 없음'}</p>}
+      {state && <p className="settings-list__verdict">{schedules.length ? `대화 예약 ${schedules.length}개` : '예약된 대화 없음'}</p>}
       {editor === null && <div className="settings-list__actions">
         {talkingGhost && <Button id={tellId} variant="ghost" type="button" onClick={() => setEditor('tell')}>{talkingGhost.name}에게 말하기</Button>}
-        <Button id={createId} variant="add" type="button" disabled={!state} onClick={() => setEditor('create')}>반복 작업 예약</Button>
+        <Button id={createId} variant="add" type="button" disabled={!state} onClick={() => setEditor('create')}>예약 추가</Button>
       </div>}
     </div>
     {error && !remove && <InlineError>{error}</InlineError>}
     {notice && <p className="m-0 text-caption text-success" role="status">{notice}</p>}
-    {!state ? <SkeletonRows label="반복 작업을 불러오는 중…" rows={2}/> : <>
+    {!state ? <SkeletonRows label="대화 예약을 불러오는 중…" rows={2}/> : <>
       {editor === 'create' && <ScheduleRuleEditor fixedGhostId={ghostId} onClose={closeEditor} onSave={async input => {
         await client.send({ type: 'schedule.create', ...input });
         closeEditor();
@@ -114,12 +114,12 @@ export function Schedules({ ghostId }: { ghostId?: string }) {
                 <div className="settings-list__actions">
                   {schedule.state !== 'done' && <>
                     {schedule.state === 'paused'
-                      ? <Button variant="ghost" size="sm" type="button" disabled={pending !== ''} onClick={() => void run(schedule.id, () => client.send({ type: 'schedule.update', scheduleId: schedule.id, paused: false }), '반복 작업을 재개했습니다.')}><Play size={14}/>재개</Button>
-                      : <Button variant="ghost" size="sm" type="button" disabled={pending !== ''} onClick={() => void run(schedule.id, () => client.send({ type: 'schedule.update', scheduleId: schedule.id, paused: true }), '반복 작업을 일시정지했습니다.')}><Pause size={14}/>일시정지</Button>}
-                    <Button id={`${controls}-${schedule.id}`} variant="ghost" size="icon" type="button" aria-label="반복 작업 편집"
+                      ? <Button variant="ghost" size="sm" type="button" disabled={pending !== ''} onClick={() => void run(schedule.id, () => client.send({ type: 'schedule.update', scheduleId: schedule.id, paused: false }), '대화 예약을 재개했습니다.')}><Play size={14}/>재개</Button>
+                      : <Button variant="ghost" size="sm" type="button" disabled={pending !== ''} onClick={() => void run(schedule.id, () => client.send({ type: 'schedule.update', scheduleId: schedule.id, paused: true }), '대화 예약을 일시정지했습니다.')}><Pause size={14}/>일시정지</Button>}
+                    <Button id={`${controls}-${schedule.id}`} variant="ghost" size="icon" type="button" aria-label="예약 편집"
                       disabled={pending !== '' || editor !== null} onClick={() => { setError(''); setEditor(schedule); }}><Pencil size={15}/></Button>
                   </>}
-                  <Button variant="ghost" size="icon" type="button" aria-label="반복 작업 삭제" disabled={pending !== ''} onClick={() => { setError(''); setRemove(schedule); }}><Trash2 size={15}/></Button>
+                  <Button variant="ghost" size="icon" type="button" aria-label="예약 삭제" disabled={pending !== ''} onClick={() => { setError(''); setRemove(schedule); }}><Trash2 size={15}/></Button>
                 </div>
               </div>
               <details className="settings-list__branch settings-list__disclosure">
@@ -129,12 +129,12 @@ export function Schedules({ ghostId }: { ghostId?: string }) {
             </article>}
         </li>)}</ul>}
     </>}
-    {remove && <Modal title="반복 작업 삭제" onClose={() => pending === '' && setRemove(undefined)}>
-      <p className="m-0">이 반복 작업을 삭제할까요? 예약된 실행도 함께 사라집니다.</p>
+    {remove && <Modal title="예약 삭제" onClose={() => pending === '' && setRemove(undefined)}>
+      <p className="m-0">이 대화 예약을 삭제할까요? 예약된 실행도 함께 사라집니다.</p>
       {error && <div className="mt-3"><InlineError>{error}</InlineError></div>}
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="outline" type="button" disabled={pending !== ''} onClick={() => setRemove(undefined)}>취소</Button>
-        <Button variant="destructive" type="button" disabled={pending !== ''} onClick={() => void run('delete', async () => { await client.send({ type: 'schedule.delete', scheduleId: remove.id }); setRemove(undefined); }, '반복 작업을 삭제했습니다.')}>삭제</Button>
+        <Button variant="destructive" type="button" disabled={pending !== ''} onClick={() => void run('delete', async () => { await client.send({ type: 'schedule.delete', scheduleId: remove.id }); setRemove(undefined); }, '대화 예약을 삭제했습니다.')}>삭제</Button>
       </div>
     </Modal>}
   </section>;
@@ -204,9 +204,9 @@ function ScheduleRuleEditor({ schedule, fixedGhostId, onClose, onSave }: {
     }
     setSaving(true); setError('');
     try { await onSave({ ghostId: ghostKey, prompt: prompt.trim(), spec }); }
-    catch (reason) { setError(ruleError(reason, schedule ? '반복 작업을 저장하지 못했습니다.' : '반복 작업을 예약하지 못했습니다.')); setSaving(false); }
+    catch (reason) { setError(ruleError(reason, schedule ? '대화 예약을 저장하지 못했습니다.' : '대화를 예약하지 못했습니다.')); setSaving(false); }
   };
-  return <form className="rule-sheet" data-editing aria-label={schedule ? '반복 작업 편집' : '반복 작업 예약'} aria-busy={saving} noValidate
+  return <form className="rule-sheet" data-editing aria-label={schedule ? '예약 편집' : '예약 추가'} aria-busy={saving} noValidate
     onKeyDown={event => ruleKeys(event, close)} onSubmit={event => { event.preventDefault(); void save(); }}>
     <div className="schedule-rule__timing">
       <select className="rule-blank" aria-label="실행 방식" value={mode} disabled={saving} autoFocus={!schedule}

@@ -300,9 +300,9 @@ function Shell() {
   const commandItems: CommandItem[] = state ? [
     { id: 'new-work', label: '일 맡기기', group: '실행', onSelect: go('/work?new=1') },
     { id: 'chat', label: routeLabels.conversations, group: '이동', onSelect: go('/') },
-    { id: 'chat-history', label: '대화 기록', group: '이동', onSelect: go('/conversations') },
-    { id: 'inbox', label: uiTerms.inbox, group: '이동', onSelect: go('/inbox') },
-    { id: 'work', label: uiTerms.activity, group: '이동', onSelect: go('/work') },
+    { id: 'chat-history', label: uiTerms.conversationHistory, keywords: [routeLabels.workspace, '작업실'], group: '이동', onSelect: go('/conversations') },
+    { id: 'inbox', label: uiTerms.inbox, keywords: ['확인할 일', '질문', '승인'], group: '이동', onSelect: go('/inbox') },
+    { id: 'work', label: uiTerms.activity, keywords: [uiTerms.work, '작업 기록'], group: '이동', onSelect: go('/work') },
     { id: 'mail', label: '메일', group: '이동', onSelect: go('/mail') },
     { id: 'goals', label: uiTerms.goals, group: '이동', onSelect: go('/goals') },
     { id: 'scopes', label: routeLabels.scopes, group: '이동', onSelect: go('/scopes') },
@@ -353,7 +353,7 @@ function Shell() {
   const decisionDrafts = useDecisionDrafts(state?.decisions);
   const setup = state && modelSetup(state);
   // Compact detail panes already introduce the full title in their own header.
-  const compactParent = compact && (section === 'conversations' ? '작업실' : section === 'ghosts' && params.has('thread') ? '스레드'
+  const compactParent = compact && (section === 'conversations' ? routeLabels.workspace : section === 'ghosts' && params.has('thread') ? '스레드'
     : section === 'work' && path.split('/')[2] ? '맡긴 일' : null);
   const setupInChat = section === 'ghosts' && openGhost?.isDefault && !openGhost.model && !directConversation?.model && !!directConversation;
   const openingChat = section === 'ghosts';

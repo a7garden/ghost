@@ -101,7 +101,7 @@ it('opens the exact deep-linked decision instead of the first card', () => {
 it('does not substitute an actionable pending decision for a stale deep link', () => {
   const markup = render('missing');
   expect(markup).toContain('이 결정을 확인할 수 없습니다.');
-  expect(markup).toContain('확인할 일로 돌아가기');
+  expect(markup).toContain('확인 요청으로 돌아가기');
   expect(markup).not.toContain('data-deck-card');
 });
 

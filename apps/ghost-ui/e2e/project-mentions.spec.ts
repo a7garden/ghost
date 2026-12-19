@@ -64,7 +64,7 @@ for (const viewport of [
       await expect(title).toHaveAccessibleName('비행 기록 맡긴 일');
       await expect(tools).toHaveCount(0);
       await expect(page.getByRole('link', { name: '에이전트에 지시' })).toHaveCount(0);
-      await expect(page.locator('.project__page').getByRole('region', { name: '확인할 일', exact: true })).toHaveCount(0);
+      await expect(page.locator('.project__page').getByRole('region', { name: '확인 요청', exact: true })).toHaveCount(0);
       await page.goBack();
       await expect(title).toHaveAccessibleName('비행 기록');
       // The seeded Work and its decision belong to no project, so this room neither lists them nor shows a progress strip.

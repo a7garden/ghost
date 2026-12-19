@@ -35,7 +35,7 @@ export const toolGroups: readonly { title: string; tools: readonly GhostTool[]; 
   { title: '메일', tools: [...MAIL_TOOLS] },
   { title: '스킬', tools: ['skill_read'] },
   { title: '문서', tools: ['document_scopes', 'document_list', 'document_read', 'document_propose'] },
-  { title: '반복 작업', tools: ['schedule_create', 'schedule_list', 'schedule_cancel'] },
+  { title: '대화 예약', tools: ['schedule_create', 'schedule_list', 'schedule_cancel'] },
   { title: '자동 활동', tools: ['activity_propose'] },
   { title: '구성', tools: ['scope_create', 'scope_update', 'scope_attach', 'scope_delete', 'slot_set', 'slot_delete', 'limits_set', 'rule_create', 'rule_update', 'rule_delete', 'rule_propose', 'mcp_create', 'mcp_update', 'mcp_delete', 'config_revert', 'config_history', 'metrics_read'] },
   { title: '목표', tools: ['goal_list', 'goal_propose', 'milestone_plan', 'milestone_update'] },

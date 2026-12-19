@@ -10,7 +10,7 @@ export function waitingDecisions(state: State): Decision[] {
   return [...currentDecisions(state)].sort((a, b) => a.createdAt - b.createdAt);
 }
 
-/** The phone shows the longest-waiting request and takes its answer to 확인할 일. */
+/** The phone shows the longest-waiting request and takes its answer to 확인 요청. */
 export function WaitingLine({ state, now, navigate }: { state: State; now: number; navigate(path: string): void }) {
   const waiting = waitingDecisions(state);
   const decision = waiting[0];
@@ -20,7 +20,7 @@ export function WaitingLine({ state, now, navigate }: { state: State; now: numbe
   return <section className="waiting-line" aria-labelledby="waiting-line-title">
     <header className="home__band-head">
       <h2 id="waiting-line-title" className="section-title">확인 필요</h2>
-      {more > 0 && <button type="button" className="link-quiet" aria-label={`확인할 일에서 나머지 ${more}건 보기`}
+      {more > 0 && <button type="button" className="link-quiet" aria-label={`확인 요청에서 나머지 ${more}건 보기`}
         onClick={() => navigate('/inbox')}>나머지 보기<ArrowRight size={13} aria-hidden="true"/></button>}
     </header>
     <ul>

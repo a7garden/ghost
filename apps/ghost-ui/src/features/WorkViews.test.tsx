@@ -31,7 +31,7 @@ it('keeps standalone requests reachable without opening a new brief or counting 
       decisions: [{ state: 'pending', createdAt }] } as unknown as State, filterGhostId: null, navigate() {},
   })));
   const html = show(Date.now());
-  expect(html).toContain('확인할 일 1건');
+  expect(html).toContain('확인 요청 1건');
   expect(html).toContain('href="#/inbox?news=1"');
   expect(html).toContain('href="#/settings?tab=activities"');
   expect(html).not.toContain('<form');
@@ -45,7 +45,8 @@ it('shows the decision needed on live work and counts only pending owner request
       works: [{ id: 'w1', ghostId: 'main', title: '기록 정리', state: 'waiting', updatedAt: Date.now() }],
       decisions: [
         { state: 'approved', kind: 'question', workId: 'w1' },
-        ...kinds.map(kind => ({ state: 'pending', kind, workId: 'w1' })),
+        { state: 'pending', kind: 'question', workId: null, createdAt: Date.now() },
+        ...kinds.map(kind => ({ state: 'pending', createdAt: Date.now(), kind, workId: 'w1' })),
       ],
     } as unknown as State;
     return renderToStaticMarkup(createElement(HostProvider, null, createElement(WorkView, {
@@ -53,5 +54,9 @@ it('shows the decision needed on live work and counts only pending owner request
     })));
   };
   expect(render(['accept_result'])).toContain('결과 확인');
-  expect(render(['question', 'approve_effect'])).toContain('확인 요청 2건');
+  const mixed = render(['question', 'approve_effect']);
+  expect(mixed).toContain('확인 요청 3건');
+  expect(mixed).toContain('작업 관련 2건 · 그 외 1건');
+  expect(mixed).toContain('작업 1개');
+  expect(mixed).toContain('확인 요청 2건');
 });

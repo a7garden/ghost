@@ -29,7 +29,7 @@ export function RosterProjectMenu({ scope, digest, state, onOpen, navigate, peek
   return <RosterRowContext name={scope.name} peek={peek} summary={<ProjectSummary scope={scope} digest={digest} state={state}/>}
     destinations={[
       { label: '프로젝트 열기', icon: Folder, open: onOpen },
-      ...(decision ? [{ label: '확인할 일 열기', icon: Inbox, open: () => navigate(`/inbox?decision=${encodeURIComponent(decision.id)}`) }] : []),
+      ...(decision ? [{ label: '확인 요청 열기', icon: Inbox, open: () => navigate(`/inbox?decision=${encodeURIComponent(decision.id)}`) }] : []),
       { label: uiTerms.work, icon: LayoutList, open: () => navigate(`${path}?view=work`) },
       { label: '프로젝트 설정', icon: Settings2, open: () => navigate(`${path}?view=settings`) },
     ]}>{children}</RosterRowContext>;

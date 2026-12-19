@@ -124,6 +124,7 @@
 
   /* Reserve the control column so names and indicators never move when a menu appears. */
   @media (hover: hover) and (pointer: fine) {
+    .ghost-sidebar .sidebar-group-action:not([data-empty], :focus-visible),
     .ghost-sidebar .roster-context__more:not(:focus-visible, [aria-expanded='true']) { opacity: 0; pointer-events: none; }
     .ghost-sidebar .ghost-navigation-group__head:is(:hover, :has(:focus-visible)) > .sidebar-group-action,
     .ghost-sidebar .roster-context:is(:hover, :has(:focus-visible)) > .roster-context__more { opacity: 1; pointer-events: auto; }
