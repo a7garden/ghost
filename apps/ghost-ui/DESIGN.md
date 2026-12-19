@@ -40,6 +40,7 @@ Radix still owns selection and popup focus. Ghost owns draft recovery,
 approval actions and the distinction between running and waiting.
 [SettingsDialog](src/pets/SettingsDialog.tsx) keeps the current page mounted under a modal. Its URL remains shareable; sections replace the settings address rather than filling the back stack. The title and close action stay fixed. A 190px directory and separate detail scroller share at most 740px; at 660px and below only one pane is visible. Escape clears search first, then returns to its tab, then closes the modal.
 [ObjectIcon](src/ui/ObjectIcon.tsx) renders selected A7 1.0.0-rc.1 object exports in [public/a7](public/a7). Export the corresponding Icon with variant="object" at 64px as standalone SVG with an SVG namespace, so gradient IDs remain local. Use 20px in navigation, 24px on the dock and 56px in page empty states. Commands and status marks keep their monochrome symbols.
+[ProjectIcon](src/ui/ProjectIcon.tsx) renders the model’s bounded 64×64 paths with instance-local A7 material gradients and a contact shadow. Use the folder while absent. Never mount generated SVG markup.
 Only projects offer 새 대화. Suggested drafts focus the
 composer without sending. In the inbox, the original conversation link
 precedes the evidence and is separate from decisions.

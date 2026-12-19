@@ -20,6 +20,7 @@
 
 ## 현재 화면과 호환 경로
 
+- 프로젝트를 만들거나 아이콘 없는 기존 프로젝트에서 처음 대화할 때 [아이콘 생성기](../apps/ghost-host/src/core/project-art.ts)가 기본 모델에 **프로젝트 이름만** 보낸다. 설정된 제공자의 모델 호출 비용이 발생할 수 있다. 대화문·경로·문서 내용은 아이콘 요청에 포함하지 않는다. 모델이 그린 사물의 면을 [A7 재질](../apps/ghost-ui/src/ui/ProjectIcon.tsx)로 표시한다. 생성 중이거나 그림이 없으면 폴더로 표시하고 대화를 기다리게 하지 않는다.
 - [프로젝트 이름 메뉴](../apps/ghost-ui/src/components/projects/ProjectTitle.tsx)는 대화·맡긴 일·프로젝트 설정과 폴더 선택을 제공한다. [프로젝트 설정](../apps/ghost-ui/src/features/ProjectSettings.tsx)에서 상태, 폴더, 문서 금고와 자료를 관리한다. 자동 활동·승인 규칙·작업량 한도·성과와 비용·변경 기록은 설정 안에서 연다.
 - 이전 `?view=decisions`는 맡긴 일로, `triggers|rules|limits|metrics|history`는 관련 설정으로 이어진다. 문서 탭은 사라졌지만 `?view=documents`와 편집기는 남아 있다. [문서 보존 경계](pdc-adoption.md)는 탭과 무관하다.
 - 목표는 별도 `#/goals`에서 프로젝트별로 본다. 전체와 프로젝트별 목표의 차이는 [목표와 이정표](architecture.md#team-goals)에 있다.

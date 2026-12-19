@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { connectionCredentialScope, FallbackList, GhostToolList, SkillList, validate, type Command, type CommandRequest, type Connection, type Ghost, type GhostSource, type GhostState, type GhostTool, type Look, type ModelRef } from "@ghost/contract";
 import { resolveGhostCreate } from "../packages/index.ts";
+import { drawProject } from "./project-art.ts";
 import type { Access } from "./access.ts";
 import type { Core } from "./core.ts";
 import { NoEffect, type CommandEffectTool } from "./effects.ts";
@@ -65,6 +66,10 @@ export async function execute(core: Core, access: Access, request: CommandReques
       return core.ledger.tx(() => {
         const result = reviseConfiguration(core, access.principal, request.command, () => runSync(core, access, request, context));
         core.ledger.putRequest(request.requestId, principal, digest, result);
+        if (request.command.type === "scope.create" && typeof result.scopeId === "string") {
+          const id = result.scopeId;
+          core.ledger.afterCommit(() => void drawProject(core, id, "create"));
+        }
         return result;
       });
     }
@@ -104,6 +109,7 @@ async function runAsync(core: Core, request: CommandRequest, context: CommandCon
     case "message.send":
       // Pi admission identity is distinct from the API mutation/receipt transaction.
       await core.sendMessage(command.conversationId, command.text, requestId, command.attachments ?? [], command.scopeId, command.callId ?? null);
+      void drawProject(core, ledger.conversation(command.conversationId).scopeId, "chat");
       return {};
     case "message.cancel":
       await core.effects.cancelMessage(command.conversationId, requestId);

@@ -63,6 +63,7 @@ import type { TerminalService } from "../terminal/index.ts";
 import { serveTerminals, terminalStreamBearer, terminalWebSocket, type TerminalSocket } from "../terminal/routes.ts";
 import { newId } from "../core/ids.ts";
 import { HOST_VERSION, snapshot, workDetail } from "../core/state.ts";
+import { drawProject } from "../core/project-art.ts";
 import { Suggestions } from "../core/suggestions.ts";
 import { readMetrics } from "../core/metrics.ts";
 import type { ConfigRevision } from "@ghost/contract";
@@ -799,7 +800,12 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
           });
           return new Response(stream, { headers: { "content-type": "text/event-stream", "cache-control": "no-store" } });
         }
-        if (action === "prompt" && method === "POST") return json(await sessions.prompt(id, parse(CodingPrompt, await body())));
+        if (action === "prompt" && method === "POST") {
+          const result = await sessions.prompt(id, parse(CodingPrompt, await body()));
+          try { void drawProject(core, deps.workbench?.projectForSession(id), "chat"); }
+          catch { core.log("Project icon lookup unavailable"); }
+          return json(result);
+        }
         if ((action === "abort" || action === "close") && method === "POST") {
           if (action === "abort") await sessions.abort(id);
           else await sessions.close(id);

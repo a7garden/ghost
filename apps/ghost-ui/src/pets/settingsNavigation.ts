@@ -33,11 +33,10 @@ export const isSettingsId = (id: string | null): id is SettingsId => id !== null
 export const settingsPath = (id: SettingsId) => `/settings?tab=${id}`;
 
 export const settingsGroups: { label: string; folded?: boolean; ids: readonly SettingsId[] }[] = [
-  { label: '기본 설정', ids: ['team', 'models', 'coding', 'appearance'] },
-  { label: '자동화와 권한', ids: ['approvals', 'activities', 'limits'] },
-  { label: '계정과 기기', ids: ['connections', 'vault', 'devices'] },
-  { label: '앱', ids: ['update'] },
-  { label: uiTerms.advanced, folded: true, ids: ['mcp', 'history'] },
+  { label: '기본 설정', ids: ['team', 'appearance', 'models'] },
+  { label: '자동화와 권한', ids: ['activities', 'approvals'] },
+  { label: '계정과 기기', ids: ['connections', 'devices'] },
+  { label: uiTerms.advanced, folded: true, ids: ['coding', 'limits', 'vault', 'mcp', 'history', 'update'] },
 ];
 
 /** The old detail URLs still work. These siblings share one directory row, not one stored setting. */

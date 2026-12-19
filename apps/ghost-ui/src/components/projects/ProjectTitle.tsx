@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { ChatIdentitySlot } from '../AppFrame';
 import { ChevronDown, Pencil, SquarePen } from 'lucide-react';
+import { ProjectIcon } from '../../ui/ProjectIcon';
 import { ObjectIcon } from '../../ui/ObjectIcon';
 import { Button, InlineError, Popover, PopoverContent, PopoverTrigger } from '../../ui';
 import { FolderList } from '../FolderPicker';
@@ -55,6 +56,7 @@ export function ProjectTitle({ scope, active, detached, onView, onNewChat, launc
     {detached ? <h1>{scope.name}</h1> : <Popover open={projectOpen} onOpenChange={changeOpen}>
       <h1>
         <PopoverTrigger asChild><button ref={titleTrigger} type="button" className="project-title__trigger" title="프로젝트 메뉴">
+          {scope.art && <ProjectIcon art={scope.art}/>}
           <span className="project-title__name" dir="auto">{scope.name}</span>
           {section && <span className="project-title__section"><span aria-hidden="true">/</span> {section}</span>}
           <ChevronDown size={13} aria-hidden="true"/>

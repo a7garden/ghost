@@ -109,12 +109,16 @@ docs/
 | Connection | A named service account with catalog identity/icon, endpoint and credential epoch. GitHub/Gitea and IMAP/SMTP retain their source adapters; API connections bind an authentication header, identity probe and explicit Ghost grants. Secrets stay outside the ledger. |
 | Notification | A decision request, Work outcome or message for the owner. Completion news is not a pending decision. Device delivery is subject to registration and alert preferences. |
 | Device | A paired iPhone; it runs the same web UI with its paired token and has owner-equivalent capability except device management: only the owner starts pairing, renames devices or revokes *other* devices, while a device may revoke itself. Its alert preferences live in the `settings` table keyed per device and filter only its own pushes. |
-| Scope | A project in the UI: paths, an optional PDC vault, context attachments, state and limits. Legacy Space IDs and document locations are preserved. A Scope neither selects an executor nor grants authority. |
+| Scope | A project in the UI: paths, an optional PDC vault, context attachments, state and limits. Legacy Space IDs and document locations are preserved. A Scope neither selects an executor nor grants authority. Optional `art` is a view projection, not configuration. |
 | Avatar | A named sprite design whose image is an artifact; a Ghost's look is an avatar plus colors. |
 | Execution environment | A Work normally gets a macOS Seatbelt workspace and an isolated worktree when applicable. Apple container and explicit Mac execution are alternatives. The container is for task isolation, not a prerequisite for ordinary Work. |
 | Model slot | An owner-configured name for a model and fallbacks, selectable by Work and review; the name carries no hard-coded quality claim. |
 | Policy rule | An owner-configured allow, deny or review decision for a classified effect. Live grants and Scope restrictions still apply; rules cannot grant themselves wider authority. |
 | MCP server | A configured tool source. Tools are discovered lazily, intersected with live grants, and treated as writes unless the owner designates them as reads. |
+
+### Project artwork
+
+[Project art](../apps/ghost-host/src/core/project-art.ts) starts after an authenticated project creation commits or a project chat or owner coding prompt is admitted. The default model receives the name alone and no tools. A persisted per-project claim precedes model I/O. A definitively empty or malformed creation reply permits one later chat attempt; unknown outcomes are not replayed. A validated drawing is stored separately from configuration, projected onto snapshots and scope events, and removed on project deletion. No startup sweep, extra conversation or capability change.
 
 ### Work state machine
 

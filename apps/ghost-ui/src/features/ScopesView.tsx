@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ObjectIcon } from '../ui/ObjectIcon';
+import { ProjectIcon } from '../ui/ProjectIcon';
 import { ArrowRight, CodeXml, FolderPlus, MessageSquarePlus } from 'lucide-react';
 import { Button, InlineError, Page, PageHeader, SkeletonText } from '../ui';
 import { usePaneWidth } from '../ui/adaptive';
@@ -293,7 +293,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
   </>}/>
     {scopes.length ? <ul className="project-directory ghost-widget-grid">{ranked.map(({ item, mark, next }) => <li key={item.id} className="ghost-widget ghost-widget--compact">
       <button type="button" className="project-item" onClick={() => select(item.id)}>
-        <span className="project-item__mark" aria-hidden="true">{mark === 'idle' ? <ObjectIcon name="folder"/> : <StateGlyph state={mark}/>}</span>
+        <span className="project-item__mark" aria-hidden="true">{mark === 'idle' ? <ProjectIcon art={item.art}/> : <StateGlyph state={mark}/>}</span>
         <span className="project-item__copy"><span className="project-item__title">{item.name}</span>{item.state === 'paused' && <span className="project-item__meta">멈춤</span>}</span>
       </button>
       {next && <div className="project-directory__next">

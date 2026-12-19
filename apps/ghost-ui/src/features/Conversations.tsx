@@ -5,6 +5,7 @@ import { Button, EmptyState, Page } from '../ui';
 import type { State } from '@ghost/contract';
 import { searchKey, useLedgerVisit } from '../components/LedgerSearch';
 import { conversationDirectory } from './conversationThreads';
+import { ProjectIcon } from '../ui/ProjectIcon';
 import { ObjectIcon } from '../ui/ObjectIcon';
 import { relativeTime, useNow } from './time';
 import { routeLabels, uiTerms } from '../uiText';
@@ -21,7 +22,7 @@ export function Conversations({ state, navigate }: { state: State; navigate(path
   const { query, setQuery, visit, selectedRow, remember } = useLedgerVisit<HTMLAnchorElement>('conversationHistory');
   const key = searchKey(query);
   const rows = conversationDirectory(state);
-  const projects = new Set(state.scopes.map(scope => scope.id));
+  const projects = new Map(state.scopes.map(scope => [scope.id, scope]));
   const matches = rows.filter(({ name, project, ghost }) => !key || [name, project, ghost?.name].some(value => value && searchKey(value).includes(key)));
   return <Page className="conversations" width="reading" role="region" aria-labelledby="conversations-heading">
     <nav className="roster-links" aria-label="모아보기 바로가기">
@@ -41,7 +42,7 @@ export function Conversations({ state, navigate }: { state: State; navigate(path
           ? `/scopes/${encodeURIComponent(row.scopeId)}?conversation=${encodeURIComponent(row.id)}` : null;
         return <li key={row.id}><a className="roster-row" href={`#${path}`} ref={visit?.selectedId === row.id ? selectedRow : undefined}
           onClick={() => remember(row.id)}>
-          <span className="roster-row__glyph"><ObjectIcon name={archived ? 'archive' : project ? 'folder' : 'chat'}/></span>
+          <span className="roster-row__glyph">{project && !archived ? <ProjectIcon art={projects.get(row.scopeId ?? '')?.art}/> : <ObjectIcon name={archived ? 'archive' : 'chat'}/>}</span>
           <span className="roster-row__copy">
             <span className="roster-row__name">{name}</span>
             {detail && <span className="roster-row__meta">{detail}</span>}
@@ -51,7 +52,7 @@ export function Conversations({ state, navigate }: { state: State; navigate(path
         </a>
         {inProject && <a className="conversation-project" href={`#${inProject}`} title="프로젝트에서 이 대화 열기"
           aria-label={`${project} 프로젝트에서 ‘${name}’ 열기`} ref={visit?.selectedId === inProject ? selectedRow : undefined}
-          onClick={() => remember(inProject)}><ObjectIcon name="folder"/></a>}
+          onClick={() => remember(inProject)}><ProjectIcon art={projects.get(row.scopeId ?? '')?.art}/></a>}
         </li>;
       })}
     </ul> : <EmptyState page role="status" icon={rows.length ? <Search/> : <ObjectIcon name="chat" size={56}/>}

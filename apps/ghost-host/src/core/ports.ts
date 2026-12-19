@@ -74,6 +74,8 @@ export interface Engine extends Partial<MemoryEngine> {
   /** Stop the current run and withdraw queued inputs. */
   abort(conversationId: string): Promise<void>;
   page(conversationId: string, before: string | null, limit: number): Promise<TranscriptPage>;
+  /** Stateless illustration from the project name only, with no tools or conversation. */
+  drawProject?(name: string, signal: AbortSignal): Promise<string>;
   /** A stateless next-message prediction; never opens or submits to a conversation. */
   suggest?(input: { messages: { role: "user" | "assistant"; text: string }[]; signal: AbortSignal }): Promise<string[]>;
   watch(conversationId: string, listener: (event: LiveEvent) => void): () => void;

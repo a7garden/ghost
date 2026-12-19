@@ -75,9 +75,8 @@ function SettingsIndex({ items, select }: { items: SettingsItem[]; select(id: Se
           return group.folded
             ? <section key={group.label} className="settings-index-fold">
                 <button type="button" aria-label={group.label} aria-expanded={advanced} aria-controls={advancedId}
-                  aria-describedby={advanced ? undefined : `${advancedId}-hint`} onClick={() => setAdvanced(open => !open)}>
+                  onClick={() => setAdvanced(open => !open)}>
                   {group.label}
-                  {!advanced && <span id={`${advancedId}-hint`}>{entries.map(item => item.label).join(' · ')}</span>}
                   {advanced ? <Minus size={16} aria-hidden="true"/> : <Plus size={16} aria-hidden="true"/>}
                 </button>
                 <div id={advancedId} hidden={!advanced}>{rows}</div>

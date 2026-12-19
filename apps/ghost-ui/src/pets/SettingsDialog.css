@@ -1,5 +1,5 @@
 .settings-scrim {
-  position: fixed; inset: 0; z-index: 50; background: var(--a7-scrim);
+  position: fixed; inset: 0; z-index: 50; background: var(--a7-scrim); backdrop-filter: blur(5px);
   animation: fade-in var(--a7-fast) ease-out;
 }
 .settings-modal {
@@ -9,9 +9,11 @@
   width: min(740px, 100vw - 32px); height: min(680px, var(--ghost-visible-height, 100dvh) - 48px);
   display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);
   overflow: hidden; isolation: isolate; outline: none; border-radius: var(--a7-overlay-radius);
-  color: var(--a7-ink); background: var(--a7-bg); box-shadow: var(--a7-depth);
+  color: var(--a7-ink); background: var(--a7-bg);
+  box-shadow: 0 0 0 1px var(--a7-line), var(--a7-depth);
   animation: pop-in var(--a7-normal) var(--a7-ease);
 }
+[data-a7-scope="dark"] .settings-modal { --a7-bg: var(--a7-soft); --ghost-canvas: var(--a7-bg); --ghost-page: var(--a7-bg); }
 .settings-modal__bar {
   display: flex; align-items: center; gap: 4px; padding: 6px 10px 6px 20px;
   min-height: var(--a7-header-height); border-bottom: 1px solid var(--a7-line);
@@ -54,7 +56,8 @@
   .settings-modal__bar { padding-inline: 14px 6px; }
   .settings-modal__bar:has(button:first-child) { padding-inline-start: 6px; }
   .settings-modal__bar button { width: 44px; }
-  .settings-modal .compact-settings-list { padding: 12px 16px 24px; }
+  .settings-modal .compact-settings-list { padding: 12px 16px 24px; scroll-padding-top: 72px; }
+  .settings-modal .compact-settings-list .settings-index__groups { margin-block-start: 20px; }
   .settings-modal .settings-index-row { display: grid; width: 100%; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 48px; text-align: start; cursor: pointer; }
   .settings-modal .ghost-settings[data-compact-detail] .ghost-settings__layout { display: block; }
   .settings-modal .ghost-settings[data-compact-detail] .ghost-settings__navigation { display: none; }

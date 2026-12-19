@@ -22,7 +22,7 @@ export function snapshot(core: Core, access: Access): State {
     decisions: ledger.decisionsForState(),
     notifications: ledger.notificationsForState(),
     schedules: ledger.schedules(),
-    scopes: ledger.scopes(),
+    scopes: ledger.scopes().map(scope => ledger.scopeView(scope)),
     policyRules: ledger.policyRules(),
     mcpServers: ledger.mcpServers(),
     configRevisions: ledger.configRevisions(),

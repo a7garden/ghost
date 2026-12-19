@@ -53,6 +53,13 @@ function textOf(content: unknown): string {
 function replyFor(messages: ChatMessage[], seeding: boolean, tools: ReadonlySet<string>): MockReply {
   const last = messages[messages.length - 1];
   const lastText = textOf(last?.content);
+  if (messages.some(message => textOf(message.content).startsWith('Draw an original A7 minimal skeuomorphic object'))) {
+    return { kind: 'text', withThinking: false, text: JSON.stringify([
+      { paint: 'blue', d: 'M5 30 L58 6 L41 57 L26 41 Z' },
+      { paint: 'steel', d: 'M21 35 L58 6 L29 41 L21 54 Z' },
+      { paint: 'ink', d: 'M21 54 L29 41 L34 46 Z' },
+    ]) };
+  }
   const ask = { kind: 'tool', name: 'ask_owner', args: { question: QUESTION, options: QUESTION_OPTIONS } } as const;
   if (messages.some(message => message.role === 'system' && textOf(message.content).includes('<session-title>'))) {
     return { kind: 'text', withThinking: false, text: SESSION_TITLE };

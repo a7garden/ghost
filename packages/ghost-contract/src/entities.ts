@@ -946,7 +946,15 @@ export const DEFAULT_LIMITS: Limits = {
   ghostsPerDay: 10,
 };
 
+// Project art is geometry, never a model-supplied SVG document or resource URL.
+export const ProjectArt = Type.Array(Type.Object({
+  paint: Type.Union([Type.Literal("blue"), Type.Literal("orange"), Type.Literal("cream"), Type.Literal("red"), Type.Literal("green"), Type.Literal("silver"), Type.Literal("steel"), Type.Literal("ink"), Type.Literal("leather"), Type.Literal("violet"), Type.Literal("gold")]),
+  d: Type.String({ maxLength: 384, pattern: "^M[0-9MLCQHVZ, .-]+Z$" }),
+}, { additionalProperties: false }), { minItems: 2, maxItems: 8 });
+export type ProjectArt = Static<typeof ProjectArt>;
+
 export const Scope = Type.Object({
+  art: Type.Optional(ProjectArt),
   id: Id,
   name: Type.String({ minLength: 1, maxLength: 128 }),
   paths: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { maxItems: 32, uniqueItems: true }),

@@ -1200,12 +1200,19 @@ export class Ledger {
     return parseJson<Scope>(row.data);
   }
 
+  // Artwork belongs to the view, not configuration revisions or authorization fingerprints.
+  scopeView(scope: Scope): Scope {
+    const art = this.setting<Scope["art"]>(`project-art:${scope.id}`, undefined);
+    return art ? { ...scope, art } : scope;
+  }
+
   putScope(scope: Scope) {
     this.db.query("INSERT INTO scopes(id,data) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data").run(scope.id, JSON.stringify(scope));
-    this.emit({ type: "scope", scope });
+    this.emit({ type: "scope", scope: this.scopeView(scope) });
   }
 
   deleteScope(id: string) {
+    this.db.query("DELETE FROM settings WHERE key IN (?, ?)").run(`project-art:${id}`, `project-art-attempt:${id}`);
     this.db.query("DELETE FROM scopes WHERE id=?").run(id);
     for (const row of this.db.query("SELECT key,value FROM settings WHERE key LIKE 'autonomy:%'").all() as { key: string; value: string }[]) {
       const plan = JSON.parse(row.value);

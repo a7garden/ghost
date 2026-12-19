@@ -58,6 +58,7 @@ import type { MemoryStore } from "../stores/memory.ts";
 import type { MemoryDreamInput, MemoryEngine } from "../memory/types.ts";
 import { dreamInPi } from "../memory/pi.ts";
 import { gateRecoveredDreams, memoryRegistry } from "../memory/runtime.ts";
+import { PROJECT_ART_PROMPT } from "../core/project-art.ts";
 import { PREDICTION_CHOICES, PREDICTION_SYSTEM_PROMPT, parseComposerPredictions } from "./composer-prediction.ts";
 
 const ctx = BACKGROUND_CONTEXT;
@@ -801,6 +802,17 @@ class HostEngine implements Engine, MemoryEngine {
   }
 
   // Reading
+
+  async drawProject(name: string, signal: AbortSignal): Promise<string> {
+    const ref = this.core.ledger.settings().defaultModel;
+    const model = ref && this.models.getModel(ref.provider, ref.model);
+    if (!model) return "";
+    const reply = await this.models.completeSimple(model, {
+      systemPrompt: PROJECT_ART_PROMPT,
+      messages: [{ role: "user", content: JSON.stringify({ projectName: name }), timestamp: Date.now() }],
+    }, { signal, maxTokens: 1200, reasoning: model.reasoning ? "minimal" : undefined, maxRetries: 0, cacheRetention: "none" });
+    return reply.stopReason === "stop" ? reply.content.filter(part => part.type === "text").map(part => part.text).join("") : "";
+  }
 
   async suggest({ messages, signal }: Parameters<NonNullable<Engine["suggest"]>>[0]): Promise<string[]> {
     const settings = this.core.ledger.settings();

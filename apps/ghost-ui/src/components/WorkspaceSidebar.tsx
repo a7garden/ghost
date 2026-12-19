@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type RefObject } from 'react';
 import { Plus } from 'lucide-react';
+import { ProjectIcon } from '../ui/ProjectIcon';
 import { ObjectIcon } from '../ui/ObjectIcon';
 import { Navigation, NavigationGroup, NavigationItem, ScrollRail } from '../ui';
 import type { Scope, State } from '@ghost/contract';
@@ -94,7 +95,7 @@ function SidebarProjectList({ state, scopes, digests, selectedScope, signals, qu
       const open = () => navigate(`/scopes/${encodeURIComponent(scope.id)}`);
       return <RosterProjectMenu key={scope.id} scope={scope} digest={digest} state={state} onOpen={open} navigate={navigate} peek>
         <NavigationItem className="sidebar-project" current={current} onClick={open}>
-          <span className="sidebar-row-icon"><ObjectIcon name="folder"/></span>
+          <span className="sidebar-row-icon"><ProjectIcon art={scope.art}/></span>
           <span className="presence-row__copy">
             <span className="truncate">{scope.name}</span>
             {scope.state === 'paused' && <span className="presence-row__line">일시 중지</span>}

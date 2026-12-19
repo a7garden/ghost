@@ -1,6 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { readRunState } from './run-state';
 
+test('project geometry arrives from the Host and survives reload', async ({ page }) => {
+  await page.goto(readRunState().baseUrl);
+  const icon = page.getByRole('button', { name: '비행 기록', exact: true }).locator('svg.project-art');
+  await expect(icon.locator('path')).toHaveCount(3);
+  await page.reload();
+  await expect(icon.locator('path').first()).toHaveAttribute('d', 'M5 30 L58 6 L41 57 L26 41 Z');
+});
+
 test('settings overlay preserves the conversation node, draft, scroll and opener across tab changes', async ({ page }) => {
   await page.goto(readRunState().baseUrl);
   const draft = page.getByRole('combobox', { name: '도우미에게 메시지' });
@@ -15,6 +23,9 @@ test('settings overlay preserves the conversation node, draft, scroll and opener
   await expect(modal).toHaveCSS('width', '740px');
   const rail = modal.getByRole('navigation', { name: '설정 항목' });
   await expect(rail).toHaveCSS('width', '190px');
+  await expect(rail.getByRole('tab')).toHaveCount(7);
+  await rail.getByRole('button', { name: '고급' }).click();
+  await expect(rail.getByRole('tab', { name: '업데이트' })).toBeVisible();
   await expect(rail).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   for (const name of ['일반', '모델', '승인', '기기']) {
     await expect(rail.getByRole('tab', { name, exact: true })).toHaveText(name);

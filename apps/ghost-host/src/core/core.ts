@@ -51,6 +51,7 @@ export interface CoreDeps {
  * ledger, which is what makes restarts safe.
  */
 export class Core implements EngineEvents {
+  readonly artwork = new AbortController();
   readonly ledger: Ledger;
   // No runtime option selects the retired team implementation. Only historical
   // fixtures subclass Core to reproduce pre-cutover ledgers and in-flight calls.
@@ -241,6 +242,7 @@ export class Core implements EngineEvents {
   }
 
   stop() {
+    this.artwork.abort();
     this.unsubscribeLedgerEvents();
     this.coding.stop();
     this.calls.stop();

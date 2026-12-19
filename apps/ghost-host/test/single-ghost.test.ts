@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import type { Command, Effect } from '@ghost/contract';
+import type { Command, Effect, ProjectArt } from '@ghost/contract';
 import { CommandError } from '../src/core/errors.ts';
 import { requireHandoffScope } from '../src/tools/shared.ts';
 import { createToolSet } from '../src/tools/index.ts';
@@ -7,6 +7,8 @@ import { CODING_CONDUCT, DESIGN_CONDUCT, JUDGMENT } from '../src/core/conduct.ts
 import { Access } from '../src/core/access.ts';
 import { execute } from '../src/core/commands.ts';
 import { Core } from '../src/core/core.ts';
+import { drawProject, parseProjectArt } from '../src/core/project-art.ts';
+import { snapshot } from '../src/core/state.ts';
 import { enterSingleGhost, singleToolAllowed } from '../src/core/single-ghost.ts';
 import { Ledger } from '../src/ledger/ledger.ts';
 import { FakeEngine, MemoryArtifacts, MemorySecrets, harness, noSandbox } from './support.ts';
@@ -19,6 +21,55 @@ function activate(previous: ReturnType<typeof harness>) {
   const command = (command: Command) => execute(core, new Access({ kind: 'owner' }), { requestId: crypto.randomUUID(), command }, { publicOrigin: 'http://localhost', documents: null });
   return { core, engine, ledger: previous.ledger, command };
 }
+
+const art: ProjectArt = [{ paint: 'blue', d: 'M5 30 L58 6 L41 57 L26 41 Z' }, { paint: 'steel', d: 'M21 35 L58 6 L29 41 L21 54 Z' }];
+
+test('project drawing accepts painted closed paths, not markup, resources or malformed coordinates', () => {
+  expect(parseProjectArt(JSON.stringify(art))).toEqual(art);
+  for (const patch of [{ href: 'file:///tmp/image' }, { paint: 'url(#a)' }, { d: '<svg/>' }, { d: 'M0 1 L12 Q1 2 Z' }, { d: 'M0 1 L2 2 L90 4 Z' }]) {
+    expect(parseProjectArt(JSON.stringify([{ ...art[0], ...patch }, art[1]]))).toBeNull();
+  }
+});
+
+test('project creation and the first chat share one drawing, outside configuration history', async () => {
+  const { core, engine, ledger, command } = activate(harness());
+  try {
+    const names: string[] = [];
+    const reply = Promise.withResolvers<string>();
+    Object.assign(engine, { drawProject(name: string) { names.push(name); return reply.promise; } });
+    ledger.tx(() => ledger.putSetting('defaultModel', { provider: 'mock', model: 'mock' }));
+    const id = (await command({ type: 'scope.create', name: '비행 기록', paths: [] })).scopeId as string;
+    await drawProject(core, id, 'chat');
+    expect(names).toEqual(['비행 기록']);
+    reply.resolve(JSON.stringify(art));
+    await reply.promise;
+    const view = () => snapshot(core, new Access({ kind: 'owner' })).scopes.find(s => s.id === id);
+    expect(view()?.art).toEqual(art);
+    expect(ledger.scope(id).art).toBeUndefined();
+    await command({ type: 'scope.update', scopeId: id, name: '항공' });
+    await drawProject(core, id, 'chat');
+    expect(names).toHaveLength(1);
+    expect(view()?.art).toEqual(art);
+    await command({ type: 'scope.delete', scopeId: id });
+    expect(ledger.setting('project-art:' + id, null)).toBeNull();
+  } finally { core.stop(); await core.idle(); ledger.close(); }
+});
+
+test('the first project message illustrates an existing project without sending the message or path to the illustrator', async () => {
+  const { core, engine, ledger, command } = activate(harness());
+  try {
+    await core.start();
+    const names: string[] = [];
+    Object.assign(engine, { drawProject: async (name: string) => { names.push(name); return JSON.stringify(art); } });
+    const scopeId = (await command({ type: 'scope.create', name: '항공', paths: ['/tmp'] })).scopeId as string;
+    expect(names).toEqual([]);
+    ledger.tx(() => ledger.putSetting('defaultModel', { provider: 'mock', model: 'mock' }));
+    const conversationId = (await command({ type: 'conversation.create', scopeId })).conversationId as string;
+    await command({ type: 'message.send', conversationId, text: '비공개 초안' });
+    expect(names).toEqual(['항공']);
+    expect(ledger.scopeView(ledger.scope(scopeId)).art).toEqual(art);
+  } finally { core.stop(); await core.idle(); ledger.close(); }
+});
 
 test('cutover keeps archive identity and effects, but never transfers execution or authority', async () => {
   const old = harness();
