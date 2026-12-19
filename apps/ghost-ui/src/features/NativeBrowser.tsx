@@ -1,4 +1,4 @@
-import { developmentAddress, PreviousTabs, useSessionCookies, WindowChoice } from './PreviousTabs';
+import { developmentAddress, PreviousTabs, resumeSessionCookies, WindowChoice } from './PreviousTabs';
 import { BrowserLiveView } from './BrowserLiveView';
 import { ArrowLeft, ArrowRight, Globe, MousePointerSquareDashed, Plus, RotateCw, Search, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
@@ -23,7 +23,6 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
   const opening=useRef(false);
   const [busy,setBusy]=useState(false);
   const [separate, setSeparate] = useState(false);
-  const cookies = useSessionCookies(conversationId);
   const [tools, setTools] = useState(false);
   const [inspectKey, setInspectKey] = useState<string>();
   const [tabs, setTabs] = useState<Tab[]>(() => [fresh()]);
@@ -64,7 +63,7 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
           setInspectKey(undefined);
           if ((empty && separate) || developmentAddress(url)) {
             const dev = developmentAddress(url);
-            await client.browserOpen(conversationId, url, { nativeWindow: true, openDevTools: dev && tools, resumeCookies: !dev && cookies.enabled });
+            await client.browserOpen(conversationId, url, { nativeWindow: true, openDevTools: dev && tools, resumeCookies: !dev && resumeSessionCookies() });
             onPreview();
             return;
           }
@@ -74,7 +73,7 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
             // for navigation to finish. Only Host can navigate the prepared tab.
             setPreparing(key);
           }
-          await client.browserOpen(conversationId, url, { embedded: panel, tab: key, resumeCookies: cookies.enabled || undefined });
+          await client.browserOpen(conversationId, url, { embedded: panel, tab: key, resumeCookies: resumeSessionCookies() });
           onAttach(conversationId);
           const status = await invoke(key, 'status');
           if (status) patch(key, { page: status, previous: undefined, hits: undefined, draft: undefined, error: undefined });
@@ -249,7 +248,6 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
       restore={separate ? undefined : urls=>{ setTabs(urls.map(previous=>({...fresh(),previous}))); setIndex(0); }}/>}
     {empty && !tab.hits && !preparing && !tab.previous && <WindowChoice value={tab.draft ?? ''} separate={separate}
       setSeparate={setSeparate} tools={tools} setTools={setTools}/>}
-    {empty && !tab.hits && !preparing && !busy && !developmentAddress(tab.draft ?? '') && cookies.choice}
     {inspecting && <BrowserLiveView conversationId={conversationId} embedded observe onInspectEnd={()=>setInspectKey(undefined)}/>}
     {empty && !inspecting && !presenting && !tab.hits && previewPorts.length > 0 && <div className="preview-links">개발 서버
       {previewPorts.map(port => <button key={port} disabled={busy} onClick={() => void command('open', 'http://127.0.0.1:' + port)}>localhost:{port}</button>)}

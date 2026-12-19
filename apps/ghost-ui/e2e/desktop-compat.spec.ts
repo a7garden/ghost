@@ -164,9 +164,7 @@ test('the Mac browser shortcut opens a prepared tab without hiding it when navig
   await page.keyboard.press('Meta+Shift+b');
   const address = page.getByRole('textbox', { name: '웹 주소' });
   await expect(address).toBeFocused();
-  const cookies = page.getByRole('checkbox', { name: '이 대화에서 세션 쿠키 24시간 유지' });
-  await expect(cookies).not.toBeChecked();
-  await cookies.check();
+  await expect(page.getByRole('checkbox', { name: /세션 쿠키/ })).toHaveCount(0);
   await address.fill('example.test');
   const request = page.waitForRequest('**/api/browser/sessions/*/open');
   let finish!: () => void;

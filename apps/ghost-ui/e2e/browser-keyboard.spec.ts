@@ -81,6 +81,30 @@ test('inspecting a scaled page adds a note to the active draft without a click o
   expect(clicks).toEqual([]);
 });
 
+test('Mac browser remembers one opt-out across reloads without prompting at launch', async ({page}) => {
+  const {baseUrl} = readRunState();
+  await page.addInitScript(()=>Object.defineProperty(window, '__TAURI_INTERNALS__', {value:{invoke:async (command:string)=>
+    command==='browser_tab'?{id:'panel'}:false}}));
+  await page.route('**/api/browser/sessions',route=>route.fulfill({json:{sessions:[]}}));
+  await page.route('**/api/browser/sessions/*/open',route=>route.fulfill({json:{ok:true}}));
+  await page.goto(baseUrl + '/#/settings?tab=appearance');
+  const cookies = page.getByRole('switch',{name:/세션 쿠키/});
+  await expect(cookies).toBeChecked();
+  await cookies.click();
+  await expect(cookies).not.toBeChecked();
+  await page.reload();
+  await expect(cookies).not.toBeChecked();
+  await page.goto(baseUrl);
+  await page.getByRole('button',{name:'작업 화면',exact:true}).click();
+  await expect(page.getByText(/세션 쿠키/)).toHaveCount(0);
+  await page.getByRole('checkbox',{name:'독립 Chromium 창에서 열기'}).check();
+  const field = page.getByRole('textbox',{name:'웹 주소'});
+  await field.fill('example.test');
+  const opened = page.waitForRequest('**/api/browser/sessions/*/open');
+  await field.press('Enter');
+  expect((await opened).postDataJSON()).toMatchObject({nativeWindow:true,resumeCookies:false});
+});
+
 test('Mac previous tabs are lazy and localhost starts an independent native window', async ({page}) => {
   const {baseUrl} = readRunState();
   await page.addInitScript(()=>{ Object.defineProperty(window, '__TAURI_INTERNALS__', {value:{invoke:async (command:string)=>
@@ -100,10 +124,8 @@ test('Mac previous tabs are lazy and localhost starts an independent native wind
   await expect(address).toHaveValue('https://example.test/b');
   expect(opens).toEqual([]);
   await page.getByRole('button',{name:'새 탭 열기'}).click();
-  const cookies = page.getByRole('checkbox',{name:/세션 쿠키/});
-  await cookies.check();
+  await expect(page.getByRole('checkbox',{name:/세션 쿠키/})).toHaveCount(0);
   await address.fill('localhost:5173');
-  await expect(cookies).toBeHidden();
   await page.getByRole('checkbox',{name:'독립 창에 개발자 도구도 열기'}).check();
   await address.press('Enter');
   await expect.poll(()=>opens.length).toBe(1);

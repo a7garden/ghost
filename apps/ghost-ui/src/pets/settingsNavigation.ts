@@ -18,7 +18,7 @@ export const settingsPages = {
   connections: page(uiTerms.connections, PlugZap),
   vault: page('금고', KeyRound),
   devices: page('기기', Smartphone, '페어링 알림'),
-  appearance: page('일반', Palette, '화면 테마 언어 Ghost 움직임'),
+  appearance: page('일반', Palette, '화면 테마 언어 Ghost 움직임 Mac 브라우저 세션 쿠키 로그인'),
   desktop: page('데스크톱 아바타', MonitorSmartphone),
   voice: page('음성', Mic, '통화 목소리'),
   update: page('업데이트', RefreshCw),

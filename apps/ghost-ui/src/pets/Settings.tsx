@@ -9,6 +9,7 @@ import { hostStatus } from '../features/hostStatus';
 import { updateOffer, updatePollingPhase, type UpdateMonitor } from '../features/update/useUpdate';
 import { useHost } from '../host/context';
 import { useHostState } from '../host/store';
+import { resumeSessionCookies, setResumeSessionCookies } from '../features/PreviousTabs';
 import type { Preferences } from './preferences';
 import { ModelSettings } from './ModelSettings';
 import { modelDisplayName, modelShortName } from './ModelPicker';
@@ -93,7 +94,26 @@ function SettingsIndex({ items, select }: { items: SettingsItem[]; select(id: Se
   </section>;
 }
 
-function GeneralSettings({ preferences, update, storageError }: { preferences: Preferences; update(patch: Partial<Preferences>): void; storageError: string }) {
+function BrowserSettings() {
+  const [enabled, setEnabled] = useState(resumeSessionCookies);
+  const [error, setError] = useState(false);
+  function change(value: boolean) {
+    try {
+      setResumeSessionCookies(value);
+      setEnabled(value);
+      setError(false);
+    } catch { setError(true); }
+  }
+  return <SettingsGroup title="Mac 브라우저" className="settings-ledger__group">
+    <SettingsRow label="세션 쿠키 24시간 유지" htmlFor="resume-cookies"
+      description="같은 대화에서 브라우저를 다시 열 때 로그인과 사이트 설정을 이어 씁니다. 개발 서버에는 적용되지 않습니다.">
+      <Switch id="resume-cookies" checked={enabled} onCheckedChange={change}/>
+    </SettingsRow>
+    {error && <InlineError>이 Mac에 브라우저 설정을 저장하지 못했습니다.</InlineError>}
+  </SettingsGroup>;
+}
+
+function GeneralSettings({ preferences, update, storageError, desktop }: { desktop: boolean; preferences: Preferences; update(patch: Partial<Preferences>): void; storageError: string }) {
   return <div className="settings-ledger appearance">
     <SettingsGroup title="화면" className="settings-ledger__group">
       <SettingsRow label="테마" className="settings-theme-row">
@@ -110,6 +130,7 @@ function GeneralSettings({ preferences, update, storageError }: { preferences: P
       </SettingsRow>
       {storageError && <InlineError className="mt-3">{storageError}</InlineError>}
     </SettingsGroup>
+    {desktop && <BrowserSettings/>}
     <OwnerLanguageSettings/>
   </div>;
 }
@@ -194,6 +215,6 @@ export function Settings({ tab: requested, providerId, navigate, preferences, up
     {pages[tab]}
     {(tab === 'models' || tab === 'providers') && <ModelSettings key={tab} page={tab} providerId={providerId}/>}
     {tab === 'approvals' && <ApprovalSettings/>}
-    {tab === 'appearance' && <GeneralSettings preferences={preferences} update={updatePreferences} storageError={storageError}/>}
+    {tab === 'appearance' && <GeneralSettings desktop={!!pages.desktop} preferences={preferences} update={updatePreferences} storageError={storageError}/>}
   </SettingsLayout>;
 }
