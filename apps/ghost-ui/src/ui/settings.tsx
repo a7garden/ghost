@@ -17,8 +17,6 @@ export interface SettingsLayoutSection {
   folded?: boolean
   /** A reported state or count alongside the section label. */
   status?: ReactNode
-  /** The section's current value (default model, theme, device count) read under the label. */
-  value?: ReactNode
 }
 
 export interface SettingsLayoutProps {
@@ -165,7 +163,6 @@ export function SettingsLayout({
               const previous = shown[index - 1]
               const startsFold = !searching && Boolean(section.folded) && !previous?.folded
               const statusId = section.status ? `${tabId(section.id)}-status` : undefined
-              const valueId = section.value ? `${tabId(section.id)}-value` : undefined
               const heading = !searching && !section.folded && section.group && section.group !== previous?.group ? section.group : null
               return (
                 <Fragment key={section.id}>
@@ -182,17 +179,14 @@ export function SettingsLayout({
                     role="tab"
                     aria-selected={isSelected}
                     aria-label={section.label}
-                    aria-describedby={[statusId, valueId].filter(Boolean).join(" ") || undefined}
+                    aria-describedby={statusId}
                     aria-controls={panelId}
                     tabIndex={isSelected || (!activeVisible && index === 0) ? 0 : -1}
                     onClick={() => onSectionChange(section.id)}
                     onKeyDown={(event) => onTabKeyDown(event, section.id)}
                   >
                     {section.icon && <span className="ghost-settings__section-icon" aria-hidden="true">{section.icon}</span>}
-                    <span className="ghost-settings__section-copy">
-                      <span className="ghost-settings__section-label">{section.label}</span>
-                      {valueId && <span className="ghost-settings__section-value" id={valueId}>{section.value}</span>}
-                    </span>
+                    <span className="ghost-settings__section-label">{section.label}</span>
                     {statusId && <span className="ghost-settings__section-status" id={statusId}>{section.status}</span>}
                   </button>
                 </Fragment>

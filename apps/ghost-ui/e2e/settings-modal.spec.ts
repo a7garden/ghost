@@ -13,7 +13,12 @@ test('settings overlay preserves the conversation node, draft, scroll and opener
   const modal = page.getByRole('dialog', { name: '설정', exact: true });
   await expect(modal).toBeFocused();
   await expect(modal).toHaveCSS('width', '740px');
-  await expect(modal.getByRole('navigation', { name: '설정 항목' })).toHaveCSS('width', '190px');
+  const rail = modal.getByRole('navigation', { name: '설정 항목' });
+  await expect(rail).toHaveCSS('width', '190px');
+  await expect(rail).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  for (const name of ['일반', '모델', '승인', '기기']) {
+    await expect(rail.getByRole('tab', { name, exact: true })).toHaveText(name);
+  }
   await modal.getByRole('tab', { name: '일반', exact: true }).click();
   await expect(modal.getByRole('radiogroup', { name: '테마' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -34,8 +39,10 @@ test('narrow settings has a single pane and keeps the search on return', async (
   await page.goto(readRunState().baseUrl + '/#/settings');
   const modal = page.getByRole('dialog');
   const search = modal.getByRole('searchbox', { name: '설정 찾기' });
+  await expect(modal.getByRole('button', { name: '일반', exact: true })).toHaveText('일반');
   await search.fill('승인 규칙');
   const row = modal.getByRole('button', { name: '승인 규칙', exact: true });
+  await expect(row).toHaveText('승인 규칙');
   await row.click();
   await expect(search).toBeHidden();
   await expect(modal.getByRole('link', { name: '승인 규칙' })).toHaveAttribute('aria-current', 'page');

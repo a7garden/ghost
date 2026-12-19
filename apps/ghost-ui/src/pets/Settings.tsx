@@ -12,7 +12,6 @@ import { useHostState } from '../host/store';
 import { resumeSessionCookies, setResumeSessionCookies } from '../features/PreviousTabs';
 import type { Preferences } from './preferences';
 import { ModelSettings } from './ModelSettings';
-import { modelDisplayName, modelShortName } from './ModelPicker';
 import { ApprovalSettings, OwnerLanguageSettings } from './ApprovalSettings';
 import { SearchField } from '../ui/search-field';
 import { ObjectIcon } from '../ui/ObjectIcon';
@@ -21,7 +20,7 @@ import { uiTerms } from '../uiText';
 import '../ui/settings-frame.css';
 
 type SettingsStatus = { glyph: GlyphState; label: string; count?: number };
-type SettingsItem = typeof settingsPages[SettingsId] & { id: SettingsId; searchOnly?: boolean; status?: SettingsStatus; value?: string };
+type SettingsItem = typeof settingsPages[SettingsId] & { id: SettingsId; searchOnly?: boolean; status?: SettingsStatus };
 type IndexPosition = { scroll: number; query: string; row: string; advanced: boolean };
 const indexPosition = (): IndexPosition | undefined => history.state?.settingsIndex;
 
@@ -51,22 +50,17 @@ function SettingsIndex({ items, select }: { items: SettingsItem[]; select(id: Se
   const matches = needle ? items.filter(item => `${item.label} ${item.keywords ?? ''}`.toLocaleLowerCase().includes(needle)) : [];
   const row = (item: SettingsItem) => {
     const id = `settings-index-${item.id}`;
-    const status = item.status && (item.status.count === undefined ? item.status.label : `${item.status.label} ${item.status.count}건`);
-    const parent = settingsParent(item.id);
-    const meta = [parent !== item.id && settingsPages[parent].label, status, item.value].filter(Boolean).join(' · ');
     return <button type="button" id={id} className="settings-index-row" key={item.id} aria-label={item.label}
-      aria-describedby={meta ? `${id}-value` : undefined} onClick={() => {
+      aria-describedby={item.status ? `${id}-status` : undefined} onClick={() => {
         history.replaceState({ ...history.state, settingsIndex: { scroll: list.current?.scrollTop ?? 0, query, row: item.id, advanced } }, '');
         select(item.id);
       }}>
       <span className="settings-index-row__icon" aria-hidden="true">
         <ObjectIcon name={item.icon}/>
       </span>
-      <span className="settings-index-row__copy">
-        <span className="settings-index-row__title">{item.label}</span>
-        {meta && <span id={`${id}-value`} className="settings-index-row__value">{meta}</span>}
-      </span>
-      <ArrowRight className="settings-index-row__arrow" size={15} aria-hidden="true"/>
+      <span className="settings-index-row__title">{item.label}</span>
+      {item.status ? <span id={`${id}-status`}><SettingsStatusMark status={item.status}/></span>
+        : <ArrowRight className="settings-index-row__arrow" size={15} aria-hidden="true"/>}
     </button>;
   };
   return <section ref={list} className="compact-settings-list ghost-widget-container" aria-label="설정 항목">
@@ -177,21 +171,12 @@ export function Settings({ compact, tab: requested, providerId, navigate, prefer
     vault: vaultRequests ? { glyph: 'attention', label: '금고 요청 대기', count: vaultRequests } : undefined,
     devices: missingDevice ? { glyph: 'failed', label: '이 기기의 등록 정보 없음' } : undefined,
   };
-  const values: Partial<Record<SettingsId, string>> = {
-    activities: '자동 활동 · 대화 예약',
-    approvals: '자동 승인 · 승인 규칙',
-    appearance: '화면 · 언어 · 음성',
-    models: defaultModel ? (compact ? modelDisplayName : modelShortName)(settings, defaultModel) : undefined,
-    host: statuses.host || host.quiet ? undefined : host.label,
-    update: offer?.version ?? update.status?.current.version,
-    devices: missingDevice ? undefined : principal?.kind === 'device' ? principal.name : state ? `등록 ${state.devices.length}대` : undefined,
-  };
   const available = (id: SettingsId) => id !== 'desktop' || Boolean(pages.desktop);
   const tab = isSettingsId(requested) && available(requested) ? requested : 'team';
   const parent = settingsParent(tab);
   const parts = settingsFamily(tab)?.parts.filter(part => available(part.id)) ?? [];
   const indexItems = (Object.keys(settingsPages) as SettingsId[]).filter(available).map(id => ({
-    id, ...settingsPages[id], status: statuses[id], value: values[id], searchOnly: id === 'host' || settingsParent(id) !== id,
+    id, ...settingsPages[id], status: statuses[id], searchOnly: id === 'host' || settingsParent(id) !== id,
   }));
   const orderedItems = settingsGroups.flatMap(group => group.ids.flatMap(id => indexItems.filter(item => item.id === id)));
   const select = (id: SettingsId) => navigate(settingsPath(id));
@@ -201,9 +186,8 @@ export function Settings({ compact, tab: requested, providerId, navigate, prefer
     searchLabel="설정 찾기" searchEmptyLabel="일치하는 설정이 없습니다."
     sections={[...orderedItems, ...indexItems.filter(item => item.searchOnly)].map(item => {
       const group = settingsGroups.find(entry => entry.ids.includes(item.id));
-      const groupParent = settingsParent(item.id);
       return { id: item.id, label: item.label, keywords: item.keywords, searchOnly: item.searchOnly, icon: <ObjectIcon name={item.icon}/>, group: group?.label, folded: group?.folded,
-        status: item.status && <SettingsStatusMark status={item.status}/>, value: item.value ?? (groupParent !== item.id ? settingsPages[groupParent].label : undefined) };
+        status: item.status && <SettingsStatusMark status={item.status}/> };
     })} foldedLabel={uiTerms.advanced} activeSection={parent} detailSection={tab} onSectionChange={id => { if (isSettingsId(id)) select(id); }}>
     {parts.length > 1 && <nav className="settings-parts" aria-label={`${settingsPages[parent].label} 세부 설정`}>
       {parts.map(part => <a key={part.id} href={`#${settingsPath(part.id)}`} aria-current={part.id === tab ? 'page' : undefined}
