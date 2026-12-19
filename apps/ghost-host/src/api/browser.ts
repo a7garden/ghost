@@ -125,7 +125,10 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
       if (nativeWindow && (!localOwner || embedded !== undefined || open[2] !== "open"))
         throw new CommandError("forbidden", "독립 창은 Mac에서만 열 수 있습니다.");
       const openDevTools = nativeWindow && "openDevTools" in input && input.openDevTools === true;
-      const options = {authorize, nativeWindow, openDevTools, ...(typeof embedded === "string" && typeof tab === "string" ? {embedded,embeddedTab:tab} : {})};
+      const resumeCookies = "resumeCookies" in input && input.resumeCookies === true;
+      if (resumeCookies && (!localOwner || open[2] !== "open" || (!nativeWindow && !embedded)))
+        throw new CommandError("forbidden", "세션 쿠키는 Mac 브라우저에서만 이어 쓸 수 있습니다.");
+      const options = {authorize, nativeWindow, openDevTools, resumeCookies, ...(typeof embedded === "string" && typeof tab === "string" ? {embedded,embeddedTab:tab} : {})};
       if (open[2] === "select") {
         await browser.run({ ghostId, conversationId }, ["tab", "list"], options);
         return json({ok:true});

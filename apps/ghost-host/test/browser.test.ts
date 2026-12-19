@@ -333,6 +333,8 @@ test("native launch and tab history are local-owner-only; inspection requires cu
       return serveBrowser(new Request(url,{method:"POST",body:JSON.stringify(body)}),url,f.core,f.browser,()=>true,null,local);
     };
     expect((await owner("open", {nativeWindow:true,url:"http://localhost:5173/"})).status).toBe(403);
+    expect((await owner("open", {resumeCookies:true,url:"https://example.org/"})).status).toBe(403);
+    expect((await owner("open", {resumeCookies:true,url:"https://example.org/"},true)).status).toBe(403);
     expect((await owner("previous", {})).status).toBe(403);
     expect(await (await owner("previous", {}, true)).json()).toEqual({tabs:[]});
     expect((await owner("open", {nativeWindow:true,url:"http://localhost:62062/"},true)).status).toBe(403);

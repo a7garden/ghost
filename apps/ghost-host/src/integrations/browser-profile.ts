@@ -5,19 +5,21 @@ import { atomicWrite } from '../update/storage.ts';
 import { BrowserCdp } from './browser-cdp.ts';
 import type { BrowserSessionRef } from './ports.ts';
 
-// The embedded CEF context itself stays ephemeral. Only explicitly persistent
-// cookies survive, never session-only cookies, form data or personal Chrome data.
-export function persistentCookies(items: unknown[], now = Date.now() / 1000) {
+// The browser context stays ephemeral. A Mac owner can resume the same
+// conversation's session for a day, without changing any site's expiry.
+const DAY = 24 * 60 * 60;
+export function persistentCookies(items: unknown[], now = Date.now() / 1000, resume = false) {
   return items.flatMap(item => {
     if (!item || typeof item !== 'object') return [];
     const { name, value, domain, path, expires, secure, httpOnly, sameSite, priority, session, partitionKey, partitionKeyOpaque } = item as Record<string, unknown>;
-    if (session || partitionKeyOpaque || typeof expires !== 'number' || !(expires > now) ||
+    const temporary = session === true && expires === -1 && resume;
+    if (partitionKeyOpaque || (!temporary && (session || typeof expires !== 'number' || !Number.isFinite(expires) || expires <= now)) ||
         typeof name !== 'string' || typeof value !== 'string' || typeof domain !== 'string' || typeof path !== 'string' ||
         typeof secure !== 'boolean' || typeof httpOnly !== 'boolean' || !path.startsWith('/') || /[\s/@?#]/.test(domain)) return [];
     // Replaying a host-only cookie with a Domain attribute would broaden it to subdomains.
     const url = `${secure ? 'https' : 'http'}://${domain.replace(/^\./, '')}/`;
     if (!URL.canParse(url)) return [];
-    return [{ name, value, url, ...(domain.startsWith('.') ? { domain } : {}), path, expires, secure, httpOnly, sameSite, priority, partitionKey }];
+    return [{ name, value, url, ...(domain.startsWith('.') ? { domain } : {}), path, ...(!temporary && { expires }), secure, httpOnly, sameSite, priority, partitionKey }];
   });
 }
 
@@ -71,7 +73,7 @@ export class PanelProfile {
   private context: { browserContextId?: string } = {};
   private cdp?: BrowserCdp;
 
-  constructor(base: string, key: string, ref: BrowserSessionRef, private readonly allow: (url: string) => boolean) {
+  constructor(base: string, key: string, ref: BrowserSessionRef, private readonly allow: (url: string) => boolean, private readonly resume = false) {
     this.cookies = new PanelStore(base, key, ref, 'cookies');
     this.tabs = new PanelStore(base, key, ref, 'tabs');
   }
@@ -98,24 +100,34 @@ export class PanelProfile {
     this.context = { browserContextId: target.browserContextId };
     const saved = this.cookies.read();
     if (saved) {
-      const cookies = persistentCookies(saved);
+      const now = Date.now() / 1000;
+      const valid = saved.filter(item => {
+        if (!item || typeof item !== 'object') return false;
+        const { session, resumeUntil } = item as Record<string, unknown>;
+        if (session && (!this.resume || typeof resumeUntil !== 'number' || resumeUntil <= now || resumeUntil > now + DAY)) return false;
+        return persistentCookies([item], now, this.resume).length > 0;
+      });
+      const cookies = persistentCookies(valid, now, this.resume);
       this.digest = 'restored';
       authorize();
+      if (this.closed) return;
+      if (valid.length !== saved.length) this.cookies.save(JSON.stringify(valid));
       if (cookies.length) await cdp.request('Storage.setCookies', { ...this.context, cookies });
     }
     if (!this.closed) this.timer = setInterval(() => void this.checkpoint(), 3000).unref();
   }
 
-  checkpoint(): Promise<void> {
+  checkpoint(final = false): Promise<void> {
     const cdp = this.cdp;
     if (!cdp || this.closed) return Promise.resolve();
-    if (this.pending) return this.pending;
+    if (this.pending) return final ? this.pending.then(() => this.checkpoint(true)) : this.pending;
     const cookies = cdp.request('Storage.getCookies', this.context).then(result => {
       if (this.closed || !Array.isArray(result.cookies)) return;
-      const data = JSON.stringify(result.cookies.filter(item => persistentCookies([item]).length));
-      const hash = createHash('sha256').update(data).digest('hex');
-      if (this.digest === hash) return;
-      this.cookies.save(data);
+      const now = Date.now() / 1000;
+      const items = result.cookies.filter(item => persistentCookies([item], now, this.resume).length);
+      const hash = createHash('sha256').update(JSON.stringify(items)).digest('hex');
+      if (this.digest === hash && !(final && this.resume)) return;
+      this.cookies.save(JSON.stringify(items.map(item => item.session ? { ...item, resumeUntil: now + DAY } : item)));
       this.digest = hash;
     });
     return this.pending = Promise.allSettled([cookies, this.saveTabs(cdp)]).then(() => { this.pending = undefined; });

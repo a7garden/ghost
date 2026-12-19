@@ -81,7 +81,7 @@ export class ChromeViewportFrames {
   private settleTimer?: NodeJS.Timeout;
   private lastDamage = Number.NEGATIVE_INFINITY;
   private moving = false;
-  private cast?: { sessionId: string; capture: Capture; lastFrame: number };
+  private cast?: { sessionId: string; capture: Capture; size: {width: number; height: number}; lastFrame: number };
   private castFailed = false;
   private nativeScale = 1;
   private mirrorSkipped = false;
@@ -220,9 +220,12 @@ export class ChromeViewportFrames {
       const { data, sessionId, metadata } = event.params;
       if (typeof sessionId !== "number") return;
       void cdp.request("Page.screencastFrameAck", { sessionId }, cast.sessionId).catch(() => {});
-      const size = cast.capture.viewport;
-      if (!size || !this.current(cast.capture) || !this.moving || this.attachment?.sessionId !== cast.sessionId) return;
-      if (!metadata || typeof metadata !== "object" || !("deviceWidth" in metadata) || !("deviceHeight" in metadata) ||
+      const size = cast.size;
+      if (!this.current(cast.capture) || !this.moving || this.attachment?.sessionId !== cast.sessionId) return;
+      let image;
+      try { image = checkedJpeg(data); } catch { return; }
+      const wrongPixels = image.width !== size.width || image.height !== size.height;
+      if ((!cast.capture.viewport && wrongPixels) || !metadata || typeof metadata !== "object" || !("deviceWidth" in metadata) || !("deviceHeight" in metadata) ||
           metadata.deviceWidth !== size.width || metadata.deviceHeight !== size.height) {
         // macOS may keep a 500px physical window for a 359px emulated phone.
         // Never send its extra pixels or wait for an impossible matching frame.
@@ -232,9 +235,7 @@ export class ChromeViewportFrames {
         this.schedule();
         return;
       }
-      let image;
-      try { image = checkedJpeg(data); } catch { return; }
-      if (image.width !== size.width || image.height !== size.height) return;
+      if (wrongPixels) return;
       cast.lastFrame = performance.now();
       this.options.onFrame({ type: "frame", data: image.data, ...size });
     });
@@ -277,11 +278,21 @@ export class ChromeViewportFrames {
         this.mirrored = false;
         this.mirrorSkipped = true;
       }
-      if (this.moving && capture.maxFps > 15 && capture.viewport && !this.castFailed) {
+      if (this.moving && capture.maxFps > 15 && !this.castFailed) {
         if (!this.cast) {
-          const cast = this.cast = { sessionId, capture, lastFrame: performance.now() };
+          // A native window owns its viewport. Measure once per motion burst,
+          // then let the compositor scale Retina frames before JPEG encoding.
+          let viewport = capture.viewport;
+          if (!viewport) {
+            const { cssVisualViewport: visual } = await cdp.request("Page.getLayoutMetrics", {}, sessionId);
+            if (!this.current(capture) || this.attachment?.sessionId !== sessionId || !this.moving) return;
+            if (!visual || typeof visual !== "object" || !("clientWidth" in visual) || !("clientHeight" in visual)) throw new Error("Missing native viewport");
+            viewport = dimensions(visual.clientWidth, visual.clientHeight, true);
+          }
+          const cast = this.cast = { sessionId, capture, size: viewport, lastFrame: performance.now() };
           try {
-            await cdp.request("Page.startScreencast", { format: "jpeg", quality: 50, everyNthFrame: 1 }, sessionId);
+            await cdp.request("Page.startScreencast", { format: "jpeg", quality: 50, everyNthFrame: 1,
+              ...(!capture.viewport && { maxWidth: viewport.width, maxHeight: viewport.height }) }, sessionId);
           } catch {
             if (this.cast !== cast) return;
             this.cast = undefined;

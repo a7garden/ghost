@@ -164,6 +164,9 @@ test('the Mac browser shortcut opens a prepared tab without hiding it when navig
   await page.keyboard.press('Meta+Shift+b');
   const address = page.getByRole('textbox', { name: '웹 주소' });
   await expect(address).toBeFocused();
+  const cookies = page.getByRole('checkbox', { name: '이 대화에서 세션 쿠키 24시간 유지' });
+  await expect(cookies).not.toBeChecked();
+  await cookies.check();
   await address.fill('example.test');
   const request = page.waitForRequest('**/api/browser/sessions/*/open');
   let finish!: () => void;
@@ -173,8 +176,10 @@ test('the Mac browser shortcut opens a prepared tab without hiding it when navig
     await route.fulfill({ json: { ok: true } });
   });
   await address.press('Enter');
-  await request;
-  try { await expect.poll(events).toContain('show'); }
+  try {
+    expect((await request).postDataJSON()).toMatchObject({ resumeCookies: true, embedded: 'panel' });
+    await expect.poll(events).toContain('show');
+  }
   finally { finish(); }
   await expect(address).toHaveValue('https://example.test/');
   await expect(page.getByRole('tab', { name: '테스트' })).toBeVisible();

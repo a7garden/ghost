@@ -625,9 +625,9 @@ export class AgentBrowser implements BrowserPort {
   previousTabs(ref: BrowserSessionRef) {
     return new PanelProfile(join(this.root, "browser"), this.key, ref, () => true).previous();
   }
-  private async connectProfile(session: Session, endpoint: string, target: string, authorize: () => void) {
+  private async connectProfile(session: Session, endpoint: string, target: string, authorize: () => void, resumeCookies = false) {
     const profile = new PanelProfile(join(this.root, "browser"), this.key, session.ref,
-      url => !session.screenshotsBlocked && !session.lockedTabs.size && !this.hasProtectedValue(session, url));
+      url => !session.screenshotsBlocked && !session.lockedTabs.size && !this.hasProtectedValue(session, url), resumeCookies);
     session.profile = profile;
     try { await profile.connect(endpoint, target, authorize); }
     catch {
@@ -722,12 +722,12 @@ export class AgentBrowser implements BrowserPort {
         const result = await this.invokeCli(session, ["get","cdp-url"], { authorize:options.authorize });
         const endpoint = (result.data as {cdpUrl?:string} | null)?.cdpUrl;
         if (!tab || !endpoint || tab.url !== "about:blank") throw new CommandError("conflict","빈 브라우저 창을 확인할 수 없습니다.");
-        await this.connectProfile(session, endpoint, tab.id, options.authorize);
+        await this.connectProfile(session, endpoint, tab.id, options.authorize, options.resumeCookies);
       }
       if(options?.embedded&&options.embeddedTab&&options.authorize){
         await this.selectPanelTab(session,options.embeddedTab,options.authorize);
         if (session.embedded && !session.profile && argv[0] === "open") {
-          await this.connectProfile(session, session.embedded.endpoint(session), session.panelTabs!.get(options.embeddedTab)!, options.authorize);
+          await this.connectProfile(session, session.embedded.endpoint(session), session.panelTabs!.get(options.embeddedTab)!, options.authorize, options.resumeCookies);
         }
         if(argv[0]==="tab")return {ok:true,data:null,error:null};
       }
@@ -1719,8 +1719,9 @@ export class AgentBrowser implements BrowserPort {
     return this.enqueueAgent(ref, async (session) => {
       authorize?.();
       try { await this.capture(session); } catch { session.login?.clear(); }
+      // The daemon can tear down its context before close returns.
+      await session.profile?.checkpoint(true);
       if (!(await this.invoke(session, ["close"], { authorize })).ok) throw new CommandError("unavailable", "Could not close browser session");
-      await session.profile?.checkpoint();
       this.disconnect(session, "closed");
       session.embedded?.close();
       this.clearFiles(session);
@@ -1733,7 +1734,7 @@ export class AgentBrowser implements BrowserPort {
     this.stopping = true;
     const profiles = [...this.sessionMap.values()].map(async session => {
       session.plan?.abort();
-      if (session.profile) await session.profile.checkpoint();
+      if (session.profile) await session.profile.checkpoint(true);
       this.disconnect(session, "shutdown");
     });
     if (this.keepalive) { clearInterval(this.keepalive); this.keepalive = null; }

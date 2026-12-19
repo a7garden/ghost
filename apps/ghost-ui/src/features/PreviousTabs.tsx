@@ -3,6 +3,24 @@ import { useHost } from '../host/context';
 
 export const developmentAddress = (value: string) => /^(?:http:\/\/)?(?:localhost|127\.0\.0\.1):[0-9]+(?:[/?#]|$)/i.test(value.trim());
 
+export function useSessionCookies(conversationId: string) {
+  const key = 'ghost.browser.resumeCookies.' + conversationId;
+  const [enabled, setEnabled] = useState(() => {
+    try { return localStorage.getItem(key) === 'yes'; } catch { return false; }
+  });
+  function change(value: boolean) {
+    setEnabled(value);
+    try {
+      if (value) localStorage.setItem(key, 'yes');
+      else localStorage.removeItem(key);
+    } catch { /* This window can still opt in without persistent preferences. */ }
+  }
+  return { enabled, choice: <label className="browser-choice">
+    <input type="checkbox" checked={enabled} onChange={e=>change(e.target.checked)}/>
+    이 대화에서 세션 쿠키 24시간 유지
+  </label> };
+}
+
 export function WindowChoice({ value, separate, setSeparate, tools, setTools }: {
   value: string; separate: boolean; setSeparate(value: boolean): void; tools: boolean; setTools(value: boolean): void;
 }) {

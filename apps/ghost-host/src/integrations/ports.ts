@@ -243,6 +243,7 @@ export interface BrowserRunOptions {
   /** Explicit local owner action. Never implied by browser_open or a paired device. */
   nativeWindow?: boolean;
   openDevTools?: boolean;
+  resumeCookies?: boolean;
   /** Selected only on the first open of a conversation session. */
   engine?: "chrome";
   stdin?: string;

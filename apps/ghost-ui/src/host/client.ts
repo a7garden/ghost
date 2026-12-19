@@ -883,8 +883,10 @@ export class HostClient {
     });
   }
 
-  async browserOpen(conversationId: string, url: string, embedded?: string, tab?: string, nativeWindow?: boolean, openDevTools?: boolean): Promise<void> {
-    await this.json(`/api/browser/sessions/${encodeURIComponent(conversationId)}/open`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, embedded, tab, nativeWindow, openDevTools }) });
+  async browserOpen(conversationId: string, url: string, options: {
+    embedded?: string; tab?: string; nativeWindow?: boolean; openDevTools?: boolean; resumeCookies?: boolean;
+  } = {}): Promise<void> {
+    await this.json(`/api/browser/sessions/${encodeURIComponent(conversationId)}/open`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...options, url }) });
   }
 
   async browserSelect(conversationId: string, embedded: string, tab: string): Promise<void> {

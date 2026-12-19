@@ -225,6 +225,30 @@ test("motion accepts only the current private attachment and validated viewport;
   } finally { renderer.close(); cdp.close(); }
 });
 
+test("native motion measures CSS once, bounds the cast and resamples after a display change", async () => {
+  const cdp = protocol({ motion: true }), frames: Frame[] = [];
+  const renderer = new ChromeViewportFrames({ getCdpUrl: async () => cdp.url, isCurrent: () => true,
+    onFrame: frame => frames.push(frame), onError() { throw new Error("Unexpected failure"); } });
+  try {
+    const native = { targetId: "native", maxFps: 30 };
+    renderer.request(native);
+    renderer.request(native);
+    const cast = await cdp.next("Page.startScreencast");
+    expect(cast.params).toMatchObject({ maxWidth: 356, maxHeight: 700 });
+    cdp.frame(cast.sessionId!, jpegHeader(356, 700));
+    await cdp.next("Page.screencastFrameAck");
+    expect(frames).toHaveLength(1);
+    expect(cdp.requests.filter(r => r.method === "Page.getLayoutMetrics")).toHaveLength(1);
+    cdp.setVisual({ pageX: 0, pageY: 0, clientWidth: 800, clientHeight: 610 });
+    cdp.frame(cast.sessionId!, jpegHeader(712, 1400));
+    const shot = await cdp.next();
+    expect(shot.params.clip).toMatchObject({ width: 800, height: 610 });
+    expect(frames).toHaveLength(1);
+    renderer.invalidate();
+    shot.reply({ data: jpegHeader(800, 610) });
+  } finally { renderer.close(); cdp.close(); }
+});
+
 test("a phone viewport immediately falls back to a clipped shot when macOS supplies 500px frames", async () => {
   const cdp = protocol({ motion: true, physicalWidth: 500 }), frames: Frame[] = [];
   const renderer = new ChromeViewportFrames({ getCdpUrl: async () => cdp.url, isCurrent: () => true,

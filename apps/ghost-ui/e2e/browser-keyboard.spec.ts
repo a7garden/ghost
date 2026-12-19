@@ -100,11 +100,14 @@ test('Mac previous tabs are lazy and localhost starts an independent native wind
   await expect(address).toHaveValue('https://example.test/b');
   expect(opens).toEqual([]);
   await page.getByRole('button',{name:'새 탭 열기'}).click();
+  const cookies = page.getByRole('checkbox',{name:/세션 쿠키/});
+  await cookies.check();
   await address.fill('localhost:5173');
+  await expect(cookies).toBeHidden();
   await page.getByRole('checkbox',{name:'독립 창에 개발자 도구도 열기'}).check();
   await address.press('Enter');
   await expect.poll(()=>opens.length).toBe(1);
-  expect(opens[0]).toMatchObject({nativeWindow:true,openDevTools:true,url:expect.stringMatching(/^http:\/\/localhost:5173/)});
+  expect(opens[0]).toMatchObject({nativeWindow:true,openDevTools:true,resumeCookies:false,url:expect.stringMatching(/^http:\/\/localhost:5173/)});
 });
 
 test('an open work screen follows the selected chat without reusing an address draft', async ({ page }) => {

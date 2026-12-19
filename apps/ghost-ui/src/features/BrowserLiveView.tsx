@@ -1,4 +1,4 @@
-import { developmentAddress, PreviousTabs, WindowChoice } from './PreviousTabs';
+import { developmentAddress, PreviousTabs, useSessionCookies, WindowChoice } from './PreviousTabs';
 import { BrowserInspector } from './BrowserInspector';
 import { createPortal } from 'react-dom';
 import { useBrowserLogins } from './BrowserLogins';
@@ -137,6 +137,7 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed, toolb
   const [started, setStarted] = useState(false);
   const [nativeWindow, setNativeWindow] = useState(false);
   const [separate, setSeparate] = useState(true);
+  const cookies = useSessionCookies(conversationId);
   const [tools, setTools] = useState(false);
   const [embedded, setEmbedded] = useState<boolean>();
   const [ports, setPorts] = useState<number[]>([]);
@@ -169,7 +170,9 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed, toolb
       }
       const dev = developmentAddress(target);
       const launch = nativeAvailable && (dev || separate) && !started && !live;
-      await client.browserOpen(conversationId, target, undefined, undefined, launch || undefined, (launch && dev && tools) || undefined);
+      await client.browserOpen(conversationId, target, launch ? {
+        nativeWindow: true, openDevTools: dev && tools, resumeCookies: !dev && cookies.enabled,
+      } : {});
       if (launch) { setEmbedded(true); setNativeWindow(true); }
       const url = URL.parse(target);
       setPreview(url && ['localhost', '127.0.0.1'].includes(url.hostname) ? Number(url.port) : undefined);
@@ -222,6 +225,7 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed, toolb
     {!started && !live && !hits && nativeAvailable && <PreviousTabs conversationId={conversationId} open={open}/>}
     {!started && !live && !hits && nativeAvailable && <WindowChoice value={value} separate={separate}
       setSeparate={setSeparate} tools={tools} setTools={setTools}/>}
+    {!started && !live && !hits && nativeAvailable && separate && !developmentAddress(value) && cookies.choice}
     {nativeWindow && !hits && <span className="browser-choice">독립 창과 같은 페이지 · 개발자 도구는 창에서 ⌥⌘I</span>}
     {!preview && !started && !hits && ports.length > 0 && <div className="preview-links">개발 서버
         {ports.map(port => <button key={port} disabled={busy} onClick={() => void open('http://127.0.0.1:' + port)}>localhost:{port}</button>)}
