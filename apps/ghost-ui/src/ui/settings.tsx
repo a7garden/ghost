@@ -2,6 +2,7 @@
 import type { ReactNode, KeyboardEvent } from "react"
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import { Plus } from "lucide-react"
+import { SearchField } from "./search-field"
 import "./settings.css"
 
 export interface SettingsLayoutSection {
@@ -151,8 +152,7 @@ export function SettingsLayout({
   const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {
       event.preventDefault()
-      if (query) setQuery("")
-      else focusActiveRailTab()
+      focusActiveRailTab()
     } else if (event.key === "ArrowDown" && shown.length > 0) {
       event.preventDefault()
       tabRefs.current.get(shown[0]!.id)?.focus()
@@ -165,15 +165,8 @@ export function SettingsLayout({
         <nav className="ghost-settings__navigation" aria-label={strings.navigationLabel}>
           {title && <h1 className="ghost-settings__title">{title}</h1>}
           {searchLabel && !horizontalNavigation && (
-            <input
-              className="ghost-settings__search"
-              type="search"
-              aria-label={searchLabel}
-              placeholder={searchLabel}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={onSearchKeyDown}
-            />
+            <SearchField className="ghost-settings__search" label={searchLabel} value={query}
+              onValueChange={setQuery} onKeyDown={onSearchKeyDown}/>
           )}
           <div
             className="ghost-settings__section-list"

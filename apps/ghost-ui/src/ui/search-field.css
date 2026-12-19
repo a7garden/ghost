@@ -1,0 +1,37 @@
+@layer components {
+  .search-field {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    width: 100%;
+    min-height: 40px;
+    padding-inline: 12px 4px;
+    color: var(--ghost-ink3);
+    border: 1px solid var(--ghost-input);
+    border-radius: var(--radius-control);
+    background: var(--ghost-field);
+  }
+  .search-field:focus-within { outline: 2px solid var(--ghost-focus); outline-offset: -2px; }
+  .search-field > svg { flex: none; }
+  .search-field input {
+    min-width: 0;
+    flex: 1;
+    align-self: stretch;
+    border: 0;
+    outline: none;
+    background: none;
+    color: var(--ghost-ink);
+    font-size: var(--text-body);
+  }
+  .search-field input::placeholder { color: var(--ghost-ink3); }
+  .search-field input::-webkit-search-cancel-button { display: none; }
+  .search-field button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-chip); }
+  .search-field button:hover { color: var(--ghost-ink); background: var(--ghost-hover); }
+  .search-field button:focus-visible { outline: 1px solid var(--ghost-ink); outline-offset: -2px; }
+  @media (pointer: coarse) {
+    .search-field { min-height: 46px; }
+    .search-field button { width: 44px; height: 44px; }
+    .search-field input { font-size: 16px; }
+  }
+}

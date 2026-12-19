@@ -13,7 +13,8 @@ import type { Preferences } from './preferences';
 import { ModelSettings } from './ModelSettings';
 import { modelDisplayName, modelShortName } from './ModelPicker';
 import { ApprovalSettings, OwnerLanguageSettings } from './ApprovalSettings';
-import { blurTouchSearchOnEnter, useCompact } from '../ui/adaptive';
+import { SearchField } from '../ui/search-field';
+import { useCompact } from '../ui/adaptive';
 import { isSettingsId, settingsFamily, settingsGroups, settingsPages, settingsParent, settingsPath, type SettingsId } from './settingsNavigation';
 import { uiTerms } from '../uiText';
 import '../ui/settings-frame.css';
@@ -68,8 +69,7 @@ function SettingsIndex({ items, select }: { items: SettingsItem[]; select(id: Se
     </button>;
   };
   return <section ref={list} className="compact-settings-list ghost-widget-container" aria-label="설정 항목">
-    <input className="mobile-list-search" type="search" aria-label="설정 찾기" placeholder="설정 찾기" enterKeyHint="search"
-      value={query} onChange={event => setQuery(event.target.value)} onKeyDown={blurTouchSearchOnEnter}/>
+    <SearchField label="설정 찾기" value={query} onValueChange={setQuery}/>
     <div className="settings-index__groups">
       {needle ? matches.length ? <div className="settings-index__rows">{matches.map(row)}</div>
         : <p className="conversations__empty" role="status">일치하는 설정이 없습니다.</p>
@@ -157,6 +157,9 @@ export function Settings({ tab: requested, providerId, navigate, preferences, up
     devices: missingDevice ? { glyph: 'failed', label: '이 기기의 등록 정보 없음' } : undefined,
   };
   const values: Partial<Record<SettingsId, string>> = {
+    activities: '자동 활동 · 대화 예약',
+    approvals: '자동 승인 · 승인 규칙',
+    appearance: '화면 · 언어 · 음성',
     models: defaultModel ? (compact ? modelDisplayName : modelShortName)(settings, defaultModel) : undefined,
     host: statuses.host || host.quiet ? undefined : host.label,
     update: offer?.version ?? update.status?.current.version,

@@ -33,8 +33,9 @@ import { ThreadPanel } from './ThreadPanel';
 import { GhostAgenda } from './GhostAgenda';
 import { useConversationFeed } from './conversationFeed';
 import { useOutbox } from './outbox';
+import { newsNotifications } from './notificationRoute';
 import { conversationSuggestions } from './conversationSuggestions';
-import { pendingDecisions, type DotState } from './ghostState';
+import { currentDecisions, pendingDecisions, type DotState } from './ghostState';
 import { relativeTime, useNow } from './time';
 import { uiTerms } from '../uiText';
 import { useHost } from '../host/context';
@@ -81,6 +82,16 @@ function useBrowserSession(conversationId: string | null, enabled: boolean): Bro
     };
   }, [client, conversationId, enabled]);
   return session?.conversationId === conversationId ? session : null;
+}
+
+function ConversationBrief({ state, now }: { state: State; now: number }) {
+  const requests = currentDecisions(state).length;
+  const news = newsNotifications(state).filter(item => item.readAt === null && item.createdAt > now - 7 * 86_400_000).length;
+  if (!requests && !news) return null;
+  return <nav className="conversation-brief" aria-label="최근 소식과 요청">
+    {requests > 0 && <a href="#/inbox" data-attention>{uiTerms.inbox} {requests}건<ArrowRight size={14} aria-hidden="true"/></a>}
+    {news > 0 && <a href="#/inbox?news=1">읽지 않은 소식 {news}건<ArrowRight size={14} aria-hidden="true"/></a>}
+  </nav>;
 }
 
 export function GhostChat({ ghost, state, setup, conversationId, threadId: routeThreadId, navigate, initialScopeIds = [], toolsHost, workspacePane }: {
@@ -420,7 +431,9 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
           </ConversationStart>
         : <ConversationStart title="무엇부터 이야기할까요?" mark={<PresenceAvatar ghostId={ghost.id} state={presence} size={72}/>}
             drafts={conversationSuggestions} locked={Boolean(draft)}
-            onChoose={prompt => { setDraft(current => current || prompt); inputRef.current?.focus({ preventScroll: true }); }}/>)}
+            onChoose={prompt => { setDraft(current => current || prompt); inputRef.current?.focus({ preventScroll: true }); }}>
+            {ghost.isDefault && !projectId && !workspacePane && !setup && !pending.length && !draft && !savedDraft && <ConversationBrief state={state} now={now}/>}
+          </ConversationStart>)}
       {loading && <SkeletonChat label="대화 기록을 읽는 중"/>}
       {conversationId && page.before && <div className="grid justify-items-center">
         <button type="button" className="link-quiet" disabled={olderLoading} onClick={loadOlder}>{olderLoading ? '불러오는 중…' : '이전 메시지'}</button>

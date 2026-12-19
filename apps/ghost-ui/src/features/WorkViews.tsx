@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ChevronRight, Plus } from 'lucide-react';
-import { Button, Page, PageHeader } from '../ui';
+import { BriefcaseBusiness, ChevronRight, ListFilter, Plus, Search } from 'lucide-react';
+import { Trigger as DialogTrigger } from '@radix-ui/react-dialog';
+import { SearchField } from '../ui/search-field';
+import { Button, Dialog, DialogContent, DialogTitle, EmptyState, Page, PageHeader } from '../ui';
 import type { State, Work } from '@ghost/contract';
 import { LifecycleTrack, StateGlyph, glyphLabel, workGlyph } from '../components/agent';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -10,7 +12,7 @@ import { isOlderRequest, liveWork, pendingDecisions, visibleGhosts } from './gho
 import { absoluteTime, relativeTime, useNow } from './time';
 import { useHost } from '../host/context';
 import { useCompact } from '../ui/adaptive';
-import { LedgerSearch, searchKey, useLedgerVisit } from '../components/LedgerSearch';
+import { searchKey, useLedgerVisit } from '../components/LedgerSearch';
 import { ledgerGroup, ledgerMatch, workFilters, type WorkFilter } from './workLedger';
 import { WorkDispatch } from './WorkBrief';
 import { ScopeMetrics } from './ScopeMetrics';
@@ -19,6 +21,32 @@ import './Work.css';
 
 const RECENT_FINISHED_MS = 14 * 24 * 60 * 60 * 1_000;
 const workTime = (work: Work) => work.endedAt ?? work.updatedAt;
+
+function WorkStatusPicker({ value, counts, onChange }: {
+  value: WorkFilter; counts: Record<WorkFilter, number>; onChange(value: WorkFilter): void;
+}) {
+  const [open, setOpen] = useState(false);
+  const choices = workFilters.map(choice => <button key={choice} type="button" className="work-filter__choice"
+    aria-pressed={choice === value} onClick={() => { onChange(choice); setOpen(false); }}>
+    {choice} <span className="work-filter__count">{counts[choice]}</span>
+  </button>);
+  return <>
+    <div className="work-filter" role="group" aria-label="활동 상태">{choices}</div>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger className="work-filter__trigger work-filter__choice" aria-label={`활동 상태: ${value}`}>
+        <ListFilter size={16} aria-hidden="true"/>{value}
+      </DialogTrigger>
+      <DialogContent closeLabel="닫기" aria-describedby={undefined}
+        onOpenAutoFocus={event => {
+          const current = (event.currentTarget as HTMLElement).querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+          if (current) { event.preventDefault(); current.focus(); }
+        }}>
+        <DialogTitle>활동 상태</DialogTitle>
+        <div className="work-filter__menu" role="group" aria-label="활동 상태">{choices}</div>
+      </DialogContent>
+    </Dialog>
+  </>;
+}
 
 function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }: {
   works: Work[]; ghosts: State['ghosts']; scopes: State['scopes']; waiting: ReadonlyMap<string, string[]>; now: number;
@@ -29,6 +57,8 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
   const [older, setOlder] = useState(visit?.options?.older ?? false);
   const [filter, setFilter] = useState<WorkFilter>(visit?.options?.filter ?? '전체');
   const term = searchKey(query);
+  const search = useRef<HTMLInputElement>(null);
+  const counts = { 전체: 0, '내 응답 대기': 0, '진행 중': 0, '대기 중': 0, '끝난 일': 0 };
 
   const archivedNames = new Map(ghosts.filter(ghost => !ghost.isDefault).map(ghost => [ghost.id, ghost.name]));
   const projects = new Map(scopes.map(scope => [scope.id, scope.name]));
@@ -37,9 +67,11 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
   let olderCount = 0;
   for (const work of works) {
     const group = ledgerGroup(work, waiting);
-    if (filter !== '전체' && filter !== group) continue;
     const match = ledgerMatch(work, work.scopeId ? projects.get(work.scopeId) : undefined, term);
     if (!match) continue;
+    counts.전체++;
+    counts[group]++;
+    if (filter !== '전체' && filter !== group) continue;
     if (match.preview) previews.set(work.id, match.preview);
     if (group === '내 응답 대기') attention.push(work);
     else if (group === '진행 중') active.push(work);
@@ -98,18 +130,16 @@ function WorkGroups({ works, ghosts, scopes, waiting, now, navigate, onCancel }:
 
   return <div className="work-groups">
     <div className="work-ledger__controls">
-      <LedgerSearch label="제목, 요청, 결과, 파일이나 프로젝트 검색" value={query} onChange={setQuery}/>
-      <div className="work-filter" role="group" aria-label="활동 상태">
-        {workFilters.map(choice => <button key={choice} type="button" className="work-filter__choice" aria-pressed={choice === filter}
-          onClick={() => setFilter(choice)}>{choice}</button>)}
-      </div>
+      <WorkStatusPicker value={filter} counts={counts} onChange={setFilter}/>
+      <SearchField label="제목, 요청, 결과, 파일이나 프로젝트 검색" placeholder="활동 검색" inputRef={search} value={query} onValueChange={setQuery}/>
     </div>
-    <div className="work-ledger__feedback" role="status">
-      {count === 0 && !olderCount ? <>
-        <span>{term ? '검색어와 일치하는 일이 없습니다.' : `‘${filter}’ 상태인 일이 없습니다.`}</span>
-        <Button variant="ghost" size="sm" onClick={() => { setFilter('전체'); setQuery(''); }}>전체 보기</Button>
-      </> : (term || filter !== '전체') && <span className="sr-only">{count}건</span>}
-    </div>
+    {count === 0 && !olderCount
+      ? <EmptyState page role="status" icon={term ? <Search/> : <BriefcaseBusiness/>}
+          title={term ? '검색어와 일치하는 일이 없습니다.' : `‘${filter}’ 상태인 일이 없습니다.`}
+          action={<Button variant="outline" size="sm" onClick={() => {
+            setFilter('전체'); setQuery(''); search.current?.focus();
+          }}>전체 보기</Button>}/>
+      : (term || filter !== '전체') && <span role="status" className="sr-only">{count}건</span>}
     {attention.length > 0 && <section aria-labelledby="work-group-attention">
       <h2 id="work-group-attention" className="work-group__label" data-attention>내 응답 대기 <span>작업 {attention.length}개</span></h2>
       {tree(attention)}
@@ -165,6 +195,7 @@ export function WorkView({ state, navigate, filterGhostId, createRequested = fal
     setCreating(false);
     if (createRequested) onCreateClosed?.();
   };
+  const empty = !scoped.length && !creating;
   const createAction = !creating && <Button ref={createButton} aria-label="일 맡기기" onClick={() => setCreating(true)} disabled={!ghosts.length}>
     <Plus/><span>일 맡기기</span>
   </Button>;
@@ -176,7 +207,7 @@ export function WorkView({ state, navigate, filterGhostId, createRequested = fal
         <a className="work-filter__choice" href="#/settings?tab=activities">자동화</a>
         <a className="work-filter__choice" href={`#${workMetricsPath}`}>{uiTerms.metrics}</a>
       </nav>
-      {createAction}
+      {!empty && createAction}
     </header>
     {!filterGhostId && requests.length > 0 && <a href="#/inbox" className="work-board__requests" data-attention={recent.length > 0 || undefined}>
       <strong>{recent.length ? `${uiTerms.inbox} ${recent.length}건` : `이전 요청 ${requests.length}건`}</strong>
@@ -184,7 +215,9 @@ export function WorkView({ state, navigate, filterGhostId, createRequested = fal
       <ChevronRight size={16} aria-hidden="true"/>
     </a>}
     {filterGhostId && <Button variant="ghost" size="sm" onClick={() => navigate('/work')}>전체 활동</Button>}
-    {!scoped.length && !creating && <div className="work-board__empty"><p>{filterGhostId ? '맡긴 일이 없습니다.' : '대화에서 맡긴 일과 자동 활동의 실행 기록이 여기에 표시됩니다.'}</p></div>}
+    {empty && <EmptyState page icon={<BriefcaseBusiness/>} title={filterGhostId ? '맡긴 일이 없습니다.' : '아직 활동이 없습니다'}
+      description={filterGhostId ? undefined : '대화에서 맡긴 일과 자동 활동의 실행 기록이 여기에 표시됩니다.'}
+      action={ghosts.length > 0 ? createAction : undefined}/>}
     {creating && <WorkDispatch ghosts={ghosts} hasProjects={state.scopes.length > 0}
       defaultGhostId={ghosts.find(ghost => ghost.isDefault)?.id ?? ''}
       onClose={() => { closeCreator(); requestAnimationFrame(() => createButton.current?.focus()); }}

@@ -30,6 +30,17 @@ The [design system](../../design.md) describes today's implementation. Existing 
 
 ## Visual language
 
+Ghost implements the A7 interaction patterns locally; the public build does not
+depend on a private UI distribution. Use [SearchField](src/ui/search-field.tsx)
+for activity, history and settings. Keep query and visit restoration in the caller.
+[WorkStatusPicker](src/features/WorkViews.tsx) shows counts within the search
+and replaces the row with a dialog at 53rem of available board width.
+Use [EmptyState](src/ui/empty-state.tsx) with `page` for an empty list, not
+for loading or errors. History keeps the ordinary chat link and offers a
+separate project link only when the scope still exists. The empty personal
+chat can surface pending requests and unread news from the last seven days;
+never place these shortcuts inside project chat or over a draft.
+
 See the [Ghost design system](../../design.md#tokens) for the implemented palette,
 type stack, depth and curvature. Working, waiting, failed and accepted retain
 distinct shapes, readable ink and a tint. Shortcut keys use a hairline and 11px mono.

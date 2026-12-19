@@ -5,20 +5,22 @@
  */
 :root {
   color-scheme: light;
-  --ghost-ink: #232321;
+  --ghost-ink: #000;
+  --ghost-input: #888;
+  --ghost-focus: #486cad;
   /* Text tiers keep WCAG AA (4.5:1) on page, canvas and surface; ink4 is decoration only. */
   --ghost-ink2: color-mix(in srgb, var(--ghost-ink) 76%, transparent);
-  --ghost-ink3: color-mix(in srgb, var(--ghost-ink) 66%, transparent);
+  --ghost-ink3: #626262;
   --ghost-ink4: color-mix(in srgb, var(--ghost-ink) 22%, transparent);
-  --ghost-page: #f0efec;
-  --ghost-canvas: #fafaf8;
+  --ghost-page: #fff;
+  --ghost-canvas: #fff;
   --ghost-surface: #ffffff;
   --ghost-raised: #ffffff;
-  --ghost-inset: #eae9e5;
-  --ghost-hover: color-mix(in srgb, var(--ghost-ink) 4.5%, transparent);
-  --ghost-hover2: color-mix(in srgb, var(--ghost-ink) 7.5%, transparent);
-  --ghost-line: color-mix(in srgb, var(--ghost-ink) 7%, transparent);
-  --ghost-line-strong: color-mix(in srgb, var(--ghost-ink) 12%, transparent);
+  --ghost-inset: #f7f7f7;
+  --ghost-hover: #ededed;
+  --ghost-hover2: #ededed;
+  --ghost-line: #e3e3e3;
+  --ghost-line-strong: #cdcdcd;
   --ghost-field: #ffffff;
   --ghost-stripe: color-mix(in srgb, var(--ghost-ink) 7%, transparent);
   --ghost-stripe-bg: #efefef;
@@ -41,7 +43,7 @@
   --ghost-accent: var(--ghost-signal);
   --ghost-accent-ink: var(--ghost-signal-ink);
   --ghost-accent-tint: var(--ghost-signal-tint);
-  --ghost-primary: #272724;
+  --ghost-primary: var(--ghost-ink);
   --ghost-primary-ink: #ffffff;
 
   --ghost-composer-fill: #ffffff;
@@ -54,7 +56,7 @@
   --ghost-panel-radius: 20px;
   --ghost-window-corner: 16px;
   --ghost-conversation-measure: 45rem;
-  --ghost-owner-message: #ecebe6;
+  --ghost-owner-message: #f4f4f4;
 
   --ghost-space-1: 4px;
   --ghost-space-2: 8px;
@@ -94,22 +96,26 @@
 }
 .dark {
   color-scheme: dark;
-  --ghost-ink: #f2f1ee;
+  --ghost-ink: #fff;
+  --ghost-input: #737373;
+  --ghost-focus: #96b3e4;
+  --ghost-hover: #222;
+  --ghost-hover2: #222;
   --ghost-ink2: color-mix(in srgb, var(--ghost-ink) 76%, transparent);
-  --ghost-ink3: color-mix(in srgb, var(--ghost-ink) 61%, transparent);
-  --ghost-page: #1b1b1a;
-  --ghost-canvas: #161615;
-  --ghost-surface: #212120;
-  --ghost-raised: #2c2c2a;
-  --ghost-inset: #111110;
-  --ghost-field: #252523;
+  --ghost-ink3: #aaa;
+  --ghost-page: #000;
+  --ghost-canvas: #000;
+  --ghost-surface: #121212;
+  --ghost-raised: #191919;
+  --ghost-inset: #121212;
+  --ghost-field: #121212;
   --ghost-stripe-bg: #212120;
-  --ghost-composer-fill: #272725;
+  --ghost-composer-fill: #121212;
   --ghost-material-edge: rgb(255 255 255 / .12);
   --ghost-material-depth: 0 2px 8px rgb(0 0 0 / .12), 0 14px 36px -18px rgb(0 0 0 / .5);
-  --ghost-owner-message: #383834;
-  --ghost-line: color-mix(in srgb, var(--ghost-ink) 8%, transparent);
-  --ghost-line-strong: color-mix(in srgb, var(--ghost-ink) 13%, transparent);
+  --ghost-owner-message: #222;
+  --ghost-line: #303030;
+  --ghost-line-strong: #454545;
   --ghost-signal: #c6c7bd;
   --ghost-signal-ink: #e1e2da;
   --ghost-signal-tint: color-mix(in srgb, #c6c7bd 15%, transparent);
@@ -122,8 +128,8 @@
   --ghost-danger: #ff6a62;
   --ghost-danger-ink: #ff8a83;
   --ghost-danger-tint: color-mix(in srgb, #ff6a62 14%, transparent);
-  --ghost-primary: #e9e9e5;
-  --ghost-primary-ink: #161615;
+  --ghost-primary: var(--ghost-ink);
+  --ghost-primary-ink: #000;
   --ghost-shadow-btn: 0 0 0 1px var(--ghost-line-strong);
   --ghost-shadow-card: 0 0 0 1px var(--ghost-line);
   --ghost-shadow-raised: 0 0 0 1px var(--ghost-line-strong), 0 16px 40px -18px rgba(0, 0, 0, .7);

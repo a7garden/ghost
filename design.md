@@ -16,7 +16,7 @@ The [product contract](docs/concept.md) is continuity: the owner can find the sa
 
 - **Window:** one continuous title bar and navigation surface; one opaque reading surface. On desktop the rail is 248px and the toolbar is 46px. A hairline and the reading surface’s leading top corner mark the join. No double frame around the sidebar and content. Preserve the real macOS window controls and drag area.
 - **Entry:** the app opens one Ghost conversation. With no provider or default model, an empty chat links to the missing setup step. The conversation list leads to other live and archived conversations. There is no home dashboard or assignee picker.
-- **Navigation:** the desktop [sidebar](apps/ghost-ui/src/components/WorkspaceSidebar.tsx) leads to 대화, 확인할 일, 맡긴 일, recent conversations and projects. The compact dock returns to the current conversation, opens 작업실 (shortcuts above searchable history) or goes to 확인할 일. Pending decisions and completed news are distinct. [Project navigation](docs/project-design.md) separates delegated Work from a coding session started by the owner.
+- **Navigation:** the desktop [sidebar](apps/ghost-ui/src/components/WorkspaceSidebar.tsx) leads to 대화, pending 확인 요청, 활동, recent conversations and projects. The compact dock returns to the current conversation, opens 모아보기 (shortcuts above searchable history) or goes to 활동. Pending decisions and completed news are distinct. [Project navigation](docs/project-design.md) separates delegated Work from a coding session started by the owner.
 - **Settings:** a searchable directory and a reading column, not two more floating sheets. Selection uses neutral fill and weight; state icons retain their meaning. On a phone the index and detail are separate screens.
 - **Sections:** group independent tasks on rounded, opaque widget surfaces. Place them side by side when their content fits and stack them when it does not. Keep individual rows light: selection fills the row and strengthens its title, never its leading edge. A connector can still express a timeline or parent–child relationship.
 - **Right panes:** a browser session or Work thread has a named header and its own scroll. Keep the conversation present while both fit. On narrower layouts show the selected detail and return the reader to its trigger. Separate working conversations belong to the existing project splits, each with its own draft; opening a tool receipt must not open a terminal or change the selected pane.
@@ -30,14 +30,14 @@ The [product contract](docs/concept.md) is continuity: the owner can find the sa
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| Window and navigation · `--ghost-page` | `#edf0f5` | `#1b1f29` |
-| Reading plane · `--ghost-canvas` | `#f9fafc` | `#13161d` |
-| Tool evidence and grouped controls · `--ghost-surface` | `#ffffff` | `#1e232e` |
-| Raised controls · `--ghost-raised` | `#ffffff` | `#292f3d` |
-| Composer · `--ghost-composer-fill` | `#ffffff` | `#222835` |
-| Text · `--ghost-ink` | `#191e29` | `#eef1f8` |
-| Inverse primary · `--ghost-primary` | `#202a3d` | `#e5edff` |
-| Owner’s direct message, before blending with canvas · `--ghost-owner-message` | `#dce9ff` | `#30466c` |
+| Window and navigation · `--ghost-page` | `#fff` | `#000` |
+| Reading plane · `--ghost-canvas` | `#fff` | `#000` |
+| Tool evidence and grouped controls · `--ghost-surface` | `#ffffff` | `#121212` |
+| Raised controls · `--ghost-raised` | `#ffffff` | `#191919` |
+| Composer · `--ghost-composer-fill` | `#ffffff` | `#121212` |
+| Text · `--ghost-ink` | `#000` | `#fff` |
+| Inverse primary · `--ghost-primary` | `#000` | `#fff` |
+| Owner’s direct message, before blending with canvas · `--ghost-owner-message` | `#f4f4f4` | `#222` |
 
 - **Type:** platform sans first, Pretendard fallback, 13px controls, 12px supporting text, 15px prompts and 16px replies in the main conversation. Use 12px monospace for commands and output. Use size and weight before adding a container or another label.
 - **Shape:** 4px spacing step. Rows and tool receipts use the 10px control corner. The desktop reading join uses 16px. Review panels use 20px, the shared composer 18px. Use continuous corners where supported, with a regular radius as the fallback. Reserve full pills for compact markers and floating controls.

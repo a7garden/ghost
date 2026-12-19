@@ -55,11 +55,14 @@ test('an empty conversation previews the exact draft without sending it', async 
     sends.push(command.text);
     await route.abort();
   });
-  await openScreen(page, { name: 'first conversation', route: state => `/ghosts/${state.scribeGhostId}`, waits: () => ['무엇부터 이야기할까요?'] }, 'light');
+  await openScreen(page, { name: 'first conversation', route: state => `/?conversation=${state.emptyConversationId}`, waits: () => ['무엇부터 이야기할까요?'] }, 'light');
+  const brief = page.getByRole('navigation', { name: '최근 소식과 요청' });
+  await expect(brief.getByRole('link', { name: '확인 요청 2건' })).toHaveAttribute('href', '#/inbox');
   const row = page.getByRole('group', { name: '대화 시작 제안' }).getByRole('button').first();
   const prompt = await row.innerText();
   await row.click();
-  const draft = page.getByRole('combobox', { name: '기록가에게 메시지', exact: true });
+  await expect(brief).toHaveCount(0);
+  const draft = page.getByRole('combobox', { name: '도우미에게 메시지', exact: true });
   await expect(draft).toBeFocused();
   await expect(draft).toHaveValue(prompt);
   await expect(row).toBeDisabled();
@@ -95,6 +98,31 @@ test('model settings expose the next-message switch and model', async ({ page })
   }
 });
 
+test('activity search preserves composition and resets empty status intersections', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openScreen(page, { name: 'activity filters', route: () => '/work', waits: () => ['회의 메모 요약'] }, 'dark');
+  const search = page.getByRole('searchbox');
+  if (info.project.name === 'iphone') {
+    await page.setViewportSize({ width: 320, height: 690 });
+    const trigger = page.getByRole('button', { name: '활동 상태: 전체' });
+    await trigger.tap();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await trigger.tap();
+  }
+  await page.getByRole('button', { name: '내 응답 대기 1', exact: true }).click();
+  await search.fill('주간보고');
+  await expect(page.getByText('검색어와 일치하는 일이 없습니다.')).toBeVisible();
+  await search.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+  await expect(search).toHaveValue('주간보고');
+  await page.getByRole('button', { name: '전체 보기', exact: true }).click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await expect(page.getByText('회의 메모 요약', { exact: true })).toBeVisible();
+  await expect(page.getByText('주간 보고 초안', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test('settings rail search narrows tabs without leaving the open section', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'the search field rides the wide settings rail');
   await openScreen(page, { name: 'rail-search', route: () => '/settings?tab=team', waits: () => [] }, 'light');
@@ -104,7 +132,8 @@ test('settings rail search narrows tabs without leaving the open section', async
   await expect(page.getByRole('tab', { name: '모델 조합', exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Ghost', exact: true })).toBeHidden();
   // Typing never moves the selection: the open Ghost page stays on screen.
-  await expect(page.getByRole('list', { name: '설정할 Ghost' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Ghost 설정' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: '이름', exact: true })).toHaveValue('도우미');
   await search.press('Escape');
   await expect(page.getByRole('tab', { name: 'Ghost', exact: true })).toBeVisible();
   await search.press('Escape');
@@ -117,8 +146,11 @@ test('settings rail search narrows tabs without leaving the open section', async
   await expect(page.getByRole('tab', { name: '승인', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tab', { name: '승인 규칙', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: '승인 규칙', exact: true })).toHaveAttribute('aria-current', 'page');
-  await search.fill('오케스트레이션');
-  await expect(page.getByRole('tab', { name: '오케스트레이션', exact: true })).toBeVisible();
+  await search.fill('MCP');
+  await expect(page.getByRole('tab', { name: '외부 도구 서버', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '검색어 지우기' }).click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
 });
 
 test('settings group automation, approvals and model combinations without losing deep links', async ({ page }, info) => {

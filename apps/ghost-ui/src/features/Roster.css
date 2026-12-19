@@ -9,6 +9,10 @@
   }
   .conversations .roster-projects__head, .sidebar-recents .ghost-navigation-group__head { flex-wrap: wrap; }
   .conversations h1 { margin: 0; font-size: var(--text-headingLg); font-weight: 650; letter-spacing: -.035em; }
+  .conversations .roster-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .conversation-project { display: grid; place-items: center; width: 44px; height: 44px; color: var(--ghost-ink2); border-radius: var(--radius-control); }
+  .conversation-project:hover { background: var(--ghost-hover); color: var(--ghost-ink); }
+  .conversation-project:focus-visible { outline: 2px solid var(--ghost-focus); outline-offset: -2px; }
   .conversations .roster-row { min-height: 60px; padding-block: 12px; }
   .conversations .roster-row__name { font-size: 15px; overflow-wrap: anywhere; }
   .conversations .roster-links { border-block-end: 1px solid var(--ghost-line); padding-block-end: 12px; gap: 6px; }
