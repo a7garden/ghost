@@ -103,6 +103,11 @@ describe('HostClient on the Cloudflare Access origin', () => {
   });
 });
 
+it('accepts native portrait frames without increasing the decoded pixel budget', () => {
+  expect(browserRecord(new Uint8Array([1]), 1200, 1729)).toHaveLength(9);
+  expect(()=>browserRecord(new Uint8Array([1]), 2560, 1601)).toThrow();
+});
+
 it('decodes split binary control and JPEG records without base64 or lost bytes', async () => {
   const page = browserRecord(new TextEncoder().encode(JSON.stringify({ type: 'page', title: '한글', url: 'https://example.org' })));
   const jpeg = new Uint8Array([255,216,0,10,255,217]);

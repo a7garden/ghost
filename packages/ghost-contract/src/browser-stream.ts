@@ -5,7 +5,7 @@ const HEADER = 8;
 const MAX_BYTES = 8 * 1024 * 1024;
 
 function checkRecord(size: number, width: number, height: number) {
-  if (!size || size > MAX_BYTES || !Number.isInteger(width) || !Number.isInteger(height) || width < 0 || height < 0 || width > 2560 || height > 1600 || (width === 0) !== (height === 0)) {
+  if (!size || size > MAX_BYTES || !Number.isInteger(width) || !Number.isInteger(height) || width < 0 || height < 0 || width > 2560 || height > 2560 || width * height > 2560 * 1600 || (width === 0) !== (height === 0)) {
     throw new Error('Invalid browser stream record');
   }
 }

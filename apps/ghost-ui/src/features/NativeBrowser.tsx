@@ -1,4 +1,6 @@
-import { ArrowLeft, ArrowRight, Globe, Plus, RotateCw, Search, X } from 'lucide-react';
+import { developmentAddress, PreviousTabs, WindowChoice } from './PreviousTabs';
+import { BrowserLiveView } from './BrowserLiveView';
+import { ArrowLeft, ArrowRight, Globe, MousePointerSquareDashed, Plus, RotateCw, Search, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { desktopInvoke } from '../host/desktop';
 import { useHost } from '../host/context';
@@ -9,7 +11,7 @@ import { createPortal } from 'react-dom';
 import './NativeBrowser.css';
 
 type Status = { statusEvents?: boolean; url: string | null; title: string | null; loading: boolean; back: boolean; forward: boolean; error: string | null };
-type Tab = { key: string; page?: Status; draft?: string; hits?: SearchHit[]; error?: string };
+type Tab = { key: string; previous?: string; page?: Status; draft?: string; hits?: SearchHit[]; error?: string };
 const fresh = (): Tab => ({ key: crypto.randomUUID() });
 const invoke = (key: string, action: string, args?: Record<string, unknown>) => desktopInvoke<Status | null>('browser_tab', { key, action, ...args });
 
@@ -20,12 +22,18 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
   const {client}=useHost();
   const opening=useRef(false);
   const [busy,setBusy]=useState(false);
+  const [separate, setSeparate] = useState(false);
+  const [tools, setTools] = useState(false);
+  const [inspectKey, setInspectKey] = useState<string>();
   const [tabs, setTabs] = useState<Tab[]>(() => [fresh()]);
   const [index, setIndex] = useState(0);
   const tab = tabs[index] ?? tabs[0];
   const { key, page } = tab;
   const [preparing, setPreparing] = useState<string | null>(null);
-  const presenting = preparing === key || (!!page && !tab.hits);
+  const inspecting = !!page && !tab.hits && inspectKey === key && visible;
+  const presenting = !inspecting && (preparing === key || (!!page && !tab.hits));
+  const empty = !tabs.some(t=>t.page);
+  useEffect(() => { setInspectKey(undefined); }, [key,visible]);
   const logins = useBrowserLogins(conversationId, visible && presenting ? page?.url : null, key);
   const strip = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -52,8 +60,9 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
         opening.current=true;
         setBusy(true);
         try {
-          if (/^http:\/\/(localhost|127\.0\.0\.1):/i.test(url)) {
-            await client.browserOpen(conversationId, url);
+          setInspectKey(undefined);
+          if ((empty && separate) || developmentAddress(url)) {
+            await client.browserOpen(conversationId, url, undefined, undefined, true, developmentAddress(url) && tools);
             onPreview();
             return;
           }
@@ -66,7 +75,7 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
           await client.browserOpen(conversationId,url,panel,key);
           onAttach(conversationId);
           const status = await invoke(key, 'status');
-          if (status) patch(key, { page: status, hits: undefined, draft: undefined, error: undefined });
+          if (status) patch(key, { page: status, previous: undefined, hits: undefined, draft: undefined, error: undefined });
         } finally {opening.current=false;setBusy(false);setPreparing(null);}
         return;
       }
@@ -144,7 +153,7 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
     if (!visible) return;
     strip.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (!presenting) {
-      if (!tab.hits) field.current?.focus();
+      if (!tab.hits && !inspecting) field.current?.focus();
       return;
     }
     const element = canvas.current;
@@ -201,7 +210,7 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
     {visible && tabBar && createPortal(<div className="native-tabs">
       <div ref={strip} role="tablist" aria-label="브라우저 탭">
         {tabs.map((item, i) => {
-          const title = item.page?.title || item.page?.url || '새 탭';
+          const title = item.page?.title || item.page?.url || item.previous || '새 탭';
           return <div key={item.key} className="native-tab" data-selected={i === index || undefined}>
             <button role="tab" aria-selected={i === index} title={title} disabled={busy} onClick={() => void select(i)}><Globe size={13}/><span>{title}</span></button>
             <button aria-label={`${title} 닫기`} onClick={() => close(i)}><X size={13}/></button>
@@ -221,14 +230,25 @@ export function NativeBrowser({ tabBar, visible, panel, conversationId, onAttach
         <button type="button" aria-label="앞으로" disabled={!page.forward} onClick={() => void command('forward')}><ArrowRight size={17}/></button>
         <button type="button" aria-label={page.loading ? '로드 중지' : '새로고침'} onClick={() => void command(page.loading ? 'stop' : 'reload')}>{page.loading ? <X size={16}/> : <RotateCw size={16}/>}</button>
       </>}
-      <label><Search size={16}/><input key={key} ref={field} aria-label="웹 주소" autoComplete="off" spellCheck={false} placeholder="웹 검색 또는 주소 입력" value={tab.draft ?? page?.url ?? ''}
+      <label><Search size={16}/><input key={key} ref={field} aria-label="웹 주소" autoComplete="off" spellCheck={false} placeholder="웹 검색 또는 주소 입력" value={tab.draft ?? page?.url ?? tab.previous ?? ''}
         onFocus={event => event.currentTarget.select()} onChange={event => patch(key, { draft: event.target.value })}/>
         <button type="submit" disabled={busy} aria-label="이동"><ArrowRight size={16}/></button></label>
       {logins.button}
+      {page && !tab.hits && <button type="button" aria-label="요소 선택" aria-pressed={inspecting} title="요소 선택"
+        onClick={()=>setInspectKey(inspecting ? undefined : key)}><MousePointerSquareDashed size={16}/></button>}
     </form>
     {logins.panel}
     {error && <p role="alert">{error}</p>}
-    {!presenting && !tab.hits && previewPorts.length > 0 && <div className="preview-links">개발 서버
+    {tab.previous && !preparing && !tab.hits && <div className="preview-links">
+      <button type="button" disabled={busy} onClick={()=>void command('open', tab.previous)}>이 탭 열기</button>
+    </div>}
+    {empty && tabs.length === 1 && !tab.previous && !preparing && !tab.hits && !busy && visible && <PreviousTabs conversationId={conversationId}
+      open={url=>void command('open',url)}
+      restore={separate ? undefined : urls=>{ setTabs(urls.map(previous=>({...fresh(),previous}))); setIndex(0); }}/>}
+    {empty && !tab.hits && !preparing && !tab.previous && <WindowChoice value={tab.draft ?? ''} separate={separate}
+      setSeparate={setSeparate} tools={tools} setTools={setTools}/>}
+    {inspecting && <BrowserLiveView conversationId={conversationId} embedded observe onInspectEnd={()=>setInspectKey(undefined)}/>}
+    {empty && !inspecting && !presenting && !tab.hits && previewPorts.length > 0 && <div className="preview-links">개발 서버
       {previewPorts.map(port => <button key={port} disabled={busy} onClick={() => void command('open', 'http://127.0.0.1:' + port)}>localhost:{port}</button>)}
     </div>}
     {presenting ? <div className="native-viewport" ref={canvas}/> : tab.hits && <BrowserSearch hits={tab.hits} busy={busy} open={url => void command('open', url)}

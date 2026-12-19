@@ -21,8 +21,10 @@ type Capture = ChromeViewportFrameRequest & { epoch: number };
 type Attachment = { targetId: string; sessionId: string };
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
-function dimensions(width: unknown, height: unknown): { width: number; height: number } {
-  if (typeof width !== "number" || typeof height !== "number" || !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || width > 2560 || height < 1 || height > 1600) throw new Error("Invalid private viewport size");
+// Native windows can be taller than a remote viewer on a portrait display.
+// Keep the same total pixel budget and the stricter requested viewport limit.
+function dimensions(width: unknown, height: unknown, native = false): { width: number; height: number } {
+  if (typeof width !== "number" || typeof height !== "number" || !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || width > 2560 || height < 1 || height > (native ? 2560 : 1600) || width * height > 2560 * 1600) throw new Error("Invalid private viewport size");
   return { width, height };
 }
 
@@ -297,7 +299,7 @@ export class ChromeViewportFrames {
       if (!this.current(capture)) return;
       const visual = metrics.cssVisualViewport;
       if (!visual || typeof visual !== "object" || !("pageX" in visual) || !("pageY" in visual) || !("clientWidth" in visual) || !("clientHeight" in visual) || typeof visual.pageX !== "number" || !Number.isFinite(visual.pageX) || typeof visual.pageY !== "number" || !Number.isFinite(visual.pageY)) throw new Error("Missing private CSS viewport");
-      const size = capture.viewport ?? dimensions(visual.clientWidth, visual.clientHeight);
+      const size = capture.viewport ?? dimensions(visual.clientWidth, visual.clientHeight, true);
       // Native panels can move between 1x and Retina displays. Ask Chrome
       // to scale before encoding; never forward mismatched pixels as CSS.
       let scale = capture.viewport ? 1 : this.nativeScale;

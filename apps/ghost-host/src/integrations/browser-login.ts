@@ -6,6 +6,8 @@ import type { BrowserLiveInput, LoginDestination } from "./ports.ts";
 import { NoEffect } from "../core/effects.ts";
 import type { PlanResult, TextWatch } from "./browser-plan.ts";
 import { watchDocument } from "./browser-plan-watch.ts";
+import type { BrowserInspection, BrowserPoint } from "@ghost/contract";
+import { inspectElement, isInspection } from "./browser-inspect.ts";
 import { pageObservation } from "./browser-observation.ts";
 import { chromeLoginScript } from "./login-capture-chrome-script.ts";
 import type { LoginCapture, LoginField, LoginPage, LoginEdit } from "./login-capture.ts";
@@ -49,6 +51,7 @@ export interface LoginObserver {
   insertText?(page: LoginPage, text: string): Promise<void>;
   fillLogin?(page: LoginPage, destination: LoginDestination, value: string): Promise<void>;
   watchText?(watch: TextWatch): Promise<PlanResult>;
+  inspect?(targetId: string, point: BrowserPoint): Promise<BrowserInspection>;
   observePage?(kind: "url" | "title" | "text" | "wait", text?: string): Promise<string | boolean | null>;
   close(): void;
   ownerKey?(key: string): Promise<void>;
@@ -168,7 +171,7 @@ export class ChromeLoginObserver implements LoginObserver {
       if (page.parent || page.context !== contextId || this.options.ownerApiActive()) return;
       const { x, y, width, height } = message;
       if (typeof x === "number" && typeof y === "number" && typeof width === "number" && typeof height === "number" &&
-          x >= 0 && y >= 0 && x < width && y < height && width <= 2560 && height <= 1600)
+          x >= 0 && y >= 0 && x < width && y < height && width <= 2560 && height <= 2560 && width * height <= 2560 * 1600)
         this.options.pointer?.(page.targetId, { x, y, width, height, ...(message.moving === true ? { moving: true } : {}) });
       return;
     }
@@ -357,6 +360,20 @@ export class ChromeLoginObserver implements LoginObserver {
     const meta = metadata(evaluation(result));
     this.privacyScope = meta?.privacyFocus;
     return meta ? this.page(page,meta) : null;
+  }
+  async inspect(targetId: string, point: BrowserPoint) {
+    const page = await this.active(targetId);
+    const executionContextId = page?.context;
+    if (!page || executionContextId === undefined || !page.documentId || !/^https?:/.test(page.url))
+      throw new CommandError("conflict","페이지를 다시 확인해 주세요.");
+    const doc = page.documentId;
+    const data = evaluation(await this.cdp.request("Runtime.callFunctionOn", {
+      executionContextId, functionDeclaration: inspectElement, arguments:[{ value:point }], returnByValue:true,
+    }, page.sessionId));
+    if (this.closed || this.pages.get(page.sessionId) !== page || page.context !== executionContextId ||
+        page.documentId !== doc || !isInspection(data))
+      throw new CommandError("conflict","이 요소는 선택할 수 없습니다. 페이지가 바뀌었다면 다시 선택하세요.");
+    return data;
   }
   async observePage(kind: "url" | "title" | "text" | "wait", text?: string) {
     // Chrome can retain its own hidden new-tab surface alongside the sole web page.

@@ -1,6 +1,6 @@
 import type { ReadPlanRequest, PlanResult } from "./browser-plan.ts";
 import type { CanvasAction, CanvasRead } from "./browser-canvas.ts";
-import type { BrowserArticle, Decision, ExecutionTarget, Scope, VaultItem, Work } from "@ghost/contract";
+import type { BrowserInspection, BrowserPoint, BrowserArticle, Decision, ExecutionTarget, Scope, VaultItem, Work } from "@ghost/contract";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 export type { McpPort, McpTool, McpCallResult } from "./mcp.ts";
 
@@ -221,7 +221,7 @@ export type BrowserLiveInput =
   | { type: "navigate"; action: "back" | "forward" | "reload" };
 export interface LoginDestination { origin: string; field: "username" | "password" | "totp"; authorize(): void }
 export interface BrowserOwnerEpoch { readonly control: object; readonly epoch: number }
-export interface BrowserSessionInfo extends BrowserSessionRef { engine: "chrome"; headed: boolean; embedded?: boolean; previewPort?: number }
+export interface BrowserSessionInfo extends BrowserSessionRef { engine: "chrome"; headed: boolean; embedded?: boolean; nativeWindow?: boolean; previewPort?: number }
 export interface BrowserLogin { origin: string; username: string; password: string }
 
 export interface BrowserHandoffEnd {
@@ -240,6 +240,9 @@ export interface BrowserRunOptions {
   /** A local Mac can request attachment only on an owner-initiated first open. */
   embedded?: string;
   embeddedTab?: string;
+  /** Explicit local owner action. Never implied by browser_open or a paired device. */
+  nativeWindow?: boolean;
+  openDevTools?: boolean;
   /** Selected only on the first open of a conversation session. */
   engine?: "chrome";
   stdin?: string;
@@ -257,6 +260,7 @@ export interface BrowserRunOptions {
  * only). A local development session uses a different proxy pinned to one loopback port instead. Implemented in src/integrations/browser.ts.
  */
 export interface BrowserPort {
+  previousTabs?(session: BrowserSessionRef): string[];
   previewPorts?(): number[];
   canPreviewPort?(port: number): boolean;
   protectHostPort?(port: number): void;
@@ -282,6 +286,7 @@ export interface BrowserPort {
   /** Shared local screencast, owner-only. Returns an unsubscribe function. */
   live(session: BrowserSessionRef, options: { maxFps: number; mirror?: boolean }, sink: (event: BrowserLiveEvent) => void): Promise<() => void>;
   /** Bind a trusted owner request to the browser state that admitted it. */
+  inspect?(session: BrowserSessionRef, point: BrowserPoint, authorize: () => void): Promise<BrowserInspection>;
   ownerEpoch(session: BrowserSessionRef): BrowserOwnerEpoch;
   input(session: BrowserSessionRef, input: BrowserLiveInput, admitted?: BrowserOwnerEpoch, login?: LoginDestination): Promise<void>;
   /** Consumed once by the next Ghost browser call. */

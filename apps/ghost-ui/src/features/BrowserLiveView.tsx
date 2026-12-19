@@ -1,9 +1,11 @@
+import { developmentAddress, PreviousTabs, WindowChoice } from './PreviousTabs';
+import { BrowserInspector } from './BrowserInspector';
 import { createPortal } from 'react-dom';
 import { useBrowserLogins } from './BrowserLogins';
 import { AgentCursor, type Gesture } from './AgentCursor';
 import { browserTransport } from './browserTransport';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, type Ref, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type CompositionEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowLeft, ArrowRight, CornerDownLeft, Hand, LoaderCircle, Monitor, MoveHorizontal, RotateCw, Search, Send } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CornerDownLeft, Hand, LoaderCircle, Monitor, MousePointerSquareDashed, MoveHorizontal, RotateCw, Search, Send } from 'lucide-react';
 import { Button, InlineError, Input } from '../ui';
 import { HostError, type BrowserInput, type BrowserLiveEvent } from '../host/client';
 import { useHost } from '../host/context';
@@ -126,13 +128,16 @@ type Status = 'connecting' | 'live' | 'reconnecting' | 'ended';
  * as JPEG frames and replays pointers, keys, text and IME into the same session. Nothing here
  * reaches a model. The stream pauses while the document is hidden and reconnects with backoff.
  */
-export function BrowserWorkspace({ conversationId, live, paused, onClosed, toolbar }: { toolbar?: HTMLElement | null; conversationId: string; live?: boolean; paused?: boolean; onClosed?(): void }) {
+export function BrowserWorkspace({ conversationId, live, paused, onClosed, toolbar, nativeAvailable }: { nativeAvailable?: boolean; toolbar?: HTMLElement | null; conversationId: string; live?: boolean; paused?: boolean; onClosed?(): void }) {
   const { client } = useHost();
   const [address, setAddress] = useState<string | null>(null);
   const [pageUrl, setPageUrl] = useState('');
   const value = address ?? pageUrl;
   const field = useRef<HTMLInputElement>(null);
   const [started, setStarted] = useState(false);
+  const [nativeWindow, setNativeWindow] = useState(false);
+  const [separate, setSeparate] = useState(true);
+  const [tools, setTools] = useState(false);
   const [embedded, setEmbedded] = useState<boolean>();
   const [ports, setPorts] = useState<number[]>([]);
   const [preview, setPreview] = useState<number>();
@@ -145,7 +150,8 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed, toolb
       const session = sessions.find(s => s.conversationId === conversationId);
       setPorts(previewPorts ?? []);
       setPreview(session?.previewPort);
-      setEmbedded(!!session?.embedded);
+      setEmbedded(!!(session?.embedded || session?.nativeWindow));
+      setNativeWindow(!!session?.nativeWindow);
       if (session) setStarted(true);
     }).catch(() => {});
     return () => { active = false; };
@@ -161,7 +167,10 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed, toolb
         setHits(await client.browserSearch(conversationId, query));
         return;
       }
-      await client.browserOpen(conversationId, target);
+      const dev = developmentAddress(target);
+      const launch = nativeAvailable && (dev || separate) && !started && !live;
+      await client.browserOpen(conversationId, target, undefined, undefined, launch || undefined, (launch && dev && tools) || undefined);
+      if (launch) { setEmbedded(true); setNativeWindow(true); }
       const url = URL.parse(target);
       setPreview(url && ['localhost', '127.0.0.1'].includes(url.hostname) ? Number(url.port) : undefined);
       setStarted(true);
@@ -170,11 +179,15 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed, toolb
     } catch (reason) { setError(reason instanceof Error ? reason.message : '페이지를 열 수 없습니다.'); }
     finally { setBusy(false); }
   }
+  function resetSession() {
+    setNativeWindow(false); setEmbedded(false);
+    setHits(null); setPreview(undefined); setStarted(false); setPageUrl(''); setAddress(null); setError(''); onClosed?.();
+  }
   async function closePreview() {
     setBusy(true);
     try {
       await client.closePreview(conversationId);
-      setHits(null); setPreview(undefined); setStarted(false); setPageUrl(''); setAddress(null); setError(''); onClosed?.();
+      resetSession();
     } catch (reason) { setError(reason instanceof Error ? reason.message : '개발 서버 보기를 닫을 수 없습니다.'); }
     finally { setBusy(false); }
   }
@@ -206,19 +219,25 @@ export function BrowserWorkspace({ conversationId, live, paused, onClosed, toolb
       </button>
     </form>
     {error && <p role="alert">{error}</p>}
+    {!started && !live && !hits && nativeAvailable && <PreviousTabs conversationId={conversationId} open={open}/>}
+    {!started && !live && !hits && nativeAvailable && <WindowChoice value={value} separate={separate}
+      setSeparate={setSeparate} tools={tools} setTools={setTools}/>}
+    {nativeWindow && !hits && <span className="browser-choice">독립 창과 같은 페이지 · 개발자 도구는 창에서 ⌥⌘I</span>}
     {!preview && !started && !hits && ports.length > 0 && <div className="preview-links">개발 서버
         {ports.map(port => <button key={port} disabled={busy} onClick={() => void open('http://127.0.0.1:' + port)}>localhost:{port}</button>)}
       </div>}
     {hits && <BrowserSearch hits={hits} busy={busy} open={open} close={dismiss}/>}
     {/* Search covers the current page without disconnecting the live stream or losing the reader's position. */}
-    {!paused && (live || started) && <BrowserLiveView key={preview} hidden={!!hits} toolbar={toolbar} embedded={embedded}
+    {!paused && (live || started) && <BrowserLiveView key={preview} hidden={!!hits} toolbar={toolbar} embedded={embedded} nativeWindow={nativeWindow} onWindowEnd={nativeWindow ? resetSession : undefined}
       conversationId={conversationId} onUrl={setPageUrl} preview={preview ? { port: preview, busy, close: closePreview } : undefined}/>}
   </div>;
 }
 
 export type LiveInputQueue = { drain(): Promise<void> };
 
-export function BrowserLiveView({ conversationId, hidden, toolbar, embedded, compact = false, onUrl, observe = false, gesture, preview, handoff, queue }: {
+export function BrowserLiveView({ conversationId, hidden, toolbar, embedded, compact = false, onUrl, observe = false, gesture, preview, handoff, queue, nativeWindow, onInspectEnd, onWindowEnd }: {
+  onWindowEnd?(): void;
+  nativeWindow?: boolean; onInspectEnd?(): void;
   toolbar?: HTMLElement | null;
   hidden?: boolean; embedded?: boolean; handoff?: string; queue?: Ref<LiveInputQueue>;
   conversationId: string; compact?: boolean; onUrl?(url: string): void; observe?: boolean; gesture?: Gesture;
@@ -227,6 +246,9 @@ export function BrowserLiveView({ conversationId, hidden, toolbar, embedded, com
   const { client } = useHost();
   const touch = useTouch();
   const [dragTouch, setDragTouch] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const inspecting = picking || !!onInspectEnd;
+  const closeInspector = () => { setPicking(false); onInspectEnd?.(); };
   const [wide, setWide] = useState(false);
   // The Mac owns the size of a CEF child. Waiting for a viewer-sized frame
   // there would permanently disable input. Handoffs can start without a workspace.
@@ -236,7 +258,7 @@ export function BrowserLiveView({ conversationId, hidden, toolbar, embedded, com
     if (embedded !== undefined || observe) return;
     let active = true;
     void client.browserSessions().then(({ sessions }) => {
-      if (active) setPanel({ id: conversationId, fixed: !!sessions.find(s => s.conversationId === conversationId)?.embedded });
+      if (active) setPanel({ id: conversationId, fixed: sessions.some(s => s.conversationId === conversationId && (s.embedded || s.nativeWindow)) });
     }).catch(() => {}); // Unknown size policy: keep the source frame and its coordinate space.
     return () => { active = false; };
   }, [client, conversationId, embedded, observe]);
@@ -260,6 +282,9 @@ export function BrowserLiveView({ conversationId, hidden, toolbar, embedded, com
   }, [pageUrl]);
   const [status, setStatus] = useState<Status>('connecting');
   const [endReason, setEndReason] = useState<string | null>(null);
+  useEffect(() => {
+    if (status === 'ended' && (endReason === 'window_closed' || endReason === null)) onWindowEnd?.();
+  }, [status, endReason, onWindowEnd]);
   const [inputError, setInputError] = useState<string | null>(null);
   const statusRef = useRef<Status>('connecting');
   const abortRef = useRef<AbortController | null>(null);
@@ -737,13 +762,15 @@ export function BrowserLiveView({ conversationId, hidden, toolbar, embedded, com
       <button type="button" className="browser-live__icon" aria-label="새로고침" title="새로고침" disabled={!ready} onClick={() => void send({ type: 'navigate', action: 'reload' })}><RotateCw size={15}/></button>
       </>}
       {logins.button}
-      {!preview && <button type="button" className="browser-live__icon" aria-label="Mac 창으로 열기" title="Mac 창으로 열기" disabled={status === 'ended'} onClick={openWindow}>
+      {!article && !handoff && !compact && <button type="button" className="browser-live__icon" aria-label="요소 선택" title="요소 선택" aria-pressed={inspecting} disabled={!ready}
+        onClick={()=>setPicking(v=>!v)}><MousePointerSquareDashed size={16}/></button>}
+      {!preview && !nativeWindow && <button type="button" className="browser-live__icon" aria-label="Mac 창으로 열기" title="Mac 창으로 열기" disabled={status === 'ended'} onClick={openWindow}>
         <Monitor size={15} aria-hidden="true"/>
       </button>}
       </>}
     </header>;
   return <div className="browser-live" hidden={hidden} data-compact={compact || undefined} data-touch={touch || undefined}>
-    {toolbar && !hidden ? createPortal(controls, toolbar) : controls}
+    {!onInspectEnd && (toolbar && !hidden ? createPortal(controls, toolbar) : controls)}
     {logins.panel}
     {article && <article key={article.url} className="browser-article" aria-label="읽기 전용 본문" tabIndex={0}>
       {article.blocks.map(({ tag, text }, index) => {
@@ -755,17 +782,19 @@ export function BrowserLiveView({ conversationId, hidden, toolbar, embedded, com
       <canvas ref={canvasRef} role="img" aria-label={observe ? label + ' — 보기 전용' : `${label} — 클릭해 조작할 수 있습니다`}
         {...(!observe && { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onLostPointerCapture: onPointerCancel })}
         onContextMenu={event => event.preventDefault()}/>
+      {inspecting && ready && dims && !hidden && !article && <BrowserInspector conversationId={conversationId}
+        key={JSON.stringify([conversationId,pageUrl,dims.width,dims.height])} frame={dims} pointAt={pointAt} close={closeInspector}/>}
       {observe && dims && <AgentCursor gesture={gesture} {...dims}/>}
       {(!dims || status === 'ended') && <div className="browser-live__placeholder">
         {status === 'ended' ? endReason || '브라우저 세션이 종료되었습니다.' : busy ? '화면을 연결하는 중…' : ''}
       </div>}
       {/* Stay focused but read-only during a live resize. Never stage text for a later frame. */}
-      {!observe && !touch && <textarea ref={fieldRef} className="browser-live__field" aria-label="브라우저에 입력" rows={1} maxLength={2000}
+      {!observe && !inspecting && !touch && <textarea ref={fieldRef} className="browser-live__field" aria-label="브라우저에 입력" rows={1} maxLength={2000}
         disabled={status !== 'live'} readOnly={!ready} tabIndex={ready ? 0 : -1}
         autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
         onInput={onFieldInput} onCompositionEnd={onCompositionEnd} onPaste={onFieldPaste}/>}
     </div>
-    {!observe && touch && !article && <form className="browser-live__type" onSubmit={submitTouchText}>
+    {!observe && !inspecting && touch && !article && <form className="browser-live__type" onSubmit={submitTouchText}>
       {/* Keep this local draft focused across keyboard resizing and renderer reconnection; sending still needs ready pixels. */}
       <button type="button" className="browser-live__icon" aria-label="직접 드래그" title="직접 드래그" aria-pressed={dragTouch} onClick={() => setDragTouch(value => !value)}>
         <Hand size={16}/>

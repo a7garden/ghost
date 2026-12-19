@@ -3,6 +3,7 @@ import { Maximize2, Minimize2, X } from 'lucide-react';
 import { useHost } from '../host/context';
 import { desktopInvoke, isDesktopShell } from '../host/desktop';
 import { AgentView, useAgentActivity } from './AgentView';
+import { InspectionCoding } from './BrowserInspector';
 import { NativeBrowser } from './NativeBrowser';
 import { BrowserWorkspace } from './BrowserLiveView';
 
@@ -44,7 +45,9 @@ export function BrowserDock({ conversation, coding, workActivity, visible, manua
     setOwner(manual);
   }
   const available = !!scope && !!(activity.source || activity.transfer);
-  const watching = available && !owner;
+  // A live handoff takes precedence over a manual dock. Opening it here
+  // doesn't bypass the ledger's device-local "직접 조작" step.
+  const watching = available && (!owner || !!activity.transfer);
   useEffect(() => {
     onWatch?.(scope);
   }, [scope, onWatch]);
@@ -81,7 +84,7 @@ export function BrowserDock({ conversation, coding, workActivity, visible, manua
     if (!watching && event.target instanceof Element && event.target.closest('.native-browser, .native-tabs, .browser-workspace, .browser-live__bar')) setOwner(true);
   };
   if (!visible && !native) return null;
-  return <aside ref={panel} hidden={!visible} className="browser-dock" aria-label={label} data-wide={wide || undefined}
+  return <InspectionCoding.Provider value={coding}><aside ref={panel} hidden={!visible} className="browser-dock" aria-label={label} data-wide={wide || undefined}
     onPointerDownCapture={claim} onKeyDownCapture={claim} onInput={claim}
     onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing) { event.stopPropagation(); close(); } }}>
     {!wide && resize}
@@ -90,7 +93,7 @@ export function BrowserDock({ conversation, coding, workActivity, visible, manua
         {(watching || !local) && <strong>{watching ? 'Ghost 활동' : label}</strong>}
       </div>
       {available && !(watching && activity.transfer) && <button type="button" className="browser-dock__switch"
-        onClick={() => setOwner(watching)}>{watching ? '브라우저 열기' : activity.transfer ? '조작 요청 보기' : 'Ghost 활동 보기'}</button>}
+        onClick={() => setOwner(watching)}>{watching ? '브라우저 열기' : 'Ghost 활동 보기'}</button>}
       <button className="shell-icon-button browser-dock__expand" aria-label={wide ? '나란히 보기' : `${label} 확장`} onClick={() => setWide(!wide)}>{wide ? <Minimize2/> : <Maximize2/>}</button>
       <button className="shell-icon-button" aria-label={`${label} 닫기`} onClick={close}><X/></button>
     </header>
@@ -101,6 +104,6 @@ export function BrowserDock({ conversation, coding, workActivity, visible, manua
     {scope && !watching && activity.connection && activity.connection !== '연결 중…' &&
       <p role="status" className="browser-dock__notice">Ghost 활동 · {activity.connection}</p>}
     {visible && error && <p role="alert">{error}</p>}
-    {remote && !error && (id ? <BrowserWorkspace toolbar={available ? null : tabBar} paused={watching} key={id} conversationId={id} onClosed={() => setChecked({ id, remote: false })}/> : <p role="status">브라우저 연결 중…</p>)}
-  </aside>;
+    {remote && !error && (id ? <BrowserWorkspace nativeAvailable={isDesktopShell()} toolbar={available ? null : tabBar} paused={watching} key={id} conversationId={id} onClosed={() => setChecked({ id, remote: false })}/> : <p role="status">브라우저 연결 중…</p>)}
+  </aside></InspectionCoding.Provider>;
 }

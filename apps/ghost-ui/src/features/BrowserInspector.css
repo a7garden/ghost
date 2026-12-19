@@ -1,0 +1,13 @@
+.browser-inspector { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: end; outline: 0; }
+.browser-inspector__pick { position: absolute; inset: 0; cursor: crosshair; touch-action: none; box-shadow: inset 0 0 0 2px var(--ghost-signal-ink); }
+.browser-inspector__panel { position: relative; align-self: center; width: min(480px, calc(100% - 16px)); max-height: 68%; overflow: auto; margin: 8px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--ghost-line-strong); background: var(--ghost-canvas); color: var(--ghost-ink); font-size: 13px; }
+.browser-inspector__panel :is(header,form,button) { display: flex; align-items: center; gap: 6px; }
+.browser-inspector__panel strong { flex: 1; }
+.browser-inspector__panel button { min-height: 32px; min-width: 32px; justify-content: center; border-radius: 6px; }
+.browser-inspector__panel button:hover { background: var(--ghost-hover2); }
+.browser-inspector__panel summary { cursor: pointer; padding-block: 6px; }
+.browser-inspector__panel code { display: block; font: 12px/1.5 var(--font-mono); overflow-wrap: anywhere; color: var(--ghost-ink2); user-select: text; }
+.browser-inspector__panel p { margin-block: 4px; overflow-wrap: anywhere; }
+.browser-inspector__panel input { flex: 1; min-width: 0; padding: 7px; border: 1px solid var(--ghost-line); border-radius: 6px; font-size: max(16px, var(--text-ui)); }
+.browser-inspector__panel button[type=submit] { color: var(--ghost-signal-ink); padding-inline: 5px; }
+@media (pointer: coarse) { .browser-inspector__panel button { min-height: 44px; min-width: 44px; } }

@@ -157,6 +157,19 @@ test("omitted size uses the CSS visual viewport, not cssContentSize", async () =
   } finally { renderer.close(); cdp.close(); }
 });
 
+test("a tall native window can use the portrait pixel budget, unlike a requested viewport", async () => {
+  const cdp = protocol(), frame = Promise.withResolvers<Frame>();
+  cdp.setVisual({ pageX: 0, pageY: 0, clientWidth: 1200, clientHeight: 1729 });
+  const renderer = new ChromeViewportFrames({ getCdpUrl: async () => cdp.url, isCurrent: () => true, onFrame: frame.resolve, onError: () => frame.reject(new Error("capture failed")) });
+  try {
+    renderer.request({ targetId: "owner-tab", maxFps: 10 });
+    const shot = await cdp.next();
+    expect(shot.params.clip).toMatchObject({ width: 1200, height: 1729 });
+    shot.reply({ data: jpegHeader(1200, 1729) });
+    expect(await frame.promise).toMatchObject({ width: 1200, height: 1729 });
+  } finally { renderer.close(); cdp.close(); }
+});
+
 test("native Retina panels downsample in Chrome, reuse the scale and recheck after a display change", async () => {
   const cdp = protocol(), frames: Frame[] = [];
   cdp.setVisual({ pageX: 0, pageY: 42, clientWidth: 521, clientHeight: 656 });

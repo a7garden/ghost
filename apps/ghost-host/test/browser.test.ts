@@ -324,6 +324,25 @@ describe("isolated browser port", () => {
   });
 });
 
+test("native launch and tab history are local-owner-only; inspection requires current tool access", async () => {
+  const f = fixture();
+  try {
+    f.ledger.tx(() => f.ledger.putGhost({ ...f.ledger.ghost(f.ghost.id), isDefault: true }));
+    const owner = (action: string, body: object, local = false) => {
+      const url = new URL("http://host/api/browser/sessions/" + f.direct.id + "/" + action);
+      return serveBrowser(new Request(url,{method:"POST",body:JSON.stringify(body)}),url,f.core,f.browser,()=>true,null,local);
+    };
+    expect((await owner("open", {nativeWindow:true,url:"http://localhost:5173/"})).status).toBe(403);
+    expect((await owner("previous", {})).status).toBe(403);
+    expect(await (await owner("previous", {}, true)).json()).toEqual({tabs:[]});
+    expect((await owner("open", {nativeWindow:true,url:"http://localhost:62062/"},true)).status).toBe(403);
+    expect((await owner("inspect", {x:0,y:0,width:0,height:10})).status).toBe(400);
+    f.ledger.tx(()=>f.ledger.putGhost({...f.ledger.ghost(f.ghost.id),tools:["browser_open"]}));
+    expect((await owner("inspect", {x:1,y:1,width:10,height:10})).status).toBe(403);
+    expect(f.browser.sessions()).toEqual([]);
+  } finally { await f.browser.shutdown(); f.ledger.close(); }
+});
+
 test("owner preview uses an isolated daemon with no shared restore, and cannot hop ports or close after revocation", async () => {
   const root = tempDir();
   const f = fixture({ executable: fakeExecutable(root), previewPorts: [5174, 62062, 9999] });

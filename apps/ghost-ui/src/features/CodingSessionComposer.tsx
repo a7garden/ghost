@@ -1,3 +1,4 @@
+import { useBrowserNote } from './BrowserInspector';
 import { useHost } from "../host/context";
 import { ComposerSuggest, type Suggestion } from "../components/composer/ComposerSuggest";
 import { useId, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -48,6 +49,10 @@ export function CodingSessionComposer({ sessionId, onNew, onBrowser, state, disa
   const [queued, setQueued] = useState(false);
   const [pending, setPending] = useState(false);
   const attaching = useRef<HTMLInputElement>(null);
+  useBrowserNote(sessionId && !disabled && !pending ? 'code:' + sessionId : undefined, text => {
+    setDraft(old => old ? old + '\n\n' + text : text);
+    input.current?.focus({ preventScroll:true });
+  });
   const input = useRef<HTMLTextAreaElement>(null);
   const sending = useRef(false);
   const attached = useRef<LocalImage[]>([]);

@@ -6,6 +6,7 @@ import { requireHandoffScope } from "../tools/shared.ts";
 import { startHandoff } from "../plugins/handoff.ts";
 import { agentActivity } from "./agent-activity.ts";
 import { previewUrl } from "../integrations/browser-preview.ts";
+import { isPoint } from "../integrations/browser-inspect.ts";
 import { screenOffer } from "../integrations/browser-video.ts";
 import { assertFetchableUrl } from "../integrations/netguard.ts";
 import { CommandError, invalid, notFound } from "../core/errors.ts";
@@ -62,7 +63,7 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
     if (watch && request.method === "GET")
       return agentActivity(request, core, watch[1]!, !!browser?.sessions().some(s => s.conversationId === watch[1]), isAuthorized);
     if (!browser) throw new CommandError("unavailable", "the browser is not configured");
-    const open = /^\/api\/browser\/sessions\/([^/]{1,128})\/(open|select|search)$/.exec(url.pathname);
+    const open = /^\/api\/browser\/sessions\/([^/]{1,128})\/(open|select|search|inspect|previous)$/.exec(url.pathname);
     if (open && request.method === "POST") {
       const conversationId = decodeURIComponent(open[1]!);
       const input = await body(request);
@@ -80,6 +81,21 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
           throw new CommandError("conflict", "직접 조작을 마친 뒤 이동하세요.");
       };
       authorize();
+      if (open[2] === "previous") {
+        if (!localOwner) throw new CommandError("forbidden","이전 탭은 Mac에서만 확인할 수 있습니다.");
+        return json({ tabs: browser.previousTabs?.({ghostId,conversationId}) ?? [] });
+      }
+      if (open[2] === "inspect") {
+        if (!browser.inspect || !isPoint(input)) throw invalid("화면 좌표를 확인해 주세요.");
+        const {x,y,width,height} = input;
+        const check = () => {
+          authorize();
+          if (!matchesToolPatterns(core.ledger.ghost(ghostId).tools, "browser_snapshot"))
+            throw new CommandError("forbidden","브라우저 요소를 확인할 권한이 없습니다.");
+        };
+        check();
+        return json(await browser.inspect({ghostId, conversationId}, {x,y,width,height}, check));
+      }
       if (open[2] === "search") {
         if (!reach) throw new CommandError("unavailable", "Host에 웹 검색이 설정되지 않았습니다.");
         const query = "query" in input && typeof input.query === "string" ? input.query.trim() : "";
@@ -105,7 +121,11 @@ export async function serveBrowser(request: Request, url: URL, core: Core, brows
         throw new CommandError("forbidden", "Mac 앱에서만 브라우저를 연결할 수 있습니다.");
       const tab = "tab" in input ? input.tab : undefined;
       if ((embedded !== undefined || open[2] === "select") && (typeof embedded !== "string" || typeof tab !== "string" || !/^[a-f0-9-]{36}$/.test(tab))) throw invalid("Invalid panel tab");
-      const options = {authorize, ...(typeof embedded === "string" && typeof tab === "string" ? {embedded,embeddedTab:tab} : {})};
+      const nativeWindow = "nativeWindow" in input && input.nativeWindow === true;
+      if (nativeWindow && (!localOwner || embedded !== undefined || open[2] !== "open"))
+        throw new CommandError("forbidden", "독립 창은 Mac에서만 열 수 있습니다.");
+      const openDevTools = nativeWindow && "openDevTools" in input && input.openDevTools === true;
+      const options = {authorize, nativeWindow, openDevTools, ...(typeof embedded === "string" && typeof tab === "string" ? {embedded,embeddedTab:tab} : {})};
       if (open[2] === "select") {
         await browser.run({ ghostId, conversationId }, ["tab", "list"], options);
         return json({ok:true});

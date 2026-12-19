@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { attachmentB64, editTool, loginDiff, mockCodingSessions, partialReply, sampleSession } from './coding-session-mock';
 import { expectLatestOverlay, openScreen } from './visual';
+import { mockBrowserLiveStream, releaseBrowserFrame } from './iphone-fixtures';
 import { mockWorkbench } from './workbench-mock';
 
 /** Opens the launch pane of 프로젝트 없음, where sessions outside every project wait under 「이어서 하기」. A phone reaches it from the roster. */
@@ -206,13 +207,13 @@ test('opens a side-by-side browser from the sidebar before a session exists', as
   await page.setViewportSize({ width: 1440, height: 900 });
   const api = await mockCodingSessions(page);
   const launch = await openLaunch(page, api.creates);
-  await page.getByRole('button', { name: '브라우저', exact: true }).click();
-  const panel = page.getByRole('complementary', { name: '브라우저', exact: true });
+  await page.getByRole('button', { name: '작업 화면', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: '작업 화면', exact: true });
   await expect(panel.getByRole('textbox', { name: '웹 주소' })).toBeFocused();
   const box = (await launch.boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual((await panel.boundingBox())!.x + 1);
   await launch.getByRole('textbox', { name: '코딩 지시' }).fill('옆에서 작업 계속');
-  await panel.getByRole('button', { name: '브라우저 닫기' }).click();
+  await panel.getByRole('button', { name: '작업 화면 닫기' }).click();
   await expect(launch.getByRole('textbox', { name: '코딩 지시' })).toHaveValue('옆에서 작업 계속');
   expect(api.creates).toEqual([]);
 });
@@ -233,6 +234,31 @@ test('opens the embedded browser and starts a fresh conversation without sending
   await input.fill('/new');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: '어떤 작업부터 시작할까요?' })).toBeVisible();
+  expect(api.prompts).toEqual([]);
+});
+
+test('an inspected browser element is staged in the bound coding session, not sent', async ({page}) => {
+  const api = await mockCodingSessions(page);
+  await page.route('**/api/browser/coding/*', route=>route.fulfill({json:{conversationId:'bound'}}));
+  await page.route('**/api/browser/sessions', route=>route.fulfill({json:{sessions:[{conversationId:'bound',embedded:true}]}}));
+  await mockBrowserLiveStream(page, 'bound',{url:'https://example.test/',title:'코딩'});
+  await page.route('**/api/browser/sessions/bound/inspect', route=>route.fulfill({json:{
+    selector:'div:nth-child(1)',width:32,height:20,x:15,y:25,padding:[0,0,0,0],fontSize:12,display:'block',
+  }}));
+  const launch = await openLaunch(page,api.creates);
+  await launch.getByRole('region',{name:'이전 세션'}).getByRole('button',{name:new RegExp(sampleSession.title)}).click();
+  await expect(page.getByText(partialReply.text)).toBeVisible();
+  await api.patch({state:'idle'});
+  const input = page.getByRole('textbox',{name:'코딩 지시'});
+  await input.fill('/browser');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('textbox',{name:'웹 주소'})).toHaveValue('https://example.test/');
+  await releaseBrowserFrame(page,{width:1200,height:800});
+  await page.getByRole('button',{name:'요소 선택',exact:true}).click();
+  await page.locator('.browser-inspector__pick').click();
+  await page.getByRole('textbox',{name:'요소 주석'}).fill('여백 줄이기');
+  await page.getByRole('button',{name:'지시에 추가'}).click();
+  await expect(input).toHaveValue(/div:nth-child\(1\)[\s\S]*여백 줄이기/);
   expect(api.prompts).toEqual([]);
 });
 

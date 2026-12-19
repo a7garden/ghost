@@ -45,6 +45,68 @@ test('a remote Mac tab keeps its source size and search returns to the same inte
   await page.screenshot({ path: info.outputPath('return.png') });
 });
 
+test('inspecting a scaled page adds a note to the active draft without a click or submit', async ({ page }, info) => {
+  const { baseUrl, conversationA, defaultGhostId } = readRunState();
+  await mockBrowserLiveStream(page, conversationA, { url:'https://example.test/', title:'테스트' });
+  await page.route('**/api/browser/sessions', route => route.fulfill({ json:{sessions:[{
+    conversationId:conversationA, ghostId:defaultGhostId, nativeWindow:true,
+  }]}}));
+  const clicks: BrowserInput[] = [];
+  await page.route('**/api/browser/sessions/*/input', route => {
+    clicks.push(route.request().postDataJSON());
+    return route.fulfill({json:{ok:true}});
+  });
+  await page.route('**/api/browser/sessions/*/inspect', route => route.fulfill({json:{
+    selector:'button:nth-child(2)', display:'flex', width:120, height:40, x:540,y:380, fontSize:14,
+    padding:[2,8,2,8], color:'rgb(0, 0, 0)',background:'',requests:5,failures:0,transferred:1024,load:100,
+  }}));
+  await page.goto(baseUrl);
+  const draft = page.locator('.ghost-composer textarea').first();
+  await draft.fill('기존 요청');
+  await page.getByRole('button', { name:'작업 화면', exact:true }).click();
+  await expect(page.getByRole('textbox',{name:'웹 주소'})).toHaveValue('https://example.test/');
+  await releaseBrowserFrame(page, {width:1200,height:800});
+  await page.getByRole('button',{name:'요소 선택',exact:true}).click();
+  const request = page.waitForRequest('**/api/browser/sessions/*/inspect');
+  await page.locator('.browser-inspector__pick').click();
+  const coords = (await request).postDataJSON();
+  expect(coords.width).toBe(1200);
+  expect(Math.abs(coords.x - 600)).toBeLessThan(4);
+  expect(Math.abs(coords.y - 400)).toBeLessThan(4);
+  await page.getByText('스타일 · 네트워크 · 성능').click();
+  await page.getByRole('textbox',{name:'요소 주석'}).fill('버튼을 크게');
+  await page.screenshot({path:info.outputPath('inspect.png')});
+  await page.getByRole('button',{name:'대화에 추가'}).click();
+  await expect(draft).toHaveValue(/기존 요청[\s\S]*button:nth-child\(2\)[\s\S]*버튼을 크게/);
+  expect(clicks).toEqual([]);
+});
+
+test('Mac previous tabs are lazy and localhost starts an independent native window', async ({page}) => {
+  const {baseUrl} = readRunState();
+  await page.addInitScript(()=>{ Object.defineProperty(window, '__TAURI_INTERNALS__', {value:{invoke:async (command:string)=>
+    command==='browser_tab'?{id:'panel'}:false}}); });
+  await page.route('**/api/browser/sessions',route=>route.fulfill({json:{sessions:[]}}));
+  await page.route('**/api/browser/sessions/*/previous',route=>route.fulfill({json:{tabs:['https://example.test/a','https://example.test/b']}}));
+  const opens: unknown[] = [];
+  await page.route('**/api/browser/sessions/*/open',route=>{
+    opens.push(route.request().postDataJSON());
+    return route.fulfill({json:{ok:true}});
+  });
+  await page.goto(baseUrl);
+  await page.getByRole('button',{name:'작업 화면',exact:true}).click();
+  await page.getByRole('button',{name:'이전 탭 2개 복원'}).click();
+  await page.getByRole('tab',{name:'https://example.test/b'}).click();
+  const address = page.getByRole('textbox',{name:'웹 주소'});
+  await expect(address).toHaveValue('https://example.test/b');
+  expect(opens).toEqual([]);
+  await page.getByRole('button',{name:'새 탭 열기'}).click();
+  await address.fill('localhost:5173');
+  await page.getByRole('checkbox',{name:'독립 창에 개발자 도구도 열기'}).check();
+  await address.press('Enter');
+  await expect.poll(()=>opens.length).toBe(1);
+  expect(opens[0]).toMatchObject({nativeWindow:true,openDevTools:true,url:expect.stringMatching(/^http:\/\/localhost:5173/)});
+});
+
 test('an open work screen follows the selected chat without reusing an address draft', async ({ page }) => {
   const { baseUrl, conversationB } = readRunState();
   await page.goto(baseUrl);

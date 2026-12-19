@@ -48,7 +48,7 @@ import type {
   WorkDetail,
   VoiceSettings,
 } from '@ghost/contract';
-import type { AgentActivity } from '@ghost/contract';
+import type { BrowserInspection, BrowserPoint, AgentActivity } from '@ghost/contract';
 import { receiveBrowserVideo } from './browser-video';
 import { BROWSER_STREAM, BrowserRecords, restoreArticle, type ArticlePatch, type BrowserArticle, TERMINAL_BEARER_PREFIX, TERMINAL_PROTOCOL, type TerminalCreate, type TerminalView } from '@ghost/contract';
 import type { FolderListing, WorkbenchChanges, WorkbenchFileDiff, WorkbenchState } from '@ghost/contract';
@@ -99,6 +99,7 @@ export type BrowserSession = {
   engine: 'chrome';
   headed: boolean;
   embedded?: boolean;
+  nativeWindow?: boolean;
   previewPort?: number;
   takeover?: string;
   /** The pending handoff question waiting on the owner for this conversation, when one is open. */
@@ -870,8 +871,20 @@ export class HostClient {
     });
   }
 
-  async browserOpen(conversationId: string, url: string, embedded?: string, tab?: string): Promise<void> {
-    await this.json(`/api/browser/sessions/${encodeURIComponent(conversationId)}/open`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, embedded, tab }) });
+  previousBrowserTabs(conversationId: string) {
+    return this.json<{ tabs: string[] }>(`/api/browser/sessions/${encodeURIComponent(conversationId)}/previous`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    });
+  }
+
+  browserInspect(conversationId: string, point: BrowserPoint) {
+    return this.json<BrowserInspection>(`/api/browser/sessions/${encodeURIComponent(conversationId)}/inspect`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(point),
+    });
+  }
+
+  async browserOpen(conversationId: string, url: string, embedded?: string, tab?: string, nativeWindow?: boolean, openDevTools?: boolean): Promise<void> {
+    await this.json(`/api/browser/sessions/${encodeURIComponent(conversationId)}/open`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, embedded, tab, nativeWindow, openDevTools }) });
   }
 
   async browserSelect(conversationId: string, embedded: string, tab: string): Promise<void> {

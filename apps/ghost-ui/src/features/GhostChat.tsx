@@ -24,6 +24,7 @@ import { lastReply, useNextSuggestions } from './nextSuggestions';
 import { chatDecisions, DecisionCard } from './Decision';
 import { ChatDecisions } from './ChatDecisions';
 import { useBrowserDock } from './BrowserDock';
+import { useBrowserNote } from './BrowserInspector';
 import { BrowserWorkspace } from './BrowserLiveView';
 import { BrowserPaneContext } from './BrowserPaneContext';
 import { browserHandoffProposal } from './decisionText';
@@ -186,7 +187,13 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
   const dock = useBrowserDock();
   const browserCapable = !readOnly && ghost.tools.some(tool => tool.startsWith('browser_'));
   const browserSession = useBrowserSession(conversationId, browserCapable && !dock);
+  const paneFocused = workspacePane?.focused ?? true;
   const [browserOpen, setBrowserOpen] = useState(false);
+  useBrowserNote(!readOnly && !threadId && conversationId && paneFocused ? 'chat:' + conversationId : undefined, text => {
+    setDraft(old => old ? old + '\n\n' + text : text);
+    if (!dock) setBrowserOpen(false);
+    inputRef.current?.focus({ preventScroll:true });
+  });
   const [dismissedHandoffId, setDismissedHandoffId] = useState<string | null>(null);
   useEffect(() => { setBrowserOpen(false); }, [conversationId]);
   const busy = Boolean(currentConversation?.busy);
@@ -203,7 +210,6 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
   // The request and its browser belong in the same pane, including when that pane covers the chat.
   const liveHandoff = !threadId && decisions.find(decision =>
     decision.conversationId === conversationId && browserHandoffProposal(decision)?.live);
-  const paneFocused = workspacePane?.focused ?? true;
   const watchingHere = !!conversationId && dock?.watchingId === conversationId;
   const activeHandoff = !watchingHere && liveHandoff && liveHandoff.id !== dismissedHandoffId && paneFocused ? liveHandoff : null;
   const paneOpen = !readOnly && paneFocused && !threadId && Boolean(activeHandoff || browserOpen);
