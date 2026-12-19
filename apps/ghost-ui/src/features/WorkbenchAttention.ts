@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Agent, CodingSession } from '@ghost/contract';
 import type { HostClient } from '../host/client';
+import { subscribeSessionList } from './sessionList';
 import { useHost } from '../host/context';
 
 export type Attention = 'waiting' | 'done' | 'failed';
@@ -87,25 +88,17 @@ export function useWorkbenchAttention(agents: readonly Agent[] | null, focused: 
   const [showPicker, setShowPicker] = useState(false);
   useEffect(() => {
     if (!hasSessions && !showPicker) return;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    async function poll() {
-      const readSerial = serial.current;
-      try {
-        const rows = await client.codingSessions(controller.signal);
-        if (!controller.signal.aborted) {
+    return subscribeSessionList(client, {
+      start() {
+        const readSerial = serial.current;
+        return rows => {
           observe(rows, readSerial);
           setListed(true);
           setListError('');
-        }
-      } catch (reason) {
-        if (!controller.signal.aborted) setListError(reason instanceof Error ? reason.message : '세션을 불러오지 못했습니다.');
-      } finally {
-        if (!controller.signal.aborted) timer = setTimeout(() => void poll(), 2000);
-      }
-    }
-    void poll();
-    return () => { controller.abort(); clearTimeout(timer); };
+        };
+      },
+      error(reason) { setListError(reason instanceof Error ? reason.message : '세션을 불러오지 못했습니다.'); },
+    });
   }, [client, hasSessions, showPicker, revision, visible, observe]);
   return { sessions, attention, observer, listed, listError, setShowPicker, reloadList: () => reloadList(value => value + 1) };
 }

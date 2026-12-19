@@ -85,6 +85,11 @@
   .ghost-sidebar .presence-row__main[data-dimmed] .dot-avatar { filter: grayscale(.85); opacity: .6; }
   .ghost-sidebar .presence-row__name { color: var(--ghost-ink); font-weight: 550; }
   .ghost-sidebar .presence-row__main-mark { padding: 0; box-shadow: none; font-size: var(--text-caption); font-weight: 500; }
+  .sidebar-session { width: 100%; min-width: 0; min-height: var(--ghost-control-height); }
+  .sidebar-session .sidebar-row-label { min-width: 0; text-align: start; }
+  .sidebar-session .workbench-state-icon { display: flex; }
+  .sidebar-session kbd { flex: none; color: var(--ghost-ink3); font: inherit; font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
+  .sidebar-session[aria-current="page"] .sidebar-row-label { font-weight: 650; }
   .sidebar-projects { display: flex; flex-direction: column; }
   .sidebar-row-icon { display: grid; flex: 0 0 26px; place-items: center; }
   .sidebar-row-label { flex: 1; color: var(--ghost-ink2); text-align: start; }

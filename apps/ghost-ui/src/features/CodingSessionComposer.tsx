@@ -1,3 +1,4 @@
+import { useCodingDraft } from './codingDraft';
 import { useBrowserNote } from './BrowserInspector';
 import { useHost } from "../host/context";
 import { ComposerSuggest, type Suggestion } from "../components/composer/ComposerSuggest";
@@ -42,12 +43,12 @@ export function CodingSessionComposer({ sessionId, onNew, onBrowser, state, disa
   /** The selected working folder and isolation mode remain visible when editing. */
   workContext?: ReactNode;
 }) {
-  const [draft, setDraft] = useState('');
+  const { client } = useHost();
+  const { draft, setDraft, pending, setPending } = useCodingDraft(client, sessionId);
   const [images, setImages] = useState<LocalImage[]>([]);
   const [error, setError] = useState('');
   const [attachmentError, setAttachmentError] = useState('');
   const [queued, setQueued] = useState(false);
-  const [pending, setPending] = useState(false);
   const attaching = useRef<HTMLInputElement>(null);
   useBrowserNote(sessionId && !disabled && !pending ? 'code:' + sessionId : undefined, text => {
     setDraft(old => old ? old + '\n\n' + text : text);
@@ -56,7 +57,6 @@ export function CodingSessionComposer({ sessionId, onNew, onBrowser, state, disa
   const input = useRef<HTMLTextAreaElement>(null);
   const sending = useRef(false);
   const attached = useRef<LocalImage[]>([]);
-  const { client } = useHost();
   const menu = useId();
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -154,7 +154,7 @@ export function CodingSessionComposer({ sessionId, onNew, onBrowser, state, disa
   }
 
   async function send(text: string, delivery: CodingPrompt['mode']) {
-    if (disabled || sending.current || tooLong || (!text && !attached.current.length)) return;
+    if (disabled || pending || sending.current || tooLong || (!text && !attached.current.length)) return;
     if ((!busy || ['/stop', '/new', '/browser'].includes(text.trim())) && local(text.trim())) return;
     sending.current = true;
     setPending(true);

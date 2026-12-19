@@ -57,7 +57,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
   conversationId: string | null; newChatRequested: boolean; route: string;
   onConversationChange(id: string | null): void;
   agent?: ReactNode;
-  projectConversation?(sessionId: string | null, onOpen: (id: string | null) => void, folderHost: HTMLDivElement | null | undefined, paneMenu: ReactNode): ReactNode;
+  projectConversation?(sessionId: string | null, onOpen: (id: string | null) => void, folderHost: HTMLDivElement | null | undefined, paneMenu: ReactNode, focused: boolean): ReactNode;
   codingByDefault?: boolean;
   detached?: boolean;
   windowTabId?: string;
@@ -233,7 +233,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
         {codingByDefault && projectConversation && <ProjectWorkspace scopeId={`coding:${scope.id}`} active={active === 'conversation'}
           conversations={[]} routeConversationId={null} requestDraft={false} pickerHost={null} allowWindows={false} emptyPaneLabel="새 에이전트" paneHeadings={false}
           onActivate={action => leaveEditor(action)} onConversationChange={() => {}} focusedConversationRef={focusedCodingSession}
-          renderPane={(pane, focused, visible, bind, paneMenu) => projectConversation(pane.conversationId, bind, focused && visible ? launchFolderHost : null, paneMenu)}/>}
+          renderPane={(pane, focused, visible, bind, paneMenu) => projectConversation(pane.conversationId, bind, focused && visible ? launchFolderHost : null, paneMenu, focused && visible)}/>}
         {active === 'conversation' && routeError && <div className="project__page project-empty project-empty--action">
           <p role="status">{routeError}</p><Button variant="outline" onClick={() => navigate(scopePath)}>프로젝트 대화 열기</Button>
         </div>}
@@ -249,7 +249,7 @@ export function ScopesView({ selectedScope, onSelectScope, createRequested, onCr
           renderPane={(pane, focused, visible, bindConversation, paneMenu) => {
             const codingId = pane.conversationId?.startsWith('coding:') ? pane.conversationId.slice('coding:'.length) : null;
             if (projectConversation && (codingId || (pane.conversationId === null && !requestDraft))) {
-              return projectConversation(codingId, id => bindConversation(id === null ? null : `coding:${id}`), detached ? undefined : focused && visible ? launchFolderHost : null, paneMenu);
+              return projectConversation(codingId, id => bindConversation(id === null ? null : `coding:${id}`), detached ? undefined : focused && visible ? launchFolderHost : null, paneMenu, focused && visible);
             }
             const current = conversations.find(row => row.id === pane.conversationId);
             const owner = state.ghosts.find(item => item.id === current?.ghostId);

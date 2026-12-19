@@ -189,6 +189,7 @@ export async function mockCodingSessions(page: Page) {
 
   return {
     prompts, answers, creates, patches,
+    addSession(session: CodingSession) { sessions.set(session.id, session); items.set(session.id, new Map()); },
     get aborts() { return aborts; },
     get historyReads() { return historyReads; },
     get changesReads() { return changesReads; },

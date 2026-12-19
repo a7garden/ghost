@@ -52,6 +52,7 @@ import { UpdatePrompt } from './features/UpdatePrompt';
 import { UpdateSettings } from './features/UpdateSettings';
 import { useUpdate } from './features/update/useUpdate';
 import { routeLabels, uiTerms } from './uiText';
+import { ActiveSessions } from './components/ActiveSessions';
 import { WorkspaceSidebar } from './components/WorkspaceSidebar';
 import { installWindowDrag } from './host/windowDrag';
 import { initializeDesktopCompanion, isDesktopShell } from './host/desktop';
@@ -101,6 +102,7 @@ function Shell() {
   useLayoutEffect(() => { if (!settingsOpen) workspace.current = address; }, [address, settingsOpen]);
   const route = settingsOpen ? workspace.current : address;
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [focusedSession, setFocusedSession] = useState<string | null>(null);
   const [projectSignals, setProjectSignals] = useState<ReadonlyMap<string | null, Attention | undefined>>();
   const [desktopError, setDesktopError] = useState('');
   const [windowError, setWindowError] = useState('');
@@ -278,7 +280,7 @@ function Shell() {
   const codingProjectId = codingOpen ? codingScopeId ?? undefined : undefined;
   const projectScopeId = selectedScope ?? codingProjectId;
   const workbench = codingOpen && !legacyAgentIndex && state ? <Workbench scopes={state.scopes} works={state.works} ghosts={state.ghosts} compact={compact}
-    scopeId={codingScopeId} onProjectSignals={setProjectSignals} detail={codingDetail} sessionId={embeddedSessionId} navigate={navigate}
+    scopeId={codingScopeId} onActiveSession={setFocusedSession} onProjectSignals={setProjectSignals} detail={codingDetail} sessionId={embeddedSessionId} navigate={navigate}
     inProject={codingProjectId !== undefined}/> : null;
   const agentCrumbs = codingProjectId && state
     ? [{ label: routeLabels.scopes, path: '/scopes' },
@@ -371,7 +373,8 @@ function Shell() {
     ? <SkeletonChat label="대화를 불러오는 중" className="mx-auto max-w-3xl px-6"/>
     : <SkeletonRows label="작업실을 불러오는 중" className="p-6"/>;
   const sidebar = <WorkspaceSidebar state={state} currentConversationId={section === 'ghosts' ? directConversation?.id : undefined} section={codingProjectId ? 'scopes' : section}
-    selectedScope={params.has('new') ? undefined : projectScopeId ?? (codingOpen ? codingScopeId : undefined)}
+    selectedScope={params.has('new') || focusedSession || embeddedSessionId ? undefined : projectScopeId ?? (codingOpen ? codingScopeId : undefined)}
+    sessions={state && <ActiveSessions state={state} navigate={navigate} current={embeddedSessionId ?? focusedSession} disabled={settingsOpen || paletteOpen}/>}
     projectSignals={codingOpen ? projectSignals : undefined} attentionCount={attentionCount}
     status={status} navigate={navigate}/>;
 
@@ -447,7 +450,7 @@ function Shell() {
               agent={codingProjectId ? workbench : undefined}
               codingByDefault={Boolean(selectedScope && !workspaceWindow && routeConversationId === null && !params.has('newChat') && !params.has('legacyChat'))}
               projectConversation={selectedScope
-                ? (id, onOpen, folderHost, paneMenu) => <Workbench key={id ?? 'new'} scopes={state.scopes} works={state.works} ghosts={state.ghosts} compact={compact}
+                ? (id, onOpen, folderHost, paneMenu, focused) => <Workbench onActiveSession={focused ? setFocusedSession : undefined} key={id ?? 'new'} scopes={state.scopes} works={state.works} ghosts={state.ghosts} compact={compact}
                     scopeId={selectedScope} onProjectSignals={setProjectSignals} detail sessionId={id} inProject projectFolderHost={folderHost} projectPaneMenu={paneMenu}
                     navigate={(target, options) => {
                       const [destination, search] = target.split('?');

@@ -37,10 +37,11 @@ const ATTENTION_PRIORITY: Record<Attention, number> = { done: 1, failed: 2, wait
 const RAIL_KEY = 'ghost.workbench.rail';
 const layoutKey = (scopeId: string | null) => scopeId ?? '';
 
-export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, sessionId, navigate, onProjectSignals, inProject, projectFolderHost, projectPaneMenu }: {
+export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, sessionId, navigate, onProjectSignals, onActiveSession, inProject, projectFolderHost, projectPaneMenu }: {
   scopes: readonly Scope[]; works: readonly Work[]; ghosts: readonly Ghost[]; compact: boolean;
   scopeId: string | null | undefined;
   onProjectSignals(signals: ReadonlyMap<string | null, Attention | undefined>): void;
+  onActiveSession?(id: string | null): void;
   inProject: boolean;
   projectFolderHost?: HTMLDivElement | null;
   projectPaneMenu?: ReactNode;
@@ -90,6 +91,11 @@ export function Workbench({ scopes, works, ghosts, compact, scopeId, detail, ses
   const activeId = layout.panes[layout.active] ?? null;
   const displayedId = single && detail ? singleLaunch ? LAUNCH : linked ? sessionId : null : activeId;
   const activeSession = inProject ? linked ? sessionId : null : activeId && activeId !== LAUNCH ? activeId : null;
+  useLayoutEffect(() => {
+    if (!onActiveSession) return;
+    onActiveSession(activeSession);
+    return () => onActiveSession(null);
+  }, [activeSession, onActiveSession]);
   const { sessions, attention, observer, listed: sessionsListed, setShowPicker } = useWorkbenchAttention(state?.agents ?? null, activeSession);
   // The session list feeds Ghost-started agents and the project's earlier sessions.
   useEffect(() => setShowPicker(true), [setShowPicker]);

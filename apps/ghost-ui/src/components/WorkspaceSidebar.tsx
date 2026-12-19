@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type RefObject } from 'react';
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { Plus } from 'lucide-react';
 import { ProjectIcon } from '../ui/ProjectIcon';
 import { ObjectIcon } from '../ui/ObjectIcon';
@@ -14,7 +14,8 @@ import type { HostStatus } from '../features/hostStatus';
 import '../features/Roster.css';
 
 /** Primary destinations stay put while projects scroll. */
-export function WorkspaceSidebar({ state, section, currentConversationId, selectedScope, projectSignals, attentionCount, status, navigate }: {
+export function WorkspaceSidebar({ state, section, currentConversationId, selectedScope, projectSignals, attentionCount, status, navigate, sessions }: {
+  sessions?: ReactNode;
   state: State | null;
   section: string;
   currentConversationId?: string;
@@ -54,6 +55,7 @@ export function WorkspaceSidebar({ state, section, currentConversationId, select
       <div className="sidebar-scroll-frame">
         <div ref={scrollRef} className="sidebar-scroll">
           <div ref={contentRef}>
+            {sessions}
             {state && <NavigationGroup label={routeLabels.scopes} labelHref="#/scopes"
               action={<button type="button" className="sidebar-group-action" data-empty={scopes.length === 0 ? '' : undefined} aria-label="새 프로젝트" title="새 프로젝트"
                 onClick={() => navigate('/scopes?new=1')}><Plus size={14} aria-hidden="true"/></button>}>
