@@ -4,13 +4,10 @@ import type { DocRef, Ghost } from '@ghost/contract';
 import { Composer } from '../ui';
 import { ComposerPlus, type PlusAction } from '../components/composer/ComposerPlus';
 import { ComposerSuggest, type Suggestion } from '../components/composer/ComposerSuggest';
-import { NextSuggestions, useNextPick } from '../components/composer/NextSuggestions';
 import { AttachmentTray, useAttachments, type PendingAttachment } from '../components/composer/attachments';
-import { DotAvatar } from '../components/DotAvatar';
 import { ModelPicker } from '../pets/ModelPicker';
 import { useHost } from '../host/context';
 import { useHostState } from '../host/store';
-import { toneFor } from './ghostState';
 import { fromLocalInput, toLocalInput } from './Schedules';
 import { sendLaterPresets } from './time';
 import { useProjectMentions } from '../components/composer/ProjectMentions';
@@ -35,10 +32,9 @@ const whenLabel = (at: number) => new Date(at).toLocaleString('ko-KR', { month: 
 /**
  * The conversation's composer. + on the left adds files, turns the message into a 맡긴 일, or sends it later;
  * the model and send sit on the right. Each mode shows a token above the text and only the fields it needs.
- * Typing `/` at the start offers the same actions by keyboard; `@` hands the message to a Ghost as a 맡긴 일
- * that reports back here.
+ * Typing `/` offers the same actions by keyboard.
  */
-export function ChatComposer({ ghost, onNew, onBrowser, conversationId, running, busy, draft, setDraft, saved, recoveredMessage, setRecoveredMessage, inputRef, onPost, onStop, onError, promptHistory, nextMessages = [], initialScopeIds = [], project, initialMode = 'talk', inputId = 'message-input', keyboardHelpId }: {
+export function ChatComposer({ ghost, onNew, onBrowser, conversationId, running, busy, draft, setDraft, saved, recoveredMessage, setRecoveredMessage, inputRef, onPost, onStop, onError, promptHistory, initialScopeIds = [], project, initialMode = 'talk', inputId = 'message-input', keyboardHelpId }: {
   onNew?(): void; onBrowser?(): void;
   ghost: Ghost;
   conversationId: string | null;
@@ -58,7 +54,6 @@ export function ChatComposer({ ghost, onNew, onBrowser, conversationId, running,
   onStop(): void;
   onError(message: string): void;
   /** The messages the owner is likely to send next, while the field is empty and the Ghost is idle. */
-  nextMessages?: readonly string[];
   initialScopeIds?: string[];
   project?: { id: string; name: string };
   initialMode?: 'talk' | 'work';
@@ -180,27 +175,17 @@ export function ChatComposer({ ghost, onNew, onBrowser, conversationId, running,
   const titleCut = mode === 'work' && draft.split(/\n/, 1)[0].length > 256;
   const hint = confirmation ? null : blocked && (mode !== 'talk' || hasFiles) ? blocked : titleCut ? '제목은 앞 256자만 씁니다' : null;
 
-  // `/word` or `@name` as the whole draft opens suggestions until it is picked, dismissed or edited away.
-  const typed = mode !== 'later' && !sending ? /^([/@])(\S*)$/.exec(draft) : null;
-  const query = typed?.[2].toLowerCase() ?? '';
+  const typed = mode !== 'later' && !sending ? /^\/(\S*)$/.exec(draft) : null;
+  const query = typed?.[1].toLowerCase() ?? '';
   const pick = (run: () => void) => () => { setDraft(''); setActive(0); run(); focus(); };
   const suggestions: Suggestion[] = !typed || dismissed === draft ? []
-    : typed[1] === '/'
-      ? actions.filter(action => !action.disabled && (action.label.toLowerCase().includes(query) || commandWords[action.id]?.some(word => word.startsWith(query))))
-        .map(action => ({ id: action.id, icon: action.icon, label: action.label, onSelect: pick(action.onSelect) }))
-      : !hasFiles && ghost.state === 'active' && ghost.name.toLowerCase().includes(query)
-        ? [{ id: ghost.id, icon: <DotAvatar profileId={ghost.id} tone={toneFor(ghost.id)} size={22}/>, label: ghost.name,
-          hint: '이 대화', onSelect: pick(() => switchMode('work')) }]
-        : [];
+    : actions.filter(action => !action.disabled && (action.label.toLowerCase().includes(query) || commandWords[action.id]?.some(word => word.startsWith(query))))
+      .map(action => ({ id: action.id, icon: action.icon, label: action.label, onSelect: pick(action.onSelect) }));
   const open = suggestions.length > 0;
   const current = Math.min(active, suggestions.length - 1);
-  const offered = mode === 'talk' && !draft && !running && !open && conversationId ? nextMessages : [];
-  const takeNext = (text: string) => { setDraft(text); focus(); };
-  const next = useNextPick(offered, takeNext);
   const steer = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     projects.onKeyDown(event);
-    if (event.defaultPrevented || next.onKeyDown(event)) return;
-    if (!open || event.nativeEvent.isComposing) return;
+    if (event.defaultPrevented || !open || event.nativeEvent.isComposing) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       setActive((current + (event.key === 'ArrowDown' ? 1 : suggestions.length - 1)) % suggestions.length);
@@ -218,7 +203,7 @@ export function ChatComposer({ ghost, onNew, onBrowser, conversationId, running,
       onKeyDown={steer} promptHistory={mode === 'talk' && !hasFiles ? promptHistory : undefined}
       onSelect={projects.onSelect}
       inputAria={projects.open ? projects.inputAria : { role: 'combobox', 'aria-expanded': open, 'aria-controls': open ? suggestId : undefined, 'aria-activedescendant': open ? `${suggestId}-${current}` : undefined, 'aria-autocomplete': 'list' }}
-      above={projects.above || (open && <ComposerSuggest id={suggestId} label={typed?.[1] === '@' ? '맡길 Ghost' : '명령'} items={suggestions} active={current} onActive={setActive}/>)}
+      above={projects.above || (open && <ComposerSuggest id={suggestId} label="명령" items={suggestions} active={current} onActive={setActive}/>)}
       label={`${ghost.name}에게 ${mode === 'work' ? '일 맡기기' : '메시지'}`} placeholder={placeholder}
       submitLabel={mode === 'work' ? '일 맡기기' : mode === 'later' ? '예약하기' : '메시지 보내기'}
       showSubmitLabel={mode !== 'talk'} disabled={!conversationId} pending={sending} running={running} describedBy={keyboardHelpId}
@@ -230,7 +215,6 @@ export function ChatComposer({ ghost, onNew, onBrowser, conversationId, running,
           <button type="button" className="composer-mode__close" aria-label="일반 메시지로" disabled={sending} onClick={() => switchMode('talk')}><X size={11} aria-hidden="true"/></button>
         </span>
       </div> : undefined}
-      ghost={offered.length > 0 ? <NextSuggestions items={offered} active={next.active} onCycle={() => next.cycle(1)} onPick={takeNext}/> : undefined}
       tray={<>{!project && projects.chips}<DocAttachmentTray refs={returnedDocs} scopes={state?.scopes} onRemove={ref => { if (recoveredMessage) setRecoveredMessage({ ...recoveredMessage, attachments: returnedRefs.filter(item => messageAttachmentKey(item) !== messageAttachmentKey(ref)) }); }}/><AttachmentTray items={[...returnedItems, ...attachments.items]} onRemove={removeFile}/></>}
       extension={mode === 'work' ? <div className="composer-fields">
         <label className="composer-field"><span>완료 기준</span>

@@ -20,7 +20,6 @@ import { composerDrafts } from './composerDrafts';
 import { conversationName, conversationWorks } from './conversationThreads';
 import { RenameConversation } from './RenameConversation';
 export { conversationName } from './conversationThreads';
-import { lastReply, useNextSuggestions } from './nextSuggestions';
 import { chatDecisions, DecisionCard } from './Decision';
 import { ChatDecisions } from './ChatDecisions';
 import { useBrowserDock } from './BrowserDock';
@@ -208,9 +207,6 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
   useEffect(() => { setBrowserOpen(false); }, [conversationId]);
   const busy = Boolean(currentConversation?.busy);
   const running = busy || Boolean(live?.running);
-  const lastMessage = lastReply(page.messages, message => message.role === 'user' || message.role === 'assistant');
-  const suggestions = useNextSuggestions(conversationId, lastMessage?.id ?? null,
-    !setup && !readOnly && !running && !draft && lastMessage?.role === 'assistant' && outbox.rows.length === 0);
   const names = new Map(state.ghosts.map(item => [item.id, item.name]));
   const waiting = new Set(pendingDecisions(state).filter(decision => decision.workId).map(decision => decision.workId!));
   // An open thread's own decisions stay in its panel, but still count toward the conversation's state.
@@ -409,7 +405,7 @@ export function GhostChat({ ghost, state, setup, conversationId, threadId: route
             message.role === 'user' && (message.origin === null || message.origin === 'owner') ? [message.text] : [])}
           saved={savedDraft} recoveredMessage={recoveredMessage} setRecoveredMessage={setRecoveredMessage} inputRef={inputRef} initialScopeIds={initialScopeIds} project={project}
           inputId={workspacePane ? `message-input-${instanceId}` : undefined} keyboardHelpId={keyboardHelpId}
-          onPost={command => { setFollowKey(key => key + 1); outbox.post(command); }} onStop={stop} onError={setError} nextMessages={suggestions.filter(item => !page.messages.slice(-12).some(row => row.role === 'assistant' && row.text.trim() === item.trim()))}/>
+          onPost={command => { setFollowKey(key => key + 1); outbox.post(command); }} onStop={stop} onError={setError}/>
       </>}
       footer={<>
         {readError && <div className="chat-error" role="alert"><CircleAlert size={15} aria-hidden="true"/><span>{readError}</span>

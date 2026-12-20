@@ -241,8 +241,7 @@ export type BuiltActivity = { ok: true; config: ActivityInput } | { ok: false; e
  */
 export function buildActivityConfig(draft: ActivityDraft, ghost: Ghost | undefined): BuiltActivity {
   const name = draft.name.trim();
-  if (!draft.ghostId) return { ok: false, error: '활동을 맡길 Ghost를 선택해 주세요.' };
-  if (!ghost) return { ok: false, error: '선택한 Ghost를 찾을 수 없습니다.' };
+  if (!ghost || draft.ghostId !== ghost.id) return { ok: false, error: '이 활동에 연결된 Ghost를 찾을 수 없습니다.' };
   if (!name) return { ok: false, error: '활동 이름을 입력해 주세요.' };
   if (name.length > 128) return { ok: false, error: '활동 이름은 128자 이하여야 합니다.' };
   const prompt = draft.prompt.trim();

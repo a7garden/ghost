@@ -21,7 +21,6 @@ import type {
   ConnectionOAuthClientInput,
   ConnectionOAuthStart,
   CommandResponse,
-  NextMessageSuggestions,
   ConversationPage,
   LedgerEvent,
   LiveEvent,
@@ -437,9 +436,6 @@ export class HostClient {
     }
   }
 
-  conversationSuggestions(conversation: string, signal?: AbortSignal): Promise<NextMessageSuggestions> {
-    return this.json(`/api/suggestions?${new URLSearchParams({ conversation })}`, { signal });
-  }
   /** The host's own release update state. */
   update(): Promise<UpdateStatus> {
     return this.json('/api/update');

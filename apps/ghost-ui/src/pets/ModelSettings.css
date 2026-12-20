@@ -65,7 +65,6 @@
   .model-settings .model-route-caption { padding-inline-start: 34px; }
   .model-select { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
   .model-thinking { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; min-height: 44px; padding: 4px 10px; }
-  .model-suggestions { cursor: pointer; }
   .model-settings .model-roles { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
   .model-roles th, .model-roles td { padding: 6px 10px; text-align: start; }
   .model-roles td { width: 56%; }

@@ -98,7 +98,7 @@ export function Activities({ navigate, scopeId }: { navigate(path: string): void
       {editor === 'tell' && <TellRule main={main} scopeId={scopeId} label="자동 활동으로 만들고 싶은 일"
         placeholder="어떤 일이 생길 때 무엇을 해 둘까요?"
         consequence="읽기 전용 활동은 바로 켜질 수 있습니다. 그 밖의 활동은 켜기 전에 승인을 요청합니다."
-        requestText={words => `이 말을 자동 활동으로 정리해 activity_propose를 사용해 줘. 계기, 맡길 Ghost, 할 일, 완료 기준, 한도를 정리하고, 모호한 부분은 먼저 물어봐. 요청하지 않은 권한은 추가하지 마.${scopeId ? ` 이 활동의 프로젝트는 「${state.scopes.find(item => item.id === scopeId)?.name ?? scopeId}」(scopeId: ${scopeId})야.` : ''}\n\n${words}`}
+        requestText={words => `이 말을 자동 활동으로 정리해 activity_propose를 사용해 줘. 계기, 할 일, 완료 기준, 한도를 정리하고, 모호한 부분은 먼저 물어봐. 요청하지 않은 권한은 추가하지 마.${scopeId ? ` 이 활동의 프로젝트는 「${state.scopes.find(item => item.id === scopeId)?.name ?? scopeId}」(scopeId: ${scopeId})야.` : ''}\n\n${words}`}
         onClose={closeEditor}/>}
       {proposals.length + shownActivities.length > 0 && <ul className="settings-list" role="list">
           {proposals.map(({ id, config }) => <li key={id} data-tone="amber">

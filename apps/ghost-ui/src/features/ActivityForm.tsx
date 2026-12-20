@@ -1,19 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { Button, InlineError } from '../ui';
-import type { Activity, ActivityConfig, ActivityInput, ActivitySource, Connection, Ghost, GhostTool, State } from '@ghost/contract';
+import type { Activity, ActivityConfig, ActivityInput, ActivitySource, Connection, GhostTool, State } from '@ghost/contract';
 import { FolderField } from '../components/FolderPicker';
 import { toolLabels } from './toolLabels';
-import { visibleGhosts } from './ghostState';
 import { activityToolChoices, buildActivityConfig, deliveryLabel, draftFromConfig, emptyDraft, executionLabel, externalActionsLabel, policySummary, sourceKindLabel, sourceSummary } from './activity-config';
 import { intervalLabel } from './Schedules';
 import { ruleError, ruleKeys } from './standing-rules';
-
-/** Ghosts a form may target: everyone in circulation, plus the edited activity's own Ghost if it left those lists. */
-function formGhosts(state: Pick<State, 'ghosts'>, activity: Activity | null): Ghost[] {
-  const ghosts = visibleGhosts(state.ghosts);
-  const bound = activity ? state.ghosts.find(ghost => ghost.id === activity.ghostId) : undefined;
-  return bound && !ghosts.some(ghost => ghost.id === bound.id) ? [bound, ...ghosts] : ghosts;
-}
 
 /** The list, pending proposal and editor all read down the same rule rail. */
 function ActivityRule({ when, does, limits }: { when: ReactNode; does: ReactNode; limits: ReactNode }) {
@@ -62,12 +54,13 @@ export function ActivityRulePreview({ config, state, inline }: {
   config: ActivityConfig; state: Pick<State, 'ghosts' | 'scopes' | 'connections'>; inline?: 'saved' | 'proposal';
 }) {
   const { source, execution, policy } = config;
-  const ghost = state.ghosts.find(item => item.id === config.ghostId)?.name ?? config.ghostId;
+  const ghost = state.ghosts.find(item => item.id === config.ghostId);
   const scopeName = (id: string) => state.scopes.find(item => item.id === id)?.name ?? id;
   const connection = 'connectionId' in source ? state.connections?.find(item => item.id === source.connectionId) : undefined;
   const watched = source.kind === 'commit' ? `${scopeName(source.scopeId)}에 커밋이 생기면` : sourceSummary(source);
   const checks = source.kind === 'mail' || source.kind === 'pull_request' ? `${intervalLabel(source.pollSeconds)}마다 새 항목 확인` : null;
   const existing = 'includeExisting' in source && source.includeExisting;
+  const context = [config.scopeId && scopeName(config.scopeId), ghost?.isDefault ? null : ghost?.name ?? config.ghostId].filter(Boolean).join(' · ');
   return <ActivityRule when={<>
     <p>{source.kind === 'mail' || source.kind === 'pull_request' ? `${watched} · 새 항목이 오면` : watched}
       {'connectionId' in source && (connection ? ` · ${connection.name}` : inline !== 'saved' && ' · 연결 없음')}</p>
@@ -76,7 +69,7 @@ export function ActivityRulePreview({ config, state, inline }: {
       {source.itemsPointer && `목록 ${source.itemsPointer}`}{source.itemsPointer && source.idPointer && ' · '}{source.idPointer && `항목 ID ${source.idPointer}`}
     </p>}
   </>} does={<>
-    <p className="rule-facts">{ghost}에게{config.scopeId && ` · ${scopeName(config.scopeId)}`}</p>
+    {context && <p className="rule-facts">{context}</p>}
     {!inline && <h3 className="rule-message rule-message--heading">{config.name}</h3>}
     <details className="rule-disclosure"><summary>지시와 완료 기준</summary>
       <p className="rule-message">{config.prompt}</p>
@@ -96,15 +89,13 @@ export function ActivityRuleEditor({ state, connections, activity, initialScopeI
   onClose(): void;
   onSave(config: ActivityInput): Promise<void>;
 }) {
-  const ghosts = formGhosts(state, activity);
+  const ghost = state.ghosts.find(item => item.isDefault && item.deletedAt === null && item.state !== 'retired');
   const [draft, setDraft] = useState(() => {
     if (activity) return draftFromConfig(activity);
-    const receiver = ghosts.find(ghost => ghost.isDefault) ?? null;
-    return { ...emptyDraft(receiver), scopeId: initialScopeId ?? '', commitScopeId: initialScopeId ?? '' };
+    return { ...emptyDraft(ghost ?? null), scopeId: initialScopeId ?? '', commitScopeId: initialScopeId ?? '' };
   });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const ghost = ghosts.find(item => item.id === draft.ghostId);
   const set = (patch: Partial<typeof draft>) => setDraft(prev => ({ ...prev, ...patch }));
 
   const sourceConnections = connections.filter(connection => draft.sourceKind === 'poll' ? connection.config.kind === 'api' : draft.sourceKind === 'mail'

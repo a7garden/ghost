@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, Download, KeyRound, LogIn, Pencil, RefreshCw, ShieldOff } from 'lucide-react';
-import { Button, Input, SettingsGroup, InlineError, SelectField, SegmentedControl, Switch } from '../ui';
+import { Button, Input, SettingsGroup, InlineError, SelectField, SegmentedControl } from '../ui';
 import type { LocalAuthResult, LocalAuthSource, Provider, ProviderPreset, Thinking } from '@ghost/contract';
 import { useHost } from '../host/context';
 import { useHostState } from '../host/store';
@@ -21,11 +21,10 @@ import './ModelSettings.css';
 const roles = [
   { field: 'reviewModel', label: '검토 모델', hint: '맡긴 일의 결과 판정', empty: '선택 안 함' },
   { field: 'memoryModel', label: '기억 모델', hint: 'Ghost의 기억 정리', empty: '기본 모델 따름' },
-  { field: 'suggestionModel', label: '제안 모델', hint: '', empty: '기본 모델 따름' },
 ] as const;
 
 type ModelField = 'defaultModel' | typeof roles[number]['field'];
-type Change = ModelField | 'thinking' | 'fallbacks' | 'suggestions' | 'delete';
+type Change = ModelField | 'thinking' | 'fallbacks' | 'delete';
 
 export function ModelSettings({ page, providerId }: { page: 'models' | 'providers'; providerId: string | null }) {
   const managing = page === 'providers';
@@ -101,10 +100,7 @@ export function ModelSettings({ page, providerId }: { page: 'models' | 'provider
   };
   const roleCommand = (field: ModelField, key: string) => {
     const model = modelFromKey(settings, key) ?? null;
-    if (field === 'defaultModel') void run(field, () => client.send({ type: 'settings.update', defaultModel: model }), '모델을 저장했습니다.');
-    else if (field === 'reviewModel') void run(field, () => client.send({ type: 'settings.update', reviewModel: model }), '모델을 저장했습니다.');
-    else if (field === 'memoryModel') void run(field, () => client.send({ type: 'settings.update', memoryModel: model }), '모델을 저장했습니다.');
-    else void run(field, () => client.send({ type: 'settings.update', suggestionModel: model }), '모델을 저장했습니다.');
+    void run(field, () => client.send({ type: 'settings.update', [field]: model }), '모델을 저장했습니다.');
   };
   // Reasoning depth rides on the default model; models that cannot reason ignore it.
   const thinkingCommand = (thinking: Thinking) => {
@@ -151,7 +147,7 @@ export function ModelSettings({ page, providerId }: { page: 'models' | 'provider
   const setup = state && modelSetup(state);
   const feedback = !remove && (error ? <InlineError>{error}</InlineError>
     : notice && <p className="m-0 flex items-start gap-1.5 text-caption text-success" role="status"><Check size={14} className="mt-0.5 flex-none"/>{notice}</p>);
-  const roleChanged = lastChange === 'suggestions' || roles.some(role => role.field === lastChange);
+  const roleChanged = roles.some(role => role.field === lastChange);
   const modelRoute = (
     <SettingsGroup className="model-route-group" title="모델 경로">
       <div className="model-route" aria-busy={pending === 'fallbacks' || pending === 'defaultModel'}>
@@ -264,15 +260,8 @@ export function ModelSettings({ page, providerId }: { page: 'models' | 'provider
     </SettingsGroup>}
 
     {!managing && <SettingsGroup className="model-role-group" title="역할별 모델">
-      <label className="model-thinking model-suggestions" htmlFor="suggestions-switch">
-        <span className="model-row-title">다음 메시지 제안
-          <small className="model-meta" id="suggestions-extra-request">제안마다 요청이 한 번 더 나갑니다.</small>
-        </span>
-        <Switch id="suggestions-switch" aria-label="다음 메시지 제안" aria-describedby="suggestions-extra-request" checked={settings?.nextMessageSuggestions !== false} disabled={pending !== '' || !settings}
-          onCheckedChange={checked => void run('suggestions', () => client.send({ type: 'settings.update', nextMessageSuggestions: checked }), checked ? '다음 메시지를 제안합니다.' : '다음 메시지를 제안하지 않습니다.')}/>
-      </label>
       <table className="model-roles" aria-label="역할별 현재 모델">
-        <tbody>{roles.filter(role => role.field !== 'suggestionModel' || settings?.nextMessageSuggestions !== false).map(role =>
+        <tbody>{roles.map(role =>
           <tr key={role.field}>
             <th scope="row"><span className="model-row-title">{role.label}</span>{role.hint && <small className="model-meta">{role.hint}</small>}</th>
             <td>{modelField(role.field, role.label, role.empty)}</td>

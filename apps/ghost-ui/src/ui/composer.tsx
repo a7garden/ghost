@@ -49,8 +49,6 @@ export interface ComposerProps {
   inputAria?: Pick<React.AriaAttributes, "aria-expanded" | "aria-controls" | "aria-activedescendant" | "aria-autocomplete"> & { role?: "combobox" }
   /** Floats just above the composer: suggestions for what is being typed. */
   above?: React.ReactNode
-  /** Unsent lines written into the empty field itself; they replace the placeholder while shown. */
-  ghost?: React.ReactNode
   inputRef?: React.Ref<HTMLTextAreaElement>
   describedBy?: string
   className?: string
@@ -83,7 +81,6 @@ export function Composer({
   onSelect,
   inputAria,
   above,
-  ghost,
   inputRef,
   describedBy,
   className,
@@ -114,7 +111,7 @@ export function Composer({
     textarea.scrollTop = scrollTop
   }, [])
 
-  React.useLayoutEffect(resize, [resize, value, placeholder, ghost !== undefined])
+  React.useLayoutEffect(resize, [resize, value, placeholder])
 
   React.useEffect(() => {
     const textarea = textareaRef.current
@@ -158,7 +155,7 @@ export function Composer({
       <div className="ghost-composer__surface">
         {header}
         {tray}
-        <div className="ghost-composer__field" data-ghost={ghost ? "" : undefined}>
+        <div className="ghost-composer__field">
           <textarea
             ref={setInputRef}
             id={resolvedInputId}
@@ -191,7 +188,7 @@ export function Composer({
               const files = Array.from(event.clipboardData.files)
               if (files.length) { event.preventDefault(); onFiles(files) }
             } : undefined}
-            placeholder={ghost ? "" : placeholder}
+            placeholder={placeholder}
             rows={1}
             disabled={disabled}
             readOnly={pending && !keepInputEnabledWhilePending}
@@ -199,7 +196,6 @@ export function Composer({
             {...inputAria}
             className="ghost-composer__textarea"
           />
-          {ghost}
           {navigation}
         </div>
         {extension}

@@ -158,6 +158,10 @@ it('validates JSON pointers and requires a commit scope before saving', () => {
   expect(buildActivityConfig(draft({ sourceKind: 'poll', connectionId: 'api', pollPath: '/items', itemsPointer: '/escaped~1key', idPointer: '/id' }), ghost())).toMatchObject({ ok: true });
 });
 
+it('does not reassign an old activity to the current Ghost', () => {
+  expect(buildActivityConfig(draft({ ghostId: 'archived' }), ghost()).ok).toBe(false);
+});
+
 it('requires an explicit new target for a retired activity', () => {
   expect(buildActivityConfig(draft({ executionKind: 'container' }), ghost()).ok).toBe(false);
 });

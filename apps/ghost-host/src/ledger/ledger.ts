@@ -1322,8 +1322,6 @@ export class Ledger {
       defaultFallbacks: this.setting<ModelRef[]>("defaultFallbacks", []),
       noFallbackGhosts: this.setting<string[]>("noFallbackGhosts", []),
       memoryModel: this.setting<ModelRef | null>("memoryModel", null),
-      nextMessageSuggestions: this.setting<boolean>("nextMessageSuggestions", true),
-      suggestionModel: this.setting<ModelRef | null>("suggestionModel", null),
       providers: this.providers(),
       ownerLanguage: this.setting<string>("ownerLanguage", DEFAULT_OWNER_LANGUAGE),
       approvals: { ...DEFAULT_APPROVAL_POLICY, ...this.setting<Partial<ApprovalPolicy>>("approvals", {}) },

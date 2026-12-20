@@ -25,7 +25,6 @@ import {
   type StreamFrame,
   type PageSummary,
   type PageView,
-  type NextMessageSuggestions,
   CodingSessionCreate,
   CodingThinking,
   CodingPrompt,
@@ -64,7 +63,6 @@ import { serveTerminals, terminalStreamBearer, terminalWebSocket, type TerminalS
 import { newId } from "../core/ids.ts";
 import { HOST_VERSION, snapshot, workDetail } from "../core/state.ts";
 import { drawProject } from "../core/project-art.ts";
-import { Suggestions } from "../core/suggestions.ts";
 import { readMetrics } from "../core/metrics.ts";
 import type { ConfigRevision } from "@ghost/contract";
 import { NotFound } from "../ledger/ledger.ts";
@@ -130,7 +128,7 @@ type EventPayload =
   | { type: "decision"; decision: Decision }
   | { type: "effect"; effect: Effect }
   | { type: "notification"; notification: Notification }
-  | { type: "schedule" | "schedule.removed" | "scope" | "scope.removed" | "settings" | "sandbox" | "activity" | "activity_run" | "connection" | "connection.removed" }
+  | { type: "schedule" | "schedule.removed" | "scope" | "scope.removed" | "settings" | "activity" | "activity_run" | "connection" | "connection.removed" }
   | { type: "avatar" | "avatar.removed" }
   | { type: "device"; device: Device }
   | { type: "device.removed"; id: string };
@@ -142,7 +140,6 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
   const pairingLimiter = new PairingLimiter(10, 30);
   const oauth = new OAuthLogins(core);
   const localAuth = new LocalAuth();
-  const suggestions = new Suggestions(core);
 
   const server = Bun.serve<TerminalSocket>({
     hostname: config.host,
@@ -862,14 +859,6 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
         return failure(caught);
       }
     }
-    if (pathname === "/api/suggestions" && request.method === "GET") {
-      try {
-        const id = parse(Id, url.searchParams.get("conversation"));
-        return json(await suggestions.direct(id, request.signal) satisfies NextMessageSuggestions);
-      } catch (caught) {
-        return failure(caught);
-      }
-    }
     const artifact = /^\/api\/artifacts\/([^/]+)$/.exec(pathname);
     if (artifact !== null && request.method === "GET") {
       try {
@@ -900,7 +889,6 @@ export function startServer(deps: { core: Core; config: Config; ownerToken: stri
   return {
     port: server.port!, // a TCP listener always reports its bound port
     stop: async () => {
-      suggestions.close();
       oauth.close();
       connectionOAuth.close();
       core.activitySources?.setOAuthRefresher?.(null);

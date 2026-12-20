@@ -385,9 +385,6 @@
 .ghost-composer__surface:focus-within { outline: 1px solid var(--ghost-ink3); }
 /* The field wraps the textarea so ghost lines can share its cell; without ghost lines it is the plain column the textarea always had. */
 .ghost-composer__field { position: relative; display: flex; min-width: 0; min-height: 0; flex-direction: column; }
-.ghost-composer__field[data-ghost] { display: grid; }
-.ghost-composer__field[data-ghost] > :not(.transcript-navigation) { grid-area: 1 / 1; min-width: 0; }
-.ghost-composer__field[data-ghost] > .ghost-composer__textarea { align-self: stretch; height: auto !important; }
 .ghost-composer__textarea {
   box-sizing: border-box; min-height: 28px; max-height: 240px; height: auto; resize: none; overflow-y: auto;
   padding: var(--composer-text-padding, 4px 0); border: 0; border-radius: 0; background: transparent; box-shadow: none;

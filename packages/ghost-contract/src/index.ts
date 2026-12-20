@@ -11,7 +11,6 @@ export * from "./autonomy.ts";
 export * from "./connection-oauth.ts";
 export * from "./login-setup.ts";
 export * from "./duty.ts";
-export * from "./coding.ts";
 export * from "./coding-run.ts";
 export * from "./coding-session.ts";
 export * from "./workbench.ts";

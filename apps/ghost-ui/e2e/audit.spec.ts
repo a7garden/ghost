@@ -10,43 +10,6 @@ async function capture(page: Page, name: string, theme: Theme, device: string, m
   await screenshot(page, `${name}-${theme}-${device}.png`, maxDiffPixels);
 }
 
-test('Ghost chat drafts a suggested next message without sending it', async ({ page }) => {
-  const { conversationA } = readRunState();
-  const suggestions = ['보고서 초안을 보여 주세요.', '우선순위를 다시 정리해 주세요.'];
-  const messages: unknown[] = [];
-  await page.route('**/api/commands', async route => {
-    const request = route.request();
-    const command = request.postDataJSON()?.command;
-    if (command?.type !== 'message.send') return route.fallback();
-    messages.push(command);
-    await route.abort();
-  });
-  const requested = page.waitForRequest(request => new URL(request.url()).pathname === '/api/suggestions');
-  await openScreen(page, { name: 'conversation', route: state => `/ghosts/${state.defaultGhostId}`, waits: () => ['맡긴 일에서 볼 수 있어요'], prepare: async page => {
-    await page.route('**/api/suggestions?*', route => route.fulfill({ json: {
-      suggestions: new URL(route.request().url()).searchParams.get('conversation') === conversationA ? suggestions : [],
-    } }));
-  } }, 'light');
-  expect(new URL((await requested).url()).searchParams.get('conversation')).toBe(conversationA);
-  const list = page.getByRole('list', { name: '다음 메시지 제안', exact: true });
-  await expect(list.locator('[data-active]')).toHaveText(suggestions[0]!);
-  const field = page.getByRole('combobox', { name: '도우미에게 메시지', exact: true });
-  await expect(field).toHaveValue('');
-  const more = page.getByRole('button', { name: '다른 제안', exact: true });
-  await expect(more).toHaveText('1/2');
-  await field.press('ArrowDown');
-  await expect(list.locator('[data-active]')).toHaveText(suggestions[1]!);
-  await expect(more).toHaveText('2/2');
-  await more.click();
-  await expect(list.locator('[data-active]')).toHaveText(suggestions[0]!);
-  await field.press('ArrowDown');
-  await field.press('Tab');
-  await expect(field).toHaveValue(suggestions[1]!);
-  await expect(field).toBeFocused();
-  await expect(list).toHaveCount(0);
-  expect(messages).toEqual([]);
-});
-
 test('an empty conversation previews the exact draft without sending it', async ({ page }) => {
   const sends: string[] = [];
   await page.route('**/api/commands', async route => {
@@ -71,31 +34,6 @@ test('an empty conversation previews the exact draft without sending it', async 
   await draft.clear();
   await expect(row).toBeEnabled();
   expect(sends).toEqual([]);
-});
-
-test('model settings expose the next-message switch and model', async ({ page }) => {
-  await openScreen(page, { name: 'models', route: () => '/settings?tab=models', waits: () => [], prepare: page =>
-    page.route('**/api/providers/quota*', route => route.fulfill({ json: [] })) }, 'light');
-  const models = page.getByRole('region', { name: '모델 설정', exact: true });
-  await expect(models.getByRole('heading').first()).toHaveText('모델 경로');
-  const enabled = page.getByRole('switch', { name: '다음 메시지 제안', exact: true });
-  const model = page.getByRole('combobox', { name: '제안 모델', exact: true });
-  await expect(enabled).toBeChecked();
-  await expect(model).toBeEnabled();
-  try {
-    const saved = page.waitForResponse(response => response.url().endsWith('/api/commands') &&
-      response.request().postDataJSON()?.command?.type === 'settings.update');
-    await enabled.click();
-    const response = await saved;
-    expect(response.ok()).toBe(true);
-    expect(response.request().postDataJSON().command).toEqual({ type: 'settings.update', nextMessageSuggestions: false });
-    await expect(enabled).not.toBeChecked();
-    await expect(model).toHaveCount(0);
-  } finally {
-    if (!await enabled.isChecked()) await enabled.click();
-    await expect(enabled).toBeChecked();
-    await expect(model).toBeEnabled();
-  }
 });
 
 test('activity search preserves composition and resets empty status intersections', async ({ page }, info) => {
