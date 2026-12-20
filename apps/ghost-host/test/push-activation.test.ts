@@ -51,7 +51,7 @@ function createFixture(): PushFixture {
   const core = new Core({
     ledger,
     artifacts: new FsArtifactStore(join(root, "state")),
-    sandbox: { status: (ghostId: string) => ({ ghostId, state: "none" as const, detail: "" }), control: async () => {} },
+    sandbox: {},
     secrets: new FileSecrets(root),
     log: () => {},
   });
@@ -61,7 +61,6 @@ function createFixture(): PushFixture {
     port: 0,
     publicOrigin: "http://127.0.0.1",
     uiDir: root,
-    sandbox: { kind: "local" },
     voice: null,
     apns: { teamId: "test-team", keyId: "test-key", keyPath, topic: "dev.ghost.test" },
     skills: null,

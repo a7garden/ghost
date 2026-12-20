@@ -421,8 +421,7 @@ describe("effects", () => {
   test("a pending \"did bash happen?\" card from before goes back to the Ghost at startup and the Work resumes", async () => {
     const { core, ledger, engine } = harness();
     const ghost = core.createGhost({ name: "G", persona: "" });
-    // Older Hosts ran shells only in the network-none container; such a shell's uncertain outcome is the Ghost's to check.
-    const work = core.works.createRoot({ ghostId: ghost.id, title: "T", brief: "B", originConversationId: ghost.directConversationId, execution: { kind: "container" } });
+    const work = core.works.createRoot({ ghostId: ghost.id, title: "T", brief: "B", originConversationId: ghost.directConversationId, execution: { kind: "workspace" } });
     await core.idle();
     const conversationId = ledger.work(work.id).conversationId!;
     // The shape older Hosts left behind: an unknown bash effect, a blocked Work and an owner card.
@@ -632,7 +631,7 @@ describe("commands and access", () => {
 
     const state = snapshot(core, device);
     const ownerState = snapshot(core, new Access(owner));
-    for (const key of ["ghosts", "conversations", "works", "decisions", "notifications", "schedules", "scopes", "settings", "devices", "sandboxes", "activities", "activityRuns", "connections"] as const) {
+    for (const key of ["ghosts", "conversations", "works", "decisions", "notifications", "schedules", "scopes", "settings", "devices", "activities", "activityRuns", "connections"] as const) {
       expect(state[key]).toEqual(ownerState[key]);
     }
     expect(state.ghosts.map((item) => item.id)).toContain(later.id);
@@ -701,11 +700,11 @@ describe("commands and access", () => {
     updateGhost(core, helper.id, { tools: ["read", "bash"], hostExecution: true });
     const reader = core.works.createRoot({
       ghostId: helper.id, title: "Read", brief: "Read only", originConversationId: helper.directConversationId,
-      execution: { kind: "container" }, toolScope: ["read"],
+      execution: { kind: "workspace" }, toolScope: ["read"],
     });
     const shell = core.works.createRoot({
       ghostId: helper.id, title: "Shell", brief: "Run a command", originConversationId: helper.directConversationId,
-      execution: { kind: "container" }, toolScope: ["bash"],
+      execution: { kind: "workspace" }, toolScope: ["bash"],
     });
     await core.idle();
     updateGhost(core, helper.id, { name: "Renamed", tools: ["read", "bash", "write"] });
@@ -717,7 +716,7 @@ describe("commands and access", () => {
     expect(ledger.work(shell.id).state).toBe("running");
     const queued = core.works.createRoot({
       ghostId: helper.id, title: "Queued shell", brief: "Must never start", originConversationId: helper.directConversationId,
-      execution: { kind: "container" }, toolScope: ["bash"],
+      execution: { kind: "workspace" }, toolScope: ["bash"],
     });
     updateGhost(core, helper.id, { tools: ["read", "write"], hostExecution: false });
     expect(ledger.work(shell.id).state).toBe("cancelled");

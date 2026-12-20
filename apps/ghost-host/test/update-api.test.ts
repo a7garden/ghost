@@ -11,7 +11,7 @@ import { loadConfig } from "../src/config.ts";
 
 const f = await updateFixture({ idle: () => false });
 const ledger = new Ledger(":memory:");
-const core = new Core({ ledger, artifacts: new FsArtifactStore(f.root), sandbox: { status: (ghostId) => ({ ghostId, state: "none", detail: "" }), control: async () => {} }, secrets: new FileSecrets(f.root), log: () => {} });
+const core = new Core({ ledger, artifacts: new FsArtifactStore(f.root), sandbox: {}, secrets: new FileSecrets(f.root), log: () => {} });
 ledger.tx(() => ledger.insertDevice({ id: "test-device", name: "iPhone", pushEnabled: false, alerts: { mutedKinds: [], mutedGhostIds: [] }, createdAt: Date.now(), lastSeenAt: null }, hashSecret("device-token")));
 const server = startServer({ core, config: { ...loadConfig({}, f.root), host: "127.0.0.1", port: 0 }, ownerToken: "owner-token", documents: null, skills: null, updater: f.updater });
 const origin = `http://127.0.0.1:${server.port}`;

@@ -1,6 +1,6 @@
 import { isAbsolute, join, resolve, dirname } from "node:path";
 import { readFile, stat } from "node:fs/promises";
-import { ActivityConfig, ActivityAction, matchesToolPatterns, validate, type Activity, type ActivityRun, type ActivitySourceItem, type Connection, type GhostTool, type Work } from "@ghost/contract";
+import { type ActivityConfig, ActivityInput, ActivityAction, matchesToolPatterns, validate, type Activity, type ActivityRun, type ActivitySourceItem, type Connection, type GhostTool, type Work } from "@ghost/contract";
 import type { Decision, Effect } from "@ghost/contract";
 import type { Core } from "./core.ts";
 import type { ActivitySourceExclusion, ActivitySourcePoll, ActivitySourcePort } from "../integrations/activity-sources.ts";
@@ -47,7 +47,7 @@ export class Activities {
       const config = decision.proposal?.config;
       const conversation = core.ledger.conversation(effect.conversationId);
       const ghost = core.ledger.ghost(conversation.ghostId);
-      if (conversation.kind !== "direct" || ghost.deletedAt !== null || ghost.state !== "active" || !matchesToolPatterns(ghost.tools, "activity_propose") || !validate(ActivityConfig, config) || (!ghost.isDefault && config.ghostId !== ghost.id)) throw new NoEffect("Activity proposal authority was revoked or the proposal is invalid; nothing was activated.");
+      if (conversation.kind !== "direct" || ghost.deletedAt !== null || ghost.state !== "active" || !matchesToolPatterns(ghost.tools, "activity_propose") || !validate(ActivityInput, config) || (!ghost.isDefault && config.ghostId !== ghost.id)) throw new NoEffect("Activity proposal authority was revoked or the proposal is invalid; nothing was activated.");
       const authority = decision.proposal?.authority;
       if (typeof authority !== "string" || digestOf({ config, authority }) !== effect.inputDigest) throw new NoEffect("The approved configuration identity changed.");
       if (this.proposalAuthority(config) !== authority) throw forbidden("The approved source account or Ghost authority changed");
@@ -108,7 +108,7 @@ export class Activities {
   }
 
   private checkConfig(config: ActivityConfig) {
-    if (!validate(ActivityConfig, config)) throw invalid("invalid activity configuration");
+    if (!validate(ActivityInput, config)) throw invalid("invalid activity configuration");
     const ghost = this.ledger.ghost(config.ghostId);
     if (ghost.deletedAt !== null || ghost.state !== "active" || (this.core.singleGhost && !ghost.isDefault)) throw conflict("the activity executor is unavailable");
     if (config.execution.kind === "host" && (!ghost.hostExecution || !isAbsolute(config.execution.cwd))) throw forbidden("unrestricted PC access requires the owner's current Ghost grant and an absolute cwd");

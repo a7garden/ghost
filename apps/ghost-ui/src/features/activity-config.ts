@@ -1,6 +1,7 @@
 import {
   type Activity,
   ActivityConfig,
+  type ActivityInput,
   validate,
   type Decision,
   type ActivityPolicy,
@@ -86,7 +87,7 @@ export const externalActionsLabel: Record<ActivityPolicy['externalActions'], str
   deny: '거부', approval: '승인 후 실행', allow: '허용',
 };
 export const deliveryLabel: Record<ActivityPolicy['delivery'], string> = { changes: '바뀔 때만', always: '항상' };
-export const executionLabel: Record<ExecutionTarget['kind'], string> = { workspace: '작업 공간', container: '컨테이너', host: '이 Mac' };
+export const executionLabel: Record<ExecutionTarget['kind'], string> = { workspace: '작업 공간', container: '지원 종료 · 실행 환경을 선택하세요', host: '이 Mac' };
 
 /** One glanceable line about a policy's limits, for the run-history header. Pure; tests pin it. */
 export function policySummary(policy: ActivityPolicy): string {
@@ -232,7 +233,7 @@ const optionalText = (value: string, max: number, label: string): string | null 
   return text;
 };
 
-export type BuiltActivity = { ok: true; config: ActivityConfig } | { ok: false; error: string };
+export type BuiltActivity = { ok: true; config: ActivityInput } | { ok: false; error: string };
 
 /**
  * Form → contract ActivityConfig. Every bound is the contract's own; the host revalidates.
@@ -311,7 +312,8 @@ export function buildActivityConfig(draft: ActivityDraft, ghost: Ghost | undefin
     if (cwd.length > 4096) return { ok: false, error: '작업 폴더 경로는 4,096자 이하여야 합니다.' };
     execution = { kind: 'host', cwd };
   } else {
-    execution = { kind: draft.executionKind === 'container' ? 'container' : 'workspace' };
+    if (draft.executionKind !== 'workspace') return { ok: false, error: '활동에 사용할 실행 환경을 다시 선택하세요.' };
+    execution = { kind: 'workspace' };
   }
 
   const maxRunsPerDay = intIn(draft.maxRunsPerDay, 1, 1000, '하루 최대 실행');

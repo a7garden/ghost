@@ -30,7 +30,7 @@ function fixture() {
   mkdirSync(projects, { recursive: true });
   const config: Config = {
     root: state, host: "127.0.0.1", port: 62062, publicOrigin: null, uiDir: null,
-    sandbox: { kind: "local" }, mac: { roots: [projects], watch: null },
+    mac: { roots: [projects], watch: null },
     voice: null, apns: null, skills: null, reach: null, browser: null,
   };
   const sandbox: SandboxService = createSandbox(config, new MemoryArtifacts());

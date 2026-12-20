@@ -43,7 +43,7 @@ function oldLedger(path: string) {
   db.query("INSERT INTO events(at,data) VALUES (?,?)").run(1, JSON.stringify({ type: "space", space: { id: "old-one", name: "First", path: "/tmp", createdAt: 1 } }));
   const activity = {
     id: "old-activity", ghostId: "g", name: "Read old documents", prompt: "Read the vault", acceptanceCriteria: "Report observations",
-    source: { kind: "schedule", spec: { kind: "every", seconds: 3600, startAt: 1 } }, execution: { kind: "container" },
+    source: { kind: "schedule", spec: { kind: "every", seconds: 3600, startAt: 1 } }, execution: { kind: "workspace" },
     tools: ["document_spaces", "document_read"],
     policy: { maxRunsPerDay: 1, maxConcurrent: 1, runTimeoutSeconds: 60, allowSelfCheck: false, minCheckSeconds: 60, externalActions: "deny", delivery: "changes" },
     revision: 1, paused: true, pauseReason: "Owner paused", nextAt: 3600001, cursor: null, lastCheckedAt: null,

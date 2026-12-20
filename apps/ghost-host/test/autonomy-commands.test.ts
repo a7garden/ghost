@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import type { ActivityConfig, Command, CommandRequest, ConnectionConfig } from "@ghost/contract";
+import type { ActivityInput, Command, CommandRequest, ConnectionConfig } from "@ghost/contract";
 import { Access } from "../src/core/access.ts";
 import { execute } from "../src/core/commands.ts";
 import { LegacyCore as Core } from "./legacy/team.ts";
@@ -28,10 +28,10 @@ function fixture() {
   const ghost = core.createGhost({ name: "Owner", persona: "", model: { provider: "test", model: "test" } });
   const owner = new Access({ kind: "owner" });
   const send = (command: Command) => execute(core, owner, request(command), context);
-  const config: ActivityConfig = {
+  const config: ActivityInput = {
     ghostId: ghost.id, name: "Watch", prompt: "Check for changes", acceptanceCriteria: "Report meaningful changes",
     source: { kind: "schedule", spec: { kind: "every", seconds: 3600, startAt: Date.now() + 3_600_000 } },
-    execution: { kind: "container" }, tools: [],
+    execution: { kind: "workspace" }, tools: [],
     policy: { maxRunsPerDay: 10, maxConcurrent: 2, runTimeoutSeconds: 300, allowSelfCheck: false, minCheckSeconds: 60, externalActions: "deny", delivery: "changes" },
   };
   return {

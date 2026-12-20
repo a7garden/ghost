@@ -117,7 +117,7 @@ describe("Access web origin", () => {
   const core = new Core({
     ledger: new Ledger(":memory:"),
     artifacts: new FsArtifactStore(join(root, "state")),
-    sandbox: { status: (ghostId: string) => ({ ghostId, state: "none" as const, detail: "" }), control: async () => {} },
+    sandbox: {},
     secrets: new FileSecrets(root),
     log: () => {},
   });
@@ -129,7 +129,7 @@ describe("Access web origin", () => {
   } satisfies Engine);
   const config: Config = {
     root, host: "127.0.0.1", port: 0, publicOrigin: "http://127.0.0.1", cloudflareAccess: ACCESS, uiDir,
-    sandbox: { kind: "local" }, voice: null, apns: null, skills: null, reach: null, browser: null,
+    voice: null, apns: null, skills: null, reach: null, browser: null,
   };
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => String(input).startsWith(`https://${ACCESS.teamDomain}/`)

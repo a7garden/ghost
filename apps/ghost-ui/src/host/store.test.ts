@@ -19,7 +19,6 @@ const baseState = (): State => ({
   policyRules: [], mcpServers: [], configRevisions: [], avatars: [],
   settings: { defaultModel: null, reviewModel: null, providers: [] },
   devices: [],
-  sandboxes: [],
 });
 
 const ghost = (id: string, patch: Partial<Ghost> = {}): Ghost => ({
@@ -102,13 +101,9 @@ describe('applyEvent', () => {
     expect(initial.milestones).toBeUndefined();
   });
 
-  it('replaces settings wholesale and swaps sandbox rows per ghost', () => {
+  it('replaces settings wholesale', () => {
     let state = applyEvent(baseState(), event({ type: 'settings', settings: { defaultModel: { provider: 'zai', model: 'glm-5.3' }, reviewModel: null, providers: [] } }));
     expect(state.settings.defaultModel).toEqual({ provider: 'zai', model: 'glm-5.3' });
-    state = applyEvent(state, event({ type: 'sandbox', sandbox: { ghostId: 'sage', state: 'running', detail: '' } }));
-    state = applyEvent(state, event({ type: 'sandbox', sandbox: { ghostId: 'milo', state: 'stopped', detail: '' } }));
-    state = applyEvent(state, event({ type: 'sandbox', sandbox: { ghostId: 'sage', state: 'error', detail: 'container lost' } }));
-    expect(state.sandboxes.map(row => [row.ghostId, row.state])).toEqual([['milo', 'stopped'], ['sage', 'error']]);
   });
 
   it('swaps adaptation notes per ghost', () => {
@@ -135,7 +130,7 @@ describe('applyEvent', () => {
     const activity = {
       ghostId: 'sage', scopeId: null, name: '메일 정리', prompt: '살펴봐', acceptanceCriteria: '요약이 남는다',
       source: { kind: 'schedule' as const, spec: { kind: 'every' as const, seconds: 300, startAt: 0 } },
-      execution: { kind: 'container' as const }, tools: [],
+      execution: { kind: 'workspace' as const }, tools: [],
       policy: { maxRunsPerDay: 10, maxConcurrent: 1, runTimeoutSeconds: 600, allowSelfCheck: false, minCheckSeconds: 900, externalActions: 'deny' as const, delivery: 'changes' as const },
       id: 'a1', revision: 1, paused: false, pauseReason: null, nextAt: null, cursor: null, lastCheckedAt: null,
       lastError: null, failureCount: 0, deletedAt: null, createdAt: 1, updatedAt: 1,

@@ -33,7 +33,7 @@ describe("Tailnet web origin", () => {
   const core = new Core({
     ledger: new Ledger(":memory:"),
     artifacts: new FsArtifactStore(join(root, "state")),
-    sandbox: { status: (ghostId: string) => ({ ghostId, state: "none" as const, detail: "" }), control: async () => {} },
+    sandbox: {},
     secrets: new FileSecrets(root),
     log: () => {},
   });
@@ -46,7 +46,7 @@ describe("Tailnet web origin", () => {
   const config: Config = {
     root, host: "127.0.0.1", port: 0, publicOrigin: TAILNET.origin, tailscaleIdentity: parseTailscaleIdentity(TAILNET), uiDir,
     cloudflareAccess: { origin: "https://ghost.example.com", teamDomain: "team.cloudflareaccess.com", audience: "795d0d71e9c7647aaed3b12dd8f6a7f96a0e2555e9ec14e62410858ebd092d38", emails: ["owner@example.com"] },
-    sandbox: { kind: "local" }, voice: null, apns: null, skills: null, reach: null, browser: null,
+    voice: null, apns: null, skills: null, reach: null, browser: null,
   };
   const server = startServer({ core, config, ownerToken: "owner-test-token", documents: null, skills: null });
   afterAll(async () => {

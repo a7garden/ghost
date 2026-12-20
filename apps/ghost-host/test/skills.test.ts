@@ -33,7 +33,6 @@ function configOf(skills: Config["skills"]): Config {
     port: 0,
     publicOrigin: "http://127.0.0.1",
     uiDir: null,
-    sandbox: { kind: "local" },
     voice: null,
     apns: null,
     skills,
@@ -221,7 +220,7 @@ function setup(skillsOf: (root: string) => SkillsPort | null, ghostSkills: strin
   for (const name of ["s1", "s2", "s3", "s4", "s5"]) writeSkill(root, name, `description: ${name}`, `# ${name}\n${"x".repeat(12_500)}`);
   const skills = skillsOf(root);
   const h = harness(":memory:");
-  const tools = createToolSet({ core: h.core, sandbox: new TempSandbox(join(root, "sandboxes")), memory: null, documents: null, skills });
+  const tools = createToolSet({ core: h.core, sandbox: new TempSandbox(join(root)), memory: null, documents: null, skills });
   const ghost = h.core.createGhost({ name: "Skilled", persona: "p", skills: ghostSkills, tools: ghostTools });
   return { skills, tools, ledger: h.ledger, ghost, direct: h.ledger.conversation(ghost.directConversationId) };
 }

@@ -210,7 +210,6 @@ export function ensureTempRoot(workspaceReal: string): string {
   return confineDirChain(workspaceReal, [".ghost-tmp"], true);
 }
 
-/** Execution of one command, as `Shell.exec` — host shell (local) or Apple container (container). */
 export type ExecFn = (
   command: string | readonly string[],
   options: ShellExecOptions | undefined,
@@ -220,14 +219,9 @@ export type ExecFn = (
 export interface WorkspaceEnvOptions {
   /** Workspace directory on the host. Must exist; its resolved path is where the files live. */
   hostRoot: string;
-  /**
-   * How the caller names the workspace root; defaults to `hostRoot` as given (local). An Apple
-   * container names it `/workspace`, so file operations map `/workspace/x` onto the host workspace.
-   */
-  logicalRoot?: string;
-  /** Pi filesystem namespace id. Distinct workspaces and containers must not share one. */
+  /** Distinct workspace roots must have distinct Pi filesystem namespaces. */
   id?: string;
-  /** Replaces host shell execution (Apple container). */
+  /** Supply a refusal when shell execution is unavailable. */
   exec?: ExecFn;
 }
 
@@ -243,27 +237,19 @@ export interface WorkspaceEnvOptions {
  * cannot redirect I/O. Temporary files and directories are created inside the workspace's own
  * verified `.ghost-tmp`, keeping tool diagnostics readable.
  *
- * This confines the *filesystem namespace only, and it is not isolation*: with the local kind,
- * `exec` runs a host shell whose commands can still reach anything the host user can (absolute
- * redirections, subshells, arbitrary programs). It exists for tests and development. Isolation
- * is the `apple-container` kind, whose `exec` runs inside a container; its file operations stay
- * on the host workspace with exactly this confinement.
+ * Filesystem confinement only. Work shell isolation is enforced by HostExecutionEnv.
  */
 export class WorkspaceEnv extends NodeExecutionEnv {
   override readonly id: string;
-  /** Caller-facing workspace root: the workspace itself (local) or `/workspace` (container). */
   readonly logicalRoot: string;
   /** Workspace on the host with symlinks resolved; every mapped path is checked against this. */
   readonly hostRoot: string;
-  /** Process groups of commands still running (container exec); `cleanup` kills them. */
-  readonly children = new Set<number>();
-
   private readonly tempRoot: string;
   private readonly runExec: ExecFn | null;
 
   constructor(options: WorkspaceEnvOptions) {
     const hostRoot = realpathSync(options.hostRoot);
-    const logicalRoot = options.logicalRoot ?? options.hostRoot;
+    const logicalRoot = options.hostRoot;
     super({ cwd: logicalRoot });
     this.hostRoot = hostRoot;
     this.logicalRoot = logicalRoot;
@@ -335,7 +321,7 @@ export class WorkspaceEnv extends NodeExecutionEnv {
     return host;
   }
 
-  /** Host path back to the caller's naming (identity for local, `/workspace/...` for container). */
+  /** Map a resolved path back to the caller’s workspace root. */
   private toLogical(hostPath: string): string {
     return `${this.logicalRoot}${hostPath.slice(this.hostRoot.length)}`;
   }
@@ -670,11 +656,6 @@ export class WorkspaceEnv extends NodeExecutionEnv {
     }
   }
 
-  override async cleanup(context: Context): Promise<void> {
-    for (const pid of this.children) killTree(pid);
-    this.children.clear();
-    return super.cleanup(context);
-  }
 }
 
 /** Strict LF reader over a no-follow fd, mirroring the Node environment's reader. */

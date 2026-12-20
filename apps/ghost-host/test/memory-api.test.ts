@@ -31,7 +31,7 @@ function fixture(dreams?: { request(ghostId: string): void } | null): MemoryApi 
   const root = tempDir();
   const h = harness(join(root, "ledger.db"));
   const memory = new MemoryStore(join(root, "memory"));
-  const config: Config = { root, host: "127.0.0.1", port: 0, publicOrigin: "http://127.0.0.1", uiDir: null, sandbox: { kind: "local" }, voice: null, apns: null, skills: null, reach: null, browser: null };
+  const config: Config = { root, host: "127.0.0.1", port: 0, publicOrigin: "http://127.0.0.1", uiDir: null, voice: null, apns: null, skills: null, reach: null, browser: null };
   const server = startServer({ core: h.core, config, ownerToken: "owner-test", documents: null, skills: null, memory, memoryDreams: service });
   const base = `http://127.0.0.1:${server.port}`;
   cleanup.push(async () => { await server.stop(); memory.close(); h.ledger.close(); rmSync(root, { recursive: true, force: true }); });

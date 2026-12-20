@@ -253,7 +253,7 @@ describe("connection tools", () => {
     try {
       const activity = s.core.activities.create({
         ghostId: s.ghost.id, name: "Watch Notion", prompt: "Check the workspace.", acceptanceCriteria: "Report changes.",
-        execution: { kind: "container" }, tools: ["connection_request"],
+        execution: { kind: "workspace" }, tools: ["connection_request"],
         source: { kind: "schedule", spec: { kind: "every", seconds: 3600, startAt: Date.now() } },
         policy: { maxRunsPerDay: 5, maxConcurrent: 1, runTimeoutSeconds: 300, allowSelfCheck: false, minCheckSeconds: 60, externalActions: "deny", delivery: "changes" },
       });

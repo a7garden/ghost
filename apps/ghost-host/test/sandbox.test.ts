@@ -18,7 +18,7 @@ import type { Context } from "@earendil-works/chord/context";
 import type { ExecutionEnv, ShellExecOptions } from "@earendil-works/pi-durable/env";
 import type { Config } from "../src/config.ts";
 import { sha256 } from "../src/core/ids.ts";
-import { CONTAINER_IMAGE, containerName, createSandbox } from "../src/sandbox/index.ts";
+import { createSandbox } from "../src/sandbox/index.ts";
 import { MemoryArtifacts } from "./support.ts";
 
 const context: Context = { abortSignal: undefined, value: () => undefined, toString: () => "sandbox-test" } as unknown as Context;
@@ -30,7 +30,6 @@ function localConfig(root: string): Config {
     port: 62062,
     publicOrigin: "http://127.0.0.1:62062",
     uiDir: null,
-    sandbox: { kind: "local" },
     voice: null,
     apns: null,
     skills: null,
@@ -216,24 +215,10 @@ describe("local sandbox", () => {
     expect(readdirSync(outside)).toEqual([]);
   });
 
-  test("exec runs in the workspace", async () => {
-    const root = tempRoot();
-    const sandbox = createSandbox(localConfig(root), new MemoryArtifacts());
-    const work = makeWork();
-    const env = await sandbox.envFor(work);
-    const workspace = sandbox.workspacePath(work);
-
-    const where = await execCapture(env, "pwd");
-    expect(where.result.ok).toBe(true);
-    expect(where.stdout.trim()).toBe(realpathSync(workspace));
-
-    const wrote = await execCapture(env, "echo hello > made-by-shell.txt");
-    expect(wrote.result.ok).toBe(true);
-    expect(readFileSync(join(workspace, "made-by-shell.txt"), "utf8").trim()).toBe("hello");
-
-    // A working directory outside the workspace is refused.
-    const outside = await execCapture(env, "pwd", { cwd: ".." });
-    expect(outside.result.ok).toBe(false);
+  test("legacy files remain accessible without granting an unconfined shell", async () => {
+    const sandbox = createSandbox(localConfig(tempRoot()), new MemoryArtifacts());
+    const env = await sandbox.envFor(makeWork());
+    expect((await execCapture(env, "pwd")).result.ok).toBe(false);
   });
 
   test("stageInputs copies verified bytes and refuses tampered ones", async () => {
@@ -310,91 +295,4 @@ describe("local sandbox", () => {
     ).rejects.toThrow(/symbolic link/i);
     expect(existsSync(join(outside, "answer.txt"))).toBe(false);
   });
-
-  test("container names stay distinct for Works created in the same millisecond", () => {
-    // Two UUIDv7 ids share their first 12 characters whenever they share the timestamp prefix.
-    const first = `0195dcbe4a1f7-aaaa-bbbb-cccc`;
-    const second = `0195dcbe4a1f7-dddd-eeee-ffff`;
-    expect(first.slice(0, 12)).toBe(second.slice(0, 12));
-
-    const a = containerName(first);
-    const b = containerName(second);
-    expect(a.startsWith("ghost-")).toBe(true);
-    expect(b.startsWith("ghost-")).toBe(true);
-    expect(a).toMatch(/^ghost-[0-9a-f]{16}$/);
-    expect(a).not.toBe(b);
-  });
-
-  test("the local kind reports no container", () => {
-    const root = tempRoot();
-    const sandbox = createSandbox(localConfig(root), new MemoryArtifacts());
-    expect(sandbox.status("ghost-1").state).toBe("none");
-  });
-});
-
-/** The container smoke test runs a real container; it is opt-in because it needs the container CLI. */
-const runContainer = process.env.GHOST_TEST_CONTAINER === "1";
-const containerCli = "/opt/homebrew/Cellar/container/1.4.1/bin/container";
-
-describe("apple container sandbox", () => {
-  test.skipIf(!runContainer)("runs a command in a container with only the workspace mounted", async () => {
-    const root = tempRoot();
-    const config: Config = {
-      ...localConfig(root),
-      sandbox: { kind: "apple-container", cli: containerCli, image: CONTAINER_IMAGE },
-    };
-    const artifacts = new MemoryArtifacts();
-    const sandbox = createSandbox(config, artifacts);
-    const work = makeWork("ghost-container");
-    const env = await sandbox.envFor(work);
-    const workspace = sandbox.workspacePath(work);
-
-    const echoed = await execCapture(env, "echo hello-from-container");
-    expect(echoed.result.ok).toBe(true);
-    expect(echoed.stdout).toContain("hello-from-container");
-
-    // The guest sees the workspace at /workspace and nothing else.
-    const where = await execCapture(env, "pwd");
-    expect(where.stdout.trim()).toBe("/workspace");
-
-    // /tmp is writable: HOME and TMPDIR point there, so git, heredocs and friends depend on it.
-    const probe = await execCapture(env, "echo probe > /tmp/ghost-probe && cat /tmp/ghost-probe");
-    expect(probe.result.ok).toBe(true);
-    expect(probe.stdout.trim()).toBe("probe");
-
-    // The network is `none`: loopback exists, no external interface does.
-    const net = await execCapture(env, "cat /proc/net/dev");
-    expect(net.result.ok).toBe(true);
-    expect(net.stdout).toContain("lo");
-    expect(net.stdout).not.toMatch(/eth\d|en\d/);
-
-    // No DNS is configured inside the guest (--no-dns, and nothing to resolve to anyway).
-    const dns = await execCapture(env, "cat /etc/resolv.conf 2>/dev/null || true");
-    expect(dns.result.ok).toBe(true);
-    expect(dns.stdout).not.toContain("nameserver");
-
-    // Large output spills into the workspace's own verified .ghost-tmp.
-    const spilled = await execCapture(env, "yes ghost-spill | head -n 5000", {
-      spill: { afterBytes: 1024, afterLines: 100 },
-    });
-    expect(spilled.result.ok).toBe(true);
-    const spillPath = spilled.result.ok ? spilled.result.value.spillPath : undefined;
-    expect(spillPath).toBeDefined();
-    expect(spillPath!.startsWith("/workspace/.ghost-tmp/")).toBe(true);
-    const spillName = spillPath!.split("/").pop()!;
-    expect(readFileSync(join(workspace, ".ghost-tmp", spillName), "utf8")).toContain("ghost-spill");
-
-    // File operations stay on the host workspace, with the same confinement.
-    expect((await env.writeFile("/workspace/from-host.txt", "written", context)).ok).toBe(true);
-    expect(readFileSync(join(workspace, "from-host.txt"), "utf8")).toBe("written");
-    const read = await env.readTextFile("/workspace/from-host.txt", context);
-    expect(read.ok && read.value).toBe("written");
-    expect((await env.writeFile("/etc/passwd", "no", context)).ok).toBe(false);
-
-    // The container of this Work is reported as running, then removed by reset.
-    expect(sandbox.status(work.ghostId).state).toBe("running");
-    await sandbox.control(work.ghostId, "reset");
-    expect(sandbox.status(work.ghostId).state).toBe("none");
-    expect(containerName(work.id).startsWith("ghost-")).toBe(true);
-  }, 300_000);
 });

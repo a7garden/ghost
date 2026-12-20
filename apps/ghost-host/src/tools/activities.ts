@@ -1,6 +1,6 @@
 import { defineTool } from "./define.ts";
 import { Type } from "typebox";
-import { ActivityConfig } from "@ghost/contract";
+import { ActivityInput } from "@ghost/contract";
 import { defineExtension, type Extension, type ToolExecutionResult } from "@earendil-works/pi-durable";
 import type { Core } from "../core/core.ts";
 import { forbidden, invalid } from "../core/errors.ts";
@@ -15,7 +15,7 @@ export function activityTools(core: Core): Extension {
   const propose = defineTool({
     name: "activity_propose",
     description: "Propose an ongoing activity in this conversation's project. Read-only rules can activate without owner approval. Standing external effects or PC execution always require owner approval.",
-    parameters: Type.Object({ ...Type.Omit(ActivityConfig, ["ghostId"]).properties, ...(core.singleGhost ? {} : { ghost_id: Type.Optional(ActivityConfig.properties.ghostId) }) }),
+    parameters: Type.Object({ ...Type.Omit(ActivityInput, ["ghostId"]).properties, ...(core.singleGhost ? {} : { ghost_id: Type.Optional(ActivityInput.properties.ghostId) }) }),
     replay: "unsafe",
     async execute(args, api) {
       try {

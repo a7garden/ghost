@@ -1,5 +1,5 @@
 import { Type, type Static } from "typebox";
-import { ExecutionTarget, GhostToolList, Id, ScheduleSpec, Timestamp, WorkState, nullable } from "./entities.ts";
+import { WorkEnvironment, ExecutionTarget, GhostToolList, Id, ScheduleSpec, Timestamp, WorkState, nullable } from "./entities.ts";
 
 /** Catalog icon of a service: an HTTPS URL or a local artifact path served by this Host. */
 export const ConnectionIconUrl = Type.String({
@@ -124,6 +124,8 @@ export const ActivityConfig = Type.Object({
   policy: ActivityPolicy,
 });
 export type ActivityConfig = Static<typeof ActivityConfig>;
+export const ActivityInput = Type.Object({ ...ActivityConfig.properties, execution: WorkEnvironment });
+export type ActivityInput = Static<typeof ActivityInput>;
 
 export const Activity = Type.Object({
   ...ActivityConfig.properties,

@@ -20,7 +20,7 @@ afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) awai
 async function setup(options: FixtureOptions = {}) {
   const f = await updateFixture({ ios: true, publicOrigin, ...options });
   const ledger = new Ledger(":memory:");
-  const core = new Core({ ledger, artifacts: new FsArtifactStore(f.root), sandbox: { status: (ghostId) => ({ ghostId, state: "none", detail: "" }), control: async () => {} }, secrets: new FileSecrets(f.root), log: () => {} });
+  const core = new Core({ ledger, artifacts: new FsArtifactStore(f.root), sandbox: {}, secrets: new FileSecrets(f.root), log: () => {} });
   ledger.tx(() => ledger.insertDevice({ id: "ios-test-device", name: "iPhone", pushEnabled: false, alerts: { mutedKinds: [], mutedGhostIds: [] }, createdAt: Date.now(), lastSeenAt: null }, hashSecret("device-token")));
   const servers: { stop(): Promise<void> }[] = [];
   const updaters: Updater[] = [f.updater];

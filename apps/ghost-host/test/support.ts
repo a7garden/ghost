@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TaskId } from "@earendil-works/pi-durable";
-import type { ArtifactRef, LiveEvent, Sandbox } from "@ghost/contract";
+import type { ArtifactRef, LiveEvent } from "@ghost/contract";
 import { LegacyCore } from "./legacy/team.ts";
 import { Core } from "../src/core/core.ts";
 import { sha256 } from "../src/core/ids.ts";
@@ -99,10 +99,7 @@ export class MemorySecrets extends BaseSecrets {
   protected persist() {}
 }
 
-export const noSandbox = {
-  status: (ghostId: string): Sandbox => ({ ghostId, state: "none", detail: "" }),
-  control: async () => {},
-};
+export const noSandbox = {};
 
 export function tempDir() {
   return mkdtempSync(join(tmpdir(), "ghost-"));

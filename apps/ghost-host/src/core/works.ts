@@ -136,13 +136,10 @@ export class Works {
     }
     const deadlineAt = minDeadline(parent.deadlineAt, input.deadlineAt ?? null);
     if (parent.activityId) this.core.activities.authorize(parent.id, "delegate");
-    if (input.execution?.kind === "host" && parent.execution?.kind !== "host") throw invalid("delegation cannot elevate container work to PC execution");
-    if (input.execution?.kind === "workspace" && parent.execution?.kind === "container") throw invalid("delegation cannot move container work to the Mac workspace");
-    // The default is the confined Mac workspace; a container parent stays in its container.
+    if (!parent.execution || parent.execution.kind === "container") throw invalid("legacy work cannot delegate to a Mac environment");
+    if (input.execution?.kind === "host" && parent.execution.kind !== "host") throw invalid("delegation cannot elevate workspace work to PC execution");
     const execution = input.execution
-      ?? (parent.execution?.kind === "container" ? { kind: "container" as const }
-        : parent.execution?.kind === "host" && !target.hostExecution ? { kind: "workspace" as const }
-        : parent.execution ?? { kind: "workspace" as const });
+      ?? (parent.execution.kind === "host" && !target.hostExecution ? { kind: "workspace" as const } : parent.execution);
     this.checkExecution(target.id, execution);
     const toolScope = input.toolScope ?? parent.toolScope;
     const work = this.newWork({

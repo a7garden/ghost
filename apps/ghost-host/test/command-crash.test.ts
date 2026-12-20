@@ -373,19 +373,15 @@ describe("API command crash atomicity", () => {
   });
 
   for (const state of ["pending", "unknown"] as const) {
-    test(`owner revocation, document save and sandbox reset remain available beside a ${state} approval`, async () => {
+    test(`owner revocation and document save remain available beside a ${state} approval`, async () => {
       const root = tempDir();
       const vault = join(root, "vault");
-      const sandboxActions = join(root, "sandbox-actions");
       mkdirSync(vault);
       const ledger = new Ledger(":memory:");
       const secrets = new FileSecrets(root);
       const core = new Core({
         ledger, secrets, artifacts: new FsArtifactStore(root), log: () => {},
-        sandbox: {
-          status: noSandbox.status,
-          control: async (_ghostId, action) => { appendFileSync(sandboxActions, `${action}\n`); },
-        },
+        sandbox: noSandbox,
       });
       core.attach(new FakeEngine());
       const ghost = core.createGhost({ name: "Owner", persona: "" });
@@ -413,8 +409,6 @@ describe("API command crash atomicity", () => {
         command: { type: "document.save", scopeId: "owner-docs", title: "Owner note", body: "Saved independently\n", pageId: null, expectedHash: null },
       }, { ...context, documents });
       expect((await documents.readPage("owner-docs", { pageId: saved.pageId as string })).body).toBe("Saved independently\n");
-      await execute(core, access, { requestId: crypto.randomUUID(), command: { type: "sandbox.control", ghostId: ghost.id, action: "reset" } }, context);
-      expect(readFileSync(sandboxActions, "utf8")).toBe("reset\n");
       expect(ledger.effect(approval.id)).toEqual(originalEffect);
       expect(ledger.pendingDecisions({ effectId: approval.id })).toEqual(originalDecisions);
       const beginWrite = () => core.effects.begin({ conversationId, callId: "competing-model-write", tool: "write", input: {}, summary: "Independent write" });
@@ -435,7 +429,7 @@ describe("API command crash atomicity", () => {
       if (state === "unknown") core.effects.unknown(command.id, "uncertain owner save");
       expect(() => core.effects.beginCommand(input)).toThrow(state);
       expect(() => core.effects.beginCommand({ ...input, input: { body: "Changed" } })).toThrow("different input");
-      expect(() => core.effects.beginCommand({ ...input, tool: "sandbox.control" })).toThrow("different tool");
+      expect(() => core.effects.beginCommand({ ...input, tool: "message.cancel" })).toThrow("different tool");
       expect(core.effects.begin({ conversationId, callId: "independent-model-write", tool: "write", input: {}, summary: "Independent tool write" }).kind).toBe("run");
       expect(() => core.effects.begin({ conversationId, callId: "competing-model-write", tool: "write", input: {}, summary: "Still excluded" })).toThrow("unresolved");
       expect(core.effects.beginCommand({ ...input, requestId: crypto.randomUUID() }).kind).toBe("run");
@@ -448,32 +442,6 @@ describe("API command crash atomicity", () => {
       ledger.close();
     });
   }
-
-  test("sandbox reset is journaled once even when its success receipt fails", async () => {
-    const root = tempDir();
-    const target = join(root, "sandbox-actions");
-    const ledger = new Ledger(":memory:");
-    const core = new Core({
-      ledger, secrets: new FileSecrets(root), artifacts: new FsArtifactStore(root), log: () => {},
-      sandbox: {
-        status: noSandbox.status,
-        control: async (_ghostId, action) => { appendFileSync(target, `${action}\n`); },
-      },
-    });
-    core.attach(new FakeEngine());
-    const ghost = core.createGhost({ name: "Owner", persona: "" });
-    const request: CommandRequest = { requestId: crypto.randomUUID(), command: { type: "sandbox.control", ghostId: ghost.id, action: "reset" } };
-    ledger.db.exec(`CREATE TRIGGER reject_receipt BEFORE INSERT ON requests WHEN NEW.id = '${request.requestId}' AND NEW.state = 'done' BEGIN SELECT RAISE(ABORT, 'receipt fault'); END;`);
-    await expect(execute(core, new Access(owner), request, context)).rejects.toThrow("receipt fault");
-    expect(readFileSync(target, "utf8")).toBe("reset\n");
-    ledger.db.exec("DROP TRIGGER reject_receipt");
-    await execute(core, new Access(owner), request, context);
-    expect(readFileSync(target, "utf8")).toBe("reset\n");
-    expect(ledger.request(request.requestId)?.state).toBe("done");
-    await core.idle();
-    core.stop();
-    ledger.close();
-  });
 
   test("document preflight failure leaves no blocking effect and retries after the cause is fixed", async () => {
     const { core, ledger } = harness();

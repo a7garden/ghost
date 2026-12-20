@@ -20,14 +20,6 @@ export interface Config {
   tailscaleIdentity?: TailscaleIdentityConfig | null;
   /** Built web UI served at `/`; null serves no UI. */
   uiDir: string | null;
-  sandbox:
-    | { kind: "local" }
-    | {
-        kind: "apple-container";
-        /** `container` CLI path. */
-        cli: string;
-        image: string;
-      };
   /** Optional owner-enabled Mac capability; distinct from the API bind `host`. */
   mac?: null | { roots: string[]; watch: { ghostId: string; intervalMinutes?: number } | null };
   /** Local speech server for local-engine calls (loopback http); null uses the default address. */
@@ -75,6 +67,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const root = resolve(rootOverride ?? env.GHOST_ROOT ?? DEFAULT_ROOT);
   const path = join(root, "config.json");
   const file = existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as Partial<Omit<Config, "coding">> & { coding?: unknown }) : {};
+  // Accept the old sandbox key so installed Hosts can upgrade; never load its CLI or image.
   const allowed = ["host", "port", "publicOrigin", "cloudflareAccess", "tailscaleIdentity", "uiDir", "sandbox", "voice", "apns", "skills", "mac", "reach", "browser", "desktop", "coding"];
   for (const key of Object.keys(file)) if (!allowed.includes(key)) throw new Error(`config.json: unknown key ${key}`);
   const port = Number(env.GHOST_PORT ?? file.port ?? DEFAULT_PORT);
@@ -118,7 +111,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     cloudflareAccess: file.cloudflareAccess == null ? null : parseCloudflareAccess(file.cloudflareAccess),
     tailscaleIdentity: file.tailscaleIdentity == null ? null : parseTailscaleIdentity(file.tailscaleIdentity),
     uiDir: env.GHOST_UI_DIR ?? file.uiDir ?? null,
-    sandbox: file.sandbox ?? { kind: "local" },
     mac: file.mac ? { roots: (file.mac.roots ?? ["~/Workspace/Projects"]).map(expandHome), watch: file.mac.watch ?? null } : null,
     voice: file.voice ?? null,
     apns: file.apns ?? null,

@@ -60,7 +60,7 @@ function fixture() {
 test("suggestion routes authorize transcript reads, persist settings and reuse results for the same anchor", async () => {
   const f = fixture();
   const dir = tempDir();
-  const config: Config = { root: dir, host: "127.0.0.1", port: 0, publicOrigin: null, uiDir: null, sandbox: { kind: "local" }, voice: null, apns: null, skills: null, reach: null, browser: null };
+  const config: Config = { root: dir, host: "127.0.0.1", port: 0, publicOrigin: null, uiDir: null, voice: null, apns: null, skills: null, reach: null, browser: null };
   const server = startServer({ core: f.core, config, ownerToken: OWNER, documents: null, skills: null });
   const get = (path: string, token = OWNER) => fetch(`http://127.0.0.1:${server.port}${path}`, { headers: { authorization: `Bearer ${token}` } });
   const read = async (path: string) => parse(NextMessageSuggestions, await (await get(path)).json());

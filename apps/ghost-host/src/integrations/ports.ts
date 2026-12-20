@@ -12,14 +12,12 @@ export interface SandboxEnvFactory {
   workspacePath(work: Work): string;
   /** Copy accepted child artifacts into `inputs/<child-id>/<name>` of the workspace. Refuses tampered bytes. */
   stageInputs(work: Work, inputs: { childId: string; name: string; digest: string }[]): Promise<void>;
-  /** Abort a settled Work's Host processes or free its container; staging and owner files stay. */
+  /** Abort a settled Work's Host processes; staging and owner files stay. */
   release(work: Work): Promise<void>;
   /** Confined reviewer environment (read-only view of the Work, writable scratch, no network). */
   reviewEnvFor?(work: Work, conversationId: string): ExecutionEnv;
   /** Admission-time validation of an execution target beyond its static shape. */
   validateExecution?(target: ExecutionTarget): void;
-  /** Whether this Work's shell reaches any network: the egress proxy or an unconfined local shell. A network-none container does not. */
-  shellEgress?(work: Work): boolean;
 }
 
 

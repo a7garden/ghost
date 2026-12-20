@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { Folder } from 'lucide-react';
-import type { Command, DocRef, ExecutionTarget, Ghost } from '@ghost/contract';
+import type { Command, DocRef, WorkEnvironment, Ghost } from '@ghost/contract';
 import { useProjectMentions } from '../components/composer/ProjectMentions';
 import { useHost } from '../host/context';
 import { Button, InlineError, Input } from '../ui';
@@ -38,7 +38,7 @@ export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScope
 }) {
   const { client } = useHost();
   const [brief, setBrief] = useState('');
-  const [choice, setExecution] = useState<ExecutionTarget['kind']>();
+  const [choice, setExecution] = useState<WorkEnvironment['kind']>();
   const [cwd, setCwd] = useState('');
   const [slot, setSlot] = useState(''), [retrySlot, setRetrySlot] = useState('');
   const [attachments, setAttachments] = useState<DocRef[]>([]);
@@ -77,7 +77,7 @@ export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScope
     }
     const deadlineAt = fromLocalInput(deadline);
     if (deadline && deadlineAt === null) { setError('기한을 확인해 주세요.'); return; }
-    let target: ExecutionTarget | undefined = execution === 'host' ? undefined : { kind: execution };
+    let target: WorkEnvironment | undefined = execution === 'host' ? undefined : { kind: execution };
     if (execution === 'host') {
       const path = cwd.trim();
       if (!hostAllowed) { setError('이 Ghost는 PC 직접 실행이 허용되지 않았습니다.'); return; }
@@ -151,9 +151,8 @@ export function WorkDispatch({ ghosts, defaultGhostId, hasProjects, initialScope
           <div className="work-dispatch__options">
             <WorkModelFields slot={slot} retrySlot={retrySlot} onSlot={setSlot} onRetry={setRetrySlot}/>
             <label className="work-dispatch__environment"><span>실행 환경</span>
-              <select className="work-brief-field" value={execution} onChange={event => setExecution(event.target.value as ExecutionTarget['kind'])}>
+              <select className="work-brief-field" value={execution} onChange={event => setExecution(event.target.value as WorkEnvironment['kind'])}>
                 <option value="workspace">{executionLabel.workspace}</option>
-                <option value="container">{executionLabel.container}</option>
                 <option value="host" disabled={!hostAllowed}>{executionLabel.host}</option>
               </select>
             </label>

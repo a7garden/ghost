@@ -110,7 +110,6 @@ export function GhostSheet({ ghost, detail, navigate, onChat }: {
   const [designing, setDesigning] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
   const priorDetail = useRef<GhostSettingsDetail | undefined>(undefined);
-  const sandbox = state?.sandboxes.find(item => item.ghostId === ghost.id);
   const plan = state?.autonomy?.find(item => item.ghostId === ghost.id);
   const effectiveModel = ghost.model ?? state?.settings.defaultModel;
   const modelSummary = effectiveModel ? modelName(state?.settings, effectiveModel) : undefined;
@@ -174,7 +173,6 @@ export function GhostSheet({ ghost, detail, navigate, onChat }: {
           </a>;
         })}
       </nav>
-      {sandbox && sandbox.state !== 'none' && <Panel title="샌드박스"><SandboxStrip ghostId={ghost.id} state={sandbox.state} detail={sandbox.detail}/></Panel>}
     </>}
 
     {designing && <Modal title={`${ghost.name} 꾸미기`} onClose={() => setDesigning(false)} className="sm:max-w-[760px]"><GhostDesignEditor ghostId={ghost.id}/></Modal>}
@@ -365,23 +363,5 @@ function CapabilityBoard({ tools, disabled, onChange }: { tools: readonly GhostT
         onCheckedChange={on => onChange(on ? [...tools, tool] : tools.filter(item => item !== tool))}/>
     </SettingsRow>)}
   </>;
-}
-
-function SandboxStrip({ ghostId, state, detail }: { ghostId: string; state: string; detail: string }) {
-  const { save, error } = useSaver();
-  const [confirm, setConfirm] = useState(false);
-  const label: Record<string, string> = { running: '실행 중', stopped: '정지됨', error: '오류' };
-  return <div className="sandbox-strip" data-state={state}>
-    <span aria-hidden="true"><StateGlyph state={state === 'error' ? 'failed' : state === 'running' ? 'running' : 'waiting'} size={16}/></span>
-    <span className="sandbox-strip__copy"><strong>{label[state] ?? state}</strong>{detail && <small>{detail}</small>}</span>
-    {state === 'running' && <Button type="button" variant="secondary" size="sm" onClick={() => void save({ type: 'sandbox.control', ghostId, action: 'stop' })}><Square aria-hidden="true"/>정지</Button>}
-    {confirm
-      ? <span className="sandbox-strip__confirm">
-        <Button type="button" variant="destructive" size="sm" onClick={() => void save({ type: 'sandbox.control', ghostId, action: 'reset' }).then(() => setConfirm(false))}>파일까지 지우고 초기화</Button>
-        <Button type="button" variant="secondary" size="icon" aria-label="취소" onClick={() => setConfirm(false)}><X aria-hidden="true"/></Button>
-      </span>
-      : <Button type="button" variant="secondary" size="sm" onClick={() => setConfirm(true)}><RotateCcw aria-hidden="true"/>초기화</Button>}
-    {error && <InlineError>{error}</InlineError>}
-  </div>;
 }
 

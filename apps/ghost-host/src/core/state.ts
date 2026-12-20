@@ -29,7 +29,6 @@ export function snapshot(core: Core, access: Access): State {
     avatars: ledger.avatars(),
     settings: settingsView(core),
     devices: ledger.devices(),
-    sandboxes: ghosts.map((ghost) => core.sandbox.status(ghost.id)),
     activities: ledger.activities(),
     activityRuns: ledger.activityRuns(),
     connections: ledger.connections().map((connection) => ({ ...connection, hasCredential: core.activitySources?.credentialPresent(connection.id) ?? false })),

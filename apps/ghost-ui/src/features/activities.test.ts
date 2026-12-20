@@ -158,9 +158,8 @@ it('validates JSON pointers and requires a commit scope before saving', () => {
   expect(buildActivityConfig(draft({ sourceKind: 'poll', connectionId: 'api', pollPath: '/items', itemsPointer: '/escaped~1key', idPointer: '/id' }), ghost())).toMatchObject({ ok: true });
 });
 
-it('keeps a stored container execution environment when renaming', () => {
-  const built = buildActivityConfig(draft({ executionKind: 'container' }), ghost());
-  expect(built).toMatchObject({ ok: true, config: { execution: { kind: 'container' } } });
+it('requires an explicit new target for a retired activity', () => {
+  expect(buildActivityConfig(draft({ executionKind: 'container' }), ghost()).ok).toBe(false);
 });
 
 it('loads every stored poll field before an unrelated form edit', () => {

@@ -180,7 +180,6 @@
   .ghost-panel.ghost-settings-group { margin: 0; }
   .ghost-panel .ghost-settings-group__header { padding-inline: 12px; }
   .ghost-panel .ghost-settings-group__rows > :is(.infra-form, details) { padding: 10px 12px; }
-  .ghost-panel .ghost-settings-group__rows > .sandbox-strip { padding: 10px 12px; }
   .ghost-panel .ghost-settings-row {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;

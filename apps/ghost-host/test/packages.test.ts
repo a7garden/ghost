@@ -186,7 +186,7 @@ describe("ghost.delete in 3.0", () => {
 
     // Projects are no longer assigned to Ghosts, so a project reference keeps nobody installed.
     h.ledger.tx(() => h.ledger.putScope({ id: "scope-dev", name: "Repo", paths: ["/tmp/repo"], vaultPath: null, state: "active", attachments: [], limits: {}, createdAt: Date.now(), updatedAt: Date.now() } satisfies Scope));
-    const activity = h.core.activities.create({ ghostId, scopeId: "scope-dev", name: "Watch repo", prompt: "Look at new commits", acceptanceCriteria: "Report changes", execution: { kind: "container" }, tools: ["read"], source: { kind: "commit", scopeId: "scope-dev" }, policy: { maxRunsPerDay: 1, maxConcurrent: 1, runTimeoutSeconds: 60, allowSelfCheck: false, minCheckSeconds: 60, externalActions: "deny", delivery: "changes" } });
+    const activity = h.core.activities.create({ ghostId, scopeId: "scope-dev", name: "Watch repo", prompt: "Look at new commits", acceptanceCriteria: "Report changes", execution: { kind: "workspace" }, tools: ["read"], source: { kind: "commit", scopeId: "scope-dev" }, policy: { maxRunsPerDay: 1, maxConcurrent: 1, runTimeoutSeconds: 60, allowSelfCheck: false, minCheckSeconds: 60, externalActions: "deny", delivery: "changes" } });
     expect(() => deleteGhost(h.core, ghostId)).toThrow("referenced by configuration");
 
     h.core.activities.delete(activity.id);

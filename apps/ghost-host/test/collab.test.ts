@@ -427,7 +427,7 @@ async function setupActivityPeers() {
   const peerGhost = s.core.createGhost({ name: "Activity peer", persona: "Peer", tools });
   const activity = s.core.activities.create({
     ghostId: parentGhost.id, name: "Bound collaboration", prompt: "Coordinate only this task.", acceptanceCriteria: "Verify the result.",
-    execution: { kind: "container" }, tools, source: { kind: "schedule", spec: { kind: "at", at: Date.now() + 60_000 } },
+    execution: { kind: "workspace" }, tools, source: { kind: "schedule", spec: { kind: "at", at: Date.now() + 60_000 } },
     policy: { maxRunsPerDay: 2, maxConcurrent: 1, runTimeoutSeconds: 300, allowSelfCheck: false, minCheckSeconds: 60, externalActions: "deny", delivery: "changes" },
   });
   const admitted = await s.core.activities.run(activity.id);

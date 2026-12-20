@@ -8,7 +8,7 @@ import { Effects } from "./effects.ts";
 import { conflict, invalid } from "./errors.ts";
 import { idFor, newId } from "./ids.ts";
 import type { SandboxEnvFactory } from "../integrations/ports.ts";
-import type { ArtifactStore, Engine, EngineEvents, RunEnd, SandboxControl, Secrets } from "./ports.ts";
+import type { ArtifactStore, Engine, EngineEvents, RunEnd, Secrets } from "./ports.ts";
 import { Schedules } from "./schedules.ts";
 import { isTerminal, Works } from "./works.ts";
 import { Quota, Repeats } from "./budget.ts";
@@ -30,8 +30,7 @@ import { enterSingleGhost, requireLiveIdentity } from "./single-ghost.ts";
 export interface CoreDeps {
   ledger: Ledger;
   artifacts: ArtifactStore;
-  /** Sandbox control; `stageInputs` copies a settled child's artifacts into its parent's workspace; `release` frees a settled Work's container. */
-  sandbox: SandboxControl & Partial<Pick<SandboxEnvFactory, "stageInputs" | "release" | "workspacePath" | "validateExecution" | "shellEgress">>;
+  sandbox: Partial<Pick<SandboxEnvFactory, "stageInputs" | "release" | "workspacePath" | "validateExecution">>;
   secrets: Secrets;
   catalog?: ProviderCatalog;
   codexCachePath?: string;
@@ -71,7 +70,7 @@ export class Core implements EngineEvents {
   };
   get singleGhost(): boolean { return !this.team; }
   readonly artifacts: ArtifactStore;
-  readonly sandbox: SandboxControl & Partial<Pick<SandboxEnvFactory, "stageInputs" | "release" | "workspacePath" | "validateExecution" | "shellEgress">>;
+  readonly sandbox: CoreDeps["sandbox"];
   readonly secrets: Secrets;
   readonly catalog: ProviderCatalog;
   readonly codexCatalog: CodexCatalog;

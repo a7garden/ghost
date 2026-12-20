@@ -1,5 +1,5 @@
 import { Type, type Static } from "typebox";
-import { ActivityConfig, ConnectionConfig, ConnectionIconUrl } from "./autonomy.ts";
+import { ActivityInput, ConnectionConfig, ConnectionIconUrl } from "./autonomy.ts";
 import { PolicyRule } from "./policy.ts";
 import { McpServer } from "./mcp.ts";
 import { DutyHours } from "./duty.ts";
@@ -13,7 +13,7 @@ import {
   OwnerLanguage,
   Acceptance,
   ArtifactRef,
-  ExecutionTarget,
+  WorkEnvironment,
   FallbackList,
   GhostToolList,
   SkillList,
@@ -70,7 +70,7 @@ export const Command = Type.Union([
     acceptance: Type.Optional(Acceptance),
     deadlineAt: Type.Optional(nullable(Timestamp)),
     budgetMinutes: Type.Optional(WorkBudget),
-    execution: Type.Optional(ExecutionTarget),
+    execution: Type.Optional(WorkEnvironment),
     /** Direct conversation that receives the report; defaults to the Ghost's main direct conversation. */
     originConversationId: Type.Optional(Id),
   }),
@@ -135,7 +135,6 @@ export const Command = Type.Union([
   command("ghost.delete", { ghostId: Id }),
   /** Edit or clear (empty notes) what a Ghost learned about this environment. */
   command("ghost.adapt", { ghostId: Id, notes: Type.String({ maxLength: ADAPTATION_MAX_CHARS }) }),
-  command("sandbox.control", { ghostId: Id, action: Type.Union([Type.Literal("stop"), Type.Literal("reset")]) }),
 
   // Schedules
   command("schedule.create", {
@@ -184,8 +183,8 @@ export const Command = Type.Union([
     action: Type.Union([Type.Literal("seen"), Type.Literal("unseen"), Type.Literal("flag"), Type.Literal("unflag"), Type.Literal("archive"), Type.Literal("trash"), Type.Literal("move")]),
     target: Type.Optional(Text(1024)),
   }),
-  command("activity.create", { config: ActivityConfig }),
-  command("activity.update", { activityId: Id, expectedRevision: Type.Integer({ minimum: 1 }), config: ActivityConfig }),
+  command("activity.create", { config: ActivityInput }),
+  command("activity.update", { activityId: Id, expectedRevision: Type.Integer({ minimum: 1 }), config: ActivityInput }),
   command("activity.pause", { activityId: Id, paused: Type.Boolean(), cancelRunning: Type.Optional(Type.Boolean()) }),
   command("activity.delete", { activityId: Id }),
   command("activity.run", { activityId: Id, dryRun: Type.Optional(Type.Boolean()) }),

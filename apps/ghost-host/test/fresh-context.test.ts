@@ -906,13 +906,13 @@ test("a Work that touched nothing the owner owns is accepted by the Host; one th
   }
 });
 
-test("only recorded non-egressing workspace shell effects qualify for Host acceptance", async () => {
-  for (const kind of ["container", "workspace", "missing receipt", "uncertain"] as const) {
+test("networked workspace shells require review even with a success receipt", async () => {
+  for (const kind of ["workspace", "missing receipt", "uncertain"] as const) {
     const h = harness();
     try {
       const ghost = h.core.createGhost({ name: "Only Ghost", persona: "" });
       const work = h.core.works.createRoot({ ghostId: ghost.id, title: "Check", brief: "Inspect the project", originConversationId: ghost.directConversationId,
-        execution: { kind: kind === "workspace" ? "workspace" : "container" } });
+        execution: { kind: "workspace" } });
       await h.core.idle();
       const conversationId = h.ledger.work(work.id).conversationId!;
       const { effect } = h.core.effects.begin({ conversationId, callId: "shell", tool: "bash", input: { line: "true" }, summary: "true" });
@@ -921,9 +921,8 @@ test("only recorded non-egressing workspace shell effects qualify for Host accep
       if (kind === "missing receipt") h.ledger.tx(() => h.ledger.db.query("DELETE FROM settings WHERE key=?").run(`policy:effect:${effect.id}`));
       h.core.works.complete(work.id, { summary: "Observed", artifacts: [] });
       await h.core.idle();
-      const accepted = kind === "container";
-      expect(h.ledger.work(work.id).state).toBe(accepted ? "done" : "verifying");
-      expect(h.ledger.pendingDecisions({ workId: work.id }).some(d => d.kind === "accept_result")).toBe(!accepted);
+      expect(h.ledger.work(work.id).state).toBe("verifying");
+      expect(h.ledger.pendingDecisions({ workId: work.id }).some(d => d.kind === "accept_result")).toBe(true);
     } finally { h.core.stop(); await h.core.idle(); h.ledger.close(); }
   }
 });

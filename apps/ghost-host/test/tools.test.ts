@@ -74,7 +74,7 @@ interface Setup {
 function setup(): Setup {
   const root = mkdtempSync(join(tmpdir(), "ghost-tools-"));
   const artifacts = new TempArtifacts(join(root, "artifacts"));
-  const sandbox = new TempSandbox(join(root, "sandboxes"));
+  const sandbox = new TempSandbox(join(root));
   const h = harness(":memory:", artifacts);
   const tools = createToolSet({ core: h.core, sandbox, memory: null, documents: null, skills: null });
   const ghost = h.core.createGhost({ name: "Garden", persona: "You are Garden.\nSecond line" });
@@ -621,7 +621,7 @@ describe("tools", () => {
       s.ledger.putWork({ ...s.ledger.work(work.id), execution: { kind: "host", cwd: repo, worktree: true } });
     });
     const sandbox = createSandbox(
-      { root: join(s.root, "state"), host: "127.0.0.1", port: 0, publicOrigin: null, uiDir: null, sandbox: { kind: "local" }, voice: null, apns: null, skills: null, reach: null, browser: null },
+      { root: join(s.root, "state"), host: "127.0.0.1", port: 0, publicOrigin: null, uiDir: null, voice: null, apns: null, skills: null, reach: null, browser: null },
       new MemoryArtifacts(),
     );
     try {

@@ -22,6 +22,19 @@ function activate(previous: ReturnType<typeof harness>) {
   return { core, engine, ledger: previous.ledger, command };
 }
 
+test('a retired Work cannot acquire a Mac execution target through delegation', async () => {
+  const { core, ledger } = activate(harness());
+  try {
+    const ghost = core.createGhost({ name: 'Ghost', persona: '', hostExecution: true });
+    const input = { ghostId: ghost.id, title: 'Old', brief: 'Check', originConversationId: ghost.directConversationId };
+    expect(() => core.works.createRoot({ ...input, execution: { kind: 'container' } })).toThrow('retired');
+    const parent = core.works.createRoot({ ...input, execution: { kind: 'workspace' } });
+    await core.idle();
+    ledger.tx(() => ledger.putWork({ ...ledger.work(parent.id), execution: { kind: 'container' } }));
+    expect(() => core.works.delegate(parent.id, { ...input, execution: { kind: 'workspace' } })).toThrow('legacy work');
+  } finally { core.stop(); await core.idle(); ledger.close(); }
+});
+
 const art: ProjectArt = [{ paint: 'blue', d: 'M5 30 L58 6 L41 57 L26 41 Z' }, { paint: 'steel', d: 'M21 35 L58 6 L29 41 L21 54 Z' }];
 
 test('project drawing accepts painted closed paths, not markup, resources or malformed coordinates', () => {

@@ -26,7 +26,7 @@ export interface BeginEffect {
 }
 
 /** Host-only API journals; these names are not model tools or tool exclusion scopes. */
-const COMMAND_EFFECT_TOOLS = ["message.cancel", "sandbox.control", "document.save", "provider.upsert", "provider.delete", "connection.upsert", "connection.delete", "connection.oauth", "mail.send", "mail.update"] as const;
+const COMMAND_EFFECT_TOOLS = ["message.cancel", "document.save", "provider.upsert", "provider.delete", "connection.upsert", "connection.delete", "connection.oauth", "mail.send", "mail.update"] as const;
 export type CommandEffectTool = typeof COMMAND_EFFECT_TOOLS[number];
 
 export interface BeginCommandEffect extends Omit<BeginEffect, "tool" | "callId"> {

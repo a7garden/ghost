@@ -237,7 +237,7 @@ async function unchangedMeansNoEffect(root: string, path: string, perform: () =>
  * The directory this call's relative paths resolve against. For Host and workspace worktree Works
  * the environment actually runs at the Work's own checkout, not the recorded
  * `work.execution.cwd`, so the root comes from the call's environment (`absolutePath(".")` resolves
- * and re-authorizes against its real cwd); container and legacy Works keep the staging workspace.
+ * and re-authorizes against its real cwd); legacy Works keep the staging workspace.
  * A workspace Work without a repository cwd runs in its own workspace directory. Missing
  * environment fails closed.
  */
@@ -422,7 +422,7 @@ export function createWorkTools(core: Core, sandbox: SandboxEnvFactory, host: Ho
 
   const bash = defineTool({
     name: "bash",
-    description: "Run one bash command in this Work's selected environment: the confined Mac workspace (default), an isolated container, or explicitly authorized owner PC. Returns exit code and bounded output; a sandbox refusal names the boundary that refused. On owner-PC Works, plain read-only lines (ls, cat, grep, find, git status, du, df and the like, joined by && or ; or ending in | head, tail or wc -l, with no globs, redirects or substitutions) run at once without approval; other commands follow the current effect policy.",
+    description: "Run one bash command in this Work's selected environment: the confined Mac workspace (default) or explicitly authorized owner PC. Returns exit code and bounded output; a sandbox refusal names the boundary that refused. On owner-PC Works, plain read-only lines (ls, cat, grep, find, git status, du, df and the like, joined by && or ; or ending in | head, tail or wc -l, with no globs, redirects or substitutions) run at once without approval; other commands follow the current effect policy.",
     parameters: Type.Object({
       command: Type.String({ minLength: 1, maxLength: 2048 }),
       timeout: Type.Optional(Type.Number({ exclusiveMinimum: 0, description: "Timeout in seconds" })),
@@ -485,9 +485,9 @@ export function createWorkTools(core: Core, sandbox: SandboxEnvFactory, host: Ho
 
   const publishArtifact = defineTool({
     name: "publish_artifact",
-    description: "Publish a file relative to this Work's execution directory as an artifact. On workspace and PC work this is the Work's directory (its worktree when the target is a repository); on container work it is /workspace.",
+    description: "Publish a file relative to this Work's execution directory as an artifact. On workspace and PC work this is the Work's directory (its worktree when the target is a repository).",
     parameters: Type.Object({
-      path: Type.String({ minLength: 1, maxLength: 4096, description: "File path relative to this Work's selected execution cwd: /workspace in a container, or the authorized Host cwd" }),
+      path: Type.String({ minLength: 1, maxLength: 4096, description: "File path relative to this Work's selected execution cwd" }),
       name: Type.Optional(Type.String({ minLength: 1, maxLength: 256, description: "Artifact name; defaults to the file name" })),
       media_type: Type.Optional(Type.String({ minLength: 1, maxLength: 128, description: "Defaults to application/octet-stream" })),
     }),
@@ -506,15 +506,12 @@ export function createWorkTools(core: Core, sandbox: SandboxEnvFactory, host: Ho
           },
           async (): Promise<string> => {
             const base = await executionRoot(scope.work, sandbox, api, context);
-            const confinedWork = scope.work.execution?.kind === "container" || scope.work.execution === undefined;
             let path: string;
             try {
               path = confinedPath(base, args.path);
             } catch (error) {
               if (error instanceof NoEffect && needsWorkspaceListing(error.message)) {
-                const nextStep = confinedWork
-                  ? "On a container Work the Mac filesystem is not visible here: read Mac files with host_read or document_read, write the result into the workspace with write, then publish it."
-                  : "Paths stay relative to this Work's execution directory: write the result there with write, then publish it.";
+                const nextStep = "Paths stay relative to this Work's execution directory: write the result there with write, then publish it.";
                 throw new NoEffect(`${error.message}. ${workspaceListing(base)} ${nextStep}`);
               }
               throw error;

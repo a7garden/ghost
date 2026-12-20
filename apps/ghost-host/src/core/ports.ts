@@ -7,7 +7,6 @@ import type {
   LiveEvent,
   Message,
   MessageOrigin,
-  Sandbox,
   Work,
 } from "@ghost/contract";
 import type { Credential, CredentialStore } from "@earendil-works/pi-ai";
@@ -106,11 +105,6 @@ export interface ArtifactStore {
   size(digest: string): Promise<number>;
   has(digest: string): boolean;
   path(digest: string): string;
-}
-
-export interface SandboxControl {
-  status(ghostId: string): Sandbox;
-  control(ghostId: string, action: "stop" | "reset"): Promise<void>;
 }
 
 /**

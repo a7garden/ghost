@@ -95,14 +95,9 @@ export function classifyEffect(core: Core, conversationId: string, tool: string,
   const args = input && typeof input === "object" ? input as Record<string, unknown> : {};
   let facts: ObservedEffect = { target: { kind: "mac", id: null }, access: "write", reversible: false, external: true, amount: null };
   if (["write", "edit", "publish_artifact"].includes(tool)) facts = { ...facts, target: { kind: work?.execution?.kind === "host" ? "mac" : "workspace", id: work?.id ?? null }, external: false, reversible: true };
-  // File changes stay in the Work's workspace. A shell that reaches the egress proxy (or an unconfined local shell) can
-  // send, so it is external and Rule of Two / activity external-write rules apply; a network-none container cannot.
-  // New Works default to the networked workspace target. Without the sandbox port, only an explicit container target or a
-  // legacy target-less Work (older Hosts ran those in the container) is assumed isolated.
-  if (tool === "bash" && work && work.execution?.kind !== "host") {
-    const egress = core.sandbox.shellEgress ? core.sandbox.shellEgress(work) : work.execution?.kind === "workspace";
-    facts = { ...facts, target: { kind: "workspace", id: work.id }, external: egress, reversible: true };
-  }
+  // Every supported shell can send data, including through the workspace egress proxy.
+  if (tool === "bash" && work && work.execution?.kind !== "host")
+    facts = { ...facts, target: { kind: "workspace", id: work.id }, reversible: true };
   if (tool === "mail_send" || tool === "mail_update") facts = { ...facts, target: { kind: "mail_account", id: typeof args.account === "string" ? args.account : null }, external: tool === "mail_send", reversible: tool === "mail_update" };
   if (tool === "document_write" || tool === "document_propose") {
     const scopeId = args.scopeId ?? args.scope_id ?? args.spaceId ?? args.space_id;

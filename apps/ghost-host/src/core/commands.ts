@@ -60,7 +60,7 @@ export async function execute(core: Core, access: Access, request: CommandReques
   if (previous?.state === "done") return previous.outcome;
   // Start on the next microtask, after publishing the same-process join point.
   const outcome = Promise.resolve().then(async () => {
-    const asyncCommand = ["message.send", "message.cancel", "decision.resolve", "sandbox.control", "document.save", "avatar.create", "provider.delete", "connection.upsert", "connection.delete", "connection.test", "activity.run", "mail.send", "mail.update"].includes(request.command.type)
+    const asyncCommand = ["message.send", "message.cancel", "decision.resolve", "document.save", "avatar.create", "provider.delete", "connection.upsert", "connection.delete", "connection.test", "activity.run", "mail.send", "mail.update"].includes(request.command.type)
       || (request.command.type === "provider.upsert" && request.command.apiKey !== undefined);
     if (!asyncCommand) {
       return core.ledger.tx(() => {
@@ -88,7 +88,6 @@ export async function execute(core: Core, access: Access, request: CommandReques
     const result = await runAsync(core, request, context, principal, digest);
     if (core.ledger.request(request.requestId)?.state === "done") return result;
     core.ledger.tx(() => {
-      if (request.command.type === "sandbox.control") core.ledger.emit({ type: "sandbox", sandbox: core.sandbox.status(request.command.ghostId) });
       core.ledger.putRequest(request.requestId, principal, digest, result);
     });
     return result;
@@ -222,13 +221,6 @@ async function runAsync(core: Core, request: CommandRequest, context: CommandCon
           core.effects.unknown(staged.start.effect.id, message);
           throw new CommandError("unavailable", message);
         }
-      });
-    }
-    case "sandbox.control": {
-      const ghost = ledger.ghost(command.ghostId);
-      return journalCommand(core, requestId, command, ghost.directConversationId, async () => {
-        await core.sandbox.control(command.ghostId, command.action);
-        return {};
       });
     }
     case "document.save": {
@@ -398,7 +390,6 @@ function runSync(core: Core, access: Access, { command }: CommandRequest, contex
     case "message.send":
     case "message.cancel":
     case "decision.resolve":
-    case "sandbox.control":
     case "document.save":
     case "avatar.create":
     case "provider.delete":

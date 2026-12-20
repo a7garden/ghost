@@ -1,7 +1,7 @@
 import { defineTool } from "./define.ts";
 import { Type } from "typebox";
 import type { Acceptance, Ghost, Work, WorkDetail } from "@ghost/contract";
-import { ExecutionTarget } from "@ghost/contract";
+import { WorkEnvironment } from "@ghost/contract";
 import { defineExtension, type Extension, type ToolExecutionResult } from "@earendil-works/pi-durable";
 import type { Core } from "../core/core.ts";
 import { conflict, forbidden, invalid } from "../core/errors.ts";
@@ -71,7 +71,7 @@ export function createDirectTools(core: Core): Extension {
       ...(core.singleGhost ? {} : { ghost_id: Type.Optional(Type.String({ description: "Assignee Ghost; defaults to this Ghost" })) }),
       review: Type.Optional(Type.Boolean({ description: "Check the result in a separate read-only session before reporting it" })),
       budget_minutes: Type.Optional(Type.Integer({ minimum: 1, description: "Working minutes the Work may spend before it pauses and asks this conversation to extend once, split or stop it; defaults to 90" })),
-      execution: Type.Optional(ExecutionTarget),
+      execution: Type.Optional(WorkEnvironment),
       ...(core.team ? { initiative: Type.Optional(Type.Boolean()) } : {}),
       milestone_id: Type.Optional(Type.String({ minLength: 1, maxLength: 128, description: "The active milestone this Work serves; its goal's boundaries then bind the Work" })),
     }),

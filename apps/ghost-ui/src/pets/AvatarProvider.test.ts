@@ -23,7 +23,6 @@ const state = (partial: Partial<Pick<State, 'conversations' | 'decisions'>> = {}
   policyRules: [], mcpServers: [], configRevisions: [], avatars: [],
   settings: { defaultModel: null, reviewModel: null, providers: [] },
   devices: [],
-  sandboxes: [],
 });
 
 it('animates a Ghost only while one of its conversations is busy', () => {

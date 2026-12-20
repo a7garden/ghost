@@ -104,7 +104,7 @@ async function activityWork(f: Fixture): Promise<Work> {
       type: "activity.create",
       config: {
         ghostId: f.bob.id, name: "Bound scheduled task", prompt: "Collect only the scheduled numbers.", acceptanceCriteria: "Verify the numbers.",
-        execution: { kind: "container" }, tools: [], source: { kind: "schedule", spec: { kind: "at", at: Date.now() + MINUTE } },
+        execution: { kind: "workspace" }, tools: [], source: { kind: "schedule", spec: { kind: "at", at: Date.now() + MINUTE } },
         policy: { maxRunsPerDay: 2, maxConcurrent: 1, runTimeoutSeconds: 300, allowSelfCheck: false, minCheckSeconds: 60, externalActions: "deny", delivery: "changes" },
       },
     },
@@ -116,7 +116,7 @@ async function activityWork(f: Fixture): Promise<Work> {
   const run = f.ledger.findActivityRun((admitted.runIds as string[])[0]!)!;
   await f.core.idle();
   const work = f.ledger.work(run.workId!);
-  expect(work).toMatchObject({ state: "running", activityId: created.activityId, activityRunId: run.id, execution: { kind: "container" }, toolScope: [] });
+  expect(work).toMatchObject({ state: "running", activityId: created.activityId, activityRunId: run.id, execution: { kind: "workspace" }, toolScope: [] });
   return work;
 }
 

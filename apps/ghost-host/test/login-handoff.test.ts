@@ -208,7 +208,7 @@ function fixture(shadeState: Parameters<typeof fakeShade>[0] = { status: READY }
   const browser = new FakeBrowser([ref]);
   const shade = fakeShade(shadeState);
   const logins = new LoginShelf({ vault, shade: shade.shade, browser });
-  const config: Config = { root, host: "127.0.0.1", port: 0, publicOrigin: "http://127.0.0.1", uiDir: null, sandbox: { kind: "local" }, voice: null, apns: null, skills: null, reach: null, browser: null };
+  const config: Config = { root, host: "127.0.0.1", port: 0, publicOrigin: "http://127.0.0.1", uiDir: null, voice: null, apns: null, skills: null, reach: null, browser: null };
   const server = startServer({ core: h.core, config, ownerToken: "owner-test", documents: null, skills: null, vault, browser, logins, shade: shade.shade, localAccounts: new LocalAccounts({ program: null }) });
   const base = `http://127.0.0.1:${server.port}`;
   cleanup.push(async () => { await server.stop(); vault.close(); h.ledger.close(); rmSync(root, { recursive: true, force: true }); });
@@ -376,7 +376,7 @@ describe("one-click GitHub from this Mac", () => {
       tokenReads.push(args);
       return ok(`${TOKEN}\n`);
     };
-    const config: Config = { root, host: "127.0.0.1", port: 0, publicOrigin: "http://127.0.0.1", uiDir: null, sandbox: { kind: "local" }, voice: null, apns: null, skills: null, reach: null, browser: null };
+    const config: Config = { root, host: "127.0.0.1", port: 0, publicOrigin: "http://127.0.0.1", uiDir: null, voice: null, apns: null, skills: null, reach: null, browser: null };
     const server = startServer({ core, config, ownerToken: "owner-test", documents: null, skills: null, localAccounts: new LocalAccounts({ program: "/fake/gh", run }) });
     cleanup.push(async () => { await server.stop(); ledger.close(); rmSync(root, { recursive: true, force: true }); });
     const request = (method: string, body?: unknown) => fetch(`http://127.0.0.1:${server.port}/api/connect/local`, { method, headers: { authorization: "Bearer owner-test", "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });

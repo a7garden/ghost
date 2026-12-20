@@ -198,7 +198,7 @@ test("helper reads retain the parent's live activity trigger and reject invalid 
   const h = setup();
   h.ledger.tx(() => h.ledger.putGhost({ ...h.ledger.ghost(h.ghost.id), model: { provider: "test", model: "test-model" } }));
   const now = Date.now();
-  const activity = h.core.activities.create({ ghostId: h.ghost.id, scopeId: null, name: "Read source", prompt: "Read only", acceptanceCriteria: "Report evidence", execution: { kind: "container" }, tools: ["web_read"], source: { kind: "schedule", spec: { kind: "every", seconds: 3600, startAt: now } }, policy: { maxRunsPerDay: 20, maxConcurrent: 1, runTimeoutSeconds: 300, allowSelfCheck: true, minCheckSeconds: 60, externalActions: "deny", delivery: "changes" } });
+  const activity = h.core.activities.create({ ghostId: h.ghost.id, scopeId: null, name: "Read source", prompt: "Read only", acceptanceCriteria: "Report evidence", execution: { kind: "workspace" }, tools: ["web_read"], source: { kind: "schedule", spec: { kind: "every", seconds: 3600, startAt: now } }, policy: { maxRunsPerDay: 20, maxConcurrent: 1, runTimeoutSeconds: 300, allowSelfCheck: true, minCheckSeconds: 60, externalActions: "deny", delivery: "changes" } });
   const admitted = await h.core.activities.run(activity.id);
   await h.core.idle();
   const run = h.ledger.findActivityRun(admitted.runIds[0]!)!;
@@ -436,17 +436,9 @@ test("a workspace shell reaches the egress proxy, so it is external and Rule of 
   expect(h.ledger.tx(() => evaluateStoredPolicy(h.core, conversationId, tainted)).evaluation.decidedBy).toContain("rule-of-two");
 });
 
-test("a network-none container shell is not external, so taint alone does not send it to the owner", async () => {
+test("retired targets are rejected before dispatch", () => {
   const h = setup();
-  {
-    const work = h.core.works.createRoot({ ghostId: h.ghost.id, title: "Encode", brief: "Run ffmpeg", originConversationId: h.conversationId, execution: { kind: "container" } });
-    await h.core.idle();
-    const conversationId = h.ledger.work(work.id).conversationId!;
-    h.ledger.tx(() => h.ledger.putSetting(`policy:taint:${conversationId}`, { untrustedInput: true, privateData: true }));
-    const shell = classifyEffect(h.core, conversationId, "bash", { command: "ffmpeg -i in.mov out.mp4" });
-    expect(shell).toMatchObject({ target: { kind: "workspace", id: work.id }, external: false, reversible: true });
-    expect(h.ledger.tx(() => evaluateStoredPolicy(h.core, conversationId, shell)).evaluation.decision).toBe("allow");
-  }
+  expect(() => h.core.works.createRoot({ ghostId: h.ghost.id, title: "Old", brief: "Old", originConversationId: h.conversationId, execution: { kind: "container" } })).toThrow("retired");
 });
 
 test("a Work without an explicit target runs in the networked workspace, so its shell is external", async () => {
@@ -455,16 +447,6 @@ test("a Work without an explicit target runs in the networked workspace, so its 
   await h.core.idle();
   expect(h.ledger.work(work.id).execution).toEqual({ kind: "workspace" });
   expect(classifyEffect(h.core, h.ledger.work(work.id).conversationId!, "bash", { command: "ls" }).external).toBe(true);
-});
-
-test("the sandbox port decides shell egress when present", async () => {
-  const h = setup();
-  const work = h.core.works.createRoot({ ghostId: h.ghost.id, title: "Encode", brief: "Run ffmpeg", originConversationId: h.conversationId, execution: { kind: "container" } });
-  await h.core.idle();
-  const conversationId = h.ledger.work(work.id).conversationId!;
-  // Replace this Core's port object only; the harness sandbox is shared by every test.
-  (h.core as unknown as { sandbox: object }).sandbox = { ...h.core.sandbox, shellEgress: () => true };
-  expect(classifyEffect(h.core, conversationId, "bash", { command: "ls" }).external).toBe(true);
 });
 
 async function pendingCommand(h: ReturnType<typeof setup>, callId: string) {

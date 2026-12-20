@@ -141,8 +141,8 @@ const inRun = { triggerId: ACTIVITY };
 
 const CASES: Case[] = [
   // Work tools (tools/work.ts): journaled, no decision.
-  { behavior: "write/edit in a container workspace", effect: effect("write", "workspace", { id: "work-1", reversible: true }), expected: { decision: "allow" } },
-  { behavior: "bash in a container workspace reaches the egress proxy and still runs untainted", effect: effect("bash", "workspace", { id: "work-1", reversible: true, external: true }), expected: { decision: "allow" } },
+  { behavior: "write/edit in a workspace", effect: effect("write", "workspace", { id: "work-1", reversible: true }), expected: { decision: "allow" } },
+  { behavior: "bash in a workspace reaches the egress proxy and still runs untainted", effect: effect("bash", "workspace", { id: "work-1", reversible: true, external: true }), expected: { decision: "allow" } },
   { behavior: "workspace bash after private and untrusted reads needs the owner", effect: effect("bash", "workspace", { id: "work-1", reversible: true, external: true, taint: { untrustedInput: true, privateData: true } }), expected: { decision: "owner" } },
   { behavior: "workspace bash in an activity that denies external actions is refused", effect: effect("bash", "workspace", { id: "work-1", reversible: true, external: true }), context: inRun, rules: activity("deny"), expected: { decision: "deny" } },
   { behavior: "bash on a host Work inside its authorized cwd", effect: effect("bash", "scope_path", { id: "/Users/o/project" }), expected: { decision: "allow" } },
@@ -202,7 +202,7 @@ const CASES: Case[] = [
   { behavior: "activity_action under deny is refused", effect: effect("activity_action", "mail_account", { external: true }), context: inRun, rules: activity("deny"), expected: { decision: "deny" } },
   { behavior: "activity_action under approval: owner, main leaves a view", effect: effect("activity_action", "connection", { external: true }), context: inRun, rules: activity("approval"), expected: { decision: "owner", main: true } },
   { behavior: "activity_action under allow sends", effect: effect("activity_action", "mail_account", { external: true }), context: inRun, rules: activity("allow"), expected: { decision: "allow" } },
-  { behavior: "activity_propose in a container that cannot send: main settles, approves after 30 min", effect: effect("activity_propose", "connection", { id: "mail", reversible: true }), expected: { decision: "review", main: true, auto: "approve" } },
+  { behavior: "activity_propose without external access: main settles, approves after 30 min", effect: effect("activity_propose", "connection", { id: "mail", reversible: true }), expected: { decision: "review", main: true, auto: "approve" } },
   { behavior: "activity_propose on a schedule", effect: effect("activity_propose", "host", { reversible: true }), expected: { decision: "review", main: true, auto: "approve" } },
   { behavior: "activity_propose with host execution or desktop tools: owner, main leaves a view", effect: effect("activity_propose", "mac", { reversible: true }), expected: { decision: "owner", main: true } },
   { behavior: "activity_propose that sends on its own: owner, main leaves a view", effect: effect("activity_propose", "connection", { reversible: true, external: true }), expected: { decision: "owner", main: true } },

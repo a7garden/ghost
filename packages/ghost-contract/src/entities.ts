@@ -52,13 +52,16 @@ export type GhostState = Static<typeof GhostState>;
  * `worktree: false`, and the network only reaches the Host egress proxy. `host` is unrestricted
  * PC access needing the owner's grant; with `worktree` the cwd must be a git repository and the
  * Work runs in its own worktree on branch `ghost/<work>`, so the owner's checkout is never edited.
- * `container` stays selectable for untrusted or Linux-only code.
+ * `container` is read-only history. Never reinterpret it as a Mac execution grant.
  */
-export const ExecutionTarget = Type.Union([
+export const WorkEnvironment = Type.Union([
   Type.Object({ kind: Type.Literal("workspace"), cwd: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })), worktree: Type.Optional(Type.Boolean()) }),
-  Type.Object({ kind: Type.Literal("container") }),
   Type.Object({ kind: Type.Literal("host"), cwd: Type.String({ minLength: 1, maxLength: 4096 }), worktree: Type.Optional(Type.Boolean()) }),
 ]);
+export type WorkEnvironment = Static<typeof WorkEnvironment>;
+
+/** Stored records can still name a retired environment. */
+export const ExecutionTarget = Type.Union([...WorkEnvironment.anyOf, Type.Object({ kind: Type.Literal("container") })]);
 export type ExecutionTarget = Static<typeof ExecutionTarget>;
 
 /** Selectable Ghost grants. Lifecycle tools (including ask_parent/ask_peer/answer_question), self_persona/capability_request, Host memory and main-only management/work_steer are fixed, not selectable. Host and desktop tools reach the owner's Mac outside the sandbox; finance tools read brokerage accounts. Host, desktop, mail and finance tools are never granted by default. */
@@ -533,7 +536,7 @@ export const Work = Type.Object({
   originConversationId: Id,
   /** The assignee's work conversation; null until the Work first runs. */
   conversationId: nullable(Id),
-  /** Where the Work runs; omitted legacy Works keep the configured sandbox default (never implicit host execution). */
+  /** Where the Work runs; legacy Works without a target keep file access only. */
   execution: Type.Optional(ExecutionTarget),
   activityId: Type.Optional(Id),
   activityRunId: Type.Optional(Id),
@@ -1027,12 +1030,6 @@ export const ProviderPreset = Type.Object({
 });
 export type ProviderPreset = Static<typeof ProviderPreset>;
 
-export const Sandbox = Type.Object({
-  ghostId: Id,
-  state: Type.Union([Type.Literal("none"), Type.Literal("stopped"), Type.Literal("running"), Type.Literal("error")]),
-  detail: Type.String({ maxLength: 2048 }),
-});
-export type Sandbox = Static<typeof Sandbox>;
 
 export const MessageRole = Type.Union([Type.Literal("user"), Type.Literal("assistant"), Type.Literal("tool"), Type.Literal("note")]);
 export type MessageRole = Static<typeof MessageRole>;

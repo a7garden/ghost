@@ -414,7 +414,7 @@ stored route and show a sticky error, with no automatic replay.
 **자동 활동** is the owner's standing delegation per Ghost: one form owns brief, completion
 criteria, source (일정 · PR · 메일 with its filters), tools narrowed to the Ghost's Work-capable grants
 (browser and vault included; direct-only activity proposals and documents excluded),
-execution (컨테이너 by default; 이 Mac needs the Ghost's PC grant and an actual folder),
+execution (작업 공간 or 이 Mac according to the current grant; 이 Mac needs the Ghost's PC grant and an actual folder),
 and the policy limits. Saving is the activation — no activation follows from chat. Rows
 lead with state: next run, last run (건너뜀·변경 없음 included), last error as its own
 line, and a 연결 없음 mark when the source's account was deleted. A budget/concurrency

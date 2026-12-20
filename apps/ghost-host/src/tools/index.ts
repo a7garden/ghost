@@ -246,7 +246,7 @@ export function createToolSet(deps: FeatureServices & {
             ? work.execution.worktree
               ? `Execution: owner-authorized unrestricted PC access in your own git worktree of ${work.execution.cwd}, on branch ghost/${work.id} (the Host created it; the file and shell cwd is that worktree, not the owner's checkout). Commit your changes on that branch; never push, switch branches, or edit the owner's checkout: the owner reviews and merges. Artifact/delegation staging: ${deps.sandbox.workspacePath(work)}. Host shell can still affect the full PC and network.`
               : `Execution: owner-authorized unrestricted PC access. File and shell cwd: ${work.execution.cwd}. Artifact/delegation staging: ${deps.sandbox.workspacePath(work)}. Host shell can affect the full PC and network; connector action policy does not confine it.`
-            : "Execution: file and shell tools use the isolated Work workspace. The explicit container file/shell environment has no PC filesystem access, and its shell has no network. Separately granted Host-mediated web, browser and guarded Host tools retain their own authorization and protections.";
+            : "Execution: file and shell tools use the isolated Work workspace. Separately granted Host-mediated web, browser and guarded Host tools retain their own authorization and protections.";
           return [
             JUDGMENT, WORK,
             work?.activityId ? ACTIVITY_INSTRUCTIONS : "",

@@ -92,10 +92,6 @@ export function applyEvent(state: State, data: LedgerEventData): State {
       return { ...state, connections: remove(state.connections ?? [], data.id) };
     case 'settings':
       return { ...state, settings: data.settings };
-    case 'sandbox': {
-      const others = state.sandboxes.filter((sandbox) => sandbox.ghostId !== data.sandbox.ghostId);
-      return { ...state, sandboxes: [...others, data.sandbox] };
-    }
     case 'autonomy': {
       const others = (state.autonomy ?? []).filter((plan) => plan.ghostId !== data.plan.ghostId);
       return { ...state, autonomy: [...others, data.plan] };

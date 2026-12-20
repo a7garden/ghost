@@ -68,11 +68,6 @@
 .model-route__inherited { color: var(--ghost-ink2); font-size: var(--text-ui); }
 .persona-note__actions { display: flex; justify-content: flex-end; gap: 6px; padding: 0 10px 10px; animation: rise-in var(--duration-fast) var(--ease-enter) both; }
 
-.sandbox-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.sandbox-strip__copy { display: grid; min-width: 0; flex: 1 0 110px; gap: 2px; font-size: 15px; }
-.sandbox-strip__copy strong { font-weight: 560; }
-.sandbox-strip__copy small { overflow: hidden; color: var(--ghost-ink3); font-size: var(--text-caption); text-overflow: ellipsis; white-space: nowrap; }
-.sandbox-strip__confirm { display: inline-flex; gap: 4px; animation: pop-in var(--duration-fast) var(--ease-enter) both; }
 
 /* Memory search stays in place while one file or maintenance history is open. */
 .memory { display: grid; gap: 10px; min-width: 0; }

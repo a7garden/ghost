@@ -29,7 +29,7 @@ const policy: ActivityConfig['policy'] = {
 
 const activityConfig = (ghostId: string, source: ActivityConfig['source']): ActivityConfig => ({
   ghostId, name: 'Precise activity', prompt: 'Read and summarize only.', acceptanceCriteria: 'Leave a summary.',
-  execution: { kind: 'container' }, tools: ['read'], source, policy,
+  execution: { kind: 'workspace' }, tools: ['read'], source, policy,
 });
 
 test.describe('Connection and activity edits', () => {

@@ -27,7 +27,8 @@ const MAX_TIMEOUT_MS = 2_147_483_647;
 
 /** Validate at admission and again when opening an environment. Never create an owner's cwd. */
 export function validateExecutionTarget(target: ExecutionTarget): void {
-  if (target.kind === "container" || target.kind === "workspace") return;
+  if (target.kind === "container") throw new Error("Container execution has been retired; select a new execution environment");
+  if (target.kind === "workspace") return;
   if (target.kind !== "host" || typeof target.cwd !== "string" || !isAbsolute(target.cwd) || target.cwd.includes("\0"))
     throw new Error("Host execution requires an absolute PC working directory");
   const cwd = realpathSync(target.cwd);

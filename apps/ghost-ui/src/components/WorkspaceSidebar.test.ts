@@ -32,7 +32,6 @@ const state = (overrides: Partial<State> = {}): State => ({
   policyRules: [], mcpServers: [], configRevisions: [], avatars: [],
   settings: { defaultModel: null, reviewModel: null, providers: [] },
   devices: [],
-  sandboxes: [],
   ...overrides,
 });
 

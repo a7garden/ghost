@@ -79,8 +79,6 @@ const core = new Core({
   ledger,
   artifacts: new FsArtifactStore(join(root, "state")),
   sandbox: {
-    status: (ghostId: string) => ({ ghostId, state: "none" as const, detail: "" }),
-    control: async () => {},
   },
   secrets: new FileSecrets(root),
   catalog: new HostProviderCatalog({
@@ -104,7 +102,6 @@ const config: Config = {
   port: 0,
   publicOrigin: "http://127.0.0.1",
   uiDir,
-  sandbox: { kind: "local" },
   voice: null,
   apns: null,
   skills: null,
@@ -389,7 +386,7 @@ describe("API server", () => {
     });
     const state = parse(State, await (await get("/api/state", deviceToken)).json());
     const ownerState = parse(State, await (await get("/api/state", OWNER_TOKEN)).json());
-    for (const key of ["ghosts", "conversations", "works", "decisions", "notifications", "schedules", "scopes", "settings", "devices", "sandboxes", "activities", "activityRuns", "connections"] as const) {
+    for (const key of ["ghosts", "conversations", "works", "decisions", "notifications", "schedules", "scopes", "settings", "devices", "activities", "activityRuns", "connections"] as const) {
       expect(state[key]).toEqual(ownerState[key]);
     }
     expect(state.ghosts.map((ghost) => ghost.id)).toContain(betaId);
@@ -868,14 +865,13 @@ describe("API server", () => {
       ledger.putSchedule({ ...ledger.schedule("owner-schedule"), prompt: "Private schedule" });
       ledger.putScope({ ...ledger.scope("owner-vault"), name: "Private vault" });
       ledger.emit({ type: "settings", settings: ledger.settings() });
-      ledger.emit({ type: "sandbox", sandbox: { ghostId: alphaId, state: "none", detail: "" } });
     });
     notify("rename-alpha", alphaId);
     notify("rename-beta", betaId);
     expect(await stream.drainUntil((frame) => notificationId(frame) === "rename-beta")).not.toBeNull();
     const events = stream.frames.filter((frame) => frame.event === "ledger").map(ledgerFrame);
     expect(events.some((event) => mentions(event, other.deviceId))).toBe(true);
-    expect(events.some((event) => ["schedule", "scope", "settings", "sandbox"].includes(event.data.type))).toBe(true);
+    expect(events.some((event) => ["schedule", "scope", "settings"].includes(event.data.type))).toBe(true);
     expect(stream.frames.some((frame) => notificationId(frame) === "rename-alpha")).toBe(true);
     stream.close();
   });

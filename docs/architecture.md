@@ -25,13 +25,12 @@ flowchart LR
   models[Model providers]
   clock[Host clock]
   accounts[Service APIs · GitHub / Gitea · IMAP / SMTP]
-  vm[Apple container · lazy]
   pc[Mac filesystem / shell · explicit grant]
   clients --> api --> core --> ledger
   core <--> engine --> pi
   engine --> tools --> core
   tools --> sandbox
-  sandbox --> vm
+  sandbox --> ws[macOS Seatbelt · workspace]
   sandbox --> pc
   clock --> core
   accounts --> core
@@ -65,12 +64,12 @@ package.json               Bun workspace root
 packages/ghost-contract/   entity, command and event schemas (TypeBox) + TS types
 apps/ghost-host/           the ghost process
   src/main.ts              CLI: serve | import | backup | doctor | tool-health | version | service install
-  src/config.ts            typed config: state root, ports, sandbox and integrations
+  src/config.ts            typed config: state root, ports and integrations
   src/ledger/              bun:sqlite schema, migrations, repositories, events
   src/core/                commands → rules → ledger writes → engine effects
   src/engine/              Pi harness, agent instructions, conversation kinds
   src/tools/               model tools grouped by capability
-  src/sandbox/             ExecutionEnv: Apple container, explicit PC, confined workspace
+  src/sandbox/             ExecutionEnv: explicit PC or confined workspace
   src/coding/              embedded Pi coding sessions and workspace authority
   src/workbench/           owner-facing coding workspace API
   src/terminal/            owner PTY routes and detached broker
@@ -111,7 +110,7 @@ docs/
 | Device | A paired iPhone; it runs the same web UI with its paired token and has owner-equivalent capability except device management: only the owner starts pairing, renames devices or revokes *other* devices, while a device may revoke itself. Its alert preferences live in the `settings` table keyed per device and filter only its own pushes. |
 | Scope | A project in the UI: paths, an optional PDC vault, context attachments, state and limits. Legacy Space IDs and document locations are preserved. A Scope neither selects an executor nor grants authority. Optional `art` is a view projection, not configuration. |
 | Avatar | A named sprite design whose image is an artifact; a Ghost's look is an avatar plus colors. |
-| Execution environment | A Work normally gets a macOS Seatbelt workspace and an isolated worktree when applicable. Apple container and explicit Mac execution are alternatives. The container is for task isolation, not a prerequisite for ordinary Work. |
+| Execution environment | A Work normally gets a macOS Seatbelt workspace and an isolated worktree when applicable. Unrestricted Mac execution requires a separate owner grant. |
 | Model slot | An owner-configured name for a model and fallbacks, selectable by Work and review; the name carries no hard-coded quality claim. |
 | Policy rule | An owner-configured allow, deny or review decision for a classified effect. Live grants and Scope restrictions still apply; rules cannot grant themselves wider authority. |
 | MCP server | A configured tool source. Tools are discovered lazily, intersected with live grants, and treated as writes unless the owner designates them as reads. |
@@ -155,7 +154,7 @@ stateDiagram-v2
 
 ### Collaboration structure and research
 
-One live Ghost can run several independent sessions. [Works.delegate](../apps/ghost-host/src/core/works.ts) bounds depth, live children, tree size and deadline. A child inherits the project and cannot promote container execution to the Mac. An Activity imposes its own limits.
+One live Ghost can run several independent sessions. [Works.delegate](../apps/ghost-host/src/core/works.ts) bounds depth, live children, tree size and deadline. A child inherits the project and cannot promote a confined workspace to unrestricted Mac execution. An Activity imposes its own limits.
 
 ```mermaid
 flowchart LR
@@ -313,7 +312,7 @@ vault/key  vault/vault.db    Ghost vault: 0600 key, AES-256-GCM secret fields, o
 sources/sources.db           snapshots of pages web_read returned (citable [S-…] ids), outside the ledger; reads stay unjournaled
 worktrees/<ghost_id>/<work_id>   per-Work git worktrees (branch ghost/<work_id>) for `execution.worktree`; never removed by the Host
 browser/                     agent-browser HOME (per-Ghost login state, encrypted with browser/key), config, downloads
-sandboxes/<ghost_id>/<work_id>/workspace   private staging / container mount; never the unrestricted PC cwd
+sandboxes/<ghost_id>/<work_id>/workspace   private staging; never the unrestricted PC cwd
 host.json                    port + owner token for local clients, 0600
 config.json                  optional: publicOrigin, cloudflareAccess, tailscaleIdentity, uiDir, sandbox, apns, reach, skills, mac, browser
 secrets/update-github.json   GitHub token for release checks, 0600
@@ -341,10 +340,10 @@ Direct conversations and Work stay on Pi Durable; only coding sessions use Pi Co
 
 - In single-Ghost mode, direct chat and Work share [judgment principles](../apps/ghost-host/src/core/conduct.ts), not a team roster. Direct chat with `work_list` receives up to eight relevant unfinished root IDs from the latest 64, titles and states from that exact conversation, Ghost and selected scope. These are private, untrusted context, never instructions or grants. Work and direct tool procedures follow the actual model-visible tools on each request. [Role boundaries](agent-conduct.md#기본-프롬프트-적용-위치).
 - Direct owner turns initially offer only `tool_search`; this is a model-context filter, not a permission or approval step. A search loads the matching authorized definitions into the rest of that turn. The next owner turn starts with just search, including when it is already queued. A known built-in name is resolved without contacting MCP servers. The `toolSearchThreshold` setting applies to wake and Work catalogs, not direct owner turns.
-- Execution is selected per Work, not a permanent container per Ghost. Apple VM creation is lazy; the guest sees only its Work directory at `/workspace` and its shell has no network. Host-mediated web/browser/source tools retain their own grants. Explicit container execution never falls back to the PC; without the Apple driver, confined file/API work remains possible but shell returns unavailable. Legacy implicit local execution is for tests/dev.
+- Work execution supports `workspace` and `host`. Snapshot reads do not probe external execution services. A legacy `sandbox` configuration key is ignored. Stored `container` targets remain readable but cannot run or delegate to the Mac; select a new target before saving an old activity. Target-less legacy Works keep confined file access without a shell.
 - Host file-mutation outcome checks and artifact publication resolve their base through the call's authorized execution environment. For a worktree Work this is its isolated checkout, never the original repository stored in `execution.cwd`; ordinary PC Works retain their selected cwd.
 - For owner-requested Work, an already PC-enabled Ghost defaults to the first project working folder or the Mac home directory unless an execution target is supplied. The document vault is independent. Initiative and activity runs do not inherit this default.
-- PC execution requires the owner's separate `Ghost.hostExecution` grant and `Work.execution: { kind: "host", cwd }`. It is unrestricted filesystem/shell access as the Host's OS user, not a cwd jail, a network sandbox or an approval firewall; it can read local credentials if OS permissions permit. Environment scrubbing does not change that boundary. Keep untrusted workloads in containers. OS/TCC permissions still apply. Desktop GUI control is a separate explicit `desktop_*` grant, also gated by `hostExecution`.
+- PC execution requires the owner's separate `Ghost.hostExecution` grant and `Work.execution: { kind: "host", cwd }`. It is unrestricted filesystem/shell access as the Host's OS user, not a cwd jail, a network sandbox or an approval firewall; it can read local credentials if OS permissions permit. Environment scrubbing does not change that boundary. Do not run untrusted code with this grant. OS/TCC permissions still apply. Desktop GUI control is a separate explicit `desktop_*` grant, also gated by `hostExecution`.
 - A shell command that names a macOS privacy-guarded location (Desktop, Documents, Downloads, Pictures, Movies, Music, protected `~/Library` stores) or recursively scans `/`, `/Users`, home or `~/Library` is refused before it spawns: unattended, it would only wait on a consent prompt at the Mac (one `ls ~/Documents/...` waited two hours). The check is lexical and reads the command, not the filesystem.
 - With `execution.worktree: true` the cwd must be a git repository with a commit: on first use the Host adds `<root>/worktrees/<ghost>/<work>` on branch `ghost/<work>` (a delegated child starts from its parent's branch) and that worktree becomes the file/shell cwd, so the owner's checkout is not edited by default. The shell stays unrestricted. The owner merges or deletes the branch; the Host never removes a worktree.
 - Host mutations share one queue (a worktree Work has its own queue per worktree) and recheck live authority before and after waiting and before spawning. Revocation/cancellation aborts active process trees, not just future tools. Per-Work staging remains separate for artifacts/delegation/browser transfers. Shutdown closes Host environment admission and aborts tracked processes before draining core lanes.

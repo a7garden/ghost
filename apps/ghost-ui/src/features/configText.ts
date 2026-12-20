@@ -121,7 +121,7 @@ const amountOf: Render = value => {
 const toolOf: Render = value => (typeof value === 'string' ? toolLabel(value) : value == null ? '없음' : '');
 
 const sourceText: Record<string, string> = { schedule: '정해 둔 시간', commit: '프로젝트의 새 기록', poll: '주기적인 확인', pull_request: '새 풀 리퀘스트', mail: '메일함' };
-const executionText: Record<string, string> = { workspace: '작업 공간', container: '컨테이너', host: '이 Mac' };
+const executionText: Record<string, string> = { workspace: '작업 공간', container: '컨테이너(지원 종료)', host: '이 Mac' };
 const transportText: Record<string, string> = { stdio: '명령줄 프로그램', http: '웹 주소' };
 const connectionText: Record<string, string> = { github: 'GitHub', gitea: 'Gitea', api: 'API', mail: '메일' };
 

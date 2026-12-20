@@ -76,7 +76,7 @@ function fixture() {
   const ghost = core.createGhost({ name: "Watcher", persona: "Observe", model: { provider: "test", model: "test-model" }, tools: [] });
   const connection: Connection = { id: crypto.randomUUID(), name: "Account", config: { kind: "github", baseUrl: "https://api.github.com" }, hasCredential: true, credentialVersion: "one", createdAt: Date.now(), updatedAt: Date.now() };
   ledger.tx(() => ledger.putConnection(connection));
-  const config: ActivityConfig = { ghostId: ghost.id, name: "Gated source", prompt: "Observe", acceptanceCriteria: "Report", execution: { kind: "container" }, tools: [], source: { kind: "pull_request", connectionId: connection.id, repository: "owner/repo", baseBranch: null, labels: [], includeDrafts: false, includeExisting: true, pollSeconds: 60 }, policy: { maxRunsPerDay: 20, maxConcurrent: 1, runTimeoutSeconds: 300, allowSelfCheck: true, minCheckSeconds: 60, externalActions: "deny", delivery: "changes" } };
+  const config: ActivityConfig = { ghostId: ghost.id, name: "Gated source", prompt: "Observe", acceptanceCriteria: "Report", execution: { kind: "workspace" }, tools: [], source: { kind: "pull_request", connectionId: connection.id, repository: "owner/repo", baseBranch: null, labels: [], includeDrafts: false, includeExisting: true, pollSeconds: 60 }, policy: { maxRunsPerDay: 20, maxConcurrent: 1, runTimeoutSeconds: 300, allowSelfCheck: true, minCheckSeconds: 60, externalActions: "deny", delivery: "changes" } };
   return {
     core, ledger, source, engine, ghost, config, errors,
     async close() {

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Button, InlineError } from '../ui';
-import type { Activity, ActivityConfig, ActivitySource, Connection, Ghost, GhostTool, State } from '@ghost/contract';
+import type { Activity, ActivityConfig, ActivityInput, ActivitySource, Connection, Ghost, GhostTool, State } from '@ghost/contract';
 import { FolderField } from '../components/FolderPicker';
 import { toolLabels } from './toolLabels';
 import { visibleGhosts } from './ghostState';
@@ -94,7 +94,7 @@ export function ActivityRuleEditor({ state, connections, activity, initialScopeI
   activity: Activity | null;
   initialScopeId?: string;
   onClose(): void;
-  onSave(config: ActivityConfig): Promise<void>;
+  onSave(config: ActivityInput): Promise<void>;
 }) {
   const ghosts = formGhosts(state, activity);
   const [draft, setDraft] = useState(() => {
@@ -222,7 +222,7 @@ export function ActivityRuleEditor({ state, connections, activity, initialScopeI
       <div className="rule-inline">
         <label className="rule-clause">
           {choice('실행 환경', draft.executionKind, executionKind => set({ executionKind: executionKind as typeof draft.executionKind }),
-            <><option value="workspace">{executionLabel.workspace}</option><option value="container">{executionLabel.container}</option>
+            <><option value="workspace">{executionLabel.workspace}</option>{draft.executionKind === 'container' && <option disabled value="container">{executionLabel.container}</option>}
               <option value="host" disabled={ghost?.hostExecution !== true}>{executionLabel.host}</option></>)}
           에서
         </label>

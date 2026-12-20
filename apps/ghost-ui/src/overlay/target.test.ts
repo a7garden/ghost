@@ -18,7 +18,7 @@ const state = (): State => ({
     { id: 'work-conv', ghostId: 'sage', kind: 'work', workId: 'w1', title: '작업 대화', model: null, busy: false, createdAt: 1, lastActivityAt: 3 },
   ],
   works: [], decisions: [], notifications: [], schedules: [], scopes: [], policyRules: [], mcpServers: [], configRevisions: [], avatars: [],
-  settings: { defaultModel: null, reviewModel: null, providers: [] }, devices: [], sandboxes: [],
+  settings: { defaultModel: null, reviewModel: null, providers: [] }, devices: [],
 });
 
 describe('pickGhost', () => {

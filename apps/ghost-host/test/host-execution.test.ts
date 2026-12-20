@@ -12,7 +12,7 @@ import { updateGhost } from "../src/core/commands.ts";
 import { Core } from "../src/core/core.ts";
 import { Ledger } from "../src/ledger/ledger.ts";
 import { HostExecutionEnv, HOST_OUTPUT_LIMIT } from "../src/sandbox/host-env.ts";
-import { CONTAINER_IMAGE, createSandbox, validateExecutionTarget, type SandboxService } from "../src/sandbox/index.ts";
+import { createSandbox, validateExecutionTarget, type SandboxService } from "../src/sandbox/index.ts";
 import { FakeEngine, MemoryArtifacts, MemorySecrets } from "./support.ts";
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -20,13 +20,13 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-function fixture(kind: Config["sandbox"] = { kind: "local" }) {
+function fixture() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "ghost-host-execution-")));
   const cwd = join(root, "pc-project");
   mkdirSync(cwd);
   const config: Config = {
     root: join(root, "state"), host: "127.0.0.1", port: 62062,
-    publicOrigin: null, uiDir: null, sandbox: kind,
+    publicOrigin: null, uiDir: null,
     voice: null, apns: null, skills: null, reach: null, browser: null,
   };
   const id = `work-${crypto.randomUUID()}`;
@@ -94,36 +94,9 @@ describe("explicit PC execution", () => {
     expect((await capture(env, ["/bin/cat", "owner.txt"])).stdout).toBe("edited");
   });
 
-  test("explicit Host bypasses the container driver even with unavailable container CLI", async () => {
-    const f = fixture({ kind: "apple-container", cli: "/ghost-missing/container", image: CONTAINER_IMAGE });
-    const env = await f.open();
-    const ran = await capture(env, "printf pc");
-    expect(ran.result.ok && ran.result.value.exitCode).toBe(0);
-    expect(ran.stdout).toBe("pc");
-    await f.sandbox.release(f.work); // Must not try to list/delete a nonexistent container.
-    expect(existsSync(f.cwd)).toBe(true);
-  });
-
-  test("container without Apple keeps confined files usable but never falls back to a Host shell", async () => {
+  test("a retired target cannot run on the Mac", async () => {
     const f = fixture();
-    const containerWork: Work = { ...f.work, execution: { kind: "container" } };
-    const container = await f.open(containerWork);
-    const staging = f.sandbox.workspacePath(containerWork);
-    expect(container.cwd).toBe("/workspace");
-    expect((await container.writeFile("/workspace/container.txt", "confined", BACKGROUND_CONTEXT)).ok).toBe(true);
-    expect(await container.readTextFile("container.txt", BACKGROUND_CONTEXT)).toEqual({ ok: true, value: "confined" });
-    expect(readFileSync(join(staging, "container.txt"), "utf8")).toBe("confined");
-    expect((await container.writeFile(join(f.cwd, "pc-file"), "no", BACKGROUND_CONTEXT)).ok).toBe(false);
-    symlinkSync(f.cwd, join(staging, "escape"));
-    expect((await container.writeFile("escape/pc-file", "no", BACKGROUND_CONTEXT)).ok).toBe(false);
-    const canary = join(f.cwd, "host-shell-canary");
-    const refused = await capture(container, `printf unsafe > ${JSON.stringify(canary)}`);
-    expect(!refused.result.ok && refused.result.error.code).toBe("shell_unavailable");
-    expect(refused.stdout).toBe("");
-    expect(existsSync(canary)).toBe(false);
-    const direct = (await capture(container, ["/usr/bin/touch", canary])).result;
-    expect(!direct.ok && direct.error.code).toBe("shell_unavailable");
-    expect(existsSync(canary)).toBe(false);
+    await expect(f.open({ ...f.work, execution: { kind: "container" } })).rejects.toThrow("retired");
   });
 
   test("omitted execution preserves the legacy local workspace", async () => {
@@ -146,7 +119,7 @@ describe("explicit PC execution", () => {
     const file = join(f.cwd, "file.txt");
     writeFileSync(file, "not a directory");
     expect(() => validateExecutionTarget({ kind: "host", cwd: file })).toThrow(/directory/);
-    expect(() => validateExecutionTarget({ kind: "container" })).not.toThrow();
+    expect(() => validateExecutionTarget({ kind: "container" })).toThrow("retired");
   });
 
   test("serializes shell and file mutations across different Works and Ghosts", async () => {
@@ -355,8 +328,8 @@ describe("explicit PC execution", () => {
     expect(existsSync(join(f.cwd, "queued"))).toBe(false);
   });
 
-  test("sandbox close aborts all Host environments and queued mutations without consulting Apple containers", async () => {
-    const f = fixture({ kind: "apple-container", cli: "/ghost-missing/container", image: CONTAINER_IMAGE });
+  test("sandbox close aborts all Host environments and queued mutations", async () => {
+    const f = fixture();
     const first = await f.open();
     const second = await f.open({ ...f.work, id: "other-work", ghostId: "other-ghost" });
     let disposals = 0;
@@ -485,20 +458,4 @@ describe("explicit PC execution", () => {
     expect(refused.stdout).toBe("");
   });
 
-  test.skipIf(process.env.GHOST_TEST_CONTAINER !== "1")("explicit container isolates from PC cwd while explicit Host uses it", async () => {
-    const f = fixture({ kind: "apple-container", cli: "/opt/homebrew/Cellar/container/1.4.1/bin/container", image: CONTAINER_IMAGE });
-    writeFileSync(join(f.cwd, "pc-only.txt"), "private PC file");
-    const containerWork: Work = { ...f.work, id: "explicit-container", execution: { kind: "container" } };
-    const guest = await f.open(containerWork);
-    try {
-      expect((await guest.readTextFile(join(f.cwd, "pc-only.txt"), BACKGROUND_CONTEXT)).ok).toBe(false);
-      const ran = await capture(guest, `pwd; test ! -e ${JSON.stringify(join(f.cwd, "pc-only.txt"))}`);
-      expect(ran.result.ok && ran.result.value.exitCode).toBe(0);
-      expect(ran.stdout.trim()).toBe("/workspace");
-      const host = await f.open();
-      expect((await capture(host, "cat pc-only.txt")).stdout).toBe("private PC file");
-    } finally {
-      await f.sandbox.release(containerWork);
-    }
-  }, 300_000);
 });
