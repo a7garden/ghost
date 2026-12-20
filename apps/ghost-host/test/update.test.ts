@@ -226,6 +226,19 @@ describe("startup confirmation", () => {
     expect(f.updater.status().lastResult?.outcome).toBe("installed");
     expect(readdirSync(backups).sort()).toEqual([basename(manual), basename(partial), basename(bare), basename(alias), basename(running)].sort());
   });
+  test("Chromium extracted for other releases is removed once the running release is confirmed", async () => {
+    const f = await setup();
+    writeFileSync(join(f.old, "chromium.zip"), "chromium");
+    const running = `chromium-${sha256(readFileSync(join(f.old, "chromium.zip")))}`;
+    const browser = join(f.root, "browser");
+    const stale = `chromium-${"a".repeat(64)}`, alias = `chromium-${"b".repeat(64)}`;
+    for (const name of [running, stale, ".chromium-staging", "home"]) mkdirSync(join(browser, name), { recursive: true });
+    symlinkSync(join(browser, "home"), join(browser, alias));
+    atomicWrite(join(f.root, "update", "pending"), `${f.oldName} yes ${f.oldName}\n`);
+    f.updater.confirmStartup();
+    expect(f.updater.status().lastResult?.outcome).toBe("installed");
+    expect(readdirSync(browser).sort()).toEqual([".chromium-staging", "home", alias, running].sort());
+  });
 });
 
 describe("crash and service safeguards", () => {

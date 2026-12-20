@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { UpdateStatus } from "@ghost/contract";
 import { CommandError } from "../core/errors.ts";
 import type { Core } from "../core/core.ts";
+import { chromiumExtractionName } from "../integrations/chromium.ts";
 import { runReleaseCommand, sha256, validateTarball, verifyReleaseDirectory } from "./archive.ts";
 import { GitHubClient, MAX_ASSET_BYTES, newer, parseManifest, type ReleaseManifest, type UpdateFetch } from "./github.ts";
 import { buildIdentity, RELEASE_PUBKEY, RELEASE_REPOSITORY } from "./identity.ts";
@@ -387,6 +388,15 @@ export class Updater {
     });
   }
 
+  /** Each release extracts its own Chromium; only the running release's copy stays. */
+  private pruneChromium(current: string): void {
+    const layout = detectLayout(this.options.execPath);
+    if (layout?.name !== current) return;
+    const keep = chromiumExtractionName(layout.directory);
+    if (!keep) return;
+    this.prune("이전 Chromium", join(this.options.root, "browser"), (name) => /^chromium-[0-9a-f]{64}$/.test(name) && name !== keep);
+  }
+
   confirmStartup(): void {
     const resultPath = join(this.options.root, "update", "result.json");
     try {
@@ -414,6 +424,7 @@ export class Updater {
       if (result.outcome === "installed" && pending?.previous === result.from && pending.target === result.to) {
         this.pruneReleases(result.from, result.to);
         this.pruneBackups(result.to);
+        this.pruneChromium(result.to);
       }
     } catch (error) { this.log("업데이트 시작 결과를 확인하지 못했습니다.", error); }
   }
