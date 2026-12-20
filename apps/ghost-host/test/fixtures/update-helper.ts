@@ -48,7 +48,7 @@ export interface UpdateFixture {
 export async function updateFixture(options: FixtureOptions = {}): Promise<UpdateFixture> {
   const temp = realpathSync(mkdtempSync(join(tmpdir(), "ghost-update-")));
   const root = join(temp, "state"), base = join(temp, "base");
-  const oldName = "2.1.0-old", old = join(base, "releases", oldName);
+  const oldName = "2.1.0-01d0a11", old = join(base, "releases", oldName);
   mkdirSync(dirname(join(old, HOST_EXECUTABLE)), { recursive: true });
   writeFileSync(join(old, "ghost"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
   writeFileSync(join(old, HOST_EXECUTABLE), "#!/bin/sh\nexit 1\n", { mode: 0o755 });

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { gzipSync } from "node:zlib";
 import fixture from "./fixtures/update-signature.json";
 import { signingKey, updateFixture, type FixtureOptions, type UpdateFixture } from "./fixtures/update-helper.ts";
@@ -189,6 +189,8 @@ describe("startup confirmation", () => {
     symlinkSync(unknown, alias);
     const backup = join(f.base, "backups", "pre-update", "backup.json");
     atomicWrite(backup, "{}");
+    const staleBackup = join(f.base, "backups", "pre-1.9.0-abcdef2-1797600000000", "backup.json");
+    atomicWrite(staleBackup, JSON.stringify({ complete: true }));
     const target = outcome === "installed" ? f.oldName : "2.2.0-new123";
     atomicWrite(join(f.root, "update", "pending"), `${previous} yes ${target}\n`);
     atomicWrite(join(f.root, "update", "attempts"), "2\n");
@@ -200,8 +202,29 @@ describe("startup confirmation", () => {
     expect(existsSync(join(f.root, "update", "attempts"))).toBe(false);
     expect(existsSync(join(f.root, "update", "result.json"))).toBe(false);
     expect(existsSync(obsolete)).toBe(outcome !== "installed");
+    expect(existsSync(staleBackup)).toBe(outcome !== "installed");
     for (const retained of [f.old, rollback, future, unknown, alias, backup]) expect(existsSync(retained)).toBe(true);
     const restarted = new Updater(f.updaterOptions); expect(restarted.status().lastResult?.outcome).toBe(outcome); await restarted.close();
+  });
+  test("only complete updater backups of other releases are removed", async () => {
+    const f = await setup();
+    const backups = join(f.base, "backups");
+    const addBackup = (name: string, manifest?: unknown) => {
+      const directory = join(backups, name);
+      if (manifest) atomicWrite(join(directory, "backup.json"), JSON.stringify(manifest)); else mkdirSync(directory, { recursive: true });
+      return directory;
+    };
+    const running = addBackup(`pre-${f.oldName}-1797694000000`, { complete: true });
+    const manual = addBackup("pre-stabilization-20261024", { complete: true });
+    const partial = addBackup("pre-1.8.0-abcdef3-1797500000000", { complete: false });
+    const bare = addBackup("pre-1.7.0-abcdef4-1797400000000");
+    const alias = join(backups, "pre-1.6.0-abcdef5-1797300000000");
+    symlinkSync(manual, alias);
+    for (const obsolete of ["pre-1.9.0-abcdef2-1797600000000", "pre-2.0.0-abcdef1-1797650000000"]) addBackup(obsolete, { complete: true });
+    atomicWrite(join(f.root, "update", "pending"), `${f.oldName} yes ${f.oldName}\n`);
+    f.updater.confirmStartup();
+    expect(f.updater.status().lastResult?.outcome).toBe("installed");
+    expect(readdirSync(backups).sort()).toEqual([basename(manual), basename(partial), basename(bare), basename(alias), basename(running)].sort());
   });
 });
 

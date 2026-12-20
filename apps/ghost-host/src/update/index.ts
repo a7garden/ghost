@@ -346,26 +346,45 @@ export class Updater {
     return promise;
   }
 
+  /** Removes directories the updater itself made; a name or manifest it does not recognize stays. */
+  private prune(label: string, directory: string, remove: (name: string) => boolean): void {
+    if (this.installing) return;
+    try {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        try { if (remove(entry.name)) rmSync(join(directory, entry.name), { recursive: true, force: true }); }
+        catch (error) { this.log(`${label} 항목을 정리하지 못했습니다: ${entry.name}`, error); }
+      }
+    } catch (error) { this.log(`${label} 목록을 읽지 못했습니다.`, error); }
+  }
+
+  /** Releases older than the running one; the previous release stays for the launcher's rollback. */
   private pruneReleases(previous: string, current: string): void {
     const layout = detectLayout(this.options.execPath);
-    if (layout?.name !== current || this.installing) return;
+    if (layout?.name !== current) return;
     const releases = join(layout.base, "releases");
-    try {
-      for (const entry of readdirSync(releases, { withFileTypes: true })) {
-        const name = entry.name;
-        if (!entry.isDirectory() || name === current || name === previous) continue;
-        const match = /^(\d+\.\d+\.\d+)-([0-9a-f]{7,40})$/.exec(name);
-        if (!match || !newer(this.identity.version, match[1]!)) continue;
-        const directory = join(releases, name);
-        try {
-          const metadata = join(directory, "release.json");
-          if (!lstatSync(metadata, { throwIfNoEntry: false })?.isFile()) continue;
-          const release = JSON.parse(readFileSync(metadata, "utf8"));
-          if (release?.format !== "ghost-release-files/1" || release.version !== match[1] || release.commit !== match[2]) continue;
-          rmSync(directory, { recursive: true, force: true });
-        } catch (error) { this.log(`이전 Host 릴리스를 정리하지 못했습니다: ${name}`, error); }
-      }
-    } catch (error) { this.log("이전 Host 릴리스 목록을 읽지 못했습니다.", error); }
+    this.prune("이전 Host 릴리스", releases, (name) => {
+      const match = /^(\d+\.\d+\.\d+)-([0-9a-f]{7,40})$/.exec(name);
+      if (name === previous || name === current || !match || !newer(this.identity.version, match[1]!)) return false;
+      const metadata = join(releases, name, "release.json");
+      if (!lstatSync(metadata, { throwIfNoEntry: false })?.isFile()) return false;
+      const release = JSON.parse(readFileSync(metadata, "utf8"));
+      return release?.format === "ghost-release-files/1" && release.version === match[1] && release.commit === match[2];
+    });
+  }
+
+  /** Only the backup taken before the running release stays; it is the one copy a restore of this release would use. */
+  private pruneBackups(current: string): void {
+    const layout = detectLayout(this.options.execPath);
+    if (layout?.name !== current) return;
+    const backups = join(layout.base, "backups");
+    this.prune("이전 업데이트 백업", backups, (name) => {
+      const match = /^pre-(\d+\.\d+\.\d+)-([0-9a-f]{7,40})-(\d+)$/.exec(name);
+      if (!match || `${match[1]}-${match[2]}` === current) return false;
+      const manifest = join(backups, name, "backup.json");
+      if (!lstatSync(manifest, { throwIfNoEntry: false })?.isFile()) return false;
+      return JSON.parse(readFileSync(manifest, "utf8"))?.complete === true;
+    });
   }
 
   confirmStartup(): void {
@@ -394,6 +413,7 @@ export class Updater {
       rmSync(join(this.options.root, "update", "attempts"), { force: true });
       if (result.outcome === "installed" && pending?.previous === result.from && pending.target === result.to) {
         this.pruneReleases(result.from, result.to);
+        this.pruneBackups(result.to);
       }
     } catch (error) { this.log("업데이트 시작 결과를 확인하지 못했습니다.", error); }
   }
